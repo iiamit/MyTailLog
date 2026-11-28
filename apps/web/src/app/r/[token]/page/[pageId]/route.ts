@@ -1,4 +1,5 @@
 import { getBlob } from "@/lib/storage";
+import { userFileResponse } from "@/lib/userFile";
 import { openRoom, roomPage, logRoomView, roomRateLimited, visitorOf } from "@/lib/recordRoom";
 
 export const runtime = "nodejs";
@@ -19,7 +20,5 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   const blob = await getBlob(thumb && page.thumbnail_path ? page.thumbnail_path : page.storage_path, page.aircraft_id);
   if (!blob) return new Response("Not found", { status: 404 });
   if (!thumb) await logRoomView(room, `/page/${pageId}`, visitor, `page:${pageId}`);
-  return new Response(new Uint8Array(blob.data), {
-    headers: { "content-type": blob.contentType || "image/jpeg", "cache-control": "private, no-store" },
-  });
+  return userFileResponse(blob.data, { fileName: "page", cacheControl: "private, no-store" });
 }

@@ -1,5 +1,6 @@
 import { ownerAccess, ownerError } from "@/lib/owner/access";
 import { getBlob } from "@/lib/storage";
+import { userFileResponse } from "@/lib/userFile";
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ id: string; item: string }> },
@@ -21,12 +22,6 @@ export async function GET(
       new Error("Source is temporarily unavailable. Retry shortly."),
       503,
     );
-  return new Response(new Uint8Array(blob.data), {
-    headers: {
-      "Content-Type": data.mime_type,
-      "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(data.file_name)}`,
-      "Cache-Control": "private, no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+  // Always a download: owner-private originals (invoices) are never rendered on our origin.
+  return userFileResponse(blob.data, { fileName: data.file_name, download: true, cacheControl: "private, no-store" });
 }

@@ -1,5 +1,6 @@
 import { createSyncClient } from "@/lib/supabase/sync";
 import { getBlob } from "@/lib/storage";
+import { userFileResponse } from "@/lib/userFile";
 
 export const runtime = "nodejs";
 
@@ -34,11 +35,6 @@ export async function GET(
   const blob = await getBlob(path, page.aircraft_id);
   if (!blob) return new Response("Not found", { status: 404 });
 
-  return new Response(new Uint8Array(blob.data), {
-    headers: {
-      "content-type": blob.contentType || "image/jpeg",
-      // Scans are immutable (a new scan = a new page id/URL), so cache hard.
-      "cache-control": "private, max-age=604800, immutable",
-    },
-  });
+  // Scans are immutable (a new scan = a new page id/URL), so cache hard. The type comes from the bytes.
+  return userFileResponse(blob.data, { fileName: wantThumb ? "page-thumbnail" : "page", cacheControl: "private, max-age=604800, immutable" });
 }

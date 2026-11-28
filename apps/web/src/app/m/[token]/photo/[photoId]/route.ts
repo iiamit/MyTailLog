@@ -1,4 +1,5 @@
 import { getBlob } from "@/lib/storage";
+import { userFileResponse } from "@/lib/userFile";
 import { createServiceClient } from "@/lib/supabase/service";
 import { linkPhoto, openLink } from "@/lib/mechanicLink";
 
@@ -15,7 +16,5 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   const thumb = new URL(req.url).searchParams.get("thumb") != null;
   const blob = await getBlob(thumb && photo.thumbnail_path ? photo.thumbnail_path : photo.storage_path, photo.aircraft_id);
   if (!blob) return new Response("Not found", { status: 404 });
-  return new Response(new Uint8Array(blob.data), {
-    headers: { "content-type": blob.contentType || "image/jpeg", "cache-control": "private, no-store" },
-  });
+  return userFileResponse(blob.data, { fileName: "squawk-photo", cacheControl: "private, no-store" });
 }
