@@ -80,4 +80,19 @@ do $$ begin
   assert (select next_due_date from ad_compliance where id = '61250000-0000-0000-0000-000000000003') = '2027-02-15', 'mid-month next due changed';
 end $$;
 
+-- 0126: duplicate gaps were collapsed onto the explained row, and the key is unique.
+do $$ begin
+  assert (select count(*) from logbook_gap where logbook_id = '20000000-0000-0000-0000-000000000001'
+          and from_date = '1998-01-01' and to_date = '2003-01-01' and source = 'coverage_rule') = 1, 'duplicate gap kept';
+  assert exists (select 1 from logbook_gap where id = '61260000-0000-0000-0000-000000000002'), 'the owner-explained gap was not the one kept';
+end $$;
+do $$ begin
+  insert into logbook_gap (aircraft_id, logbook_id, from_date, to_date, source)
+  values ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '1998-01-01', '2003-01-01', 'coverage_rule');
+  raise exception 'duplicate detected gap accepted';
+exception when unique_violation then null; end $$;
+-- An owner may declare a gap with the same span as a detected one.
+insert into logbook_gap (aircraft_id, logbook_id, from_date, to_date, source)
+values ('10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '1998-01-01', '2003-01-01', 'owner');
+
 rollback;

@@ -68,10 +68,11 @@ export async function create(
 }
 
 /**
- * Re-run detection and write the difference (09 §3.8 rule 4). Called after a write changes confirmed entries.
- * Derived data: a failure here never fails the owner's write; the next confirm repairs it.
- * shortcut: reads every entry of the aircraft per call (fine for a personal aircraft's few thousand rows);
- * the nightly 03:00 UTC pass of 09 §6 is not scheduled yet.
+ * Re-run detection and write the difference (09 §3.8 rule 4). Called after a write changes confirmed entries
+ * (entries.ts withGaps, the review desk's confirm and undo in review.ts) and by the nightly 03:00 UTC pass of
+ * 09 §6 (/api/cron/gaps). Derived data: a failure here never fails the owner's write; the next run repairs it.
+ * Concurrent runs can't duplicate a gap: inserts skip a row the unique key (0126) already holds.
+ * shortcut: reads every entry of the aircraft per call (fine for a personal aircraft's few thousand rows).
  */
 export async function refreshGaps(supabase: Db, aircraftId: string): Promise<void> {
   try {
@@ -92,7 +93,8 @@ export async function refreshGaps(supabase: Db, aircraftId: string): Promise<voi
     const books = logbook ?? [];
     const plan = reconcileGaps((stored ?? []) as StoredGap[], detectGaps({ year: aircraft?.year, logbook: books, log_entry: entries }), books);
     if (plan.insert.length)
-      await supabase.from("logbook_gap").insert(plan.insert.map((g) => ({ ...g, aircraft_id: aircraftId })));
+      await supabase.from("logbook_gap").upsert(plan.insert.map((g) => ({ ...g, aircraft_id: aircraftId })),
+        { onConflict: "logbook_id,from_date,to_date,source", ignoreDuplicates: true });
     for (const u of plan.update)
       await supabase.from("logbook_gap").update({ from_date: u.from_date, to_date: u.to_date, ...(u.status ? { status: u.status } : {}) })
         .eq("id", u.id).eq("aircraft_id", aircraftId).eq("updated_at", stored?.find((g) => g.id === u.id)?.updated_at ?? "");

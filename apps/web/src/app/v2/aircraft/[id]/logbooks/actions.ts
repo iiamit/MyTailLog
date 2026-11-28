@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import * as entries from "@/lib/writes/entries";
 import * as pages from "@/lib/writes/pages";
 import * as gaps from "@/lib/writes/gaps";
+import { confirmReviewEntries, undoReviewConfirmation } from "@/lib/writes/review";
 import { randomUUID } from "node:crypto";
 import { BOOK_NAME, nextWaiting } from "@/lib/v2/books";
 import { insertAfter } from "@/lib/v2/capture";
@@ -90,8 +91,9 @@ export async function confirmEntries(
     if ("error" in picked) return { error: picked.error };
     prepared.push({ ...w, tempId: w.id, id: w.isNew && !/^[0-9a-f-]{36}$/i.test(w.id) ? randomUUID() : w.id, fields: picked.fields });
   }
-  const { data, error } = await s.supabase.rpc("confirm_review_entries", {
-    p_aircraft: aircraftId, p_page: pageId, p_book: logbookId || null,
+  // Refreshes gaps after the batch lands (09 §3.8 rule 4).
+  const { data, error } = await confirmReviewEntries(s.supabase, aircraftId, {
+    p_page: pageId, p_book: logbookId || null,
     p_page_base: pageBase || null, p_writes: prepared, p_whole: wholePage,
   });
   if (error) return { error: error.message };
@@ -106,7 +108,7 @@ export async function confirmEntries(
 export async function undoConfirm(aircraftId: string, entryVersions: Record<string, string>, pageVersions: Record<string, string>): Promise<{ ok: true } | Fail> {
   const s = await session(aircraftId);
   if (!s) return NOT_SIGNED_IN;
-  const { error } = await s.supabase.rpc("undo_review_confirmation", { p_aircraft: aircraftId, p_entries: entryVersions, p_pages: pageVersions });
+  const { error } = await undoReviewConfirmation(s.supabase, aircraftId, { p_entries: entryVersions, p_pages: pageVersions });
   if (error) return { error: error.message };
   refresh(aircraftId);
   return { ok: true };

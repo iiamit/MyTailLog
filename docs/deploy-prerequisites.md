@@ -35,7 +35,7 @@ For all three:
 
 Without the reader job, pages upload and then wait in "Waiting to be read" forever.
 
-Two more jobs run on GitHub Actions and need `CRON_SECRET` as a repository secret: the ADS-B sweep (`.github/workflows/adsb-sweep.yml`, calls `/api/cron/adsb`; OpenSky blocks Google Cloud egress, so it can't run from Cloud Run) and onboarding email (`.github/workflows/onboarding-emails.yml`, `/api/cron/onboarding`).
+Three more jobs run on GitHub Actions and need `CRON_SECRET` as a repository secret: the ADS-B sweep (`.github/workflows/adsb-sweep.yml`, calls `/api/cron/adsb`; OpenSky blocks Google Cloud egress, so it can't run from Cloud Run), onboarding email (`.github/workflows/onboarding-emails.yml`, `/api/cron/onboarding`) and the nightly gap pass (`.github/workflows/gaps-nightly.yml`, 03:00 UTC, calls `POST /api/cron/gaps` until it answers `next: null`; it re-runs logbook gap detection for every aircraft).
 
 ## App links: `assetlinks.json` and the AASA
 

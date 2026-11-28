@@ -1,0 +1,45 @@
+# Nightly gap pass (09 §6, 03:00 UTC).
+#
+# Re-runs logbook gap detection for every aircraft through /api/cron/gaps, so a
+# gap stays right even when a write skipped detection. The route works within a
+# time budget and answers { processed, next }; this loop calls again with
+# ?after=<next> until next is null. Same CRON_SECRET repository secret as the
+# ADS-B sweep and onboarding email. The runner holds no database credentials.
+name: gaps-nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+# No pull_request trigger: this repo is public, and secrets must never be
+# reachable from a fork's PR.
+permissions: {}
+
+concurrency:
+  group: gaps-nightly
+  cancel-in-progress: false
+
+jobs:
+  pass:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Refresh gaps for every aircraft
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          MYTAILLOG_URL: https://mytaillog.com
+        run: |
+          test -n "$CRON_SECRET"
+          after=""
+          for round in $(seq 1 20); do
+            url="$MYTAILLOG_URL/api/cron/gaps"
+            if [ -n "$after" ]; then url="$url?after=$after"; fi
+            body=$(curl --fail-with-body --show-error --silent --max-time 320 \
+              --request POST --header "Authorization: Bearer $CRON_SECRET" "$url")
+            echo "round $round: $body"
+            after=$(printf '%s' "$body" | jq -r '.next // empty')
+            if [ -z "$after" ]; then exit 0; fi
+          done
+          echo "Gap pass did not finish in 20 rounds" >&2
+          exit 1
