@@ -57,7 +57,7 @@ data class Mutation(
 
 /** One aircraft the caller can see now, from GET /api/sync/v2/access (09 §4.1). */
 @Serializable
-data class AircraftRole(val aircraftId: String, val role: String)
+data class AccessGrant(val aircraftId: String, val role: String)
 
 /**
  * GET /api/sync/v2/access, the fields sync reads. Checked on every sync: an aircraft that appears is pulled from
@@ -65,7 +65,7 @@ data class AircraftRole(val aircraftId: String, val role: String)
  * are refused (09 "Access changes", 07 F18).
  */
 @Serializable
-data class AccessSnapshot(val roles: List<AircraftRole>)
+data class AccessSnapshot(val roles: List<AccessGrant>)
 
 @Serializable
 data class PushResult(

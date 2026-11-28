@@ -6,7 +6,7 @@ import com.mytaillog.core.api.SyncApi
 import com.mytaillog.core.db.mirror.MirrorDatabase
 import com.mytaillog.core.db.outbox.OutboxDatabase
 import com.mytaillog.core.domain.AccessSnapshot
-import com.mytaillog.core.domain.AircraftRole
+import com.mytaillog.core.domain.AccessGrant
 import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.PullPage
 import com.mytaillog.core.domain.PushResult
@@ -82,7 +82,7 @@ class OfflineStoreTest {
         override suspend fun resolveConflict(mutationId: String, resolution: String) {}
         /** The aircraft GET /sync/v2/access lists; null = not reported. */
         var access: List<String>? = null
-        override suspend fun access() = access?.let { ids -> AccessSnapshot(ids.map { AircraftRole(it, "owner") }) }
+        override suspend fun access() = access?.let { ids -> AccessSnapshot(ids.map { AccessGrant(it, "owner") }) }
     }
 
     private val storage = FakeStorage()

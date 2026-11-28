@@ -9,7 +9,7 @@ import com.mytaillog.core.db.MirrorStore
 import com.mytaillog.core.db.mirror.MirrorDatabase
 import com.mytaillog.core.db.outbox.OutboxDatabase
 import com.mytaillog.core.domain.AccessSnapshot
-import com.mytaillog.core.domain.AircraftRole
+import com.mytaillog.core.domain.AccessGrant
 import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.PullPage
 import com.mytaillog.core.domain.PushResult
@@ -58,7 +58,7 @@ class SyncEngineTest {
         }
         override suspend fun access(): AccessSnapshot? {
             if (down) throw IllegalStateException("offline")
-            return access?.let { ids -> AccessSnapshot(ids.map { AircraftRole(it, "owner") }) }
+            return access?.let { ids -> AccessSnapshot(ids.map { AccessGrant(it, "owner") }) }
         }
         override suspend fun pullAircraft(aircraftId: String, cursor: Long, limit: Int): PullPage {
             aircraftPulls += aircraftId to cursor
