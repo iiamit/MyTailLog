@@ -16,7 +16,7 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - name: Run Android records, capture and sharing against test backend
+      - name: Run Android records, capture, sharing and time zone against test backend
         working-directory: apps/android
         env:
           MTL_QA_USER_JSON: ${{ secrets.MTL_QA_USER_JSON }}
@@ -31,7 +31,8 @@ jobs:
           ./gradlew --console=plain :app:testDebugUnitTest \
             --tests com.mytaillog.app.LiveCaptureTest \
             --tests com.mytaillog.app.LiveRecordsTest \
-            --tests com.mytaillog.app.LiveShareTest
+            --tests com.mytaillog.app.LiveShareTest \
+            --tests com.mytaillog.app.LiveTimeZoneTest
   ios-live:
     runs-on: macos-latest
     steps:
@@ -44,7 +45,7 @@ jobs:
       - name: Build shared iOS framework
         working-directory: apps/core
         run: ./gradlew --console=plain :framework:linkDebugFrameworkIosSimulatorArm64
-      - name: Sync and reopen offline on iOS simulator
+      - name: Sync and reopen offline, and send the time zone, on iOS simulator
         working-directory: apps/ios
         env:
           MTL_QA_USER_JSON: ${{ secrets.MTL_QA_USER_JSON }}
@@ -54,4 +55,4 @@ jobs:
           brew install xcodegen
           xcodegen generate --spec project-ci.yml
           SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+' | sed 's/ *$//')
-          xcodebuild test -scheme MyTailLog -destination "platform=iOS Simulator,name=$SIM" -only-testing:MyTailLogTests/LiveOfflineTests
+          xcodebuild test -scheme MyTailLog -destination "platform=iOS Simulator,name=$SIM" -only-testing:MyTailLogTests/LiveOfflineTests -only-testing:MyTailLogTests/LiveTimeZoneTests
