@@ -1,6 +1,7 @@
 import { guard, logAccess, apiError, ApiError } from "@/lib/oauth/resource";
 import { createServiceClient } from "@/lib/supabase/service";
 import { getCurrentMeters } from "@/lib/aircraftHours";
+import { API_SOURCE, callerRef, toApiRow, type ApiReadingRow } from "@/lib/oauth/hoursWrite";
 import type { CurrentTach, CurrentHobbs, CurrentAirframe } from "@/lib/hobbsTach";
 
 // GET  /api/v1/aircraft/{id}/hours — current tach/hobbs (reconciled) + readings.
@@ -57,48 +58,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
 }
 
-// A positive finite meter value, null when absent. Throws 400 on a bad value.
-function meter(v: unknown): number | null {
-  if (v == null) return null;
-  if (typeof v !== "number" || !Number.isFinite(v) || v <= 0)
-    throw new ApiError(400, "invalid_request", "hobbs/tach must be positive numbers.");
-  return Math.round(v * 10) / 10;
-}
-
-// Validate one reading input → an upsert row. hobbs and tach are independent
-// timelines, so a caller pushes them as SEPARATE readings (each with its own
-// date + external_ref) when they came from different flights.
-function toRow(raw: unknown, aircraftId: string, accountId: string) {
-  if (!raw || typeof raw !== "object") throw new ApiError(400, "invalid_request", "Each reading must be an object.");
-  const r = raw as Record<string, unknown>;
-  const hobbs = meter(r.hobbs);
-  const tach = meter(r.tach);
-  if (hobbs == null && tach == null) throw new ApiError(400, "invalid_request", "Each reading needs hobbs and/or tach.");
-  const reading_date =
-    typeof r.reading_date === "string" && /^\d{4}-\d{2}-\d{2}/.test(r.reading_date)
-      ? r.reading_date.slice(0, 10)
-      : new Date().toISOString().slice(0, 10);
-  const external_ref =
-    typeof r.external_ref === "string" && r.external_ref.trim()
-      ? r.external_ref.trim().slice(0, 200)
-      : `${reading_date}:${hobbs ?? ""}:${tach ?? ""}`; // deterministic → repeat pushes dedupe
-  return {
-    aircraft_id: aircraftId,
-    hobbs,
-    tach,
-    reading_date,
-    source: "myflightbook",
-    synced_by: accountId,
-    external_ref,
-    updated_at: new Date().toISOString(),
-  };
-}
-
 // POST — append reading(s) for a client the owner granted hours:write. Accepts a
 // single reading `{hobbs?,tach?,reading_date?,external_ref?}` OR a batch
-// `{readings:[...]}`. Idempotent on (aircraft_id, source, external_ref) — reuse a
-// flight id as external_ref and re-pushes are no-ops. Feeds the reconciler; a
-// wild value surfaces in Duplicates & fixes rather than being rejected.
+// `{readings:[...]}`. Stored as source 'api' with the client id, and idempotent
+// per client on (aircraft_id, source, "<client_id>:<external_ref>"): reuse a
+// flight id as external_ref and re-pushes are no-ops, and no app can overwrite a
+// MyFlightBook-synced reading or another app's. A future reading_date is a 400.
+// Feeds the reconciler; a wild value surfaces in Duplicates & fixes.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   try {
     const { id } = await params;
@@ -115,9 +81,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // flight pushed as separate hobbs & tach readings → MERGE the meters into
     // one row (per-field last-non-null), not last-write-wins — else whichever
     // meter came first was silently dropped.
-    const byRef = new Map<string, ReturnType<typeof toRow>>();
+    const byRef = new Map<string, ApiReadingRow>();
+    const now = new Date();
     for (const raw of inputs) {
-      const row = toRow(raw, id, caller.accountId);
+      const row = toApiRow(raw, { aircraftId: id, accountId: caller.accountId, clientId: caller.clientId, now });
       const prev = byRef.get(row.external_ref);
       byRef.set(row.external_ref, prev ? { ...prev, hobbs: row.hobbs ?? prev.hobbs, tach: row.tach ?? prev.tach } : row);
     }
@@ -132,7 +99,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .from("hours_reading")
       .select("external_ref, hobbs, tach")
       .eq("aircraft_id", id)
-      .eq("source", "myflightbook")
+      .eq("source", API_SOURCE)
       .in("external_ref", rows.map((r) => r.external_ref));
     const prior = new Map((existing ?? []).map((e) => [e.external_ref, e]));
     for (const row of rows) {
@@ -150,7 +117,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (error) throw new ApiError(500, "server_error", error.message);
 
     await logAccess(caller, id, WRITE_SCOPE, `POST /api/v1/aircraft/${id}/hours`);
-    return Response.json({ ok: true, aircraft_id: id, readings: data ?? [] }, { status: 201 });
+    const readings = (data ?? []).map((r) => ({ ...r, external_ref: callerRef(caller.clientId, r.external_ref) }));
+    return Response.json({ ok: true, aircraft_id: id, readings }, { status: 201 });
   } catch (e) {
     return apiError(e);
   }

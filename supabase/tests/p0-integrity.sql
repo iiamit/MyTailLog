@@ -39,6 +39,26 @@ do $$ begin
   assert (select title from ad_reference where id = '61220000-0000-0000-0000-000000000001') = 'Verified title', 'service role write';
 end $$;
 
+-- 0123: an API reading names its client, and its external_ref is namespaced by it.
+do $$ begin
+  insert into hours_reading (aircraft_id, reading_date, tach, source, external_ref)
+  values ('10000000-0000-0000-0000-000000000001', '2026-07-10', 4100, 'api', '123456');
+  raise exception 'api reading without a client accepted';
+exception when check_violation then null; end $$;
+do $$ begin
+  insert into hours_reading (aircraft_id, reading_date, tach, source, oauth_client_id, external_ref)
+  values ('10000000-0000-0000-0000-000000000001', '2026-07-10', 4100, 'api', 'client-a', 'client-b:123456');
+  raise exception 'api reading under another client''s ref accepted';
+exception when check_violation then null; end $$;
+insert into hours_reading (aircraft_id, reading_date, tach, source, external_ref)
+values ('10000000-0000-0000-0000-000000000001', '2026-07-10', 4100, 'myflightbook', '123456');
+insert into hours_reading (aircraft_id, reading_date, tach, source, oauth_client_id, external_ref)
+values ('10000000-0000-0000-0000-000000000001', '2026-07-10', 9999, 'api', 'client-a', 'client-a:123456');
+do $$ begin
+  assert (select tach from hours_reading where source = 'myflightbook' and external_ref = '123456'
+          and aircraft_id = '10000000-0000-0000-0000-000000000001') = 4100, 'API row collided with the MyFlightBook row';
+end $$;
+
 -- 0124: recording compliance on Aug 31 for a 6-month recurring AD comes due at the end of February.
 insert into aircraft (id, owner_id, tail_number) values ('11220000-0000-4000-a000-000000000001', '00000000-0000-0000-0000-00000000000a', 'N122QA');
 insert into ad_compliance (id, aircraft_id, kind, reference, recurring, interval_months, status)

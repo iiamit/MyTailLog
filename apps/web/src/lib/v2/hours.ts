@@ -14,6 +14,7 @@ export const SOURCE_WORD: Record<MeterSource, string> = {
 export function storedSourceWord(source: string | null): string {
   if (source === "myflightbook" || source === "mfb") return SOURCE_WORD.myflightbook;
   if (source === "tach_photo") return SOURCE_WORD.tach_photo;
+  if (source === "api") return "a connected app";
   if (source === "adsb_estimate" || source === "adsb") return SOURCE_WORD.adsb_estimate;
   return SOURCE_WORD.manual;
 }

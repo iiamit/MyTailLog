@@ -167,6 +167,38 @@ test("hours:write — a read-only token is rejected (403), bad input is 400", as
     clientIds.push(rw.clientId);
     expect((await push(page.request, rw.accessToken, scratch.id, {})).status()).toBe(400); // no meter
     expect((await push(page.request, rw.accessToken, scratch.id, { hobbs: -5 })).status()).toBe(400); // negative
+    // A future date would become the "latest" meter: refused.
+    const tomorrowPlus = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    expect((await push(page.request, rw.accessToken, scratch.id, { hobbs: 100, reading_date: tomorrowPlus })).status()).toBe(400);
+  } finally {
+    for (const id of clientIds) {
+      await admin.from("oauth_aircraft_grant").delete().eq("client_id", id);
+      await admin.from("oauth_client").delete().eq("client_id", id);
+    }
+  }
+});
+
+test("hours:write — a third-party push can't overwrite a MyFlightBook-synced reading", async ({ page, scratch, baseURL }) => {
+  const admin = createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!);
+  const clientIds: string[] = [];
+  try {
+    // A real MyFlightBook sync row for flight 123456 (mfbSync stores the flight id as external_ref).
+    const seeded = await admin.from("hours_reading").insert({
+      aircraft_id: scratch.id, reading_date: "2026-07-10", tach: 4100.0, source: "myflightbook", external_ref: "123456",
+    }).select("id").single();
+    expect(seeded.error).toBeNull();
+
+    const app = await connect(page, scratch.id, ["hours:write"], baseURL!);
+    clientIds.push(app.clientId);
+    const w = await push(page.request, app.accessToken, scratch.id, { tach: 9999.0, reading_date: "2026-07-10", external_ref: "123456" });
+    expect(w.status(), await w.text()).toBe(201);
+    expect((await w.json()).readings[0].external_ref).toBe("123456");
+
+    const { data: mfb } = await admin.from("hours_reading").select("tach, source").eq("id", seeded.data!.id).single();
+    expect(mfb).toEqual({ tach: 4100.0, source: "myflightbook" });
+    const { data: mine } = await admin.from("hours_reading").select("tach, source, oauth_client_id, external_ref")
+      .eq("aircraft_id", scratch.id).eq("source", "api");
+    expect(mine).toEqual([{ tach: 9999.0, source: "api", oauth_client_id: app.clientId, external_ref: `${app.clientId}:123456` }]);
   } finally {
     for (const id of clientIds) {
       await admin.from("oauth_aircraft_grant").delete().eq("client_id", id);

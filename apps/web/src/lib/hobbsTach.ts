@@ -26,12 +26,13 @@ export const METERS: Meter[] = ["hobbs", "tach", "airframe"];
  * user-facing depended on it until we started showing provenance — at which
  * point the tag had to stop lying.
  */
-export type ReadingSource = "entry" | "mfb" | "manual" | "adsb" | "enrollment";
+export type ReadingSource = "entry" | "mfb" | "api" | "manual" | "adsb" | "enrollment";
 
 /** How each source reads in the UI. Written for an owner, not a developer. */
 export const READING_SOURCE_LABEL: Record<ReadingSource, string> = {
   entry: "a logbook entry",
   mfb: "MyFlightBook",
+  api: "a connected app",
   manual: "entered by hand",
   adsb: "an ADS-B estimate",
   enrollment: "the starting reading",
@@ -40,6 +41,7 @@ export const READING_SOURCE_LABEL: Record<ReadingSource, string> = {
 /** Map the stored `hours_reading.source` string onto a ReadingSource. */
 export function readingSourceOf(stored: string | null | undefined): ReadingSource {
   if (stored === "manual") return "manual";
+  if (stored === "api") return "api"; // hours:write from an OAuth client (0123)
   if (String(stored ?? "").endsWith("_estimate")) return "adsb";
   // The column defaults to 'myflightbook'; anything unrecognised is likelier a
   // sync than a hand entry, and mislabelling it "entered by hand" would be the
