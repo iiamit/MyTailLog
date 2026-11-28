@@ -20,14 +20,17 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
 import java.time.ZoneId
 
 /**
- * COR-09 against the TEST server: after a native sign-in, profile.time_zone is the device zone. Skipped unless
- * MTL_QA_USER names the QA account's JSON; puts the QA profile's previous value back.
+ * COR-09 against the TEST server: after a native password sign-in (AuthApi, as the sign-in screen uses), the app's
+ * TimeZoneSync and ProfileApi store the device zone in profile.time_zone. This proves the server path (column grant,
+ * own-row RLS, the returned row); FollowTimeZoneTest covers when AppRoot calls it. Skipped unless MTL_QA_USER names the
+ * QA account's JSON (mobile-live-test.yml); puts the QA profile's previous value back.
  */
 class LiveTimeZoneTest {
     @Test
@@ -48,7 +51,7 @@ class LiveTimeZoneTest {
         val device = profileTimeZone(ZoneId.systemDefault().id)?.takeIf { it != before } ?: if (before == "Pacific/Auckland") "Europe/Oslo" else "Pacific/Auckland"
         try {
             val sync = TimeZoneSync(ProfileApi(http, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY) { session.accessToken }::saveTimeZone)
-            sync.sync(session.user.id, device)
+            assertTrue("the PATCH should update the QA profile row", sync.sync(session.user.id, device))
             assertEquals(device, stored())
         } finally {
             http.patch(row) {
