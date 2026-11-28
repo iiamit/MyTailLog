@@ -14,10 +14,10 @@ import {
   isAnyRole,
 } from "../src/lib/sync/mutations";
 
-test("reminder.snooze: any role may push it, and it is the only such type (09 §5.3)", () => {
+test("viewer writes: exactly the 09 §5.3 types may be pushed by any role", () => {
   assert.equal(isAnyRole("reminder.snooze"), true);
   assert.equal(needsBase("reminder.snooze", {}), false);
-  assert.deepEqual(MUTATION_TYPES.filter(isAnyRole), ["reminder.snooze"]);
+  assert.deepEqual(MUTATION_TYPES.filter(isAnyRole), ["squawk.create", "squawkPhoto.create", "reminder.snooze"]);
   const v = validateMutation({ id: "s1", type: "reminder.snooze", aircraftId: "ac", payload: { itemKey: "mx:a", dueSignature: "2027-01-31|" } });
   assert.ok("ok" in v);
 });
