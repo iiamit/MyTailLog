@@ -22,14 +22,17 @@ struct ProfileAPI: Sendable {
 
     struct Failed: Error, Equatable { let status: Int }
 
-    /// PATCH rest/v1/profile?id=eq.<user> with only the time zone column.
+    /// PATCH rest/v1/profile?id=eq.<user> with only the time zone column, asking for the updated row back: PostgREST
+    /// answers 2xx even when the filter or RLS matched nothing (no profile row, or a token for another user).
     static func timeZoneRequest(supabaseURL: URL, apiKey: String, token: String, userId: String, zone: String) throws -> URLRequest {
-        let url = supabaseURL.appending(path: "rest/v1/profile").appending(queryItems: [URLQueryItem(name: "id", value: "eq.\(userId)")])
+        let url = supabaseURL.appending(path: "rest/v1/profile").appending(queryItems: [
+            URLQueryItem(name: "id", value: "eq.\(userId)"), URLQueryItem(name: "select", value: "id"),
+        ])
         var r = URLRequest(url: url, timeoutInterval: 20)
         r.httpMethod = "PATCH"
         r.setValue(apiKey, forHTTPHeaderField: "apikey")
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        r.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        r.setValue("return=representation", forHTTPHeaderField: "Prefer")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -39,9 +42,14 @@ struct ProfileAPI: Sendable {
 
     func saveTimeZone(userId: String, zone: String) async throws {
         let r = try await Self.timeZoneRequest(supabaseURL: supabaseURL, apiKey: apiKey, token: token(), userId: userId, zone: zone)
-        let (_, response) = try await http.data(for: r)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let (data, response) = try await http.data(for: r)
+        try Self.checkSaved(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: data)
+    }
+
+    /// Saved only when the server says so and sent the updated row back; an empty array means nothing was written.
+    static func checkSaved(status: Int, body: Data) throws {
         guard (200..<300).contains(status) else { throw Failed(status: status) }
+        guard let rows = try? JSONSerialization.jsonObject(with: body) as? [Any], !rows.isEmpty else { throw Failed(status: status) }
     }
 }
 
