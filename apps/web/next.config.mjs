@@ -18,9 +18,13 @@ const nextConfig = {
   // public/brand. Without localPatterns it would fetch ANY same-origin path, so a
   // record-room or API URL (/r/..., /api/...) could feed user-uploaded bytes to
   // sharp. User page images are signed per user and never go through next/image.
-  // Covered by test/image-config.test.mjs.
+  // `search: ""` refuses any query string on the source URL: no next/image caller
+  // passes one, and it closes off ?-smuggled paths. Covered by test/image-config.test.mjs.
   images: {
-    localPatterns: [{ pathname: "/_next/static/media/**" }, { pathname: "/brand/**" }],
+    localPatterns: [
+      { pathname: "/_next/static/media/**", search: "" },
+      { pathname: "/brand/**", search: "" },
+    ],
     dangerouslyAllowSVG: false,
   },
   // oidc-provider resolves token formats via `this.constructor.name`, which Next's

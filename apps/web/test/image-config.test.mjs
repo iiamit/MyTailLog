@@ -4,6 +4,11 @@
 // document (/r/<token>/doc/<id>) or an API route could feed user-uploaded bytes
 // to libvips/librsvg. These tests run Next's own request validation against the
 // real next.config.mjs.
+//
+// This test depends on Next internals (next/dist/server/image-optimizer and
+// next/dist/shared/lib/image-config). A Next upgrade that moves or changes
+// ImageOptimizerCache.validateParams will make it fail loudly; update the
+// imports and the validate() call to the new signature, keeping every case.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -27,6 +32,9 @@ test("next.config.mjs restricts the image optimizer to static artwork", () => {
   for (const { pathname } of nextConfig.images.localPatterns) {
     assert.ok(pathname && pathname !== "**" && pathname !== "/**", `pattern ${pathname} is too broad`);
   }
+  for (const pattern of nextConfig.images.localPatterns) {
+    assert.equal(pattern.search, "", `pattern ${pattern.pathname} must refuse query strings`);
+  }
 });
 
 for (const url of [
@@ -37,6 +45,15 @@ for (const url of [
   "/api/v1/aircraft",
   "/_next/static/media/../../../r/abcdefghijklmnop/doc/1",
   "/brand/../r/abcdefghijklmnop/doc/1",
+  // Percent-encoded dot segments must not escape the allowed prefixes either.
+  "/brand/%2e%2e/r/abcdefghijklmnop/doc/1",
+  "/brand/.%2e/r/abcdefghijklmnop/doc/1",
+  "/brand/%2E%2E/r/abcdefghijklmnop/doc/1",
+  "/_next/static/media/%2e%2e/%2e%2e/%2e%2e/r/abcdefghijklmnop/doc/1",
+  // A query string on an allowed path is refused (search: ""), so nothing can
+  // ride along to the internal fetch.
+  "/brand/google-play-badge.png?u=/r/abcdefghijklmnop/doc/1",
+  "/_next/static/media/v2-hangar.0f3c2a1b.png?x=1",
 ]) {
   test(`image optimizer refuses ${url}`, () => {
     assert.equal(validate(url).errorMessage, '"url" parameter is not allowed');
