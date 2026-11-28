@@ -39,4 +39,25 @@ do $$ begin
   assert (select title from ad_reference where id = '61220000-0000-0000-0000-000000000001') = 'Verified title', 'service role write';
 end $$;
 
+-- 0124: recording compliance on Aug 31 for a 6-month recurring AD comes due at the end of February.
+insert into aircraft (id, owner_id, tail_number) values ('11220000-0000-4000-a000-000000000001', '00000000-0000-0000-0000-00000000000a', 'N122QA');
+insert into ad_compliance (id, aircraft_id, kind, reference, recurring, interval_months, status)
+values ('61240000-0000-0000-0000-000000000001', '11220000-0000-4000-a000-000000000001', 'ad', 'P0-month-end', true, 6, 'open');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","email":"owner@example.test"}';
+do $$ declare stamp timestamptz; result jsonb; begin
+  select updated_at into stamp from ad_compliance where id = '61240000-0000-0000-0000-000000000001';
+  result = record_ad_compliance('11220000-0000-4000-a000-000000000001', '61240000-0000-0000-0000-000000000001', stamp, '2026-08-31', null, null, 'inspected');
+  assert result->>'status' = 'ok', result::text;
+  assert result->'row'->>'next_due_date' = '2027-02-28', 'Aug 31 + 6 months must be Feb 28, got ' || (result->'row'->>'next_due_date');
+end $$;
+reset role;
+
+-- 0125: the data fix repaired the stored overflow value and left the others alone.
+do $$ begin
+  assert (select next_due_date from ad_compliance where id = '61250000-0000-0000-0000-000000000001') = '2027-02-28', 'overflowed next due not repaired';
+  assert (select next_due_date from ad_compliance where id = '61250000-0000-0000-0000-000000000002') = '2027-01-15', 'hand-set next due changed';
+  assert (select next_due_date from ad_compliance where id = '61250000-0000-0000-0000-000000000003') = '2027-02-15', 'mid-month next due changed';
+end $$;
+
 rollback;

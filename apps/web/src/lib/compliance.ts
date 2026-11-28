@@ -1,4 +1,5 @@
 import type { AdStatus } from "@/lib/database.types";
+import { addMonths } from "@/lib/due/engine";
 
 export const AD_STATUS_LABEL: Record<AdStatus, string> = {
   open: "Open",
@@ -17,12 +18,13 @@ export function dueSoonDaysForKind(kind: string, fallback = DUE_SOON_DAYS): numb
   return kind === "vor" ? VOR_DUE_SOON_DAYS : fallback;
 }
 
-/** Add whole calendar months to an ISO date (YYYY-MM-DD), UTC. */
-export function addMonths(isoDate: string, months: number): string {
-  const d = new Date(isoDate + "T00:00:00Z");
-  d.setUTCMonth(d.getUTCMonth() + months);
-  return d.toISOString().slice(0, 10);
-}
+/**
+ * Add whole calendar months to an ISO date (YYYY-MM-DD), UTC: same day of month,
+ * clamped to month end (09 §3.2), so Aug 31 + 6 months is the end of February,
+ * never early March. One implementation, shared with the due engine and the SQL
+ * `record_ad_compliance` (migration 0124) and Kotlin `Dates.addMonths`.
+ */
+export { addMonths };
 
 export type NextDue = { next_due_date: string | null; next_due_hours: number | null };
 
