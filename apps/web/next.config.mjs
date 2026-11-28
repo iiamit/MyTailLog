@@ -13,6 +13,16 @@ const changelog = readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "
 const nextConfig = {
   reactStrictMode: true,
   env: { CHANGELOG_MD: changelog },
+  // The image optimizer (/_next/image) only serves our own static artwork: imported
+  // screenshots (emitted under /_next/static/media) and the store badges in
+  // public/brand. Without localPatterns it would fetch ANY same-origin path, so a
+  // record-room or API URL (/r/..., /api/...) could feed user-uploaded bytes to
+  // sharp. User page images are signed per user and never go through next/image.
+  // Covered by test/image-config.test.mjs.
+  images: {
+    localPatterns: [{ pathname: "/_next/static/media/**" }, { pathname: "/brand/**" }],
+    dangerouslyAllowSVG: false,
+  },
   // oidc-provider resolves token formats via `this.constructor.name`, which Next's
   // server-bundle minification mangles (breaks token issuance with a cryptic
   // "dynamic[...] is not a function"). Keep it external so it's required from
