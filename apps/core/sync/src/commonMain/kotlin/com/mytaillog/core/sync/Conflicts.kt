@@ -1,11 +1,15 @@
 package com.mytaillog.core.sync
 
+import com.mytaillog.core.domain.SyncColumns
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
-/** One field of a conflict: what the owner saw (base), what they set (mine), what the server holds (theirs). */
-data class FieldDiff(val field: String, val base: JsonElement?, val mine: JsonElement, val theirs: JsonElement?) {
+/**
+ * One field of a conflict: what the owner saw (base), what they set (mine), what the server holds (theirs).
+ * [theirsKnown]: the server row has this column, so "changed by them" is known rather than guessed.
+ */
+data class FieldDiff(val field: String, val base: JsonElement?, val mine: JsonElement, val theirs: JsonElement?, val theirsKnown: Boolean = theirs != null) {
     val changedByMe get() = !same(mine, base)
     val changedByThem get() = !same(theirs, base)
     /** Both changed it, to different values: "Keep both changes" is not offered. */
@@ -15,34 +19,62 @@ data class FieldDiff(val field: String, val base: JsonElement?, val mine: JsonEl
 private fun same(a: JsonElement?, b: JsonElement?) = (a ?: JsonNull) == (b ?: JsonNull)
 
 /**
- * The three-way diff behind M-SYS-01 (05 §6.6). Payload keys map to columns by snake_case, the
- * same rule as `mineFields` in apps/web/src/lib/sync/mutations.ts.
- * shortcut: the web's per-type COLUMN_ALIAS (`date` → `reading_date`, …) is not ported; those
- * fields show as changed-by-me only. Port the table when a screen shows those types' conflicts.
+ * The three-way diff behind M-SYS-01 (05 §6.6) and "Keep both changes" (09 §5.5). Payload keys map to columns as
+ * `mineFields` does in apps/web/src/lib/sync/mutations.ts: snake_case, except the per-type aliases in [SyncColumns]
+ * (`reading.update` date → reading_date, …), which are generated from packages/shared/fixtures/sync-columns.json.
+ * packages/shared/fixtures/sync-conflicts.json holds these rules to the server's (ConflictFixturesTest).
  */
 object Conflicts {
-    private val ID_KEY = Regex("(^id$|Id$|Ids$|_id$)")
-    private val NESTED = listOf("fields", "item", "record", "component")
+    private val ID_KEY = SyncColumns.ID_KEY
+    private val NESTED = SyncColumns.NESTED
     private fun snake(k: String) = k.replace(Regex("[A-Z]")) { "_" + it.value.lowercase() }
 
-    /** The row-shaped fields a payload sets, keyed by column. */
-    fun mine(payload: JsonObject): Map<String, JsonElement> {
-        val src = NESTED.firstNotNullOfOrNull { payload[it] as? JsonObject } ?: payload
-        return src.filterKeys { !ID_KEY.containsMatchIn(it) }.mapKeys { snake(it.key) }
+    /** The column a payload key writes on the target row; null when it lands on another row (mx.complete's entry fields). */
+    fun column(key: String, type: String?): String? {
+        val alias = type?.let { SyncColumns.COLUMN_ALIAS[it] } ?: emptyMap()
+        return if (key in alias) alias[key] else snake(key)
     }
 
-    fun diff(baseRow: JsonObject?, payload: JsonObject, serverRow: JsonObject?): List<FieldDiff> =
-        mine(payload).map { (col, v) -> FieldDiff(col, baseRow?.get(col), v, serverRow?.get(col)) }
+    private fun rowPart(payload: JsonObject) = NESTED.firstNotNullOfOrNull { payload[it] as? JsonObject } ?: payload
 
-    fun canKeepBoth(diffs: List<FieldDiff>) = diffs.none { it.clash }
+    /** The row-shaped fields a payload sets, keyed by column. */
+    fun mine(payload: JsonObject, type: String? = null): Map<String, JsonElement> = buildMap {
+        for ((k, v) in rowPart(payload)) {
+            if (ID_KEY.containsMatchIn(k)) continue
+            val col = column(k, type) ?: continue
+            put(col, v)
+        }
+    }
+
+    fun diff(baseRow: JsonObject?, payload: JsonObject, serverRow: JsonObject?, type: String? = null): List<FieldDiff> =
+        mine(payload, type).map { (col, v) -> FieldDiff(col, baseRow?.get(col), v, serverRow?.get(col), serverRow?.containsKey(col) == true) }
+
+    /** No field clashes, and every field the owner changed can be checked on the server row. */
+    fun canKeepBoth(diffs: List<FieldDiff>) = diffs.none { it.clash || (it.changedByMe && !it.theirsKnown) }
 
     /**
-     * "Keep both changes": re-submit only the fields the owner actually changed, so the
-     * other person's edits to the rest survive. Identity keys stay.
+     * "Keep both changes": re-submit only the fields the owner actually changed, so the other person's edits to the
+     * rest survive. Identity keys, and keys that land on another row, stay.
      */
-    fun onlyMine(payload: JsonObject, baseRow: JsonObject?): JsonObject {
+    fun onlyMine(payload: JsonObject, baseRow: JsonObject?, type: String? = null): JsonObject {
         val nestedKey = NESTED.firstOrNull { payload[it] is JsonObject }
-        fun keep(src: JsonObject) = JsonObject(src.filter { (k, v) -> ID_KEY.containsMatchIn(k) || !same(v, baseRow?.get(snake(k))) })
+        fun keep(src: JsonObject) = JsonObject(src.filter { (k, v) ->
+            if (ID_KEY.containsMatchIn(k)) return@filter true
+            val col = column(k, type)
+            col == null || !same(v, baseRow?.get(col))
+        })
         return if (nestedKey != null) JsonObject(payload + (nestedKey to keep(payload[nestedKey] as JsonObject))) else keep(payload)
     }
+
+    /**
+     * `baseFields` of a Keep both push: the base value of every row field it re-sends, keyed like the payload. The
+     * server refuses the push if any of those fields moved since (apps/web lib/sync/v2.ts keepBothHolds).
+     */
+    fun baseFields(payload: JsonObject, baseRow: JsonObject?, type: String? = null): JsonObject = JsonObject(buildMap {
+        for (k in rowPart(payload).keys) {
+            if (ID_KEY.containsMatchIn(k)) continue
+            val col = column(k, type) ?: continue
+            put(k, baseRow?.get(col) ?: JsonNull)
+        }
+    })
 }

@@ -11,6 +11,8 @@ import com.mytaillog.core.db.OUTBOX_DB
 import com.mytaillog.core.db.mirror.MirrorDatabase
 import com.mytaillog.core.db.outbox.OutboxDatabase
 import com.mytaillog.core.domain.Mutation
+import com.mytaillog.core.sync.Conflicts
+import com.mytaillog.core.sync.FieldDiff
 import com.mytaillog.core.sync.PushReport
 import com.mytaillog.core.sync.Resolution
 import com.mytaillog.core.sync.RowRef
@@ -83,12 +85,43 @@ class OfflineCore(dir: String, baseUrl: String) {
     }.toString()
 
     /** The conflict's three-way diff (05 §6.6) as [{field, base, mine, theirs, clash}]. */
-    fun diffJson(mutationId: String): String = buildJsonArray {
-        for (d in engine.diff(mutationId)) add(buildJsonObject {
+    fun diffJson(mutationId: String): String = diffsJson(engine.diff(mutationId)).toString()
+
+    /** Whether "Keep both changes" may be offered for this conflict (no clash, every changed field checkable; 09 §5.5). */
+    fun canKeepBoth(mutationId: String): Boolean = Conflicts.canKeepBoth(engine.diff(mutationId))
+
+    /**
+     * The conflict rules on one case, without the outbox: {diffs, canKeepBoth, keepBoth: {payload, baseFields} | null}.
+     * The XCTest suite runs packages/shared/fixtures/sync-conflicts.json through this, so the framework the app ships
+     * is held to the server's column aliases.
+     */
+    fun conflictCaseJson(type: String, payload: String, baseRow: String?, serverRow: String?): String {
+        val p = Json.parseToJsonElement(payload).jsonObject
+        val base = baseRow?.let { Json.parseToJsonElement(it).jsonObject }
+        val server = serverRow?.let { Json.parseToJsonElement(it).jsonObject }
+        val diffs = Conflicts.diff(base, p, server, type)
+        val ok = Conflicts.canKeepBoth(diffs)
+        return buildJsonObject {
+            put("diffs", diffsJson(diffs))
+            put("canKeepBoth", ok)
+            if (ok) {
+                val merged = Conflicts.onlyMine(p, base, type)
+                put("keepBoth", buildJsonObject { put("payload", merged); put("baseFields", Conflicts.baseFields(merged, base, type)) })
+            } else {
+                put("keepBoth", JsonNull)
+            }
+        }.toString()
+    }
+
+    private fun diffsJson(diffs: List<FieldDiff>) = buildJsonArray {
+        for (d in diffs) add(buildJsonObject {
             put("field", d.field); put("base", d.base ?: JsonNull); put("mine", d.mine); put("theirs", d.theirs ?: JsonNull)
-            put("clash", d.clash); put("changedByMe", d.changedByMe); put("changedByThem", d.changedByThem)
+            put("theirsKnown", d.theirsKnown); put("clash", d.clash); put("changedByMe", d.changedByMe); put("changedByThem", d.changedByThem)
         })
-    }.toString()
+    }
+
+    /** "Take theirs" reports waiting to close the server's conflict records. */
+    fun pendingConflictReports(): Long = engine.pendingConflictReports()
 
     fun activityJson(limit: Long): String = buildJsonArray {
         for (a in q.recentActivity(limit).executeAsList()) add(buildJsonObject {

@@ -1,0 +1,7 @@
+-- outbox.db v1 -> v2: offline "Take theirs" reports wait here for the next sync (COR-03).
+CREATE TABLE IF NOT EXISTS conflict_report (
+    mutation_id TEXT NOT NULL PRIMARY KEY,
+    resolution TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0
+);
