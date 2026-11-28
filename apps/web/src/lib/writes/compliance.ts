@@ -1,9 +1,10 @@
 import { insertRecords } from "./insert";
 import { writeRecord } from "./conditional";
-import type { AdCompliance, AdKind, AdReference, AdStatus } from "@/lib/database.types";
+import type { AdCatalog, AdCompliance, AdKind, AdReference, AdStatus } from "@/lib/database.types";
 import { computeNextDue } from "@/lib/compliance";
-import type { FaaAd } from "@/lib/faa/federalRegister";
-import { getADFromDRS } from "@/lib/faa/drs";
+import { getADByNumber, type FaaAd } from "@/lib/faa/federalRegister";
+import { getADFromDRS, type DrsAd } from "@/lib/faa/drs";
+import { adNumbersMatch, cleanAdNumber } from "@/lib/faa/adNumber";
 import { entryIsOnAircraft, FOREIGN_ENTRY, canEdit, isStale, type Db, type WriteCtx, type WriteResult } from "./entries";
 import { isIsoDate, validNumber } from "./meters";
 
@@ -239,11 +240,97 @@ export async function track(supabase: Db, ctx: WriteCtx, input: TrackInput): Pro
 }
 
 // ---------------------------------------------------------------------------
-// AD enrichment. The Federal Register lookup runs in the BROWSER — GPO's origin
-// 403s our datacenter egress IP, and the FR API is CORS-enabled — then hands the
-// result to saveAdReference. The DRS legacy fallback stays server-side
-// (drs.faa.gov doesn't block our egress). Both share the upsert+link.
+// AD enrichment. ad_reference is shared by every owner tracking an AD, so it is
+// written only by the server with the service role (0122): nothing the browser
+// sends reaches it. The browser's Federal Register lookup only says which AD
+// the owner picked; the text and links come from a source the server trusts:
+//   1. ad_catalog, the public catalog the weekly job fills from the Federal
+//      Register with the service role (0067);
+//   2. the Federal Register API, fetched by the server (GPO blocks production
+//      egress, so this mostly helps local and test hosts);
+//   3. FAA DRS, fetched by the server (pre-1994 ADs, and the fallback above).
+// When none of them answers, no reference is saved; the AD stays tracked.
 // ---------------------------------------------------------------------------
+
+type CatalogLite = Pick<AdCatalog, "ad_number" | "title" | "abstract" | "effective_date" | "fr_html_url" | "pdf_url" | "citation">;
+
+/** Where a verified AD reference comes from. Injectable so tests never touch the network or the service key. */
+export type ReferenceSources = {
+  /** The ad_catalog row for this AD number, or null. */
+  catalog: (adNumber: string) => Promise<CatalogLite | null>;
+  /** Server-side Federal Register lookup by AD number. Throws when the server can't reach it. */
+  federalRegister: (adNumber: string) => Promise<FaaAd | null>;
+  /** Server-side DRS lookup by AD number. Null on no match or any failure. */
+  drs: (adNumber: string) => Promise<DrsAd | null>;
+  /** The service-role client: the only role that may write ad_reference. */
+  writer: () => Promise<Db>;
+};
+
+const serviceWriter = async (): Promise<Db> => {
+  const { createServiceClient } = await import("@/lib/supabase/service");
+  return createServiceClient() as unknown as Db;
+};
+
+export const defaultReferenceSources: ReferenceSources = {
+  catalog: async (adNumber) => {
+    const { data } = await (await serviceWriter()).from("ad_catalog")
+      .select("ad_number, title, abstract, effective_date, fr_html_url, pdf_url, citation")
+      .eq("ad_number", adNumber).maybeSingle();
+    return (data as CatalogLite | null) ?? null;
+  },
+  federalRegister: (adNumber) => getADByNumber(adNumber),
+  drs: (adNumber) => getADFromDRS(adNumber),
+  writer: serviceWriter,
+};
+
+const UNVERIFIED = "Couldn't confirm this AD with the Federal Register or the FAA right now. It is still tracked; try the lookup again later.";
+
+/** The FR document number in a federalregister.gov page URL, or null. */
+export function frDocumentNumber(htmlUrl: string | null): string | null {
+  const m = /federalregister\.gov\/(?:documents\/\d{4}\/\d{2}\/\d{2}|d)\/(\d{4}-\d{3,6})(?:[/?#.]|$)/.exec(htmlUrl ?? "");
+  return m ? m[1] : null;
+}
+
+/**
+ * The ad_reference row for `reference`, built only from server-trusted sources
+ * (see above), or null when none of them knows the AD. `preferFederalRegister`
+ * is false on the DRS-only path (pre-1994 ADs the Federal Register never had).
+ */
+export async function verifiedReference(
+  reference: string,
+  sources: ReferenceSources,
+  preferFederalRegister = true,
+): Promise<Partial<AdReference> | null> {
+  const number = cleanAdNumber(reference);
+  if (!number) return null;
+  const now = new Date().toISOString();
+  if (preferFederalRegister) {
+    const cat = await sources.catalog(number).catch(() => null);
+    if (cat && adNumbersMatch(cat.ad_number, number)) {
+      return {
+        ad_number: cat.ad_number, source: "federal_register", fr_document_number: frDocumentNumber(cat.fr_html_url),
+        title: cat.title, abstract: cat.abstract, effective_date: cat.effective_date, fr_html_url: cat.fr_html_url,
+        pdf_url: cat.pdf_url, full_text_url: null, citation: cat.citation, rin: null, fetched_at: now,
+      };
+    }
+    const fr = await sources.federalRegister(number).catch(() => null);
+    if (fr?.adNumber && adNumbersMatch(fr.adNumber, number)) {
+      return {
+        ad_number: fr.adNumber, source: "federal_register", fr_document_number: fr.documentNumber || null,
+        title: fr.title, abstract: fr.abstract, effective_date: fr.effectiveOn, fr_html_url: fr.htmlUrl || null,
+        pdf_url: fr.pdfUrl, full_text_url: fr.fullTextUrl, citation: fr.citation, rin: fr.rin, fetched_at: now,
+      };
+    }
+  }
+  const drsAd = await sources.drs(number).catch(() => null);
+  if (drsAd && adNumbersMatch(drsAd.adNumber || number, number)) {
+    return {
+      ad_number: drsAd.adNumber || number, source: "drs", title: drsAd.title,
+      drs_url: drsAd.viewUrl, drs_doc_id: drsAd.docUniqueId, document_status: drsAd.status, fetched_at: now,
+    };
+  }
+  return null;
+}
 
 /** Confirm the compliance record is an AD owned by this aircraft. */
 async function loadAd(
@@ -261,15 +348,16 @@ async function loadAd(
   return { reference: loaded.row.reference, version: loaded.row.updated_at };
 }
 
-/** Upsert the resolved reference and link it to the compliance record. Returns row `{ found: true }`. */
+/** Write the verified reference with the service role, then link it to the compliance record as the caller. Returns row `{ found: true }`. */
 async function applyReference(
   supabase: Db,
   ctx: WriteCtx,
   complianceId: string,
   row: Partial<AdReference>,
   base: string,
+  sources: ReferenceSources,
 ): Promise<WriteResult> {
-  const { data: ref, error: refError } = await supabase
+  const { data: ref, error: refError } = await (await sources.writer())
     .from("ad_reference")
     .upsert(row, { onConflict: "ad_number" })
     .select("id")
@@ -284,32 +372,27 @@ async function applyReference(
 }
 
 /**
- * Save a Federal Register AD (looked up in the browser) as the official
- * reference for a compliance record: title, FR page, signed PDF, effective date.
+ * Link the official reference for a compliance record after the owner picked a
+ * Federal Register result in the browser. The browser copy only names the AD:
+ * it must be the AD this record tracks, and the saved text comes from
+ * {@link verifiedReference}, never from the request.
  */
 export async function saveAdReference(
   supabase: Db,
   ctx: WriteCtx,
-  input: { complianceId: string; ad: FaaAd },
+  input: { complianceId: string; ad: Pick<FaaAd, "adNumber"> & Partial<FaaAd> },
   base?: string,
+  sources: ReferenceSources = defaultReferenceSources,
 ): Promise<WriteResult> {
   const rec = await loadAd(supabase, ctx, input.complianceId, base);
   if ("status" in rec) return rec;
-  const ad = input.ad;
-  return applyReference(supabase, ctx, input.complianceId, {
-    ad_number: ad.adNumber ?? rec.reference,
-    source: "federal_register",
-    fr_document_number: ad.documentNumber,
-    title: ad.title,
-    abstract: ad.abstract,
-    effective_date: ad.effectiveOn,
-    fr_html_url: ad.htmlUrl,
-    pdf_url: ad.pdfUrl,
-    full_text_url: ad.fullTextUrl,
-    citation: ad.citation,
-    rin: ad.rin,
-    fetched_at: new Date().toISOString(),
-  }, rec.version);
+  const picked = input.ad?.adNumber;
+  if (picked && !adNumbersMatch(cleanAdNumber(picked), cleanAdNumber(rec.reference))) {
+    return { status: "error", message: "That Federal Register rule is for a different AD.", httpStatus: 400 };
+  }
+  const row = await verifiedReference(rec.reference, sources);
+  if (!row) return { status: "error", message: UNVERIFIED, httpStatus: 503 };
+  return applyReference(supabase, ctx, input.complianceId, row, rec.version, sources);
 }
 
 /**
@@ -322,18 +405,11 @@ export async function enrichViaDRS(
   ctx: WriteCtx,
   input: { complianceId: string },
   base?: string,
+  sources: ReferenceSources = defaultReferenceSources,
 ): Promise<WriteResult> {
   const rec = await loadAd(supabase, ctx, input.complianceId, base);
   if ("status" in rec) return rec;
-  const drsAd = await getADFromDRS(rec.reference);
-  if (!drsAd) return { status: "ok", row: { found: false } };
-  return applyReference(supabase, ctx, input.complianceId, {
-    ad_number: drsAd.adNumber || rec.reference,
-    source: "drs",
-    title: drsAd.title,
-    drs_url: drsAd.viewUrl,
-    drs_doc_id: drsAd.docUniqueId,
-    document_status: drsAd.status,
-    fetched_at: new Date().toISOString(),
-  }, rec.version);
+  const row = await verifiedReference(rec.reference, sources, false);
+  if (!row) return { status: "ok", row: { found: false } };
+  return applyReference(supabase, ctx, input.complianceId, row, rec.version, sources);
 }
