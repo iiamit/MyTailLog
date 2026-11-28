@@ -18,14 +18,14 @@ export type RoomFlags = Pick<
   | "include_reporters" | "include_gaps_note" | "label"
 >;
 
+/** Gap statuses that carry the owner's explanation; without the gaps note they read as a plain open gap. */
+const EXPLAINED = new Set(["asked_previous_owner", "no_pages_exist"]);
+
 /**
  * The share input cut down to what this room may show. Entries, pages, books and gaps of unselected logbooks are
  * dropped; an AD keeps its compliance status but not a proof entry from an unselected book. Without the gaps note,
  * the owner's explanation of each gap (status and note) is removed, so it can't reach the map or the dossier.
  */
-/** Gap statuses that carry the owner's explanation; without the gaps note they read as a plain open gap. */
-const EXPLAINED = new Set(["asked_previous_owner", "no_pages_exist"]);
-
 export function scopeShareToRoom(s: ShareInput, room: Pick<RoomFlags, "logbook_ids" | "include_gaps_note">): ShareInput {
   const books = new Set(room.logbook_ids);
   const entries = s.input.log_entry ?? [];
