@@ -1,5 +1,5 @@
 import { ownerJson } from "@/lib/owner/body";
-import sharp from "sharp";
+import { decodeImage, withImageSlot } from "@/lib/images/guard";
 import { checkOilProposal } from "@/lib/owner/oilProposal";
 import { NextResponse } from "next/server";
 import { ownerAccess, ownerError } from "@/lib/owner/access";
@@ -77,7 +77,7 @@ export async function POST(
     ) {
       const blob = await getBlob(source.storage_path, id);
       if (!blob) throw new Error("Original is unavailable. Try again shortly.");
-      const bytes = await sharp(blob.data, { limitInputPixels: 80_000_000 })
+      const bytes = await withImageSlot(() => decodeImage(blob.data)
         .rotate()
         .resize({
           width: 2400,
@@ -86,7 +86,7 @@ export async function POST(
           withoutEnlargement: true,
         })
         .jpeg({ quality: 88 })
-        .toBuffer();
+        .toBuffer());
       const staged = (await stagePage(a.supabase, id, item, 1, bytes)) as {
         updated_at: string;
       };

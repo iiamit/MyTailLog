@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import sharp from "sharp";
+import { assertImageBytes, decodeImage, IMAGE_MIME, withImageSlot } from "@/lib/images/guard";
 import { dHash } from "@/lib/v2/capture";
 import { getBlob, putBlob } from "@/lib/storage";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -26,9 +26,11 @@ export async function verifyOriginal(bytes: Buffer, mime: string) {
     if (!bytes.subarray(0, 8).toString().startsWith("%PDF-"))
       throw new Error("This file is not a PDF.");
   } else {
-    const m = await sharp(bytes, { limitInputPixels: 80_000_000 }).metadata();
-    if (!m.width || !m.height || m.format !== mime.slice(6))
-      throw new Error("This image could not be read.");
+    // The magic-byte gate decides the format before any decoder sees the bytes (SEC-04).
+    const { format } = assertImageBytes(bytes);
+    if (IMAGE_MIME[format] !== mime) throw new Error("This file's contents don't match its type.");
+    const m = await withImageSlot(() => decodeImage(bytes).metadata());
+    if (!m.width || !m.height) throw new Error("This image could not be read.");
   }
 }
 export async function putIdentical(
@@ -63,18 +65,18 @@ export async function stagePage(
     bytes.length > 12 * 1024 * 1024
   )
     throw new Error("Upload a page numbered 1 to 500, at most 12 MB.");
-  const metadata = await sharp(bytes, {
-    limitInputPixels: 40_000_000,
-  }).metadata();
-  if (metadata.format !== "jpeg")
+  try {
+    assertImageBytes(bytes, ["jpeg"]);
+  } catch {
     throw new Error("Rendered pages must be JPEG.");
+  }
   const path = `${aircraft}/inbox/${item}/page-${index}.jpg`;
   await putIdentical(path, bytes, "image/jpeg", aircraft);
-  const gray = await sharp(bytes)
+  const gray = await withImageSlot(() => decodeImage(bytes, ["jpeg"])
     .resize(9, 8, { fit: "fill" })
     .greyscale()
     .raw()
-    .toBuffer();
+    .toBuffer());
   const page = {
     imagePhash: dHash(gray),
     index,
