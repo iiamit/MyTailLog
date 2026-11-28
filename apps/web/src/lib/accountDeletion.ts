@@ -41,7 +41,12 @@ const STORED_FILES: StorageCols[] = [
   { table: "aircraft_inbox", cols: ["storage_path", "rendered_pages"] },
 ];
 
-async function storedPaths(svc: Svc, aircraftIds: string[]): Promise<string[]> {
+/**
+ * Every stored file the rows of these aircraft point at: page scans and
+ * thumbnails, documents, squawk photos, meter photos and private inbox
+ * originals with their rendered pages. Shared by account and aircraft deletion.
+ */
+export async function storedPaths(svc: Svc, aircraftIds: string[]): Promise<string[]> {
   const paths: string[] = [];
   for (const { table, cols } of STORED_FILES) {
     for (let start = 0; ; start += 500) {
@@ -74,6 +79,35 @@ async function storedPaths(svc: Svc, aircraftIds: string[]): Promise<string[]> {
     }
   }
   return paths;
+}
+
+/**
+ * Delete one aircraft and every file stored for it. Call only after checking
+ * the caller owns it; `db` must be able to read all its rows (the owner's own
+ * client can, inbox items included). Files are collected first, the row is
+ * deleted (its cascades drop every child record), then the files go: by exact
+ * path, then everything left under the aircraft's prefix. If the row delete
+ * fails, nothing is removed from storage.
+ */
+export async function deleteAircraftAndFiles(
+  db: Svc,
+  aircraftId: string,
+  storage: {
+    removeBlobs: (paths: string[], aircraftIds: string[]) => Promise<void>;
+    removePrefix: (aircraftId: string) => Promise<void>;
+  },
+): Promise<{ ok: true } | { error: string }> {
+  let paths: string[];
+  try {
+    paths = await storedPaths(db, [aircraftId]);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  const { error } = await db.from("aircraft").delete().eq("id", aircraftId);
+  if (error) return { error: error.message };
+  await storage.removeBlobs(paths, [aircraftId]);
+  await storage.removePrefix(aircraftId);
+  return { ok: true };
 }
 
 /**
