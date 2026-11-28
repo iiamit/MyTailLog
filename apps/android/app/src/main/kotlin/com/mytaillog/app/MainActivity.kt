@@ -1,14 +1,17 @@
 package com.mytaillog.app
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.KeyboardShortcutInfo
 import android.view.Menu
+import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -23,6 +26,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -43,6 +47,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mytaillog.design.MyTailLogTheme
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     /** An OAuth return or email link (05 §8.4) waiting for the sign-in screen. */
@@ -174,6 +179,22 @@ private fun AppRoot(
             LaunchedEffect(sync.lastSync) { if (sync.lastSync != openedAt) books.refresh() }
             // This device gets reminders once signed in; the permission is asked in Reminders, not at launch (05 §10.2).
             LaunchedEffect(user.id) { Push.register(context.applicationContext, app.notifyApi) }
+            // The account's time zone is this phone's (14-decisions.md K4): at sign-in, on each launch, on return to the
+            // foreground if it moved, and at once when the system zone changes while the app is open.
+            LaunchedEffect(user.id) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { app.timeZone.sync(user.id, ZoneId.systemDefault().id) }
+            }
+            DisposableEffect(user.id) {
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(c: Context, intent: Intent) {
+                        // Intent.EXTRA_TIMEZONE ("time-zone") is public from API 30; the system sends it on 29 too.
+                        val zone = intent.getStringExtra("time-zone") ?: ZoneId.systemDefault().id
+                        app.scope.launch { app.timeZone.sync(user.id, zone) }
+                    }
+                }
+                ContextCompat.registerReceiver(context, receiver, IntentFilter(Intent.ACTION_TIMEZONE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+                onDispose { context.unregisterReceiver(receiver) }
+            }
             // Widgets and the launcher's aircraft shortcut follow the aircraft Status has open (05 §11.2, §13.3).
             LaunchedEffect(ui.current, ui.snapshot) {
                 val a = ui.current?.aircraft ?: return@LaunchedEffect
@@ -187,6 +208,7 @@ private fun AppRoot(
                 scope.launch {
                     Push.unregister(context.applicationContext, app.notifyApi) // with the session, before it goes (05 §8.6)
                     account.signOut()
+                    app.timeZone.forget()
                     app.forget(user.id)
                     clearGoogleChoice(context)
                 }
