@@ -91,7 +91,7 @@ async function main() {
   const tally = report.reduce<Record<string, number>>((t, r) => ({ ...t, [r.outcome]: (t[r.outcome] ?? 0) + 1 }), {});
   const out = `reencode-report-${host}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
   writeFileSync(out, JSON.stringify({ host, apply, tally, rows: report }, null, 2));
-  console.log(`${apply ? "Applied" : "Dry run"} on ${host}:`, tally, `\nReport: ${out}`);
+  console.log(`${apply ? "Applied" : "Dry run"} on ${host}: ${JSON.stringify(tally)}\nReport: ${out}`);
   if (report.some((r) => r.outcome === "write_failed")) process.exit(2);
 }
 
