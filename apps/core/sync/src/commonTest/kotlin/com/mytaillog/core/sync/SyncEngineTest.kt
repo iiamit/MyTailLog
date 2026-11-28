@@ -325,7 +325,7 @@ class SyncEngineTest {
     private fun aircraft(id: String, tail: String) = obj("id" to id, "tail_number" to tail, "updated_at" to "t")
     private fun row(id: String, aircraft: String) = obj("id" to id, "aircraft_id" to aircraft, "updated_at" to "t")
     private fun up(table: String, row: JsonObject, seq: Long) = SyncChange(table, (row["id"] as JsonPrimitive).content, SyncChange.Op.Upsert, seq, row)
-    private fun error(rig: Rig, id: String) = rig.outbox.outboxQueries.byId(id).executeAsOne().error
+    private fun refusal(rig: Rig, id: String) = rig.outbox.outboxQueries.byId(id).executeAsOne().error
 
     /** A phone that has synced N734DM (a1) and N4321J (a2) to cursor 50, with a component kept as an unknown row. */
     private fun syncedWithTwo(): Rig {
@@ -387,7 +387,7 @@ class SyncEngineTest {
         assertEquals(null, rig.mirror.raw("component", "c2"), "unknown rows of the aircraft go too")
         assertTrue(rig.mirror.raw("component", "c1") != null)
         assertEquals("refused", rig.status("theirs"))
-        assertEquals("You no longer have access to N4321J. These changes can't be uploaded.", error(rig, "theirs"))
+        assertEquals("You no longer have access to N4321J. These changes can't be uploaded.", refusal(rig, "theirs"))
         assertEquals(listOf("mine"), rig.api.batches.flatten().map { it.id }, "nothing is sent for the lost aircraft")
         val file = rig.outbox.outboxQueries.fileById("f2").executeAsOne()
         assertEquals("You no longer have access to N4321J. These changes can't be uploaded.", file.error)
