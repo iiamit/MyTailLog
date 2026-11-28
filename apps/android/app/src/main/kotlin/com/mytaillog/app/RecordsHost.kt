@@ -100,7 +100,8 @@ object Routes {
     const val OIL = "aircraft/oil"
     const val DETAILS = "aircraft/details"
     const val DOC = "docs/doc/{id}"
-    const val DOCUMENT_INBOX = "aircraft/inbox"
+    /** Not "aircraft/inbox": that is the Notifications inbox (NotifyScreens.kt INBOX) in the same Aircraft graph. */
+    const val DOCUMENT_INBOX = "aircraft/document-inbox"
     const val ENGINE_HISTORY = "aircraft/enginehistory"
     const val EXPENSES = "aircraft/expenses"
     const val ANNUAL_PACKET = "aircraft/annualpacket"
@@ -129,7 +130,7 @@ fun RecordsRoute(recs: Recs, route: String) {
         "aircraft/oil" -> OilScreen(recs)
         "aircraft/details" -> DetailsScreen(recs)
         "docs/doc" -> DocViewer(recs, arg)
-        "aircraft/inbox" -> DocumentInboxScreen(recs)
+        "aircraft/document-inbox" -> DocumentInboxScreen(recs)
         "aircraft/enginehistory" -> EngineHistoryScreen(recs)
         "aircraft/expenses" -> ExpensesScreen(recs)
         "aircraft/annualpacket" -> AnnualPacketScreen(recs)
