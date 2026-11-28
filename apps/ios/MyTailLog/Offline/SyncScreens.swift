@@ -70,7 +70,7 @@ struct SyncBars: View {
     static func plural(_ n: Int, _ word: String) -> String { n == 1 ? "1 \(word)" : "\(n) \(word)s" }
 
     /// "You no longer have access to N4321J." (07 F18, 09 access changes); nil when no access ended.
-    static func accessNotice(_ tails: [String]) -> String? {
+    nonisolated static func accessNotice(_ tails: [String]) -> String? {
         guard let last = tails.last else { return nil }
         if tails.count == 1 { return "You no longer have access to \(last)." }
         return "You no longer have access to \(tails.dropLast().joined(separator: ", ")) and \(last)."

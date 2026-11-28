@@ -184,7 +184,12 @@ struct OfflineStoreTests {
             let out = s.conflictCase(type: type, payload: try #require(try text(input["payload"])),
                                      baseRow: try text(input["baseRow"]), serverRow: try text(input["serverRow"]))
             let got = try #require(JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any])
-            #expect((got["diffs"] as? NSArray) == (expected["diffs"] as? NSArray), "\(name): diffs")
+            // Re-encoding the payload here doesn't keep key order, so the diffs are compared by field.
+            func byField(_ v: Any?) -> [String: NSDictionary] {
+                Dictionary(uniqueKeysWithValues: ((v as? [NSDictionary]) ?? []).map { ($0["field"] as? String ?? "", $0) })
+            }
+            #expect(byField(got["diffs"]) == byField(expected["diffs"]), "\(name): diffs")
+            #expect((got["diffs"] as? [Any])?.count == (expected["diffs"] as? [Any])?.count, "\(name): diff count")
             #expect((got["canKeepBoth"] as? Bool) == (expected["canKeepBoth"] as? Bool), "\(name): canKeepBoth")
             if let want = expected["keepBoth"] as? [String: Any] {
                 let kb = try #require(got["keepBoth"] as? [String: Any], "\(name): keep both offered")
