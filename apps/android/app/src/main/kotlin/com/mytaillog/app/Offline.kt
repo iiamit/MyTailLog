@@ -47,6 +47,8 @@ data class SyncState(
     val lastSync: Long? = null,
     /** Bumps on every outbox change, so open screens re-read it. */
     val version: Long = 0,
+    /** Tail numbers whose access ended at the last sync: "You no longer have access to N4321J.", shown until M-SYS-01 is opened. */
+    val lostAccess: List<String> = emptyList(),
 )
 
 /** One captured page waiting on this phone (a `file_job` of kind page, 05 §7.2). */
@@ -126,6 +128,14 @@ class OfflineStore(
 
     fun setOnline(online: Boolean) = state.update { it.copy(online = online) }
 
+    /** Access to these aircraft ended (share removed, transferred away, deleted): the core dropped them from the mirror. */
+    private fun noteLostAccess(tails: List<String>) {
+        if (tails.isNotEmpty()) state.update { it.copy(lostAccess = (it.lostAccess + tails).distinct()) }
+    }
+
+    /** The owner has seen the access notice (M-SYS-01 lists the refused changes with the same words). */
+    fun dismissAccessNotice() = state.update { it.copy(lostAccess = emptyList()) }
+
     fun refresh() {
         if (closed) return
         val s = engine.summary()
@@ -149,8 +159,9 @@ class OfflineStore(
         try {
             retry = uploadPages()
             var r = engine.sync()
+            noteLostAccess(r.lostAccess)
             // A squawk photo needs its squawk on the server, so files go after the first push; their rows after them.
-            if (!r.offline) uploadRecordFiles().let { (sent, left) -> retry = retry || left; if (sent) r = engine.sync() }
+            if (!r.offline) uploadRecordFiles().let { (sent, left) -> retry = retry || left; if (sent) { r = engine.sync(); noteLostAccess(r.lostAccess) } }
             retry = retry || r.offline
             if (!r.offline) {
                 val t = now()

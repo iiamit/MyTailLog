@@ -144,6 +144,9 @@ class CaptureLogicTest {
         assertEquals("2 pages on this phone. They upload when you have signal.", offlineBarText(base.copy(online = false, pages = 2)))
         assertEquals("Uploading 1 of 2", offlineBarText(base.copy(uploading = 0 to 2, pages = 2)))
         assertEquals("3 changes and 2 pages on this phone.", summaryLine(3, 2))
+        assertNull(accessNoticeText(emptyList()))
+        assertEquals("You no longer have access to N4321J.", accessNoticeText(listOf("N4321J")))
+        assertEquals("You no longer have access to N4321J, N55BY and N734DM.", accessNoticeText(listOf("N4321J", "N55BY", "N734DM")))
         assertEquals("Pages are read when you have signal.", allowanceLine(Allowance(31, 50, false, false), online = false))
         assertEquals(
             "Reading allowance today: 31 of 50 pages used, shared by your aircraft. Pages past it wait for tomorrow.",

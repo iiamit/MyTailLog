@@ -18,6 +18,9 @@ final class OfflineStore {
     private(set) var lastSyncAt: Date?
     /// Bumped after each pull that applied changes, and after local writes.
     private(set) var revision = 0
+    /// Tail numbers whose access ended at a sync (share removed, transferred away, deleted): "You no longer have access
+    /// to N4321J." in the alarm bar until M-SYS-01 is opened. The core already dropped them from the mirror.
+    private(set) var lostAccess: [String] = []
 
     /// Debug transport switch for the airplane-mode scripts in the simulator (07 B-OFFLINE): launch with
     /// `-MTLForceOffline YES` and nothing reaches the network; flip it from M-SYS-01 in Debug builds.
@@ -154,6 +157,21 @@ final class OfflineStore {
     var hasPulled: Bool { !closed && core.cursor() > 0 }
 
     func diff(_ id: String) -> [FieldDiffRow] { closed ? [] : decode(core.diffJson(mutationId: id)) ?? [] }
+
+    /// Whether "Keep both changes" may be offered: the core's rule, with the server's column aliases (09 §5.5).
+    func canKeepBoth(_ id: String) -> Bool { !closed && core.canKeepBoth(mutationId: id) }
+
+    /// The core's conflict rules on one case, as JSON (tests hold them to packages/shared/fixtures/sync-conflicts.json).
+    func conflictCase(type: String, payload: String, baseRow: String?, serverRow: String?) -> String {
+        core.conflictCaseJson(type: type, payload: payload, baseRow: baseRow, serverRow: serverRow)
+    }
+
+    func dismissAccessNotice() { lostAccess = [] }
+
+    private func noteLostAccess(_ report: PushReport) {
+        let tails = report.lostAccess.filter { !lostAccess.contains($0) }
+        if !tails.isEmpty { lostAccess += tails }
+    }
 
     private func decode<T: Decodable>(_ s: String) -> T? { try? JSONDecoder().decode(T.self, from: Data(s.utf8)) }
 
@@ -364,11 +382,16 @@ final class OfflineStore {
             var report = try await core.sync()
             guard !closed, !Task.isCancelled else { return false }
             reload()
+            noteLostAccess(report)
+            // Aircraft that left or joined the mirror (09 access changes) move no cursor, so screens are told here.
+            var accessChanged = !report.lostAccess.isEmpty || report.gainedAccess > 0
             // A squawk that just landed lets its photos go up; their rows then follow in a second push.
             if !recordFiles.isEmpty, await uploader?.drain() == true, !closed {
                 report = try await core.sync()
                 guard !closed, !Task.isCancelled else { return false }
                 reload()
+                noteLostAccess(report)
+                accessChanged = accessChanged || !report.lostAccess.isEmpty || report.gainedAccess > 0
             }
             settleFiles()
             failed = false
@@ -376,7 +399,7 @@ final class OfflineStore {
                 lastSyncAt = Date()
                 UserDefaults.standard.set(lastSyncAt, forKey: "lastSync.\(userId)")
             }
-            if core.cursor() != before || report.ok > 0 || report.conflicts > 0 || report.refused > 0 { revision += 1 }
+            if core.cursor() != before || report.ok > 0 || report.conflicts > 0 || report.refused > 0 || accessChanged { revision += 1 }
             return !report.offline && items.isEmpty && files.isEmpty && !Task.isCancelled
         } catch {
             reload()

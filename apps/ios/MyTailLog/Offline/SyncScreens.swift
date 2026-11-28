@@ -33,13 +33,14 @@ struct SyncBars: View {
 
     var body: some View {
         if let offline, let text = Self.text(offline) {
-            let conflict = !offline.conflicts.isEmpty
+            // An ended share shows once in the alarm bar, until M-SYS-01 is opened.
+            let conflict = !offline.conflicts.isEmpty || !offline.lostAccess.isEmpty
             NavigationLink(value: SyncRoute.waiting) {
                 HStack(spacing: Tokens.Space.s2) {
                     if !conflict { Icon(offline.isOffline ? "wifi-off" : "cloud-upload", size: 16) }
                     Text(text).dFont(.small, weight: 600).lineLimit(2)
                     Spacer(minLength: 0)
-                    if conflict { Text("Compare").dFont(.small, weight: 700).underline() }
+                    if !offline.conflicts.isEmpty { Text("Compare").dFont(.small, weight: 700).underline() }
                 }
                 .foregroundStyle(conflict ? Tokens.Colors.onAlarmBg : Tokens.Colors.onCover)
                 .padding(.horizontal, Tokens.Space.s4)
@@ -54,6 +55,7 @@ struct SyncBars: View {
     static func text(_ s: OfflineStore) -> String? {
         let c = s.conflicts.count
         if c > 0 { return c == 1 ? "1 change needs you to decide." : "\(c) changes need you to decide." }
+        if let notice = accessNotice(s.lostAccess) { return notice }
         let changes = s.waiting.filter { $0.type != "page.register" && $0.type != "batch.create" }.count + s.heldDocuments.count
         let pages = s.heldPages.count
         if s.isOffline {
@@ -66,6 +68,13 @@ struct SyncBars: View {
     }
 
     static func plural(_ n: Int, _ word: String) -> String { n == 1 ? "1 \(word)" : "\(n) \(word)s" }
+
+    /// "You no longer have access to N4321J." (07 F18, 09 access changes); nil when no access ended.
+    static func accessNotice(_ tails: [String]) -> String? {
+        guard let last = tails.last else { return nil }
+        if tails.count == 1 { return "You no longer have access to \(last)." }
+        return "You no longer have access to \(tails.dropLast().joined(separator: ", ")) and \(last)."
+    }
 }
 
 /// M-SYS-01 Waiting to upload, with conflicts: everything not yet on the server, refusals with their reason, and
@@ -110,6 +119,8 @@ struct WaitingScreen: View {
                 #endif
             }
         }
+        // The access notice was shown once in the bar; the refused changes here carry the same words.
+        .onAppear { offline.dismissAccessNotice() }
         .overlay(alignment: .bottom) {
             if let toast {
                 Text(toast).dFont(.small, weight: 600).foregroundStyle(Tokens.Colors.leaf)
@@ -227,7 +238,8 @@ private struct ConflictCard: View {
     var body: some View {
         let diffs = offline.diff(item.id)
         let theirsDeleted = diffs.allSatisfy { $0.theirs == .null } && !diffs.isEmpty
-        let disjoint = !diffs.contains(where: \.clash) && diffs.contains(where: \.changedByThem)
+        // The core decides (aliased columns included, 09 §5.5); the server re-checks the merge on push.
+        let disjoint = offline.canKeepBoth(item.id) && diffs.contains(where: \.changedByThem)
         VStack(alignment: .leading, spacing: Tokens.Space.s3) {
             Text(item.label).dFont(.bodyStrong)
             Text(theirsDeleted ? "Someone deleted this while your phone was offline. Your change can't be added to it."
