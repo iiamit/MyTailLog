@@ -37,6 +37,27 @@ Without the reader job, pages upload and then wait in "Waiting to be read" forev
 
 Two more jobs run on GitHub Actions and need `CRON_SECRET` as a repository secret: the ADS-B sweep (`.github/workflows/adsb-sweep.yml`, calls `/api/cron/adsb`; OpenSky blocks Google Cloud egress, so it can't run from Cloud Run) and onboarding email (`.github/workflows/onboarding-emails.yml`, `/api/cron/onboarding`).
 
+## Onboarding email exclusions
+
+`ONBOARDING_EXCLUDE_EMAILS` keeps real people who aren't customers (the team, partners, your own test accounts) out of the onboarding emails. It's a comma-separated list, empty by default. An entry that starts with `@` excludes a whole domain and its subdomains; any other entry excludes that exact address. Matching ignores case and spaces. For example: `you@yourdomain.example, partner@club.example, @yourdomain.example`.
+
+The code already skips admins (in SQL), `@mytaillog.com`, `@example.com`, `@localhost`, common Gmail typos, and local parts with `test`, `demo`, `e2e` or `qa` (`apps/web/src/lib/onboardingEmails.ts`). Anything personal belongs in this variable, not in the source: the repository is public.
+
+Keep the list out of git as well. Store it as an App Hosting secret, then reference it from `apphosting.yaml` (or `apphosting.mfb_test.yaml`) by name only:
+
+```sh
+firebase apphosting:secrets:set ONBOARDING_EXCLUDE_EMAILS --project <project-id>
+```
+
+```yaml
+  - variable: ONBOARDING_EXCLUDE_EMAILS
+    secret: ONBOARDING_EXCLUDE_EMAILS
+    availability:
+      - RUNTIME
+```
+
+Create the secret before adding the reference, because a deploy that references a missing secret fails. Set it before the next onboarding run (`.github/workflows/onboarding-emails.yml`, started by hand). Without it, only the generic rules above apply.
+
 ## App links: `assetlinks.json` and the AASA
 
 Both are served by the web app as static routes, so they deploy with it:
