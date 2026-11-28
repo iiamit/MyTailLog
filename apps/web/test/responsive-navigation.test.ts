@@ -14,7 +14,7 @@ const context: AircraftShellContext = {
   airframe: null, currentHours: null, bridge: null, annun: null,
   badges: { status: 2, review: 3, equipment: 1 },
 };
-const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {}, bfcacheId: "test" };
 function render(path: string, aircraft?: AircraftShellContext) {
   return renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: router },
     createElement(PathnameContext.Provider, { value: path }, aircraft
