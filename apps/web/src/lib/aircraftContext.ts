@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { getAircraftRole, canEditRole } from "@/lib/access";
 import { buildStatusItems, summarizeStatusItems } from "@/lib/status";
-import { toReadings, currentMetersFrom } from "@/lib/aircraftHours";
+import { toReadings, currentMetersFrom, pageAll, ENTRY_READING_COLUMNS, HOURS_READING_COLUMNS } from "@/lib/aircraftHours";
 import { type Meter, type MeterReset, type TachBridge } from "@/lib/hobbsTach";
 
 /**
@@ -56,11 +56,9 @@ export async function getAircraftShellContext(
     // `source` and `hours_reviewed_at` are NOT optional extras: toReadings() uses
     // source to mark ADS-B estimates, and without that flag an estimate competes
     // with a real reading as an equal.
-    supabase.from("log_entry").select("id, hobbs, tach, airframe, entry_date, hours_reviewed_at, authored_superseded_by").eq("aircraft_id", id),
-    supabase
-      .from("hours_reading")
-      .select("id, hobbs, tach, airframe, reading_date, hours_reviewed_at, source")
-      .eq("aircraft_id", id),
+    // Paged past the 1,000-row response cap; trust columns feed the unconfirmed gate.
+    pageAll((from, to) => supabase.from("log_entry").select(ENTRY_READING_COLUMNS).eq("aircraft_id", id).order("id").range(from, to)),
+    pageAll((from, to) => supabase.from("hours_reading").select(HOURS_READING_COLUMNS).eq("aircraft_id", id).order("id").range(from, to)),
     supabase.from("maintenance_item").select("*").eq("aircraft_id", id),
     supabase
       .from("ad_compliance")

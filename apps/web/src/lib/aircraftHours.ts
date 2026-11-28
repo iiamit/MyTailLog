@@ -45,6 +45,10 @@ export type EntryRowLite = {
   airframe: number | null;
   hours_reviewed_at: string | null;
   authored_superseded_by?: string | null;
+  // 09 §3.1 the unconfirmed gate: an AI-read entry the owner hasn't confirmed,
+  // or one replaced by a corrected entry, is not a meter reading.
+  trust: string | null;
+  replaced_by_entry_id: string | null;
 };
 export type HoursRowLite = {
   id: string;
@@ -70,7 +74,7 @@ export function toReadings(
 ): Reading[] {
   const out: Reading[] = [];
   for (const r of entries)
-    if (!r.authored_superseded_by)
+    if (!r.authored_superseded_by && r.trust !== "ai_read" && !r.replaced_by_entry_id)
       out.push({ id: r.id, source: "entry", date: r.entry_date, hobbs: r.hobbs, tach: r.tach, airframe: r.airframe, reviewedAt: r.hours_reviewed_at });
   for (const r of readings)
     // `*_estimate` sources are values we inferred, not meter reads — flagged so
@@ -89,6 +93,29 @@ export function toReadings(
   return out; // RAW — forecast consumers normalize; anomaly detection needs the raw hobbs==tach.
 }
 
+/** PostgREST caps a response (max-rows, 1,000 by default): page through instead. */
+export const PAGE_ROWS = 1000;
+
+/**
+ * Every row of a query, PAGE_ROWS at a time. `page(from, to)` must apply a
+ * stable order (e.g. by id) and `.range(from, to)`. The first error stops it.
+ */
+export async function pageAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const out: T[] = [];
+  for (let start = 0; ; start += PAGE_ROWS) {
+    const { data, error } = await page(start, start + PAGE_ROWS - 1);
+    if (error) return { data: out, error };
+    out.push(...(data ?? []));
+    if (!data || data.length < PAGE_ROWS) return { data: out, error: null };
+  }
+}
+
+/** The log_entry columns toReadings needs, including the trust gate's. */
+export const ENTRY_READING_COLUMNS = "id, entry_date, hobbs, tach, airframe, hours_reviewed_at, authored_superseded_by, trust, replaced_by_entry_id";
+export const HOURS_READING_COLUMNS = "id, reading_date, hobbs, tach, airframe, hours_reviewed_at, source";
+
 /**
  * All meter readings for an aircraft — log entries, synced hours_reading rows
  * (MyFlightBook, etc.), and the enrollment readings as an oldest-origin anchor.
@@ -101,11 +128,13 @@ async function fetchReadings(
   enrollment?: Enrollment,
 ): Promise<Reading[]> {
   const [{ data: entries, error: entryError }, { data: readings, error: readingError }] = await Promise.all([
-    supabase.from("log_entry").select("id, entry_date, hobbs, tach, airframe, hours_reviewed_at, authored_superseded_by").eq("aircraft_id", aircraftId),
-    supabase.from("hours_reading").select("id, reading_date, hobbs, tach, airframe, hours_reviewed_at, source").eq("aircraft_id", aircraftId),
+    pageAll<EntryRowLite>((from, to) =>
+      supabase.from("log_entry").select(ENTRY_READING_COLUMNS).eq("aircraft_id", aircraftId).order("id").range(from, to)),
+    pageAll<HoursRowLite>((from, to) =>
+      supabase.from("hours_reading").select(HOURS_READING_COLUMNS).eq("aircraft_id", aircraftId).order("id").range(from, to)),
   ]);
   if (entryError || readingError) throw new Error("Could not load aircraft readings. Try again.");
-  return toReadings(entries ?? [], readings ?? [], enrollment);
+  return toReadings(entries, readings, enrollment);
 }
 
 /** Declared meter replacements, oldest first. Usually empty. */

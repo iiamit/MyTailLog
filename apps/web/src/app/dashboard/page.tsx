@@ -5,7 +5,7 @@ import { ImportBackup } from "./ImportBackup";
 import { RemoveShared } from "./RemoveShared";
 import { HeardAbout } from "./HeardAbout";
 import { buildStatusItems, summarizeStatusItems } from "@/lib/status";
-import { currentMetersFrom, toReadings } from "@/lib/aircraftHours";
+import { currentMetersFrom, pageAll, toReadings } from "@/lib/aircraftHours";
 import type { Meter } from "@/lib/hobbsTach";
 import { LoadError } from "@/components/LoadError";
 
@@ -55,8 +55,9 @@ export default async function Dashboard() {
 
   if (list.length > 0) {
     const [entryResult, readingResult, itemResult, adResult, resetResult] = await Promise.all([
-      supabase.from("log_entry").select("id, aircraft_id, page_id, owner_confirmed, hobbs, tach, airframe, entry_date, hours_reviewed_at, authored_superseded_by"),
-      supabase.from("hours_reading").select("id, aircraft_id, hobbs, tach, airframe, reading_date, hours_reviewed_at, source"),
+      // Paged: a fleet's history easily passes the 1,000-row response cap.
+      pageAll((from, to) => supabase.from("log_entry").select("id, aircraft_id, page_id, owner_confirmed, hobbs, tach, airframe, entry_date, hours_reviewed_at, authored_superseded_by, trust, replaced_by_entry_id").order("id").range(from, to)),
+      pageAll((from, to) => supabase.from("hours_reading").select("id, aircraft_id, hobbs, tach, airframe, reading_date, hours_reviewed_at, source").order("id").range(from, to)),
       supabase.from("maintenance_item").select("*"),
       supabase.from("ad_compliance").select("aircraft_id, id, reference, kind, next_due_date, next_due_hours, status, verified_report_page_id, verified_at").eq("recurring", true).not("status", "in", "(not_applicable,superseded)"),
       supabase.from("meter_reset").select("aircraft_id, meter, reset_date, prior_value, new_value").order("reset_date", { ascending: true }),
