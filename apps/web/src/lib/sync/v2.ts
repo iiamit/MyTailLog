@@ -35,12 +35,15 @@ export type PullV2 =
   | { status: 200; body: PullPage & { serverTime: string; minAppVersion: string | null } }
   | { status: 410 | 500; body: { error: string; code: string } };
 
-/** `minSeqRetained` comes from sync_retention (service role). Cursor 0 is always served: it is the rebuild. */
-export async function pullV2(supabase: Db, userId: string, cursor: number, limit: number, minSeqRetained: number, minAppVersion: string | null = null): Promise<PullV2> {
+/**
+ * `minSeqRetained` comes from sync_retention (service role). Cursor 0 is always served: it is the rebuild.
+ * `aircraftId` limits the page to one aircraft (a newly accessible aircraft's history, pulled from 0).
+ */
+export async function pullV2(supabase: Db, userId: string, cursor: number, limit: number, minSeqRetained: number, minAppVersion: string | null = null, aircraftId?: string): Promise<PullV2> {
   if (cursor > 0 && cursor < minSeqRetained) {
     return { status: 410, body: { error: "This phone's copy is too old to update. Rebuilding it from the server.", code: "resync_required" } };
   }
-  const page = await pullChanges(supabase, userId, cursor, limit);
+  const page = await pullChanges(supabase, userId, cursor, limit, aircraftId);
   if ("error" in page) return { status: 500, body: { error: page.error, code: "server_error" } };
   return { status: 200, body: { ...page, serverTime: new Date().toISOString(), minAppVersion } };
 }

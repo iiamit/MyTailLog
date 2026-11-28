@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pullV2, pushV2, resolveConflict } from "../src/lib/sync/v2";
-import { pullChanges } from "../src/lib/sync/pull";
+import { pullChanges, pullParams } from "../src/lib/sync/pull";
 import { validateMutation } from "../src/lib/sync/mutations";
 import { computeStatus, type DueInput } from "../src/lib/due/engine";
 import type { Db } from "../src/lib/writes";
@@ -12,6 +12,7 @@ import type { Db } from "../src/lib/writes";
 type Row = Record<string, unknown>;
 function fake(o: { editor?: boolean; feed?: Row[]; rows?: Record<string, Row[]>; ledger?: Row[]; gap?: Row; ledgerError?: boolean; recordError?: boolean }) {
   const writes: { table: string; op: string; patch: unknown }[] = [];
+  const filters: { table: string; kind: "eq" | "or"; args: unknown[] }[] = [];
   const from = (table: string) => {
     let op = "select";
     let patch: unknown = null;
@@ -30,7 +31,9 @@ function fake(o: { editor?: boolean; feed?: Row[]; rows?: Record<string, Row[]>;
       return { data, error: table === "sync_mutation" && op === "select" && o.ledgerError ? { message: "ledger unavailable" } : null };
     };
     const q = {
-      select: () => q, eq: () => q, order: () => q, limit: () => q, or: () => q, is: () => q, range: () => q,
+      select: () => q, order: () => q, limit: () => q, is: () => q, range: () => q,
+      eq: (...args: unknown[]) => (filters.push({ table, kind: "eq", args }), q),
+      or: (...args: unknown[]) => (filters.push({ table, kind: "or", args }), q),
       gt: (_c: string, v: number) => ((gtSeq = v), q),
       in: (_c: string, v: unknown[]) => ((inIds = v), q),
       update: (p: unknown) => ((op = "update"), (patch = p), q),
@@ -73,7 +76,7 @@ function fake(o: { editor?: boolean; feed?: Row[]; rows?: Record<string, Row[]>;
     return { data: o.editor !== false, error: null };
   };
   const db = { from, rpc } as unknown as Db;
-  return { db, writes };
+  return { db, writes, filters };
 }
 
 const change = (seq: number, table = "squawk", row_id = `r${seq}`, op = "U") => ({ seq, table_name: table, row_id, op });
@@ -105,6 +108,27 @@ test("pull v2: a cursor older than retained history gets 410 resync_required; cu
   assert.equal(rebuild.status, 200);
   assert.ok("serverTime" in rebuild.body && "minAppVersion" in rebuild.body);
   assert.equal((await pullV2(db, "u", 40, 500, 40)).status, 200, "the retained boundary itself is served");
+});
+
+const SHARED = "a2000000-0000-4000-8000-000000000002";
+
+test("pull v2: aircraftId pulls one aircraft's history from cursor 0, not the account's scope (COR-04)", async () => {
+  const f = fake({ feed: [change(3, "log_entry", "e1"), change(9, "squawk", "s1")], rows: { log_entry: [{ id: "e1" }], squawk: [{ id: "s1" }] } });
+  const r = await pullV2(f.db, "u", 0, 500, 40, null, SHARED);
+  assert.equal(r.status, 200);
+  assert.deepEqual((r.body as { changes: { id: string }[] }).changes.map((c) => c.id), ["e1", "s1"]);
+  const feed = f.filters.filter((x) => x.table === "change_log");
+  assert.deepEqual(feed, [{ table: "change_log", kind: "eq", args: ["aircraft_id", SHARED] }], "only that aircraft's changes");
+  // Without it, the account's scope as before.
+  const g = fake({ feed: [change(3)], rows: { squawk: [{ id: "r3" }] } });
+  await pullV2(g.db, "u", 0, 500, 40);
+  assert.deepEqual(g.filters.filter((x) => x.table === "change_log").map((x) => x.kind), ["or"]);
+});
+
+test("pullParams: aircraftId is a UUID or refused", () => {
+  assert.equal(pullParams("https://x/api/sync/v2/pull?cursor=5").aircraftId, undefined);
+  assert.equal(pullParams(`https://x/api/sync/v2/pull?cursor=0&aircraftId=${SHARED.toUpperCase()}`).aircraftId, SHARED);
+  assert.equal(pullParams("https://x/api/sync/v2/pull?aircraftId=ac),owner_id.eq.x").aircraftId, null);
 });
 
 const gap = { id: "g", aircraft_id: "ac", status: "open", note: null, updated_at: "2026-11-18T10:00:00.000Z" };
