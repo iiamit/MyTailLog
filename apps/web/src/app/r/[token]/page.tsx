@@ -4,7 +4,8 @@ import { createServiceClient } from "@/lib/supabase/service";
 import {
   logRoomView, openRoom, roomEntries, roomEntriesByIds, roomEntryCounts, roomRateLimited, visitorOf, ROOM_PAGE_SIZE, type Room,
 } from "@/lib/recordRoom";
-import { buildDossier, buildSummary, loadShareInput, roomMap, type ShareInput, type SummaryModel } from "@/lib/share/model";
+import { loadShareInput, roomMap, type ShareInput, type SummaryModel } from "@/lib/share/model";
+import { roomMapView, roomSummary } from "@/lib/share/roomView";
 import { BOOK_NAME } from "@/lib/mapModel";
 import { fmtDate } from "@/lib/due/engine";
 import { StaticMap } from "@/ui/map/StaticMap";
@@ -71,7 +72,7 @@ export default async function RecordRoomPage({
 
   // Map, summary and the dossier's overhauls all read the share input; load it once when any is shown.
   const share = tab === "map" || tab === "summary" ? await loadShareInput(svc, room.aircraft_id, aircraft.owner_id) : null;
-  const summary = share && room.include_summary ? buildSummary(share, { includeSquawks: room.include_squawks, includeReporters: room.include_reporters }) : null;
+  const summary = share ? roomSummary(share, room) : null;
   const years = share && hasBooks ? roomMap(share, { ...room, map_window: "whole_life" }).range : null;
   const desc = [aircraft.year, aircraft.make, aircraft.model].filter(Boolean).join(" ");
   const tabLabel: Record<Tab, string> = {
@@ -140,21 +141,18 @@ export default async function RecordRoomPage({
   );
 }
 
-/** Map tab: the whole life from confirmed entries, what is due, what is missing, and what else is in the room. */
+/**
+ * Map tab: the whole life from confirmed entries, what is due, what is missing, and what else is in the room. What it
+ * shows from each owner choice is decided in lib/share/roomView.ts (the room's books only; Missing only with the gaps
+ * note; Overhauls only with the dossier).
+ */
 async function MapTab({ room, share, summary, base, stop, totalEntries, hasDocs }: {
   room: Room; share: ShareInput; summary: SummaryModel | null; base: string; stop?: string; totalEntries: number; hasDocs: boolean;
 }) {
-  const full = roomMap(share, room);
-  // Rings are what is due; the room shows them only with the summary. Planned visits are the owner's own.
-  const model = { ...full, rings: room.include_summary ? full.rings : [], visits: [] };
+  const { model, missing, overhauls, scanLinks } = roomMapView(share, room);
   const sel = stop ? model.stops.find((s) => s.id === stop) ?? null : null;
   const entries = sel ? await roomEntriesByIds(room, sel.entryIds) : [];
   const due = summary?.items.filter((i) => i.statusKey === "overdue" || i.statusKey === "due_soon") ?? [];
-  const dossier = room.include_dossier ? buildDossier(share, { preparedFor: room.label }) : null;
-  const gaps = model.gaps.map((g) => {
-    const why = g.status === "asked_previous_owner" ? " The owner has asked the previous owner for them." : g.status === "no_pages_exist" ? " The owner says no pages exist for this time." : "";
-    return `${BOOK_NAME[g.logbook]} logbook: no pages from ${fmtDate(g.from)} to ${fmtDate(g.to)}.${why}`;
-  });
   return (
     <div className="grid gap-8 lg:grid-cols-[1.75fr_1fr]">
       <section aria-labelledby="map-title" className="min-w-0">
@@ -194,7 +192,7 @@ async function MapTab({ room, share, summary, base, stop, totalEntries, hasDocs 
                 <p className="text-paper">{[e.description, e.work_performed].filter(Boolean).join(" · ")}</p>
                 <p className="mt-1 text-small text-ink-3">
                   {e.tach != null ? `Tach ${e.tach}` : ""}
-                  {room.include_scans && e.page_id && (
+                  {scanLinks && e.page_id && (
                     <> {e.tach != null ? "· " : ""}<a href={`${base}/page/${e.page_id}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-ink underline decoration-dotted">Open the page</a></>
                   )}
                 </p>
@@ -203,15 +201,17 @@ async function MapTab({ room, share, summary, base, stop, totalEntries, hasDocs 
           </section>
         )}
         {summary && <p className="text-lede">{summary.verdict}</p>}
-        <section>
-          <h3 className="text-section">Missing</h3>
-          {gaps.length ? <ul className="mt-1 space-y-1 text-body">{gaps.map((g) => <li key={g}>{g}</li>)}</ul> : <p className="mt-1 text-body text-ink-2">No gaps in the shared logbooks.</p>}
-        </section>
-        {dossier && (
+        {missing && (
+          <section>
+            <h3 className="text-section">Missing</h3>
+            {missing.length ? <ul className="mt-1 space-y-1 text-body">{missing.map((g) => <li key={g}>{g}</li>)}</ul> : <p className="mt-1 text-body text-ink-2">No gaps in the shared logbooks.</p>}
+          </section>
+        )}
+        {overhauls && (
           <section>
             <h3 className="text-section">Overhauls</h3>
-            <p className="mt-1 text-body">Engine: {dossier.engine.lastOverhaul ?? "none in the confirmed entries"}{dossier.engine.since ? `. ${dossier.engine.since}` : ""}.</p>
-            <p className="text-body">Propeller: {dossier.prop.lastOverhaul ?? "none in the confirmed entries"}{dossier.prop.since ? `. ${dossier.prop.since}` : ""}.</p>
+            <p className="mt-1 text-body">Engine: {overhauls.engine}</p>
+            <p className="text-body">Propeller: {overhauls.prop}</p>
           </section>
         )}
         <section>
