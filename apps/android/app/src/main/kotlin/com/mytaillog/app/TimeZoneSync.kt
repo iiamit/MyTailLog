@@ -38,7 +38,7 @@ import java.time.ZoneId
 // The account's time zone (14-decisions.md K4): profile.time_zone is the phone's IANA zone, captured automatically and
 // used on the server for "today", quiet hours, "Remind me Friday" and the digest. UTC there when it is unknown.
 
-private val ZONE_NAME = Regex("^[A-Za-z][A-Za-z0-9_+\-]*(/[A-Za-z0-9_+\-]+)*$")
+private val ZONE_NAME = Regex("^[A-Za-z][A-Za-z0-9_+\\-]*(/[A-Za-z0-9_+\\-]+)*$")
 
 /**
  * The device zone as profile.time_zone stores it, or null when it is not an IANA name the server can use: a custom
