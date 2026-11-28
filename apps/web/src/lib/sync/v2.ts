@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Db } from "@/lib/writes";
-import { validateEnvelope, validateMutation, type MutationType, type PushResult } from "@/lib/sync/mutations";
+import { keepBothVerified, validateEnvelope, validateMutation, type MutationType, type PushResult } from "@/lib/sync/mutations";
 import { applyMutation, editChecker } from "@/lib/sync/push";
 import { pullChanges, type PullPage } from "@/lib/sync/pull";
 
@@ -49,6 +49,22 @@ export async function pullV2(supabase: Db, userId: string, cursor: number, limit
 // Push
 // ---------------------------------------------------------------------------
 
+export const KEEP_BOTH_MOVED = "Someone changed the same detail since you saw it. Choose which version to keep.";
+
+const isRow = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * "Keep both changes" is a merge the phone made against the conflict this ledger recorded (`theirs`). The push
+ * carries that row's `updated_at` as its base, so the write only lands while the row still IS `theirs`; here every
+ * field it re-sends must still hold the value the owner saw (`baseFields`). Otherwise the re-push would overwrite
+ * the other person's edit while the owner was told both were kept (09 §5.5: nothing is silently overwritten).
+ */
+export function keepBothHolds(m: { type: MutationType; payload: Record<string, unknown>; base?: string }, baseFields: unknown, theirs: unknown): boolean {
+  if (!isRow(baseFields) || !isRow(theirs) || typeof theirs.updated_at !== "string" || !m.base) return false;
+  if (Date.parse(theirs.updated_at) !== Date.parse(m.base)) return false;
+  return keepBothVerified(m.type, m.payload, baseFields, theirs);
+}
+
 /** Failure to persist a response is retryable; a late error cannot overwrite an atomic success. */
 async function record(supabase: Db, m: { id: string; type: string; aircraftId: string; payload: Record<string, unknown>; base?: string }, r: PushResultV2, resolution: Resolution | undefined): Promise<{ error: string } | { result: PushResultV2 }> {
   const { data, error } = await supabase.rpc("record_sync_result", {
@@ -92,8 +108,12 @@ export async function pushV2(supabase: Db, userId: string, body: unknown): Promi
     }
     const resolution = (raw as { resolution?: unknown }).resolution === "keep_both" ? "keep_both" : undefined;
     let r: PushResultV2;
+    const theirs = prior?.status === "conflict" ? prior.response?.row ?? null : null;
     if (!VIEWER_WRITES.has(m.type) && !(await canEdit(m.aircraftId))) {
       r = { id: m.id, status: "error", error: VIEWER_READ_ONLY, code: "viewer_read_only" };
+    } else if (resolution === "keep_both" && !keepBothHolds(m, (raw as { baseFields?: unknown }).baseFields, theirs)) {
+      // The owner merged against a field that moved, or the device didn't say what it merged against.
+      r = { id: m.id, status: "conflict", row: theirs, error: KEEP_BOTH_MOVED, code: "conflict" };
     } else {
       // Access is settled above; the write function and RLS still check it (viewer squawks are inserts AS the viewer).
       const applied = await applyMutation(supabase, userId, async () => true, m, true, resolution);

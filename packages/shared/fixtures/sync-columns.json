@@ -1,0 +1,34 @@
+{
+  "rule": "09 §5.5 (lib/sync/mutations.ts COLUMN_ALIAS, mineFields)",
+  "algoVersion": 1,
+  "idKey": "(^id$|Id$|Ids$|_id$)",
+  "nested": [
+    "fields",
+    "item",
+    "record",
+    "component"
+  ],
+  "columnAlias": {
+    "reading.update": {
+      "date": "reading_date"
+    },
+    "entry.confirm": {
+      "confirmed": "owner_confirmed"
+    },
+    "component.remove": {
+      "date": "removal_date"
+    },
+    "mx.complete": {
+      "date": "last_done_date",
+      "hours": "last_done_hours",
+      "description": null,
+      "workPerformed": null,
+      "tach": null,
+      "hobbs": null,
+      "signature": null
+    },
+    "squawk.resolve": {
+      "resolvedAt": "resolved_at"
+    }
+  }
+}

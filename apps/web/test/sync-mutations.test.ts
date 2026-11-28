@@ -12,6 +12,11 @@ import {
   changedFields,
   alreadyApplied,
   isAnyRole,
+  conflictDiff,
+  canKeepBoth,
+  keepBothPayload,
+  baseFieldsFor,
+  keepBothVerified,
 } from "../src/lib/sync/mutations";
 
 test("reminder.snooze: any role may push it, and it is the only such type (09 §5.3)", () => {
@@ -174,4 +179,31 @@ test("a payload field the row cannot show is never read as 'already applied'", (
   assert.equal(alreadyApplied({ entryId: "e1", confirmed: true }, row), false);
   assert.equal(alreadyApplied({ entryId: "e1", confirmed: false }, row, "entry.confirm"), true);
   assert.equal(alreadyApplied({ entryId: "e1", fields: { description: "x", nonesuch: 5 } }, row, "entry.update"), false);
+});
+
+// COR-03: "Keep both changes" on a reading whose date both people moved. Unaliased, the phone looked up `date`
+// on a row whose column is `reading_date`, saw no change by them, offered Keep both, and the re-push replaced
+// the co-owner's date while the screen said both were kept.
+test("keep both: a clash on an aliased column is seen, and the server refuses the merge", () => {
+  const base = { id: "r1", reading_date: "2026-11-10", tach: 4212.4, updated_at: "t0" };
+  const theirs = { ...base, reading_date: "2026-11-11", updated_at: "t1" };
+  const payload = { readingId: "r1", date: "2026-11-12", tach: 4212.4 };
+  const diffs = conflictDiff("reading.update", payload, base, theirs);
+  assert.deepEqual(diffs.filter((d) => d.clash).map((d) => d.field), ["reading_date"]);
+  assert.equal(canKeepBoth(diffs), false);
+  assert.equal(keepBothVerified("reading.update", payload, baseFieldsFor("reading.update", payload, base), theirs), false);
+});
+
+test("keep both: only the owner's changed fields go, with their base values, and the server accepts them", () => {
+  const base = { id: "r1", reading_date: "2026-11-10", tach: 4212.4, updated_at: "t0" };
+  const theirs = { ...base, reading_date: "2026-11-11", updated_at: "t1" };
+  const payload = { readingId: "r1", date: "2026-11-10", tach: 4214.8 };
+  assert.equal(canKeepBoth(conflictDiff("reading.update", payload, base, theirs)), true);
+  const merged = keepBothPayload("reading.update", payload, base);
+  assert.deepEqual(merged, { readingId: "r1", tach: 4214.8 });
+  const baseFields = baseFieldsFor("reading.update", merged, base);
+  assert.deepEqual(baseFields, { tach: 4212.4 });
+  assert.equal(keepBothVerified("reading.update", merged, baseFields, theirs), true);
+  // Missing base for a re-sent field: refused, not guessed.
+  assert.equal(keepBothVerified("reading.update", merged, {}, theirs), false);
 });

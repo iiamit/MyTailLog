@@ -158,13 +158,51 @@ test("push v2: a stale base is a conflict, recorded in the ledger, and nothing i
 });
 
 test("push v2: re-pushing a conflicted change with the new base lands and closes the record", async () => {
-  const { db, writes } = fake({ gap, ledger: [{ id: "m2", status: "conflict", resolved_at: null }] });
-  const r = await pushV2(db, "u", { mutations: [{ ...setGap("m2", gap.updated_at), resolution: "keep_both" }] });
+  // The recorded conflict row: someone else edited the note, not the status this change sets.
+  const theirs = { ...gap, note: "Asked the previous owner" };
+  const conflict = { id: "m2", status: "conflict", resolved_at: null, response: { id: "m2", status: "conflict", row: theirs } };
+  const { db, writes } = fake({ gap: theirs, ledger: [conflict] });
+  const r = await pushV2(db, "u", { mutations: [{ ...setGap("m2", theirs.updated_at), resolution: "keep_both", baseFields: { status: "open" } }] });
   assert.equal((r.body as { results: { status: string }[] }).results[0].status, "ok");
   const ledger = writes.find((w) => w.table === "sync_mutation")!.patch as Row;
   assert.equal(ledger.status, "ok");
   assert.equal(ledger.resolution, "keep_both");
   assert.ok(ledger.resolved_at);
+});
+
+test("push v2: keep_both is refused when a field it re-sends moved since the owner's base", async () => {
+  // The owner saw status "open" and set "dismissed"; meanwhile the other person set "no_pages_exist".
+  // Same updated_at as the recorded conflict, so without the field check the write would land.
+  const theirs = { ...gap, status: "no_pages_exist", updated_at: "2026-11-18T11:00:00.000Z" };
+  const conflict = { id: "m6", status: "conflict", resolved_at: null, response: { id: "m6", status: "conflict", row: theirs } };
+  const { db, writes } = fake({ gap: theirs, ledger: [conflict] });
+  const r = await pushV2(db, "u", { mutations: [{ ...setGap("m6", theirs.updated_at), resolution: "keep_both", baseFields: { status: "open" } }] });
+  const [res] = (r.body as { results: { status: string; code?: string; row?: Row }[] }).results;
+  assert.deepEqual([res.status, res.code], ["conflict", "conflict"]);
+  assert.equal(res.row?.status, "no_pages_exist", "the other person's value comes back for the yours/theirs screen");
+  assert.equal(writes.filter((w) => w.table === "logbook_gap").length, 0, "their status is not overwritten");
+  const ledger = writes.find((w) => w.table === "sync_mutation")!.patch as Row;
+  assert.equal(ledger.status, "conflict");
+  assert.ok(!("resolved_at" in ledger), "the conflict stays open");
+});
+
+test("push v2: keep_both without baseFields, or against a base other than the recorded conflict, is a conflict", async () => {
+  const theirs = { ...gap, note: "Asked the previous owner" };
+  const conflict = { id: "m7", status: "conflict", resolved_at: null, response: { id: "m7", status: "conflict", row: theirs } };
+  for (const m of [
+    { ...setGap("m7", theirs.updated_at), resolution: "keep_both" },
+    { ...setGap("m7", "2026-11-18T12:00:00.000Z"), resolution: "keep_both", baseFields: { status: "open" } },
+  ]) {
+    const { db, writes } = fake({ gap: theirs, ledger: [conflict] });
+    const [res] = ((await pushV2(db, "u", { mutations: [m] })).body as { results: { status: string }[] }).results;
+    assert.equal(res.status, "conflict");
+    assert.equal(writes.filter((w) => w.table === "logbook_gap").length, 0);
+  }
+  // No recorded conflict at all: nothing to merge against.
+  const none = fake({ gap });
+  const [res] = ((await pushV2(none.db, "u", { mutations: [{ ...setGap("m8", gap.updated_at), resolution: "keep_both", baseFields: { status: "open" } }] })).body as { results: { status: string }[] }).results;
+  assert.equal(res.status, "conflict");
+  assert.equal(none.writes.filter((w) => w.table === "logbook_gap").length, 0);
 });
 
 test("push v2: a viewer's edit is refused with viewer_read_only; a viewer may still report a squawk", async () => {

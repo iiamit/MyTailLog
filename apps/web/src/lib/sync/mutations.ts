@@ -225,8 +225,8 @@ export function toLegacyResult(r: PushResult): LegacyResult {
 // yours/theirs screen to highlight what differs.
 // ---------------------------------------------------------------------------
 
-const ID_KEY = /(^id$|Id$|Ids$|_id$)/;
-const NESTED = ["fields", "item", "record", "component"];
+export const ID_KEY = /(^id$|Id$|Ids$|_id$)/;
+export const NESTED = ["fields", "item", "record", "component"];
 const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
 /**
@@ -237,9 +237,12 @@ const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
  * comparison below, so alreadyApplied() can call a real conflict "already
  * applied" and throw the owner's edit away while reporting success, and the
  * phone's yours/theirs screen renders an empty table under the words
- * "Highlighted lines differ." Add a row whenever a §3 payload uses a short name.
+ * "Highlighted lines differ." Add a row whenever a §3 payload uses a short name,
+ * then regenerate packages/shared/fixtures/sync-columns.json (the Kotlin core
+ * builds its copy from that file, so the phones pick the row up too):
+ *   cd apps/web && node --import tsx ../../packages/shared/scripts/build-sync-fixtures.ts
  */
-const COLUMN_ALIAS: Partial<Record<MutationType, Record<string, string | null>>> = {
+export const COLUMN_ALIAS: Partial<Record<MutationType, Record<string, string | null>>> = {
   "reading.update": { date: "reading_date" },
   "entry.confirm": { confirmed: "owner_confirmed" },
   "component.remove": { date: "removal_date" },
@@ -297,4 +300,83 @@ export function alreadyApplied(payload: Record<string, unknown>, row: Record<str
   // while answering ok (CONTRACT §2: nothing is silently overwritten).
   if (keys.length === 0 || keys.some((k) => !(k in row))) return false;
   return keys.every((k) => same(mine[k], row[k]));
+}
+
+// ---------------------------------------------------------------------------
+// "Keep both changes" (09 §5.5, 05 §6.6). The phone shows yours beside theirs;
+// Keep both re-sends only the fields the owner changed, and the server checks
+// that none of those fields moved since the version the owner saw. The Kotlin
+// core runs the same rules (apps/core/sync Conflicts.kt), held to these by
+// packages/shared/fixtures/sync-conflicts.json.
+// ---------------------------------------------------------------------------
+
+/** The column a payload key writes on the target row; null when it lands on another row. */
+function columnFor(key: string, type?: MutationType): string | null {
+  const alias: Record<string, string | null> = (type && COLUMN_ALIAS[type]) ?? {};
+  return key in alias ? alias[key] : snake(key);
+}
+
+const rowPart = (payload: Record<string, unknown>) => NESTED.map((k) => payload[k]).find(isObject) ?? payload;
+
+export type FieldDiff = {
+  field: string;
+  base: unknown;
+  mine: unknown;
+  theirs: unknown;
+  /** The server row has this column, so "changed by them" is known, not guessed. */
+  theirsKnown: boolean;
+  changedByMe: boolean;
+  changedByThem: boolean;
+  /** Both changed it, to different values. */
+  clash: boolean;
+};
+
+/** The three-way diff behind the yours/theirs screen: base (what the owner saw), mine, theirs. */
+export function conflictDiff(type: MutationType, payload: Record<string, unknown>, baseRow: Record<string, unknown> | null, serverRow: Record<string, unknown> | null): FieldDiff[] {
+  return Object.entries(mineFields(payload, type)).map(([field, mine]) => {
+    const base = baseRow?.[field] ?? null;
+    const theirs = serverRow?.[field] ?? null;
+    const changedByMe = !same(mine, base);
+    const changedByThem = !same(theirs, base);
+    return { field, base, mine, theirs, theirsKnown: !!serverRow && field in serverRow, changedByMe, changedByThem, clash: changedByMe && changedByThem && !same(mine, theirs) };
+  });
+}
+
+/** Keep both is offered only when no field clashes and every field the owner changed can be checked on the server row. */
+export function canKeepBoth(diffs: FieldDiff[]): boolean {
+  return diffs.every((d) => !d.clash && (!d.changedByMe || d.theirsKnown));
+}
+
+/** The Keep both re-push: identities, fields for other rows, and only the row fields the owner changed. */
+export function keepBothPayload(type: MutationType, payload: Record<string, unknown>, baseRow: Record<string, unknown> | null): Record<string, unknown> {
+  const keep = (src: Record<string, unknown>) => Object.fromEntries(Object.entries(src).filter(([k, v]) => {
+    if (ID_KEY.test(k)) return true;
+    const col = columnFor(k, type);
+    return col === null || !same(v, baseRow?.[col]);
+  }));
+  const nested = NESTED.find((k) => isObject(payload[k]));
+  return nested ? { ...payload, [nested]: keep(payload[nested] as Record<string, unknown>) } : keep(payload);
+}
+
+/** `baseFields` for a Keep both push: the base value of every row field it re-sends, keyed like the payload. */
+export function baseFieldsFor(type: MutationType, payload: Record<string, unknown>, baseRow: Record<string, unknown> | null): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rowPart(payload))) {
+    if (ID_KEY.test(k) || v === undefined) continue;
+    const col = columnFor(k, type);
+    if (col !== null) out[k] = baseRow?.[col] ?? null;
+  }
+  return out;
+}
+
+/**
+ * The server's check on a Keep both push: every row field it re-sends must still hold its base value on `row`
+ * (or already hold the value being sent, which overwrites nothing). A field someone else moved, one the client
+ * sent no base for, or one the row lacks refuses the merge: the owner is asked again instead of their change
+ * silently replacing the other person's.
+ */
+export function keepBothVerified(type: MutationType, payload: Record<string, unknown>, baseFields: Record<string, unknown>, row: Record<string, unknown>): boolean {
+  const mine = mineFields(payload, type);
+  const base = mineFields(baseFields, type);
+  return Object.keys(mine).every((c) => c in base && c in row && (same(base[c], row[c]) || same(mine[c], row[c])));
 }
