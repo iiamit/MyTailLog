@@ -49,6 +49,8 @@ export function LogFlightDialog({ aircraftId, tail }: { aircraftId: string; tail
   const [warnLower, setWarnLower] = useState<{ meter: "tach" | "hobbs"; last: number; asOf: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState("");
+  // The fields render only while the dialog is open, so a closed dialog adds no second "Tach" or status to the page.
+  const [isOpen, setIsOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoadError(false);
@@ -74,12 +76,17 @@ export function LogFlightDialog({ aircraftId, tail }: { aircraftId: string; tail
       setError("");
       setWarnLower(null);
       setStatus(null);
-      if (!ref.current?.open) ref.current?.showModal();
+      setIsOpen(true);
       if (m === "flight") void load();
     };
     window.addEventListener(OPEN_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_EVENT, onOpen);
   }, [load]);
+
+  // Opened after the fields render, so showModal focuses the first one.
+  useEffect(() => {
+    if (isOpen && !ref.current?.open) ref.current?.showModal();
+  }, [isOpen]);
 
   useEffect(() => {
     if (!toast) return;
@@ -188,9 +195,12 @@ export function LogFlightDialog({ aircraftId, tail }: { aircraftId: string; tail
         ref={ref}
         aria-labelledby="log-flight-title"
         className="m-auto max-h-[90vh] w-[min(520px,calc(100vw-32px))] overflow-auto rounded-leaf bg-leaf p-0 text-ink shadow-leaf backdrop:bg-mat/60"
-        onClose={() => setWarnLower(null)}
+        onClose={() => {
+          setWarnLower(null);
+          setIsOpen(false);
+        }}
       >
-        <form
+        {isOpen && <form
           method="dialog"
           className="grid gap-4 p-6"
           onSubmit={(e) => {
@@ -265,14 +275,16 @@ export function LogFlightDialog({ aircraftId, tail }: { aircraftId: string; tail
             <button type="button" className={buttonClass("quiet", "m")} onClick={close}>Cancel</button>
             <button type="submit" disabled={busy} className={buttonClass("primary", "m")}>{busy ? "Saving…" : "Save"}</button>
           </div>
-        </form>
+        </form>}
       </dialog>
-      <p
-        role="status"
-        className={toast ? "fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-control bg-ink px-3 py-2 text-[15px] font-semibold text-leaf shadow-leaf" : "sr-only"}
-      >
-        {toast}
-      </p>
+      {/* The live region stays mounted so the toast is announced; the status itself exists only while it shows. */}
+      <div aria-live="polite" aria-atomic="true">
+        {toast && (
+          <p role="status" className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-control bg-ink px-3 py-2 text-[15px] font-semibold text-leaf shadow-leaf">
+            {toast}
+          </p>
+        )}
+      </div>
     </>
   );
 }
