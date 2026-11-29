@@ -529,6 +529,7 @@ create policy snapshot_read on aircraft_status_snapshot for select using (has_ai
 - Back-fills one `I` row per existing row of those tables (0045 pattern) so devices with an old cursor receive them.
 - Adds the same tables to `SYNCED_TABLES` in `apps/web/src/lib/sync/changes.ts`.
 - Not synced (online only, fetched by endpoint): `record_room*`, `mechanic_link*`, `notification`, `reminder_snooze`, `reminder_log`.
+- Also online only: the owner workspace tables from 0118 (`aircraft_inbox`, `aircraft_expense`, `engine_observation`) have no `log_change` trigger and are not in `SYNCED_TABLES`. Phones read them through their endpoints (`/api/aircraft/{id}/inbox`, `/expenses`, `/engine-history`) while connected and show nothing for them offline; their writes are online only.
 - Creates `sync_retention` (single-row table: `min_seq_retained bigint`) for 5.4.
 
 ---
@@ -734,7 +735,7 @@ All endpoints are under `https://<host>/api`. Authentication: `Authorization: Be
 | `POST /api/aircraft/{id}/documents` | accepts `expiresOn`, `trackExpiry`, `renewsEveryMonths` |
 | `POST /api/aircraft/{id}/blob` | accepts `kind: 'squawk_photo'|'meter_photo'` with `squawkId` or `readingId` |
 | `POST /api/aircraft/{id}/backup/run` | unchanged ("Backup scheduled") |
-| `POST /api/push` | registers device token; adds `widgetRefresh: boolean` to opt the device into silent widget refresh pushes |
+| `POST /api/push` | registers device token. **Deferred:** the `widgetRefresh: boolean` opt-in for silent widget refresh pushes is not built; widgets refresh from the app's shared container (4.10). |
 | `POST /api/signed-entries/challenge`, `GET /api/signed-entries/{entryId}/print-link` | unchanged |
 | `POST /api/aircraft/{id}/import/csv`, `GET /api/aircraft/{id}/export` | unchanged |
 
@@ -874,6 +875,8 @@ Deep links (also used as universal links `https://mytaillog.com/app/...`): `myta
 ```
 Widgets render from the app's shared container (App Group on iOS, Glance state on Android) written after every sync and local recompute; this endpoint is called by the widget extension only when the app has not refreshed the container for 4 hours. Size ≤ 2 KB. Cache-Control `private, max-age=900`.
 
+**Deferred (not built):** this endpoint, and the `widgetRefresh` push opt-in (4.1), wait for the server-written status snapshot (2.15), which nothing writes yet. Until then widgets show only what the app last wrote to the shared container, and the `widget` rate limit (4.14) has nothing to apply to. Building either needs the snapshot decision first.
+
 ### 4.11 Record rooms
 | Endpoint | Shape |
 |---|---|
@@ -888,14 +891,14 @@ Widgets render from the app's shared container (App Group on iOS, Glance state o
 |---|---|
 | `POST /api/aircraft/{id}/mechanic-links` | `{ kind: 'squawk', squawkIds: [..], recipientLabel, providerId?, expiresInDays: 7|30|90, includePhotos: true, includeReporter: false }` → `{ id, url, expiresAt, mailto }`; 403 `viewer_read_only` for viewers |
 | `GET /api/aircraft/{id}/mechanic-links` | list with `opens` |
-| `PATCH /api/aircraft/{id}/mechanic-links/{linkId}` | `{ revoke: true }` |
+| `PATCH /api/aircraft/{id}/mechanic-links/{linkId}` | `{ revoke: true }` → `{ id, revokedAt }`. Revoking is one way: signed-in users can read and create links but not update or delete them directly (0133); revoke goes through `revoke_mechanic_link()`, and `shorten_mechanic_link()` can only move expiry earlier. Removing someone's share, or lowering it to viewer, revokes the live links they created. |
 | Public `GET /m/{token}` | page (no account): tail, make and model, each squawk (description, severity label, reported date, photos, related confirmed entries with page crops if the owner included them), or for a visit: week, place, items with due limits and last-done page crops. Read-only; writes `mechanic_link_view`. Expired or revoked: 410 page "This link has ended. Ask the owner for a new one." |
 
 ### 4.13 Aircraft lifecycle
 | Endpoint | Shape |
 |---|---|
-| `POST /api/aircraft/{id}/transfer` | `{ newOwnerEmail, keepAccessAs: 'viewer'|'none' }` → `{ ok, revokedRooms: n, revokedLinks: n }`; wraps `transfer_aircraft()`; when `keepAccessAs = 'viewer'` inserts an `aircraft_share` for the old owner. Online only. |
-| `DELETE /api/aircraft/{id}` | body `{ confirmTail: "N734DM" }`; 400 when it does not match `tail_number` case-insensitively; deletes storage objects under `<aircraft_id>/` then the row (cascade). Online only, owner only. |
+| `POST /api/aircraft/{id}/transfer` | `{ newOwnerEmail, keepAccessAs: 'viewer'|'none' }` → `{ ok, revokedRooms: n, revokedLinks: n, partial }`; wraps `transfer_aircraft()`; when `keepAccessAs = 'viewer'` inserts an `aircraft_share` for the old owner. `revokedRooms`/`revokedLinks` count the links that were live before the transfer; `partial: true` means the aircraft moved but the clean-up (revocation or the old owner's share) failed. 400 `invalid`, 403 `owner_only` (editors and viewers), 404 `not_found` or `no_account`. Online only, owner only. |
+| `DELETE /api/aircraft/{id}` | body `{ confirmTail: "N734DM" }` (JSON); 400 `confirm_mismatch` when it does not match `tail_number` case-insensitively; 409 `signed_entries` when the aircraft has entries signed in MyTailLog (immutable, 0061); deletes the row (cascade), then every stored file its rows pointed at and everything under `<aircraft_id>/`. 403 `owner_only` for editors and viewers. Online only, owner only. |
 | `POST /api/aircraft/{id}/situation` | via push `aircraft.setSituation` (5.3) |
 
 ### 4.14 Rate limits
@@ -956,7 +959,9 @@ Viewer role: the client hides edit controls; if a viewer's mutation reaches the 
 
 ### 5.4 Cursors and retention
 - `nextCursor` is the max `seq` returned. Clients store one cursor per account.
-- A nightly job may prune `change_log` rows older than 400 days, recording the highest pruned seq in `sync_retention.min_seq_retained`. When a client pulls with `cursor < min_seq_retained`, the server answers `410 {code:'resync_required'}`; the client keeps its outbox, discards its mirror, pulls from cursor 0 ("Rebuild from the server" without losing unsent changes), then drains the outbox. Pruning ships disabled (`app_setting` `change_log_prune_enabled = false`).
+- The daily job (`prune_retention()`, 0131) may prune `change_log` rows older than `sync_retention.change_log_keep_days` (400) that a later entry for the same row supersedes, recording the highest pruned seq in `sync_retention.min_seq_retained`. Each row's latest entry is never pruned, tombstones included: a pull from cursor 0 (a rebuild, or a newly shared aircraft pulled with `aircraftId`) still sees every row. When a client pulls with `0 < cursor < min_seq_retained`, the server answers `410 {code:'resync_required'}`; the client keeps its outbox, discards its mirror, pulls from cursor 0 ("Rebuild from the server" without losing unsent changes), then drains the outbox. Pruning ships disabled (`sync_retention.change_log_prune_enabled = false`; the flags live on `sync_retention` because `app_setting` values are checked to provider names).
+- The same job deletes `ok` push receipts (`sync_mutation`) not touched for 90 days, once `sync_retention.receipt_expiry_enabled` is set. Conflicts and errors stay.
+- The push ledger is written only by the sync functions: signed-in users can read their own `sync_mutation` rows but not insert, update or delete them (0134). `apply_sync_write()` stores its receipt through a definer helper; `record_sync_result()` and `resolve_sync_conflict()` are `SECURITY DEFINER` and act only on the caller's rows.
 
 ### 5.5 Conflicts by version
 - The version of a row is its `updated_at` (microsecond `timestamptz`, bumped by trigger on every update). Every update and delete mutation carries `base` = the `updated_at` the device last saw. The server compares `row.updated_at > base` → `conflict` with the current row; nothing is written. This is the existing rule (docs/ios-parity/CONTRACT.md §2) and applies to every new table.
@@ -996,8 +1001,7 @@ The phone header shows one of: "Synced 9:42", "Offline · 3 changes on this phon
 | Gap detection | after confirm batches and 03:00 UTC | 3.8 |
 | ADS-B | 17:30 UTC (existing) | unchanged |
 | Backups | existing | unchanged |
-| change_log prune | 04:00 UTC, disabled by default | 5.4 |
-| View log trim | weekly | delete `record_room_view` and `mechanic_link_view` rows older than 2 years |
+| Retention (`prune_retention()`) | daily, in `cron/daily` | change_log prune and receipt expiry (5.4), each disabled until its flag is set; `record_room_view` and `mechanic_link_view` rows older than 2 years are always deleted |
 
 Exports: the `.zip` (`README.txt` documents every file) adds `item_completions.json`, `service_providers.json`, `planned_visits.json`, `logbook_gaps.json`, `squawk_photos/`, `meter_photos/`, and the new columns on existing files. Re-import recreates them (ids remapped). CSV exports gain a "Due list" file built from the snapshot (confirmed data only).
 

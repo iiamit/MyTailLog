@@ -156,11 +156,9 @@ export async function resolveConflict(supabase: Db, userId: string, mutationId: 
   if (resolution !== "take_theirs" && resolution !== "discard") {
     return { status: 400, body: { error: "Resolution must be take_theirs or discard; keep yours by pushing the change again.", code: "invalid" } };
   }
-  const { data, error } = await supabase.from("sync_mutation")
-    .update({ resolution, resolved_at: new Date().toISOString() })
-    .eq("user_id", userId).eq("id", mutationId).eq("status", "conflict").is("resolved_at", null)
-    .select("id").maybeSingle();
+  // The ledger is written only by the sync functions (0134); this closes the caller's own open conflict.
+  const { data, error } = await supabase.rpc("resolve_sync_conflict", { p_id: mutationId, p_resolution: resolution });
   if (error) return { status: 400, body: { error: error.message, code: "invalid" } };
-  if (!data) return { status: 404, body: { error: "No open conflict for that change.", code: "not_found" } };
+  if (data !== true) return { status: 404, body: { error: "No open conflict for that change.", code: "not_found" } };
   return { status: 200, body: { ok: true } };
 }

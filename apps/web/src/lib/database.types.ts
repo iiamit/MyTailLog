@@ -585,6 +585,11 @@ export type SyncRetention = {
   id: boolean;
   min_seq_retained: number;
   updated_at: string;
+  /** Retention flags and stamp (0131); prune_retention() reads them. */
+  change_log_prune_enabled: boolean;
+  change_log_keep_days: number;
+  receipt_expiry_enabled: boolean;
+  last_pruned_at: string | null;
 }
 
 /**
@@ -1141,6 +1146,10 @@ export type Database = {
 
       apply_sync_write: { Args: { p_mutation: Record<string, unknown>; p_operation: string; p_arguments: Record<string, unknown> }; Returns: unknown };
       record_sync_result: { Args: { p_mutation: Record<string, unknown>; p_result: Record<string, unknown>; p_resolution: string | null }; Returns: unknown };
+      resolve_sync_conflict: { Args: { p_id: string; p_resolution: string }; Returns: boolean };
+      prune_retention: { Args: { p_now?: string; p_batch?: number }; Returns: { changeLog: number; receipts: number; views: number; minSeqRetained: number } };
+      shorten_mechanic_link: { Args: { p_aircraft: string; p_link: string; p_expires_at: string }; Returns: { id: string; expiresAt: string } | null };
+      revoke_mechanic_link: { Args: { p_aircraft: string; p_link: string }; Returns: { id: string; revokedAt: string; alreadyRevoked: boolean } | null };
       mark_maintenance_done: { Args: { p_aircraft: string; p_item: string; p_base: string; p_patch: Record<string, unknown>; p_reading: Record<string, unknown> | null; p_entry: Record<string, unknown> | null; p_completion?: Record<string, unknown> | null }; Returns: unknown };
       save_service_provider: { Args: { p_aircraft: string; p_id: string; p_base: string | null; p_fields: Record<string, unknown> }; Returns: unknown };
       save_planned_visit: { Args: { p_aircraft: string; p_visit: string; p_base: string; p_patch: Record<string, unknown>; p_add: string[]; p_remove: string[] }; Returns: unknown };
