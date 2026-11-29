@@ -45,6 +45,12 @@ class AccountApiTest {
     }
 
     @Test
+    fun signedEntriesSendTheOwnerToSupport() = runTest {
+        val body = """{"error":"This account has logbook entries signed in MyTailLog...","code":"signed_entries"}"""
+        assertEquals(DeletionOutcome.NeedsSupport, api(HttpStatusCode.Conflict, body).deleteAccount())
+    }
+
+    @Test
     fun onlyTheWordDeleteConfirms() {
         assertTrue(AccountApi.confirms("delete"))
         assertTrue(AccountApi.confirms("  DELETE "))

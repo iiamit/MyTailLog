@@ -630,4 +630,40 @@ class SyncEngineTest {
         assertEquals(90L, rig.mirror.cursor())
         assertEquals("pending", rig.status("m1"), "changes on this phone are kept")
     }
+
+    @Test
+    fun aGatedRebuildLeavesTheMirrorIntact() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+        rig.mirror.setMinAppVersion("2.1.0")
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("new", 90)), 90, false) })
+        assertEquals(0, rig.engine.rebuild())
+        assertTrue(rig.api.cursors.isEmpty(), "a gated build doesn't ask the server for a rebuild")
+        assertEquals(1L, rig.mirror.count("squawk"), "Keep working offline keeps every record")
+        assertEquals(5L, rig.mirror.cursor())
+        assertEquals("2.1.0", rig.engine.updateRequired(), "the gate holds")
+    }
+
+    @Test
+    fun aRebuildTheFirstPageGatesKeepsTheMirror() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("new", 90)), 90, false, minAppVersion = "2.1.0") })
+        assertEquals(0, rig.engine.rebuild())
+        assertEquals(1L, rig.mirror.count("squawk"))
+        assertEquals(5L, rig.mirror.cursor())
+        assertEquals("2.1.0", rig.engine.updateRequired())
+    }
+
+    @Test
+    fun aRebuildWithoutSignalLeavesTheMirror() = runTest {
+        val rig = Rig()
+        rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+        rig.api.pages = mutableListOf<() -> PullPage>({ throw IllegalStateException("offline") })
+        assertFailsWith<IllegalStateException> { rig.engine.rebuild() }
+        assertEquals(1L, rig.mirror.count("squawk"))
+        assertEquals(5L, rig.mirror.cursor())
+    }
 }

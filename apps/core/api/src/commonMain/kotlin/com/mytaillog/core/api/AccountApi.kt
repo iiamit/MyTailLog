@@ -9,8 +9,15 @@ import io.ktor.http.contentType
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 
-/** What a deletion attempt came to; the phones map each to copy (06 M-SYS-02) and never show raw server text. */
-enum class DeletionOutcome { Deleted, NoSignal, SignedOut, Refused, ServerError }
+/**
+ * What a deletion attempt came to; the phones map each to copy (06 M-SYS-02) and never show raw server text.
+ * [NeedsSupport] is the server's 409 `signed_entries`: the account has logbook entries signed in MyTailLog, which
+ * can't be deleted automatically, so retrying never helps and the owner emails [SUPPORT_EMAIL] instead.
+ */
+enum class DeletionOutcome { Deleted, NoSignal, SignedOut, NeedsSupport, Refused, ServerError }
+
+/** Where an owner whose account can't be deleted from the phone writes (the server's 409 copy names it too). */
+const val SUPPORT_EMAIL = "support@mytaillog.com"
 
 @Serializable
 private data class DeletionRequest(val confirm: String)
@@ -40,6 +47,7 @@ class AccountApi(
         return when (val s = response.status.value) {
             in 200..299 -> DeletionOutcome.Deleted
             401 -> DeletionOutcome.SignedOut
+            409 -> DeletionOutcome.NeedsSupport
             in 400..499 -> DeletionOutcome.Refused
             else -> if (s == 408) DeletionOutcome.NoSignal else DeletionOutcome.ServerError
         }

@@ -217,11 +217,26 @@ class SyncEngine(
     /**
      * "Rebuild from the server" (06 M-SYS-02, 05 §6.8): drop every mirrored row and pull again from cursor 0. The
      * outbox is another file and is never touched, so changes on this phone are kept and reapply as rows return.
+     *
+     * The copy on this phone is only dropped once the server's first page is in hand and this build may apply it: a
+     * gated build (or one the first page gates) keeps every row, so "Keep working offline" stays true, and a pull
+     * that fails before the first page leaves the copy as it was. A pull that drops out later leaves the cursor where
+     * it stopped, and the next sync carries on from there. Returns changes applied; 0 with [updateRequired] set when
+     * the gate refused it.
      */
     suspend fun rebuild(pageSize: Int = 500): Int {
+        if (updateRequired() != null) return 0
+        val first = api.pull(0, pageSize)
+        if (AppVersion.isBelow(appVersion, first.minAppVersion)) {
+            mirror.setMinAppVersion(first.minAppVersion)
+            return 0
+        }
         mirror.reset()
         log("rebuild", "Rebuilding this phone's copy from the server.", null)
-        return pull(pageSize)
+        mirror.setMinAppVersion(first.minAppVersion)
+        mirror.apply(first)
+        if (!first.hasMore) return first.changes.size
+        return first.changes.size + pull(pageSize)
     }
 
     /**
