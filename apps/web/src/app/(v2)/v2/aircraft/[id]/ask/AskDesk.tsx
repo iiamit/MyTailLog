@@ -7,10 +7,11 @@ import { Leaf, Leaves, SourceMat } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
 import { fieldClass } from "@/ui/Form";
 import { openSource } from "@/ui/SourceView";
+import { entryBox, type Box } from "@/lib/v2/books";
 import { enterAction, pushRecent, readRecent, readsAsQuestion, submitQuery } from "@/lib/v2/ask";
 
 type Citation = { id: string; date: string | null; label: string; snippet: string; pageId: string | null };
-type Match = { id: string; entry_date: string | null; description: string | null; work_performed: string | null };
+type Match = { id: string; entry_date: string | null; description: string | null; work_performed: string | null; page_id?: string | null; field_boxes?: Record<string, Box | null> | null };
 const SUGGESTIONS = [
   "When was the last annual inspection?",
   "When was the engine last overhauled?",
@@ -133,7 +134,7 @@ export function AskDesk({ aircraftId, initialQuestion }: { aircraftId: string; i
       {question.trim() && searchError && <p role="alert" className="mt-4 text-small text-alarm-text">Couldn&apos;t search entries: {searchError}</p>}
       {question.trim() && !searchError && <section aria-label="Matching entries" className="mt-6 border-t border-rule pt-4">
         <h2 className="text-heading">Matching entries</h2>
-        {searching ? <p role="status" className="mt-2 text-small text-ink-3">Searching confirmed entries…</p> : matches.length ? <ul className="mt-2 space-y-2">{matches.map((m) => <li key={m.id}><Link href={`${a}/logbooks/entries/${m.id}`} className="block rounded-control border border-control-border p-3 text-small hover:bg-leaf-2"><strong>{m.entry_date ?? "Undated"}</strong><span className="mt-1 block text-ink-2">{(m.description || m.work_performed || "Entry").slice(0, 220)}</span></Link></li>)}</ul> : <p className="mt-2 text-small text-ink-3">No confirmed entries match these words.</p>}
+        {searching ? <p role="status" className="mt-2 text-small text-ink-3">Searching confirmed entries…</p> : matches.length ? <ul className="mt-2 space-y-2">{matches.map((m) => <li key={m.id}><Link href={`${a}/logbooks/entries/${m.id}`} className="block rounded-control border border-control-border p-3 text-small hover:bg-leaf-2"><strong>{m.entry_date ?? "Undated"}</strong><MatchCrop pageId={m.page_id ?? null} box={entryBox({ field_boxes: m.field_boxes ?? null })} /><span className="mt-1 block text-ink-2">{(m.description || m.work_performed || "Entry").slice(0, 220)}</span></Link></li>)}</ul> : <p className="mt-2 text-small text-ink-3">No confirmed entries match these words.</p>}
       </section>}
       <Link href={`${a}/logbooks/list${question.trim() ? `?q=${encodeURIComponent(question.trim())}` : ""}`} className="mt-6 inline-block text-small font-semibold text-board-ink underline">Search matching entries instead</Link>
     </Leaf>
@@ -143,4 +144,20 @@ export function AskDesk({ aircraftId, initialQuestion }: { aircraftId: string; i
       <Link href={`${a}/logbooks/entries/${selected.id}`} className={buttonClass("on-mat")}>Open entry</Link>
     </SourceMat> : <SourceMat title="Source page"><p className="m-auto text-body text-on-cover-2">Ask a question, then select a cited entry to inspect its page.</p></SourceMat>}
   </Leaves>;
+}
+
+/** The entry cropped from its scanned page (W-ASK-01 "page crops"), when the reader recorded where it sits. */
+function MatchCrop({ pageId, box }: { pageId: string | null; box: Box | null }) {
+  if (!pageId || !box || box.w <= 0 || box.h <= 0) return null;
+  return (
+    <span
+      aria-hidden
+      className="mt-2 block h-14 w-full max-w-[420px] rounded-[2px] bg-no-repeat"
+      style={{
+        backgroundImage: `url(/api/page/${pageId}/image)`,
+        backgroundSize: `${100 / Math.max(box.w, 0.01)}% auto`,
+        backgroundPosition: `${box.w >= 1 ? 0 : (box.x / (1 - box.w)) * 100}% ${box.h >= 1 ? 0 : (box.y / (1 - box.h)) * 100}%`,
+      }}
+    />
+  );
 }
