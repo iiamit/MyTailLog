@@ -9,7 +9,7 @@ import { HungSection, Leaf, Leaves } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
 import { fieldClass as v2FieldClass } from "@/ui/Form";
 import { requestEntryCode, signEntry, type SignInput } from "./actions";
-import { resolveSquawk } from "@/app/v2/aircraft/[id]/maintenance/squawks/actions";
+import { resolveSquawk } from "@/app/(v2)/v2/aircraft/[id]/maintenance/squawks/actions";
 
 type Book = { id: string; type: string; label: string };
 const fieldClass = "mt-1 w-full rounded-md border border-line bg-panel px-3 py-2 text-sm";

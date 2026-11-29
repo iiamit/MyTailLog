@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createRoom, updateRoom } from "@/lib/recordRoom";
 import { loadDueInput } from "@/lib/due/load";
 import { computeStatus } from "@/lib/due/engine";
-import { addShare, deleteRoom, removeShare } from "@/app/aircraft/[id]/share/actions";
+import { addShare, deleteRoom, removeShare } from "@/app/(v1)/aircraft/[id]/share/actions";
 
 // W-SHARE-01 writes. Record rooms go through lib/recordRoom.ts, the same owner-only rules as the API (09 §4.11);
 // people reuse today's share actions. Results come back in the URL so the page stays a server page.

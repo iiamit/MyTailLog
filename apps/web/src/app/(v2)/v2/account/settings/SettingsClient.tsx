@@ -12,9 +12,9 @@ import {
   saveAiKey,
   saveMfbCredentials,
   updateProfile,
-} from "@/app/profile/actions";
+} from "@/app/(v1)/profile/actions";
 import { setOnboardingEmails } from "./actions";
-import { CREDENTIAL_KINDS } from "@/app/profile/credentials/CredentialManager";
+import { CREDENTIAL_KINDS } from "@/app/(v1)/profile/credentials/CredentialManager";
 import { buttonClass } from "@/ui/Button";
 import { Field, fieldClass } from "@/ui/Form";
 

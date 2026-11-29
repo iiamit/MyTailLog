@@ -4,9 +4,9 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { exportBackup } from "@/lib/backup/export";
-import { disconnectBackup, setBackupFrequency } from "@/app/profile/actions";
-import type { SettingsState } from "@/app/profile/loadSettings";
-import { Confirm, Said } from "@/app/v2/account/settings/SettingsClient";
+import { disconnectBackup, setBackupFrequency } from "@/app/(v1)/profile/actions";
+import type { SettingsState } from "@/app/(v1)/profile/loadSettings";
+import { Confirm, Said } from "@/app/(v2)/v2/account/settings/SettingsClient";
 import { buttonClass } from "@/ui/Button";
 import { fieldClass } from "@/ui/Form";
 

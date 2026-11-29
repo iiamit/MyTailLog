@@ -3,7 +3,7 @@ import { Board, BoardHead, Spine } from "@/ui/Board";
 import { Button } from "@/ui/Button";
 import { aircraftTail } from "@/lib/v2/landing";
 import { entryComposerProps } from "@/lib/entryComposerProps";
-import { EntryComposer } from "@/app/aircraft/[id]/entries/new/EntryComposer";
+import { EntryComposer } from "@/app/(v1)/aircraft/[id]/entries/new/EntryComposer";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;

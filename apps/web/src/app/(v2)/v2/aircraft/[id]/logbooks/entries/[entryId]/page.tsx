@@ -12,7 +12,7 @@ import { addDays, entryBox, entryTitle, fmtDay } from "@/lib/v2/books";
 import { fmtMeter } from "@/lib/v2/status";
 import { BooksHead } from "../../BooksHead";
 import { EntryKeys, UnconfirmButton } from "./EntryControls";
-import { StickerControls } from "@/app/aircraft/[id]/entries/[entryId]/StickerControls";
+import { StickerControls } from "@/app/(v1)/aircraft/[id]/entries/[entryId]/StickerControls";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;

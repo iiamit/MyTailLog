@@ -1,25 +1,25 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import "./globals.css";
+import "../globals.css";
 
 // Glass-cockpit type system: display / UI / instrument-mono.
 // Vendored fonts keep builds independent of Google Fonts responses/availability.
 const display = localFont({
-  src: "./fonts/SpaceGrotesk.ttf",
+  src: "../fonts/SpaceGrotesk.ttf",
   weight: "300 700",
   style: "normal",
   variable: "--font-display",
   display: "swap",
 });
 const ui = localFont({
-  src: "./fonts/InstrumentSans.ttf",
+  src: "../fonts/InstrumentSans.ttf",
   weight: "400 700",
   style: "normal",
   variable: "--font-ui",
   display: "swap",
 });
 const mono = localFont({
-  src: "./fonts/JetBrainsMono.ttf",
+  src: "../fonts/JetBrainsMono.ttf",
   weight: "100 800",
   style: "normal",
   adjustFontFallback: false,

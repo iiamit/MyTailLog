@@ -1,7 +1,10 @@
 /* Direction D base layer. Everything is scoped to [data-ui="v2"] so the v1 glass-cockpit pages are untouched.
    Values come from tokens.css; component specifics live next to their components as Tailwind classes. */
 
-[data-ui="v2"] {
+/* The v2 root layout puts data-ui on <html>; body repeats the base so the v1 body rule in globals.css (dark ink, the
+   v1 UI face) never reaches the binder. */
+[data-ui="v2"],
+html[data-ui="v2"] > body {
   font-family: var(--font-app);
   font-size: var(--type-body-size);
   line-height: var(--type-body-lh);
@@ -13,7 +16,8 @@
   caret-color: var(--color-ink);
 }
 
-/* The overlay hides v1 chrome rendered by the root layout (header, announcement bar) on v2 screens. */
+/* The viewport frame: boards and leaves scroll inside it, never the page. The /v2 tree has its own root layout, so the
+   frame no longer covers v1 chrome; the record room and mechanic link use it as a scrolling frame inside v1. */
 .v2-root {
   position: fixed;
   inset: 0;

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { loadSettings } from "@/app/profile/loadSettings";
+import { loadSettings } from "@/app/(v1)/profile/loadSettings";
 import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { HangarShell, loadHangarUser } from "@/ui/HangarShell";

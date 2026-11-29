@@ -7,7 +7,7 @@ import { updateAircraftDetails } from "@/lib/writes/aircraft";
 import { createServiceClient } from "@/lib/supabase/service";
 import { writeSession } from "@/lib/v2/session";
 import { tailMatches, type DetailsField } from "@/lib/v2/details";
-import { deleteAircraft, transferAircraft } from "@/app/aircraft/[id]/share/actions";
+import { deleteAircraft, transferAircraft } from "@/app/(v1)/aircraft/[id]/share/actions";
 import type { ActionState } from "../equipment/ActionForm";
 
 const FIELDS = ["make", "model", "year", "serial_number", "engine_serials", "prop_serials", "home_base"] as const;

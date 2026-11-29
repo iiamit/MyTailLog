@@ -6,7 +6,7 @@ import { Upload } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { importBackup } from "@/lib/backup/import";
 import { HEARD_ABOUT, type HeardAbout } from "@/lib/signupSource";
-import { leaveSharedAircraft } from "@/app/dashboard/actions";
+import { leaveSharedAircraft } from "@/app/(v1)/dashboard/actions";
 import { buttonClass } from "@/ui/Button";
 
 /** Import card (W-HANGAR-01): restore a .zip as a new aircraft; progress and errors stay inside the card. */
