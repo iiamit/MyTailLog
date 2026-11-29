@@ -67,6 +67,7 @@ for (const width of [800, 1024]) {
         const mat = page.locator("#source-mat");
         const scan = mat.locator(`img[src="/api/page/${pageId}/image"]`);
         await expect(page.locator("aside.rail")).toBeVisible();
+        await expect(mat).toBeAttached();
         await expect(mat, "closed by default below 1280").toBeHidden();
 
         const cite = page.getByRole("button", { name: / logbook, page \S+$/ }).first();
@@ -118,6 +119,7 @@ test.describe("new design at 390px", () => {
       await openStatus(page, scratch);
       const mat = page.locator("#source-mat");
       const scan = mat.locator(`img[src="/api/page/${pageId}/image"]`);
+      await expect(mat).toBeAttached();
       await expect(mat).toBeHidden();
 
       const cite = page.getByRole("button", { name: / logbook, page \S+$/ }).first();
