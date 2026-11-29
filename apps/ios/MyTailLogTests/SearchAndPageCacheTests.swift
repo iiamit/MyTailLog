@@ -71,6 +71,43 @@ struct SearchAndPageCacheTests {
         #expect(searchLanding(kind: "squawk", id: "s1", tablet: false) == Landing(section: .maint, then: .push(RecRoute.squawk("s1"))))
     }
 
+    @Test func anotherAccountGetsItsOwnSearchAndNoRecentQuestions() async throws {
+        let rootA = tempRoot(), rootB = tempRoot()
+        defer {
+            UserDefaults.standard.removeObject(forKey: "MTLForceOffline")
+            try? FileManager.default.removeItem(at: rootA); try? FileManager.default.removeItem(at: rootB)
+        }
+        let stubAsk: SearchAskModel.Ask = { _, _ in AskAnswer(answer: "From A's logbooks.") }
+        let noAllowance: SearchAskModel.Allowance = { _ in nil }
+        func live(_ s: OfflineStore) -> SearchAskModel { SearchAskModel.live(s, ask: stubAsk, allowance: noAllowance) }
+        let a = OfflineStore(userId: "ua", apiURL: URL(string: "https://example.invalid")!, root: rootA)
+        a.forcedOffline = true
+        a.applyServerRow("log_entry", json: #"{"id":"ea","aircraft_id":"a1","logbook_id":"lb","entry_date":"2005-09-14","description":"Engine overhauled.","owner_confirmed":true,"trust":"confirmed"}"#)
+        let first = SearchAskModel.forUser("ua", existing: nil, make: { live(a) })
+        first.show("a1")
+        first.type("overhauled")
+        #expect(first.hits.map(\.id) == ["ea"])
+        await first.ask("When was the engine overhauled?")
+        #expect(first.recent == ["When was the engine overhauled?"])
+        // The same user keeps the model; sign-out closes A's store and B signs in on the same phone.
+        let same = SearchAskModel.forUser("ua", existing: first, make: { live(a) })
+        #expect(same === first)
+        a.close()
+        let b = OfflineStore(userId: "ub", apiURL: URL(string: "https://example.invalid")!, root: rootB)
+        b.forcedOffline = true
+        b.applyServerRow("log_entry", json: #"{"id":"eb","aircraft_id":"a1","logbook_id":"lb","entry_date":"2024-03-02","description":"Magneto timed.","owner_confirmed":true,"trust":"confirmed"}"#)
+        let next = SearchAskModel.forUser("ub", existing: first, make: { live(b) })
+        #expect(next !== first)
+        #expect(next.userId == "ub")
+        #expect(next.recent.isEmpty)
+        next.show("a1")
+        next.type("magneto")
+        #expect(next.hits.map(\.id) == ["eb"])
+        next.type("overhauled")
+        #expect(next.hits.isEmpty)
+        b.close()
+    }
+
     @Test func theCapIsSaidInWordsWithWhatIsLeft() async {
         let model = SearchAskModel(
             search: { _, _ in [] }, isQuestion: { _ in true },

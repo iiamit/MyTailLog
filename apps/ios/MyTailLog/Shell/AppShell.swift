@@ -28,7 +28,7 @@ struct RootView: View {
     @State private var offline: OfflineStore?
     /// The open aircraft's records (phase 4): Maintenance, Aircraft, Documents.
     @State private var recs: Recs?
-    /// Search and Ask (06 M-ASK-01): kept for the session, cleared when the aircraft changes.
+    /// Search and Ask (06 M-ASK-01): one per signed-in user, kept for the session, cleared when the aircraft changes.
     @State private var searchAsk: SearchAskModel?
 
     var body: some View {
@@ -116,6 +116,7 @@ struct RootView: View {
                 if let previous = offline, previous.userId != userId {
                     previous.close()
                     status = nil; books = nil; recs = nil
+                    searchAsk = nil; tabs.searchOpen = false
                     SharedSnapshots.clear()
                     WidgetCenter.shared.reloadAllTimelines()
                     ReadingLive.shared.endAll()
@@ -142,6 +143,7 @@ struct RootView: View {
                 offline?.wipe()
                 offline = nil
                 status = nil
+                searchAsk = nil; tabs.searchOpen = false
                 // The widgets, Spotlight and the Live Activity forget this user too.
                 SharedSnapshots.clear()
                 WidgetCenter.shared.reloadAllTimelines()
@@ -149,10 +151,10 @@ struct RootView: View {
                 await Spotlight.clear()
             }
         }
-        .task(id: status?.current?.id) {
+        .task(id: "\(status?.current?.id ?? "")|\(offline?.userId ?? "")") {
             books = status?.current.map(makeBooks)
             tabs.canSearch = status?.current != nil && offline != nil
-            if searchAsk == nil, let offline { searchAsk = makeSearchAsk(offline) }
+            if let offline { searchAsk = SearchAskModel.forUser(offline.userId, existing: searchAsk) { makeSearchAsk(offline) } }
             searchAsk?.show(status?.current?.id)
         }
         .task(id: "\(status?.current?.id ?? "")|\(status?.current?.role == .viewer)|\(offline?.userId ?? "")") {
@@ -207,11 +209,7 @@ struct RootView: View {
     private func makeSearchAsk(_ offline: OfflineStore) -> SearchAskModel {
         let store = store
         let client = AskClient(apiURL: statusAPI.apiURL, token: { try await store.currentSession().accessToken })
-        return SearchAskModel(
-            search: { [weak offline] id, text in offline?.search(aircraftId: id, text: text) ?? [] },
-            isQuestion: { [weak offline] text in offline?.looksLikeQuestion(text) ?? false },
-            ask: { id, q in try await client.ask(id, question: q) },
-            allowance: { id in try await client.allowance(id) })
+        return SearchAskModel.live(offline, client: client)
     }
 
     private func makeRecs(_ aircraft: AircraftAccess, _ offline: OfflineStore) -> Recs {

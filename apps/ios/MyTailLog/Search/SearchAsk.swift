@@ -112,16 +112,40 @@ final class SearchAskModel {
     typealias Ask = @MainActor (String, String) async throws -> AskAnswer
     typealias Allowance = @MainActor (String) async throws -> AskAllowance?
 
+    /// The signed-in user whose store this model searches; nil for previews and stubs.
+    let userId: String?
     private let search: Search
     private let isQuestion: IsQuestion
     private let askServer: Ask
     private let fetchAllowance: Allowance
 
-    init(search: @escaping Search, isQuestion: @escaping IsQuestion, ask: @escaping Ask, allowance: @escaping Allowance) {
+    init(userId: String? = nil, search: @escaping Search, isQuestion: @escaping IsQuestion, ask: @escaping Ask, allowance: @escaping Allowance) {
+        self.userId = userId
         self.search = search
         self.isQuestion = isQuestion
         self.askServer = ask
         self.fetchAllowance = allowance
+    }
+
+    /// Search over `offline`'s mirror and Ask through `client`, for the store's user.
+    static func live(_ offline: OfflineStore, client: AskClient) -> SearchAskModel {
+        live(offline, ask: { id, q in try await client.ask(id, question: q) }, allowance: { id in try await client.allowance(id) })
+    }
+
+    static func live(_ offline: OfflineStore, ask: @escaping Ask, allowance: @escaping Allowance) -> SearchAskModel {
+        SearchAskModel(
+            userId: offline.userId,
+            search: { [weak offline] id, text in offline?.search(aircraftId: id, text: text) ?? [] },
+            isQuestion: { [weak offline] text in offline?.looksLikeQuestion(text) ?? false },
+            ask: ask,
+            allowance: allowance)
+    }
+
+    /// The model for `userId`: `existing` when it is theirs, otherwise a new one, so the next account on this phone
+    /// never sees the last one's recent questions and never searches a store that was closed at sign-out.
+    static func forUser(_ userId: String, existing: SearchAskModel?, make: () -> SearchAskModel) -> SearchAskModel {
+        if let existing, existing.userId == userId { return existing }
+        return make()
     }
 
     var readsAsQuestion: Bool { isQuestion(query) }
@@ -244,10 +268,9 @@ struct SearchAskView: View {
             }
         }
         .background(Tokens.Colors.leaf)
-        .task {
-            focused = true
-            await model.opened(online: online)
-        }
+        .task { focused = true }
+        // Again when signal comes back, so the allowance line and Ask work without reopening.
+        .task(id: online) { await model.opened(online: online) }
     }
 
     private var allowanceText: String {
@@ -304,6 +327,8 @@ struct SearchAskView: View {
                     .textSelection(.enabled)
                     .accessibilityIdentifier("ask-answer")
                 ForEach(a.citations) { c in
+                    // The entry screen leads with the cited page (EntryScreen's page mat, crop highlighted), so this
+                    // opens the page with the entry under it, the same page Android opens straight.
                     Button { onOpen(searchLanding(kind: "entry", id: c.id, tablet: tablet)); dismiss() } label: {
                         row(title: c.snippet, meta: [c.label, searchDate(c.date), c.pageId == nil ? nil : "open page"].compactMap { $0 }.joined(separator: " · "))
                     }
