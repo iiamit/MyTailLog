@@ -135,7 +135,7 @@ fun DocumentInboxScreen(recs: Recs) {
     fun queue(uris: List<android.net.Uri>) {
         scope.launch { request.run {
             for (uri in uris) {
-            val file = withContext(Dispatchers.IO) { readPicked(context, uri) } ?: error("This file could not be opened.")
+            val file = withContext(Dispatchers.IO) { readPickedForUpload(context, uri) } ?: error("This file could not be opened.")
             require(file.tooBig == null) { "Choose a file no larger than 25 MB." }
             require(file.mime in listOf("application/pdf", "image/jpeg", "image/png", "image/webp")) { "Choose a PDF, JPEG, PNG or WebP image." }
             val id = newId()

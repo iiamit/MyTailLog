@@ -126,6 +126,21 @@ struct AuthClient: Sendable {
         return try Self.session(from: await post("token", query: "grant_type=refresh_token", body: ["refresh_token": session.refreshToken]))
     }
 
+    /// The account's sign-in methods as GoTrue names them ("email", "apple", "google"), for Settings (read-only:
+    /// connecting another provider is done on the website).
+    func signInMethods(_ session: Session) async throws -> [String] {
+        var request = URLRequest(url: baseURL.appending(path: "auth/v1/user"), timeoutInterval: 20)
+        request.setValue(apiKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await http.data(for: request)
+        guard (200..<300).contains((response as? HTTPURLResponse)?.statusCode ?? 0) else { throw AuthError.rejected }
+        struct User: Decodable { struct Identity: Decodable { let provider: String }; let identities: [Identity]? }
+        let found = (try JSONDecoder().decode(User.self, from: data).identities ?? []).map { $0.provider.lowercased() }
+        let order = ["email", "apple", "google"]
+        return found.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            .sorted { (order.firstIndex(of: $0) ?? order.count, $0) < (order.firstIndex(of: $1) ?? order.count, $1) }
+    }
+
     /// Revokes the refresh token on the server. Best effort: the device forgets the session either way.
     func signOut(_ session: Session) async {
         _ = try? await post("logout", body: [:], bearer: session.accessToken)

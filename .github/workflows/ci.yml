@@ -150,6 +150,8 @@ jobs:
           :core:db:testAndroidHostTest :core:sync:testAndroidHostTest
       - name: Release bundle gate tests
         run: python3 scripts/test_verify_release.py
+      - name: Play publishing script (dry run; never calls Google)
+        run: node --test scripts/play.test.mjs
       # Android Lint with a baseline (app/lint-baseline.xml): pre-existing issues are recorded,
       # a new error-severity issue fails the job.
       - name: Android Lint

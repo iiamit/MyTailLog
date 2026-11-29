@@ -1,18 +1,28 @@
 import SwiftUI
 import UserNotifications
 
-/// Notifications or Reminders as a sheet over the shell (06 M-SYS-05): a leaf with its title and Close.
+/// Settings, Notifications or Reminders as a sheet over the shell (06 M-SYS-02, M-SYS-05): a leaf with its title and
+/// Close. Settings opens the other two in place.
 struct AccountSheetView: View {
     let sheet: AccountSheet
     let api: NotifyAPI
     let tails: [String: String]
+    var settings: SettingsLinks?
     let open: (AppLink) -> Void
     @State private var showing: AccountSheet
     @Environment(\.dismiss) private var dismiss
 
-    init(sheet: AccountSheet, api: NotifyAPI, tails: [String: String], open: @escaping (AppLink) -> Void) {
-        self.sheet = sheet; self.api = api; self.tails = tails; self.open = open
+    init(sheet: AccountSheet, api: NotifyAPI, tails: [String: String], settings: SettingsLinks? = nil, open: @escaping (AppLink) -> Void) {
+        self.sheet = sheet; self.api = api; self.tails = tails; self.settings = settings; self.open = open
         _showing = State(initialValue: sheet)
+    }
+
+    private var title: String {
+        switch showing {
+        case .inbox: "Notifications"
+        case .reminders: "Reminders"
+        case .settings: "Settings"
+        }
     }
 
     var body: some View {
@@ -25,6 +35,14 @@ struct AccountSheetView: View {
                         if let link { open(link) }
                     }
                     case .reminders: RemindersScreen(api: api)
+                    case .settings:
+                        if let settings {
+                            SettingsScreen(email: settings.email, offline: settings.offline, account: settings.account,
+                                           signInMethods: settings.signInMethods,
+                                           openNotifications: { showing = .inbox }, openReminders: { showing = .reminders },
+                                           onDeleted: { dismiss(); await settings.onDeleted() },
+                                           onSignOut: { dismiss(); await settings.onSignOut() })
+                        }
                     }
                 }
                 .padding(.horizontal, Tokens.Space.s4)
@@ -33,7 +51,7 @@ struct AccountSheetView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Tokens.Colors.leaf)
-            .navigationTitle(showing == .inbox ? "Notifications" : "Reminders")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } } }
         }

@@ -62,6 +62,7 @@ import com.mytaillog.design.PhoneLeaf
 import com.mytaillog.design.PhoneRow
 import com.mytaillog.design.PhoneTabBar
 import com.mytaillog.design.Rail
+import com.mytaillog.design.RailLink
 import com.mytaillog.design.Section
 import com.mytaillog.design.SubTabs
 import com.mytaillog.design.TabItem
@@ -82,9 +83,11 @@ fun Shell(
     onLinkHandled: () -> Unit = {},
     keys: kotlinx.coroutines.flow.Flow<KeyCommand>? = null,
     initialLanding: Landing? = null,
+    /** M-SYS-02's rows; without it (previews, older tests) Settings shows the account and Sign out only. */
+    settings: SettingsHost? = null,
 ) {
     val unsent = capture?.store?.sync?.collectAsStateWithLifecycle()?.value?.let { it.waiting + it.pages } ?: 0
-    val account: @Composable () -> Unit = { AccountSettings(email, onSignOut, unsent) }
+    val account: @Composable () -> Unit = { if (settings != null) SettingsContent(settings, unsent) else AccountSettings(email, onSignOut, unsent) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val aircraft = status?.ui?.current
     val snapshot = status?.ui?.snapshot?.body?.takeIf { it.aircraftId == aircraft?.aircraft?.id }
@@ -114,7 +117,9 @@ fun Shell(
     }
     // An inbox row's deep link: the same route table, in place.
     val open: (String?) -> Unit = { raw -> parseAppLink(raw)?.let { l -> l.aircraftId?.let { id -> status?.select?.invoke(id) }; go = landing(l) } }
-    androidx.compose.runtime.CompositionLocalProvider(LocalOwnerBooks provides books) {
+    // Settings from the aircraft switcher (06 M-SYS-02 entry) and the tablet rail.
+    val openSettings: () -> Unit = { go = landing(AppLink(null, LinkTarget.Settings)) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalOwnerBooks provides books, LocalOpenSettings provides openSettings) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (isTablet(maxWidth.value.toInt(), maxHeight.value.toInt())) TabletShell(account, status, books, recs, go, { go = null }, notify, open)
         else PhoneShell(compactHeight = maxHeight < TABLET_MIN_HEIGHT_DP.dp, account = account, status = status, books = books, capture = capture, recs = recs, go = go, onGone = { go = null }, notify = notify, open = open)
@@ -503,6 +508,12 @@ fun TabletShell(
             items = TabletSections.map { TabItem(it.section, stringResource(it.title), it.icon) },
             selected = selected,
             onSelect = { selected = it; detail = null },
+            // RailFoot (06 §9): Settings, opened in the Aircraft board's right leaf.
+            footer = {
+                RailLink(stringResource(R.string.settings_title), detail == "settings") {
+                    selected = TabletSections.indexOf(Destination.Aircraft); detail = "settings"
+                }
+            },
         )
         Column(
             Modifier

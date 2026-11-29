@@ -174,10 +174,11 @@ private fun StatusBoard(title: String, host: StatusHost, back: Pair<String, () -
     }
 }
 
-/** shortcut: a menu of tail numbers until the AircraftSwitcher sheet (M-SWITCH-01) lands with the hangar. */
+/** shortcut: a menu of tail numbers until the AircraftSwitcher sheet (M-SWITCH-01) lands with the hangar. Settings last (06 M-SYS-02 entry). */
 @Composable
 fun AircraftMenu(host: StatusHost, expanded: Boolean, onDismiss: () -> Unit) {
     val colors = MyTailLogTheme.colors
+    val openSettings = LocalOpenSettings.current
     DropdownMenu(expanded, onDismiss, containerColor = colors.leaf) {
         host.ui.aircraft.forEach { a ->
             DropdownMenuItem(
@@ -185,8 +186,18 @@ fun AircraftMenu(host: StatusHost, expanded: Boolean, onDismiss: () -> Unit) {
                 onClick = { onDismiss(); host.select(a.aircraft.id) },
             )
         }
+        if (openSettings != null) {
+            androidx.compose.material3.HorizontalDivider(color = colors.rule)
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.settings_title), color = colors.ink, style = MaterialTheme.typography.bodyLarge) },
+                onClick = { onDismiss(); openSettings() },
+            )
+        }
     }
 }
+
+/** Shell's way to open Settings from the switcher; null outside the shell (previews, isolated tests). */
+val LocalOpenSettings = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 
 /** The tablet's tail line on the leaf (the RailPlate carries it once the rail plate lands). */
 @Composable

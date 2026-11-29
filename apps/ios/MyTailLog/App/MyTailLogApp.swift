@@ -7,6 +7,8 @@ struct MyTailLogApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store: SessionStore
     private let statusAPI = StatusAPI.fromBundle()
+    /// Settings › Appearance (M6.5): Match system, Light or Dark.
+    @AppStorage(Appearance.key) private var appearance = Appearance.system.rawValue
 
     init() {
         _store = State(initialValue: SessionStore.shared)
@@ -14,7 +16,7 @@ struct MyTailLogApp: App {
 
     var body: some Scene {
         WindowGroup {
-            // Light and dark follow the system (14-decisions C8); the Settings override arrives with Settings.
+            // Light and dark follow the system (14-decisions C8) unless Settings › Appearance says otherwise (M6.5).
             Group {
                 #if DEBUG
                 if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_IDENTITY"] {
@@ -25,6 +27,10 @@ struct MyTailLogApp: App {
                     AddUITestScreen(viewer: mode == "viewer")
                 } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_STATUS"] {
                     StatusItemUITestScreen(mode: mode)
+                } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_SETTINGS"] {
+                    SettingsUITestScreen(mode: mode)
+                } else if ProcessInfo.processInfo.environment["MTL_UI_TEST_UPDATE_GATE"] != nil {
+                    UpdateGateView {}
                 } else {
                     RootView(statusAPI: statusAPI)
                 }
@@ -33,6 +39,7 @@ struct MyTailLogApp: App {
                 #endif
             }
                 .environment(store)
+                .preferredColorScheme(appearance == Appearance.light.rawValue ? .light : appearance == Appearance.dark.rawValue ? .dark : nil)
                 // App links (05 §5.5: widgets, the Live Activity, Universal Links) go to the shell; email links and OAuth
                 // returns (05 §8.4) to sign-in.
                 .onOpenURL { url in

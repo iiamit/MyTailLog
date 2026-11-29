@@ -586,4 +586,130 @@ class SyncEngineTest {
         assertEquals("2026-11-18", rig.mirror.raw("maintenance_item", "mx1")!!["last_done_date"]!!.jsonPrimitive.content)
     }
 
+    // ---------------------------------------------------------------------------------------
+    // minAppVersion (05 §6.8, NAT-06)
+    // ---------------------------------------------------------------------------------------
+
+    private fun squawk(id: String, seq: Long) = SyncChange("squawk", id, SyncChange.Op.Upsert, seq, obj("id" to id, "aircraft_id" to "a1"))
+
+    @Test
+    fun aPullWithAHigherMinAppVersionBlocksPush() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("s1", 4)), 4, hasMore = false, minAppVersion = "2.1.0") })
+        assertEquals(0, rig.engine.pull())
+        assertEquals("2.1.0", rig.engine.updateRequired())
+        assertEquals(0L, rig.mirror.cursor(), "the page this build is too old for is not applied")
+        assertEquals(0L, rig.mirror.count("squawk"))
+
+        rig.queue("m1")
+        val report = rig.engine.push()
+        assertEquals("2.1.0", report.updateRequired)
+        assertTrue(rig.api.batches.isEmpty(), "nothing reaches the server")
+        assertEquals("pending", rig.status("m1"), "writes stay queued until the update")
+    }
+
+    @Test
+    fun aGatedSyncPullsOnceAndNeverPushes() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.api.access = listOf("a1")
+        rig.api.pages = mutableListOf({ PullPage(emptyList(), 0, hasMore = false, minAppVersion = "3.0") })
+        rig.engine.pull()
+        rig.queue("m1")
+        rig.api.pages = mutableListOf({ PullPage(emptyList(), 0, hasMore = false, minAppVersion = "3.0") })
+        val report = rig.engine.sync()
+        assertEquals("3.0", report.updateRequired)
+        assertTrue(rig.api.batches.isEmpty())
+        assertEquals("pending", rig.status("m1"))
+    }
+
+    @Test
+    fun theGateLiftsWhenTheServerLowersItOrTheAppIsUpdated() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.api.pages = mutableListOf({ PullPage(emptyList(), 0, hasMore = false, minAppVersion = "2.0.1") })
+        rig.engine.pull()
+        rig.queue("m1")
+        // The update arrives: the stored minimum no longer applies, and the next push goes.
+        rig.engine.appVersion = "2.0.1"
+        assertEquals(null, rig.engine.updateRequired())
+        assertEquals(1, rig.engine.push().ok)
+
+        rig.engine.appVersion = "2.0.0"
+        assertEquals("2.0.1", rig.engine.updateRequired())
+        // The server drops the minimum: the gated sync's probe pull clears it, then push and pull run as usual.
+        rig.queue("m2")
+        rig.api.pages = mutableListOf(
+            { PullPage(listOf(squawk("s1", 3)), 3, hasMore = false, minAppVersion = null) },
+            { PullPage(emptyList(), 3, hasMore = false) },
+        )
+        val report = rig.engine.sync()
+        assertEquals(null, report.updateRequired)
+        assertEquals(1, report.ok)
+        assertEquals(1L, rig.mirror.count("squawk"))
+    }
+
+    @Test
+    fun anEqualOrMissingMinimumNeverGates() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("s1", 2)), 2, hasMore = false, minAppVersion = "2.0.0") })
+        assertEquals(1, rig.engine.pull())
+        rig.queue("m1")
+        assertEquals(1, rig.engine.push().ok)
+        val unversioned = Rig()
+        unversioned.api.pages = mutableListOf({ PullPage(emptyList(), 0, hasMore = false, minAppVersion = "9.0.0") })
+        unversioned.engine.pull()
+        assertEquals(null, unversioned.engine.updateRequired(), "a build that doesn't say its version is never fenced")
+    }
+
+    @Test
+    fun rebuildPullsFromZeroAndKeepsTheOutbox() = runTest {
+        val rig = Rig()
+        rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+        rig.queue("m1")
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("new", 90)), 90, false) })
+        assertEquals(1, rig.engine.rebuild())
+        assertEquals(listOf(0L), rig.api.cursors)
+        assertEquals(1L, rig.mirror.count("squawk"))
+        assertEquals(90L, rig.mirror.cursor())
+        assertEquals("pending", rig.status("m1"), "changes on this phone are kept")
+    }
+
+    @Test
+    fun aGatedRebuildLeavesTheMirrorIntact() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+        rig.mirror.setMinAppVersion("2.1.0")
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("new", 90)), 90, false) })
+        assertEquals(0, rig.engine.rebuild())
+        assertTrue(rig.api.cursors.isEmpty(), "a gated build doesn't ask the server for a rebuild")
+        assertEquals(1L, rig.mirror.count("squawk"), "Keep working offline keeps every record")
+        assertEquals(5L, rig.mirror.cursor())
+        assertEquals("2.1.0", rig.engine.updateRequired(), "the gate holds")
+    }
+
+    @Test
+    fun aRebuildTheFirstPageGatesKeepsTheMirror() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("new", 90)), 90, false, minAppVersion = "2.1.0") })
+        assertEquals(0, rig.engine.rebuild())
+        assertEquals(1L, rig.mirror.count("squawk"))
+        assertEquals(5L, rig.mirror.cursor())
+        assertEquals("2.1.0", rig.engine.updateRequired())
+    }
+
+    @Test
+    fun aRebuildWithoutSignalLeavesTheMirror() = runTest {
+        val rig = Rig()
+        rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+        rig.api.pages = mutableListOf<() -> PullPage>({ throw IllegalStateException("offline") })
+        assertFailsWith<IllegalStateException> { rig.engine.rebuild() }
+        assertEquals(1L, rig.mirror.count("squawk"))
+        assertEquals(5L, rig.mirror.cursor())
+    }
 }

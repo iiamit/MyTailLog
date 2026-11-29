@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
@@ -42,6 +43,13 @@ private data class SignUpReply(
     @SerialName("expires_at") val expiresAt: Long? = null,
     val user: AuthUser? = null,
 )
+
+/** GET /auth/v1/user, the part Settings reads: one identity per sign-in method on the account. */
+@Serializable
+private data class UserReply(val identities: List<Identity>? = null) {
+    @Serializable
+    data class Identity(val provider: String)
+}
 
 /** Why a sign-in step failed. The UI maps each to copy from 06 M-AUTH-01; raw server text is never shown. */
 enum class AuthFailure { NoSignal, CodeRejected, TooManyRequests, ServerError, WrongPassword, SignUpRejected, ProviderFailed, SessionEnded }
@@ -136,6 +144,31 @@ class AuthApi(
     /** Revokes this device's refresh token. */
     suspend fun signOut(accessToken: String) {
         call("logout?scope=local", buildJsonObject {}, onClientError = AuthFailure.SessionEnded) { bearerAuth(accessToken) }
+    }
+
+    /**
+     * The sign-in methods on this account, as GoTrue names them ("email", "apple", "google"), in a stable order. Settings
+     * lists them read-only (06 M-SYS-02 › Sign-in methods); connecting another provider is done on the website.
+     */
+    suspend fun signInMethods(accessToken: String): List<String> {
+        val response = try {
+            http.get("$base/user") {
+                header("apikey", publishableKey)
+                bearerAuth(accessToken)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw AuthException(AuthFailure.NoSignal, e)
+        }
+        when (response.status.value) {
+            in 200..299 -> Unit
+            in 400..499 -> throw AuthException(AuthFailure.SessionEnded)
+            else -> throw AuthException(AuthFailure.ServerError)
+        }
+        val order = listOf("email", "apple", "google")
+        return response.body<UserReply>().identities.orEmpty().map { it.provider.lowercase() }.distinct()
+            .sortedWith(compareBy({ order.indexOf(it).let { i -> if (i < 0) order.size else i } }, { it }))
     }
 
     /** The page a Custom Tab or web session opens for a provider (Apple on Android). */

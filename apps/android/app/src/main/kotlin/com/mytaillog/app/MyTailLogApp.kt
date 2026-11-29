@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
+import com.mytaillog.core.api.AccountApi
 import com.mytaillog.core.api.AuthApi
 import com.mytaillog.core.api.BooksApi
 import com.mytaillog.core.api.HttpSyncApi
@@ -37,6 +38,10 @@ class MyTailLogApp : Application() {
     val captureApi by lazy { CaptureApi(http, BuildConfig.API_URL, token) }
     val recordsApi by lazy { RecordsApi(http, BuildConfig.API_URL, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token) }
     val notifyApi by lazy { NotifyApi(http, BuildConfig.API_URL, token) }
+    /** POST /api/account/delete (05 §8.6, NAT-01). */
+    val accountApi by lazy { AccountApi(http, BuildConfig.API_URL, token) }
+    /** This phone's Settings choices (06 M-SYS-02): appearance and the page cache limit. */
+    val settings by lazy { AppSettings(this) }
     /** profile.time_zone follows this phone's zone (14-decisions.md K4). */
     val timeZone by lazy { TimeZoneSync(ProfileApi(http, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token)::saveTimeZone) }
 
@@ -71,8 +76,9 @@ class MyTailLogApp : Application() {
         val dir = File(filesDir, userId).apply { mkdirs() }
         val mirror = AndroidSqliteDriver(MirrorDatabase.Schema, this, File(dir, MIRROR_DB).path)
         val outbox = AndroidSqliteDriver(OutboxDatabase.Schema, this, File(dir, OUTBOX_DB).path)
-        OfflineStore(userId, dir, mirror, outbox, syncApi, captureApi, records = recordsApi).also {
+        OfflineStore(userId, dir, mirror, outbox, syncApi, captureApi, records = recordsApi, appVersion = BuildConfig.VERSION_NAME).also {
             it.setOnline(online.value)
+            it.cacheCeiling = settings.cacheCeiling.value.bytes
             offline = it
         }
     }

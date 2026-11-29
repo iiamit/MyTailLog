@@ -340,9 +340,10 @@ struct AddDocSheet: View {
             for url in urls {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                guard let data = try? Data(contentsOf: url) else { continue }
                 let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? (url.pathExtension.lowercased() == "pdf" ? "application/pdf" : "image/jpeg")
-                ready.append(PickedDoc(name: url.lastPathComponent, mime: mime, bytes: data))
+                guard let data = try? PhotoDownscale.read(url, limit: PhotoDownscale.maxSourceBytes) else { continue }
+                // A photo is shrunk on the phone to the server's caps (owner decision #5).
+                ready.append(PickedDoc.forUpload(name: url.lastPathComponent, mime: mime, bytes: data))
             }
         }
     }

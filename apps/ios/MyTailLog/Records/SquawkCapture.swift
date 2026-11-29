@@ -6,9 +6,9 @@ import SwiftUI
 
 let maxSquawkPhotos = 4
 
-/// A squawk photo as uploaded: upright, long edge 2048, JPEG (the blob route takes up to 6 MB).
+/// A squawk photo as uploaded: upright, long edge 2048, JPEG with no metadata (the blob route takes up to 6 MB).
 func squawkJPEG(_ image: CGImage) -> Data? {
-    PageImaging.cgImage(PageImaging.scaled(CIImage(cgImage: image), longEdge: 2048)).flatMap { PageImaging.jpeg($0, quality: 0.8) }
+    PhotoDownscale.encode(image, longEdge: 2048)
 }
 
 /// Keep the photo on this phone and queue its row behind the upload.

@@ -57,6 +57,16 @@ class MirrorStore(private val driver: SqlDriver) : PullSink {
         db.mirrorQueries.setState(KNOWN_AIRCRAFT, ids.sorted().joinToString(","))
     }
 
+    /**
+     * The last minAppVersion the server sent (05 §6.8), or null when it sent none. Kept with the cursor so the gate
+     * holds across launches; a rebuild clears it and the first page sets it again.
+     */
+    fun minAppVersion(): String? = db.mirrorQueries.stateValue(MIN_APP_VERSION).executeAsOneOrNull()?.takeIf { it.isNotBlank() }
+
+    fun setMinAppVersion(version: String?) {
+        db.mirrorQueries.setState(MIN_APP_VERSION, version?.trim().orEmpty())
+    }
+
     /** Every aircraft row in the mirror. */
     fun mirroredAircraft(): Set<String> =
         driver.executeQuery(null, "SELECT id FROM aircraft", { cur ->
@@ -165,5 +175,6 @@ class MirrorStore(private val driver: SqlDriver) : PullSink {
     private companion object {
         const val CURSOR = "cursor"
         const val KNOWN_AIRCRAFT = "known_aircraft"
+        const val MIN_APP_VERSION = "min_app_version"
     }
 }

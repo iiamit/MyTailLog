@@ -21,6 +21,14 @@ final class OfflineStore {
     /// Tail numbers whose access ended at a sync (share removed, transferred away, deleted): "You no longer have access
     /// to N4321J." in the alarm bar until M-SYS-01 is opened. The core already dropped them from the mirror.
     private(set) var lostAccess: [String] = []
+    /// The server's minAppVersion when this build is older (05 §6.8, NAT-06): nothing is uploaded or pushed, and the
+    /// shell shows "Update MyTailLog to keep syncing" with "Keep working offline". Writes stay queued.
+    private(set) var updateRequired: String?
+
+    #if DEBUG
+    /// UI fixtures only: the store as a gated pull leaves it.
+    func setUpdateRequiredForUITest(_ version: String?) { updateRequired = version }
+    #endif
 
     /// Debug transport switch for the airplane-mode scripts in the simulator (07 B-OFFLINE): launch with
     /// `-MTLForceOffline YES` and nothing reaches the network; flip it from M-SYS-01 in Debug builds.
@@ -56,6 +64,8 @@ final class OfflineStore {
         dir = base.appending(path: "users/\(userId)", directoryHint: .isDirectory)
         Self.prepare(dir)
         core = OfflineCore(dir: dir.path(percentEncoded: false), baseUrl: apiURL.absoluteString)
+        core.appVersion = Self.appVersion
+        updateRequired = core.updateRequired()
         lastSyncAt = UserDefaults.standard.object(forKey: "lastSync.\(userId)") as? Date
         uploader = Uploader(store: self)
         reload()
@@ -391,6 +401,23 @@ final class OfflineStore {
         }
     }
 
+    /// This build's version (CFBundleShortVersionString), held against the pull's minAppVersion.
+    static var appVersion: String? { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
+
+    /// "Rebuild from the server" (06 M-SYS-02 › Sync, 05 §6.8): the mirror is dropped and pulled again from cursor 0.
+    /// The outbox is untouched, so changes on this phone are kept. Throws when there is no signal.
+    func rebuild() async throws {
+        guard !closed, !syncing else { throw CancellationError() }
+        syncing = true
+        defer { syncing = false; if closed { core.close() } }
+        core.accessToken = try await token()
+        _ = try await core.rebuild()
+        guard !closed else { return }
+        updateRequired = core.updateRequired()
+        reload()
+        revision += 1
+    }
+
     /// Files first, then push, then pull (07 B-OFFLINE). Offline it only refreshes what the screens show.
     @discardableResult
     func sync() async -> Bool {
@@ -404,13 +431,29 @@ final class OfflineStore {
         do {
             core.accessToken = try await token()
             try Task.checkCancellation()
-            await uploader?.drain()
+            // An older build than the server's minimum uploads nothing (05 §6.8); core.sync() then only asks again.
+            let gated = core.updateRequired() != nil
+            if !gated { await uploader?.drain() }
             guard !closed, !Task.isCancelled else { return false }
             let before = core.cursor()
             var report = try await core.sync()
             guard !closed, !Task.isCancelled else { return false }
             reload()
             noteLostAccess(report)
+            updateRequired = report.updateRequired
+            if report.updateRequired != nil {
+                if core.cursor() != before { revision += 1 }
+                return false
+            }
+            // The server lowered its minimum (or this is a newer build): a whole sync now, files first.
+            if gated, !report.offline {
+                await uploader?.drain()
+                guard !closed, !Task.isCancelled else { return false }
+                report = try await core.sync()
+                guard !closed, !Task.isCancelled else { return false }
+                reload()
+                noteLostAccess(report)
+            }
             // Aircraft that left or joined the mirror (09 access changes) move no cursor, so screens are told here.
             var accessChanged = !report.lostAccess.isEmpty || report.gainedAccess > 0
             // A squawk that just landed lets its photos go up; their rows then follow in a second push.
@@ -422,6 +465,7 @@ final class OfflineStore {
                 accessChanged = accessChanged || !report.lostAccess.isEmpty || report.gainedAccess > 0
             }
             settleFiles()
+            trimCache()
             failed = false
             if !report.offline {
                 lastSyncAt = Date()
