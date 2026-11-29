@@ -5,7 +5,8 @@ import UIKit
 // latest reading, the new due as Status will show it, one Save; then what was saved, with Undo while it is still on
 // this phone. The change goes through the outbox (`mx.complete`), so it works offline and Status moves after sync.
 // The core builds the change and the preview (core:domain markdone/MarkDone.kt); port of Android's MarkDone.kt.
-// shortcut: no "link an entry" yet; mx.complete has no field for an existing entry (needs a server change).
+// "Link the logbook entry" points the completion at an entry already on the aircraft (SQL checks it, 0165); a VOR
+// check writes its own entry instead.
 
 /// The JSON the core's MarkDoneRequest reads (apps/core/domain markdone/MarkDone.kt).
 struct MarkDoneInput: Encodable, Equatable {
@@ -22,6 +23,7 @@ struct MarkDoneInput: Encodable, Equatable {
     let hours: Double?
     let meter: String
     let vor: Vor?
+    var linkEntryId: String? = nil
 
     var json: String { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
 }
@@ -57,6 +59,7 @@ struct MarkDoneSheet: View {
     @State private var signature = ""
     @State private var notes = ""
     @State private var logbookId = ""
+    @State private var linkEntryId: String?
     @State private var problem: String?
     @State private var saved = false
     @State private var mutationId = newId()
@@ -73,10 +76,11 @@ struct MarkDoneSheet: View {
         return MarkDoneInput(
             itemId: itemId, itemLabel: item.label, date: date ?? "", hours: v.isEmpty ? nil : (num(v) ?? -1), meter: meter,
             vor: isVor ? MarkDoneInput.Vor(place: place, bearingError: bearing, logbookId: logbookId, signature: signature,
-                               notes: notes.isEmpty ? nil : notes) : nil)
+                               notes: notes.isEmpty ? nil : notes) : nil,
+            linkEntryId: isVor ? nil : linkEntryId)
     }
 
-    private var dirty: Bool { date != localTodayISO() || !place.isEmpty || !bearing.isEmpty || !signature.isEmpty || !notes.isEmpty }
+    private var dirty: Bool { date != localTodayISO() || !place.isEmpty || !bearing.isEmpty || !signature.isEmpty || !notes.isEmpty || linkEntryId != nil }
 
     var body: some View {
         Group {
@@ -97,7 +101,12 @@ struct MarkDoneSheet: View {
         TextBox(label: meterName(meter), text: $hours, number: true, placeholder: "Meter reading")
         if let latest { Note("Latest reading \(fmt1(latest)). Leave it as is if the aircraft hasn't flown since.") }
         if let warning { Note(warning) }
-        if isVor { vorFields }
+        if isVor {
+            vorFields
+        } else {
+            EntryChoice(recs: recs, label: "Logbook entry", selected: $linkEntryId, allowNone: "None linked")
+            Note("Link the entry that records this work, if it's already in your logbooks.")
+        }
         preview
         if let problem { Note(problem, alarm: true).padding(.top, Tokens.Space.s2).accessibilityAddTraits(.isStaticText) }
         Button(isVor ? "Save the VOR check" : "Save", action: save)
