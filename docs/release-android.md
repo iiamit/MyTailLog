@@ -32,18 +32,35 @@ cd apps/android
 
 A release build stops if any of the first three is missing. Without `googleWebClientId`, Google sign-in falls back to the browser tab. The properties can also live in `~/.gradle/gradle.properties`, never in the repo's.
 
-## 4. Upload
+## 4. Upload and roll out
 
-The Capacitor app's Play script does the upload. Run it from `apps/mobile`, pointed at the native app:
+`apps/android/scripts/play.mjs` talks to the Play Developer API for the native app (`scripts/release.sh` wraps it and builds the bundle for `draft`). Run it from `apps/android`:
 
 ```sh
-cd apps/mobile
-MYTAILLOG_ANDROID_DIR=../android node scripts/play.mjs check      # optional: credentials and tracks
-MYTAILLOG_ANDROID_DIR=../android node scripts/play.mjs draft      # uploads the .aab as an internal draft
-MYTAILLOG_ANDROID_DIR=../android node scripts/play.mjs internal   # releases that draft to internal testers
+cd apps/android
+node scripts/play.mjs check        # optional: credentials, tracks and bundles
+node scripts/play.mjs draft        # uploads the .aab as an internal draft (no testers)
+node scripts/play.mjs internal     # releases that draft to internal testers
+node scripts/play.mjs closed       # the completed internal build to the closed (alpha) track
 ```
 
-Call the script directly, not `npm run play:draft`: that npm script builds and uploads the Capacitor app. The script reads the version code from `apps/android/app/build.gradle.kts` and refuses a bundle whose code differs or is already on Play. `closed` and `production` promote an internal release further.
+The script reads the version code from `app/build.gradle.kts` and refuses a bundle whose code differs or is already on Play.
+
+### Staged production rollout
+
+Production goes out in steps of 5, 20 and 50 percent of users, then everyone. Each step is one command; the first needs the build completed on the internal track, and a step can't go lower than the current one (Play doesn't allow it):
+
+```sh
+node scripts/play.mjs rollout 5     # production: inProgress, userFraction 0.05
+node scripts/play.mjs rollout 20
+node scripts/play.mjs rollout 50
+node scripts/play.mjs rollout 100   # completed: everyone
+node scripts/play.mjs halt          # stop a rollout in progress (Play "halted"); resume with the next rollout step
+```
+
+While a step is in progress the build everyone else has stays listed, so Play keeps serving it. Watch crashes and ANRs in Android vitals before each step; halt if the new build is worse. A halted build can't be pulled back from phones that already have it: ship a fix with a higher version code. To make an old build stop syncing (for a server change it can't handle), set `SYNC_MIN_APP_VERSION` on the web app: the pull answers with `minAppVersion`, and older builds show "Update MyTailLog to keep syncing" with "Keep working offline".
+
+Add `--dry-run` to any command to see the track update it would send without credentials or network (`--tracks <file>` takes a saved tracks list, `--version-code <n>` overrides the build file). CI runs `node --test scripts/play.test.mjs` against the dry run; it never calls Google.
 
 ## 5. App Links
 
