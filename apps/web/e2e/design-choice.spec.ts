@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Browser, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 
-// WEB-08: the design choice is saved in profile.preferences, so it follows the owner to another browser; the
+// The design choice is saved in profile.preferences, so it follows the owner to another browser; the
 // cookie is only a cache. A fresh account keeps this run's harness profile out of it. The suite runs with
 // UI_V2_DEFAULT=off and no UI_V2_NEW_ACCOUNTS_SINCE, so the server default for everyone is the current design.
 

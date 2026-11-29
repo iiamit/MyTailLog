@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
- * Choose a design the way the app does (POST /api/ui, WEB-08), then open `next`. The choice is saved to the
+ * Choose a design the way the app does (POST /api/ui), then open `next`. The choice is saved to the
  * signed-in user's profile; other test contexts keep the cached default from auth.setup, so they are unaffected.
  * GET /api/ui changes nothing any more, so a spec that still navigates to it silently stays in the old design.
  */

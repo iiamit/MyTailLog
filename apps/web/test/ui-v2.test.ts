@@ -179,10 +179,11 @@ test("POST /api/ui signed out keeps the choice in the browser until sign-in", as
   let saved = false;
   const res = await handleUiChoice(uiPost({ design: "v1" }), { user: async () => null, savePrefs: async () => (saved = true) });
   assert.equal(saved, false);
-  assert.match(res.headers.get("set-cookie") ?? "", /mtl_ui=v1;/, "an explicit v1, not a deleted cookie");
-  // A failed profile write falls back to the browser the same way.
+  assert.match(res.headers.get("set-cookie") ?? "", /mtl_ui=v1!;/, "an explicit v1, not a deleted cookie, marked newer than the profile");
+  // A failed profile write falls back to the browser the same way, and the stale cache is dropped.
   const failed = await handleUiChoice(uiPost({ design: "v2" }), { user: async () => ({ id: USER }), savePrefs: async () => false });
-  assert.match(failed.headers.get("set-cookie") ?? "", /mtl_ui=v2;/);
+  assert.match(failed.headers.get("set-cookie") ?? "", /mtl_ui=v2!;/);
+  assert.match(failed.headers.get("set-cookie") ?? "", /mtl_design=;/);
 });
 
 test("POST /api/ui refuses cross-site forms and empty choices", async () => {

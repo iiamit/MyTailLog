@@ -8,6 +8,8 @@ import {
   decideV2,
   designCacheValue,
   parseCutover,
+  parseLegacy,
+  pendingChoice,
   readDesignCache,
   resolveDesign,
   type DesignPrefs,
@@ -142,4 +144,39 @@ test("an unreadable profile falls back to the browser and retries next time", as
   assert.deepEqual(r.set, []);
   const thrown = await resolveDesign({ ...deps, loadPrefs: async () => { throw new Error("down"); }, cache: undefined, legacy: undefined, theme: undefined });
   assert.equal(thrown.v2, false);
+});
+
+// A choice POST /api/ui could not save (signed out, or the profile write failed) must not be lost to an older
+// saved choice on the next request.
+test("a pending browser choice beats the older saved choice and is copied over it", async () => {
+  const { calls, deps } = harness({ ui_design: "v2", notify_due: true });
+  const r = await resolveDesign({ ...deps, cache: undefined, legacy: pendingChoice("v1"), theme: undefined });
+  assert.equal(r.v2, false, "the latest Switch back wins");
+  assert.deepEqual(calls.saves, [{ ui_design: "v1" }]);
+  assert.deepEqual(r.remove, [UI_COOKIE]);
+  assert.equal(r.set[0].value, designCacheValue("v1", U));
+});
+
+test("a pending choice whose copy fails stays in the browser and still applies", async () => {
+  const { deps } = harness({ ui_design: "v1" }, false);
+  const r = await resolveDesign({ ...deps, cache: undefined, legacy: pendingChoice("v2"), theme: undefined });
+  assert.equal(r.v2, true);
+  assert.deepEqual(r.set, [], "no cache, so the next request retries the copy");
+  assert.deepEqual(r.remove, []);
+});
+
+test("a pending choice the profile already holds needs no write", async () => {
+  const { calls, deps } = harness({ ui_design: "v2" });
+  const r = await resolveDesign({ ...deps, cache: undefined, legacy: pendingChoice("v2"), theme: undefined });
+  assert.equal(r.v2, true);
+  assert.deepEqual(calls.saves, []);
+  assert.deepEqual(r.remove, [UI_COOKIE]);
+});
+
+test("the legacy cookie parses plain and pending values only", () => {
+  assert.deepEqual(parseLegacy("v1"), { choice: "v1", pending: false });
+  assert.deepEqual(parseLegacy("v2!"), { choice: "v2", pending: true });
+  assert.deepEqual(parseLegacy("v3!"), { choice: null, pending: false });
+  assert.deepEqual(parseLegacy("!"), { choice: null, pending: false });
+  assert.deepEqual(parseLegacy(undefined), { choice: null, pending: false });
 });

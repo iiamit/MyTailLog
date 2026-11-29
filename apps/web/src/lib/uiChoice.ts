@@ -9,6 +9,7 @@ import {
   designCacheValue,
   parseChoice,
   parseTheme,
+  pendingChoice,
   safeNext,
   type DesignChoice,
   type Theme,
@@ -62,9 +63,10 @@ export async function handleUiChoice(request: NextRequest, deps: UiChoiceDeps): 
       res.cookies.set(DESIGN_COOKIE, designCacheValue(design, user.id), opts(DESIGN_CACHE_MAX_AGE_S, true));
       res.cookies.delete(UI_COOKIE);
     } else {
-      // Signed out, or the profile write failed: the browser holds the choice and the next signed-in request
-      // copies it into the profile (resolveDesign). An explicit v1, not a deleted cookie, so Switch back sticks.
-      res.cookies.set(UI_COOKIE, design, opts(UI_COOKIE_MAX_AGE_S));
+      // Signed out, or the profile write failed: the browser holds the choice, marked as newer than the profile,
+      // and the next signed-in request copies it over the saved one (resolveDesign). An explicit v1, not a deleted
+      // cookie, so Switch back sticks.
+      res.cookies.set(UI_COOKIE, pendingChoice(design), opts(UI_COOKIE_MAX_AGE_S));
       res.cookies.delete(DESIGN_COOKIE);
     }
   }
