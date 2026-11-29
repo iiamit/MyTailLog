@@ -128,6 +128,29 @@ test("parallel questions can't get past the cap", async () => {
   assert.ok(modelCalls <= 1, `${modelCalls} model calls with one question left`);
   assert.ok(askRows().length <= 30, `${askRows().length} questions counted`);
   for (const r of results) assert.ok(r.status === 200 || r.status === 429, `status ${r.status}`);
+  // A burst may refuse too many, but it must not lose the last question.
+  if (ok === 0) assert.equal((await post()).status, 200, "the question left is still answered after the burst");
+  assert.equal((await post()).status, 429, "and then the cap holds");
+});
+
+test("a claim left by a killed request stops counting after two minutes and is cleared", async () => {
+  seedQuestions(29);
+  // A request that claimed the 30th question and then died before the model answered.
+  db.insert("ai_usage", { id: "stale", user_id: OWNER.id, route: "ask", model: "__ask_pending__", cost_usd: 0, used_own_key: false, created_at: minutesAgo(5) });
+  assert.equal((await (await get()).json()).allowance.left, 1, "the stale claim isn't a question");
+  const res = await post();
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.equal((await res.json()).allowance.left, 0);
+  assert.ok(!askRows().some((r) => r.id === "stale"), "the stale claim is deleted");
+  assert.equal(askRows().length, 30);
+});
+
+test("a claim still in flight counts", async () => {
+  seedQuestions(29);
+  db.insert("ai_usage", { id: "live", user_id: OWNER.id, route: "ask", model: "__ask_pending__", cost_usd: 0, used_own_key: false, created_at: minutesAgo(0.5) });
+  assert.equal((await (await get()).json()).allowance.left, 0);
+  assert.equal((await post()).status, 429);
+  assert.ok(askRows().some((r) => r.id === "live"), "an in-flight claim is left alone");
 });
 
 test("a failed model call gives the question back", async () => {

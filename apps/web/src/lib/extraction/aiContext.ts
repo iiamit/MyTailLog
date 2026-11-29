@@ -19,7 +19,9 @@ import type { Database } from "@/lib/database.types";
 import { decryptSecret } from "@/lib/crypto";
 import { createServiceClient } from "@/lib/supabase/service";
 import { estimateCost } from "./pricing";
-import { ASK_ROUTE, askAllowance, type AskAllowance } from "./askAllowance";
+import { ASK_PENDING_MODEL, ASK_PENDING_STALE_MS, ASK_ROUTE, askAllowance, type AskAllowance } from "./askAllowance";
+
+export { ASK_PENDING_MODEL };
 
 export type AiProvider = "anthropic" | "openai";
 export type AiUsage = { provider: AiProvider; model: string; inputTokens: number; outputTokens: number };
@@ -257,8 +259,6 @@ function usageColumns(usage: AiUsage, ownKey: boolean) {
   };
 }
 
-/** Model name on an Ask question's row while its answer is still being made. */
-export const ASK_PENDING_MODEL = "__ask_pending__";
 const ASK_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export type AskReservation =
@@ -276,9 +276,21 @@ export type AskReservation =
  * `allowance` is what was left BEFORE this question (afterQuestion() gives the
  * reply's value). Fails closed: a ledger error refuses with `allowance: null`.
  * On success the row becomes the question's real usage row via askUsageLogger().
+ *
+ * A claim left behind by a killed request (older than ASK_PENDING_STALE_MS) is not
+ * counted and is deleted here, so it neither uses up a question for 24 hours nor
+ * holds one of the shared per-user call slots reserve_ai_call_v2 counts.
  */
 export async function reserveAskQuestion(userId: string, now = Date.now()): Promise<AskReservation> {
   try {
+    const { error: sweepError } = await ledger()
+      .from("ai_usage")
+      .delete()
+      .eq("user_id", userId)
+      .eq("route", ASK_ROUTE)
+      .eq("model", ASK_PENDING_MODEL)
+      .lt("created_at", new Date(now - ASK_PENDING_STALE_MS).toISOString());
+    if (sweepError) console.error("ask stale claim sweep failed", sweepError);
     const { data, error } = await ledger()
       .from("ai_usage")
       .insert({ user_id: userId, route: ASK_ROUTE, model: ASK_PENDING_MODEL, cost_usd: 0, created_at: new Date(now).toISOString() })
@@ -291,7 +303,7 @@ export async function reserveAskQuestion(userId: string, now = Date.now()): Prom
     const id = String(data.id);
     const { data: rows, error: countError } = await ledger()
       .from("ai_usage")
-      .select("id, created_at")
+      .select("id, model, created_at")
       .eq("user_id", userId)
       .eq("route", ASK_ROUTE)
       .gt("created_at", new Date(now - ASK_WINDOW_MS).toISOString());

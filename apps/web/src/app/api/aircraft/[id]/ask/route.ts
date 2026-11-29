@@ -31,7 +31,7 @@ async function loadAskAllowance(supabase: Supabase, userId: string): Promise<Ask
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { data } = await supabase
     .from("ai_usage")
-    .select("created_at")
+    .select("model, created_at")
     .eq("user_id", userId)
     .eq("route", ASK_ROUTE)
     .gt("created_at", since);
