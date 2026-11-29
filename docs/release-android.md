@@ -60,6 +60,8 @@ node scripts/play.mjs halt          # stop a rollout in progress (Play "halted")
 
 While a step is in progress the build everyone else has stays listed, so Play keeps serving it. Watch crashes and ANRs in Android vitals before each step; halt if the new build is worse. A halted build can't be pulled back from phones that already have it: ship a fix with a higher version code. To make an old build stop syncing (for a server change it can't handle), set `SYNC_MIN_APP_VERSION` on the web app: the pull answers with `minAppVersion`, and older builds show "Update MyTailLog to keep syncing" with "Keep working offline".
 
+For 2.0, the hold time at each step and the halt rules are in [`release-2.0.md`](release-2.0.md).
+
 Add `--dry-run` to any command to see the track update it would send without credentials or network (`--tracks <file>` takes a saved tracks list, `--version-code <n>` overrides the build file). CI runs `node --test scripts/play.test.mjs` against the dry run; it never calls Google.
 
 ## 5. App Links

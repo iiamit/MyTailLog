@@ -156,6 +156,8 @@ apps/
 | `core:sync` | Pull and apply, the outbox, effective-row projection (server row plus pending mutations), push and result handling, backoff, conflict diff, file-queue bookkeeping (not the file transfer itself, which is platform code, §7). |
 | `core:api` | Ktor client for the sync endpoints and online-only routes, with the Supabase access token injected by the platform. |
 
+**As built** (14-decisions.md K15): the core's modules are `domain` (mutation catalogue, sync types, the due engine, plan dates, map model and layout, Mark done), `api` (Ktor clients for sync, status, Logbooks, the hangar, auth, account and Ask), `db` (SQLDelight mirror, outbox, search index, page-cache rules), `sync` (the engine, conflicts, the Capacitor import mapping) and `framework` (the iOS umbrella and `OfflineCore`). There is no `core:rules` Verdict selection on the phone: Status is the server's snapshot, and the due engine is fixture-tested but not called by either app. Android uses the online clients in `api`; iOS has Swift ports of them.
+
 Platform code owns: UI, navigation, auth SDKs, file transfer (background `URLSession`, WorkManager), camera and Vision / ML Kit, notifications, widgets, intents, search indexing, printing.
 
 **Swift interop**: the plan was SKIE (Touchlab), so Kotlin `Flow`s arrive as `AsyncSequence`, sealed classes as Swift enums with exhaustive `switch`, and `suspend` functions as `async`. As built there is no SKIE: Swift calls the core's plain Objective-C API and exchanges JSON strings with it (14-decisions.md K14). Adopt SKIE or typed exports if profiling shows the JSON round trip costs main-thread time. Either way, a thin Swift layer wraps the core in `@Observable` stores, and SwiftUI views never import Kotlin types directly except model values.
@@ -750,6 +752,8 @@ Android ships a Baseline Profile for startup, tab switches and map scroll. Both 
 | Migration | Capacitor database fixtures (§29.3) imported | same | — |
 | Performance | XCTest metrics (launch, scroll) | Macrobenchmark | Budgets in §27 as thresholds. |
 
+**As built for 2.0** (14-decisions.md K16): no native snapshot tests yet. iOS flows run the real app against a Debug-only URLProtocol stub in the app (`MTL_UI_TEST_ROOT`, `App/HermeticBackend.swift`; the core's Darwin session is given the same stub) on an iPhone and an iPad: sign in by code, a change made offline that uploads after reconnect, and a conflict decided in M-SYS-01; the other flows run on fixture screens or by hand. Android runs instrumented smoke tests (links, WorkManager, widgets, ATF) on API 29 and 35 emulators; Compose flows run under Robolectric. The camera flows wait for recorded frames. The sync integration scenarios run against the web's sync code in the database and web jobs, not a local Supabase.
+
 Device matrix minimum per release: iPhone SE (3rd gen), iPhone 12, a current Pro Max, iPad (9th gen), iPad Pro 13-inch; Android: Pixel 6a (Android 15/16), Samsung Galaxy A-series (mid-range, One UI), a 2020-era Android 10 device, Galaxy Tab S-series, a foldable.
 
 ---
@@ -757,13 +761,14 @@ Device matrix minimum per release: iPhone SE (3rd gen), iPhone 12, a current Pro
 ## 29. Release and migration from the Capacitor app
 
 ### 29.1 Identity and stores
-Same identifiers as today: iOS bundle id `com.mytaillog.app` (plus `.widgets`, `.intents`, `.share`, `.notifications` extensions), Android `applicationId com.mytaillog.app`. Same App Store and Play listings. Version 2.0.0 (marketing; 14-decisions.md K11) with build numbers continuing from the Capacitor app's highest build. Android signing uses the existing upload key (Play App Signing).
+Same identifiers as today: iOS bundle id `com.mytaillog.app` (plus `.widgets`, `.intents`, `.share`, `.notifications` extensions), Android `applicationId com.mytaillog.app`. Same App Store and Play listings. Android's `versionCode` (in `apps/android/app/build.gradle.kts`) continues above every code the Capacitor app used. Version 2.0.0 (marketing; 14-decisions.md K11) with build numbers continuing from the Capacitor app's highest build. Android signing uses the existing upload key (Play App Signing).
 
 ### 29.2 Pipeline
 - CI: GitHub Actions (lint, unit, snapshot, core fixtures on every PR); Xcode Cloud or fastlane on macOS runners for iOS archive and TestFlight; Gradle Play Publisher (or fastlane supply) for Play internal testing.
 - Release gate: the store release waits for the 2.0 scope in 14-decisions.md K5 (Hangar, Add an aircraft and first setup; Mark done with the VOR log; Settings with account deletion; offline search and online Ask; the page-image disk cache; the minAppVersion gate). Writing an authored entry and page management stay on the web for 2.0, and the release notes say so.
 - Tracks: TestFlight internal → external (the current beta group) → App Store with **phased release** (7 days); Play internal → closed → production **staged rollout** 5% → 20% → 50% → 100% with a hold on any crash-rate regression in vitals.
 - Feature flags: a signed `GET /api/app-config` (no third party) with booleans per feature (custom camera, passkeys, Live Activity push-to-start, App Actions) and `minAppVersion`.
+- **As built** (14-decisions.md K17): shell scripts, not Xcode Cloud, fastlane or Gradle Play Publisher. `apps/ios/scripts/release.sh` archives with the Xcode named in `project.yml` and uploads to TestFlight (build number: a UTC timestamp); `apps/android/scripts/release.sh` and `play.mjs` upload through the Play Developer API and run the staged rollout and halt. CI builds an unsigned iOS Release archive and an R8 Android bundle signed with a throwaway key on main. The 2.0 checklist, hold times and halt rules: `docs/release-2.0.md`.
 - Release notes come from `CHANGELOG.md`; the in-app "What's new" is an announcement (admin notice) on first launch of a version.
 
 ### 29.3 Migrating from the Capacitor app (first launch of 2.0)

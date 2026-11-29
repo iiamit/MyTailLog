@@ -2,7 +2,7 @@
 
 Single-activity Jetpack Compose app, direction D (docs/redesign/handoff). Replaces the Capacitor app (`apps/mobile`) in place: same application id, `com.mytaillog.app`. minSdk 29 (Android 10), targetSdk 36.
 
-Version 2.0.0 (version code 100) is on the Play internal track. Building and uploading a release: [`docs/release-android.md`](../../docs/release-android.md).
+Version 2.0.0 is on the Play internal track; the version code is the one in `app/build.gradle.kts` (108 at the time of writing), and each upload needs a higher one. Building and uploading a release: [`docs/release-android.md`](../../docs/release-android.md).
 
 | Module | Holds |
 |---|---|
@@ -27,7 +27,10 @@ On an emulator:
 $ANDROID_HOME/emulator/emulator -avd <name> &       # create one in Android Studio's Device Manager, API 29+
 ./gradlew :app:installDebug
 adb shell am start -n com.mytaillog.app/.MainActivity
+./gradlew :app:connectedDebugAndroidTest           # device smoke tests (src/androidTest): links, WorkManager, widgets, ATF
 ```
+
+CI's `android-emulator` job runs the device smoke tests on API 29 and 35 nightly and on PRs that touch `apps/android` or `apps/core`. The accessibility test uses Compose's ATF integration, which needs API 34 or later, so it is skipped on older emulators.
 
 The installed Capacitor build has the same id; uninstall it first (`adb uninstall com.mytaillog.app`) because the signing keys differ.
 
