@@ -56,7 +56,8 @@ const ROOMS: Record<string, Row> = {
   live: {},
   expired: { expires_at: PAST },
   revoked: { revoked_at: "2026-11-02T00:00:00Z" },
-  // 0076 revoke_rooms_on_transfer stamps revoked_at when the aircraft changes owner (asserted in checks.sql).
+  // 0076 revoke_rooms_on_transfer stamps revoked_at when the aircraft changes owner (asserted in checks.sql). At the
+  // web layer a transferred room is therefore the same row as a revoked one; kept so the case stays named here.
   transferred: { revoked_at: "2026-11-03T00:00:00Z" },
   noscans: { include_scans: false },
   summary: { include_summary: true, include_dossier: false },
@@ -72,6 +73,7 @@ const LINKS: Record<string, Row> = {
   live: {},
   expired: { expires_at: PAST },
   revoked: { revoked_at: "2026-11-02T00:00:00Z" },
+  // Same as revoked at the web layer: the transfer trigger stamps revoked_at (asserted in checks.sql).
   transferred: { revoked_at: "2026-11-03T00:00:00Z" },
   nophotos: { include_photos: false },
   reporter: { include_reporter: true },
@@ -264,6 +266,13 @@ test("include_summary and include_dossier: each PDF route answers 404 unless the
   assert.equal((await dos("live")).status, 404);
   assert.equal((await dos("summary")).status, 404, "a summary-only room has no dossier");
   assert.equal((await sum("dossier")).status, 404, "a dossier-only room has no summary");
+  // And each answers when the room does include it, so the 404s above are the flag, not a broken route.
+  for (const [res, what] of [[await sum("summary"), "summary"], [await dos("dossier"), "dossier"]] as const) {
+    const body = Buffer.from(await res.arrayBuffer());
+    assert.equal(res.status, 200, `${what} room: ${body.toString("latin1").slice(0, 160)}`);
+    assert.match(res.headers.get("content-type") ?? "", /^application\/pdf/, `${what} room`);
+    assert.equal(body.subarray(0, 5).toString("latin1"), "%PDF-", `${what} room`);
+  }
   // The flag is checked before anything is read or counted, not only by the PDF builder.
   const views = (db.tables.record_room_view ?? []).length;
   await sum("live");

@@ -1,13 +1,11 @@
-// TST-04: the AI-to-database writers. The maintenance scan is the one AI path that writes compliance data directly
-// (maintenance_item last-done and next-due, security.md F4); every other AI output lands as ai_read rows or pending
-// proposals. These tests run POST /api/aircraft/{id}/maintenance/scan end to end against a fake Supabase and a fake
-// model (the OpenAI Responses endpoint, answered locally) and pin the guards it has today:
-//   - only owner-confirmed entry text reaches the model (an unreviewed page can't steer it, rule 2 / M3);
+// The AI-to-database writers. The maintenance scan writes maintenance_item last-done and next-due from the model's
+// answer; other AI output lands as ai_read rows or pending proposals. These tests run
+// POST /api/aircraft/{id}/maintenance/scan end to end against a fake Supabase and a fake model (the OpenAI Responses
+// endpoint, answered locally) and check that:
+//   - only owner-confirmed entry text reaches the model, so an unreviewed page can't steer it;
 //   - only editors can spend a call, and a refused caller reaches no model;
 //   - writes stay on the scanned aircraft, even for an owner who owns another aircraft with the same items;
 //   - a completion never moves last-done backwards, and low-confidence detections are ignored.
-// Still open under PEN-11 (owner decision M9): binding the date and hours to the cited entry, rejecting future dates
-// and writing item_completion rows. Tests for those land with that change.
 import "./helpers/route-harness";
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
