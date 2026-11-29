@@ -120,9 +120,11 @@ for (const width of WIDTHS) {
       // PhoneTabBar: five tabs, Documents under Aircraft (02 §9.4).
       const bar = page.getByRole("navigation", { name: "Aircraft sections" });
       await expect(bar.getByRole("link")).toHaveCount(5);
-      const tab = (n: string) => bar.getByRole("link", { name: new RegExp(`^${n}, tab \\d of 5`) });
+      // Each tab's name starts with its visible word (Label in Name): "Maint. (Maintenance), tab 3 of 5".
+      const tab = (n: string) => bar.getByRole("link", { name: new RegExp(`^${n}(?: \\(\\w+\\))?, tab \\d of 5`) });
       await expect(tab("Status")).toHaveAttribute("aria-current", "page");
-      for (const n of ["Status", "Logbooks", "Maintenance", "Aircraft", "Share"]) {
+      await expect(tab("Maint\\.")).toHaveAccessibleName("Maint. (Maintenance), tab 3 of 5");
+      for (const n of ["Status", "Logbooks", "Maint\\.", "Aircraft", "Share"]) {
         const box = (await tab(n).boundingBox())!;
         expect(box.height, `${n} tab height`).toBeGreaterThanOrEqual(44);
       }
@@ -136,7 +138,7 @@ for (const width of WIDTHS) {
         await expect(page.getByText("Application error")).toHaveCount(0);
       };
       await go("Logbooks", "logbooks");
-      await go("Maintenance", "maintenance");
+      await go("Maint\\.", "maintenance");
       await go("Share", "share");
       await go("Aircraft", "hours");
 
@@ -202,6 +204,12 @@ for (const width of WIDTHS) {
       await expect(row.locator(".due-cal")).toBeHidden();
       await expect(row.locator(".due-phone-limit")).toBeVisible();
       await expect(page.locator(".due-table thead"), "column heads stay for screen readers only").toHaveCSS("position", "absolute");
+      // The row action is a 44px target below 1024 (03 §15, 11 §3).
+      const action = row.locator(".due-action a").first();
+      await expect(action).toBeVisible();
+      const actionBox = (await action.boundingBox())!;
+      expect(actionBox.height, "due-row action height").toBeGreaterThanOrEqual(44);
+      expect(actionBox.width, "due-row action width").toBeGreaterThanOrEqual(44);
 
       await expectNothingClipped(page, testInfo, `status-${width}`);
       // The last due row scrolls fully into view, clear of the AddButton that floats over the board.

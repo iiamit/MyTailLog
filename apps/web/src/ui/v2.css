@@ -125,7 +125,8 @@ html[data-ui="v2"] > body {
   }
   [data-ui="v2"] .source-mat:not([data-pinned]) {
     position: fixed;
-    top: 0;
+    /* Below the board head and spine (SourceMat measures them into --source-top). */
+    top: var(--source-top, 0px);
     right: 0;
     bottom: 0;
     z-index: 40;
@@ -152,6 +153,7 @@ html[data-ui="v2"] > body {
 }
 @media (max-width: 767px) {
   [data-ui="v2"] .source-mat:not([data-pinned]) {
+    top: 0;
     left: 0;
     z-index: 60;
     width: auto;

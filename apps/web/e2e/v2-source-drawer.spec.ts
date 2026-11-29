@@ -120,6 +120,9 @@ test.describe("new design at 390px", () => {
       await expect(mat).toBeHidden();
 
       const cite = page.getByRole("button", { name: / logbook, page \S+$/ }).first();
+      const citeBox = (await cite.boundingBox())!;
+      expect(citeBox.height, "a PageCite is a 44px target on the phone").toBeGreaterThanOrEqual(44);
+      expect(citeBox.width).toBeGreaterThanOrEqual(44);
       await cite.click();
       const view = page.getByRole("dialog", { name: / logbook, page / });
       await expect(view).toBeVisible();
@@ -136,6 +139,102 @@ test.describe("new design at 390px", () => {
       await expect(cite, "focus returns to the PageCite").toBeFocused();
       // The phone view is never remembered: a reload starts on the board.
       await page.reload();
+      await expect(mat).toBeHidden();
+    } finally {
+      await cleanup();
+    }
+  });
+});
+
+const openHours = (page: import("@playwright/test").Page, scratch: ScratchAircraft) =>
+  page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/hours`)}`);
+
+/** The seeded oil change's cite in the Hours board's "Oil changes" table: a link that selects the page (?sel=). */
+const hoursCite = (page: import("@playwright/test").Page) => page.locator("main.board a.page-cite").filter({ hasText: /p\. 1$/ }).first();
+
+test.describe("new design at 1024px, Hours", () => {
+  test.use({ viewport: { width: 1024, height: 900 } });
+
+  test("a cite link opens the Drawer below the spine, and Escape in a confirm dialog leaves it open", async ({ page, scratch }) => {
+    test.setTimeout(60_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const { pageId, cleanup } = await seedCitedItem(scratch);
+    try {
+      await openHours(page, scratch);
+      const mat = page.locator("#source-mat");
+      await expect(page.locator("aside.rail")).toBeVisible();
+      await expect(mat, "closed by default below 1280").toBeHidden();
+
+      const cite = hoursCite(page);
+      await cite.click();
+      await expect(page).toHaveURL(new RegExp(`[?&]sel=${pageId}`));
+      await expect(mat).toHaveAttribute("data-drawer", "open");
+      await expect(mat.locator(`img[src="/api/page/${pageId}/image"]`)).toBeVisible();
+      await expect(mat.getByRole("button", { name: "Close the page" })).toBeFocused();
+
+      // Full height below the spine, capped at half the board (03 §15), and "Show page" stays in reach.
+      const box = (await mat.boundingBox())!;
+      const head = (await page.locator("main.board .board-head").boundingBox())!;
+      const spine = await page.locator("main.board .spine").boundingBox();
+      expect(box.y, "the Drawer starts below the board head and spine").toBeGreaterThanOrEqual(Math.max(head.y + head.height, spine ? spine.y + spine.height : 0) - 1);
+      expect(box.y + box.height).toBeGreaterThanOrEqual(899);
+      expect(box.width, "capped at half the board").toBeLessThanOrEqual((1024 - 184) / 2 + 1);
+      const show = page.getByRole("button", { name: "Show page" });
+      await expect(show).toHaveAttribute("aria-expanded", "true");
+      const showOnTop = await show.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      expect(showOnTop, "the Drawer does not cover Show page").toBe(true);
+
+      // A ConfirmSubmit on the board: Escape closes the confirm dialog, not the Drawer behind it.
+      const remove = page.getByRole("button", { name: "Remove", exact: true }).first();
+      await remove.focus();
+      await page.keyboard.press("Enter");
+      const confirm = page.getByRole("dialog", { name: "Remove" });
+      await expect(confirm).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(confirm).toBeHidden();
+      await expect(mat).toHaveAttribute("data-drawer", "open");
+      await expect(mat).toBeVisible();
+      expect(await page.evaluate(() => localStorage.getItem("mtl_source_drawer"))).toBe("open");
+
+      // Escape from inside the Drawer still closes it.
+      await mat.getByRole("button", { name: "Close the page" }).focus();
+      await page.keyboard.press("Escape");
+      await expect(mat).toBeHidden();
+    } finally {
+      await cleanup();
+    }
+  });
+});
+
+test.describe("new design at 390px, Hours", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a cite link pushes the full-screen page view", async ({ page, scratch }) => {
+    test.setTimeout(60_000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const { pageId, cleanup } = await seedCitedItem(scratch);
+    try {
+      await openHours(page, scratch);
+      const mat = page.locator("#source-mat");
+      await expect(mat).toBeHidden();
+      const cite = hoursCite(page);
+      await cite.scrollIntoViewIfNeeded();
+      const citeBox = (await cite.boundingBox())!;
+      expect(citeBox.height, "a cite is a 44px target on the phone").toBeGreaterThanOrEqual(44);
+      await cite.click();
+      const view = page.getByRole("dialog", { name: /p\. 1/ });
+      await expect(view).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`[?&]sel=${pageId}`));
+      await expect(view.locator(`img[src="/api/page/${pageId}/image"]`)).toBeVisible();
+      const box = (await view.boundingBox())!;
+      expect(box.x).toBeLessThanOrEqual(1);
+      expect(box.width).toBeGreaterThanOrEqual(389);
+      const back = view.getByRole("button", { name: /^Back to / });
+      await expect(back).toBeFocused();
+      await back.click();
       await expect(mat).toBeHidden();
     } finally {
       await cleanup();

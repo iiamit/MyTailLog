@@ -17,6 +17,7 @@ import { reconcileAdsb } from "@/lib/adsb/reconcile";
 import { getLatestRecordedReading, getMeterResets } from "@/lib/aircraftHours";
 import { OWNER_SOURCES } from "@/lib/writes/meters";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { CiteLink } from "@/ui/SourceView";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Field, FormLeaf, Notice, fieldClass } from "@/ui/Form";
 import { StatusMark } from "@/ui/Marks";
@@ -101,9 +102,9 @@ export default async function HoursPage({
   );
   const citeOf = (pageId: string | null) =>
     pageId && pageLabel.has(pageId) ? (
-      <Link href={`${self}?sel=${pageId}`} replace scroll={false} className={cite}>
+      <CiteLink href={`${self}?sel=${pageId}`} className={cite}>
         {pageLabel.get(pageId)}
-      </Link>
+      </CiteLink>
     ) : (
       <span className="text-caption text-ink-3">no page</span>
     );

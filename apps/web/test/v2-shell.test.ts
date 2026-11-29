@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   SOURCE_DRAWER_KEY,
   bandFor,
+  drawerTop,
+  escapeClosesSource,
   openSourceState,
   phoneTabs,
   readDrawerOpen,
@@ -101,7 +103,7 @@ test("the phone tab bar has five tabs, Documents opening the Aircraft tab (03 §
   const books = five.find((t) => t.section === "books")!;
   assert.equal(books.badge, 6, "the review count rides on the Logbooks tab");
   assert.equal(books.name, "Logbooks, tab 2 of 5, 6 pages to review");
-  assert.equal(five.find((t) => t.section === "maint")!.name, "Maintenance, tab 3 of 5");
+  assert.equal(five.find((t) => t.section === "maint")!.name, "Maint. (Maintenance), tab 3 of 5", "the visible label starts the name");
   assert.equal(phoneTabs(railTabs("a1", { ...counts, toReview: 1 }, true), null)[1].name, "Logbooks, tab 2 of 5, 1 page to review");
   assert.equal(phoneTabs(railTabs("a1", { ...counts, toReview: 0 }, true), null)[1].badge, undefined);
 });
@@ -125,4 +127,24 @@ test("shell states find their section from the browser path, with or without the
   assert.equal(sectionOfPath("/hangar"), null);
   assert.equal(sectionOfPath("/aircraft/a1"), null);
   assert.equal(sectionOfPath(null), null);
+});
+
+test("Escape belongs to the source view only when nothing else claims it", () => {
+  const base = { defaultPrevented: false, otherModalOpen: false, pushed: false, inMat: false, onOpener: false, onPage: false };
+  assert.equal(escapeClosesSource({ ...base, inMat: true }), true, "focus inside the Drawer");
+  assert.equal(escapeClosesSource({ ...base, onOpener: true }), true, "focus on the PageCite or Show page");
+  assert.equal(escapeClosesSource({ ...base, onPage: true }), true, "nothing focused");
+  assert.equal(escapeClosesSource({ ...base, pushed: true }), true, "the pushed phone view is the modal");
+  assert.equal(escapeClosesSource(base), false, "a field or control elsewhere on the board keeps its Escape");
+  assert.equal(escapeClosesSource({ ...base, inMat: true, otherModalOpen: true }), false, "a confirm dialog gets its close request");
+  assert.equal(escapeClosesSource({ ...base, pushed: true, otherModalOpen: true }), false, "a sheet over the page view closes first");
+  assert.equal(escapeClosesSource({ ...base, onPage: true, defaultPrevented: true }), false, "a handler already took it");
+});
+
+test("the Drawer runs from below the board head and spine to the bottom", () => {
+  assert.equal(drawerTop([96, 160], 900), 160, "below the lower of head and spine");
+  assert.equal(drawerTop([], 900), 0, "nothing to clear");
+  assert.equal(drawerTop([-40], 900), 0, "never above the viewport");
+  assert.equal(drawerTop([800], 900), 660, "always leaves 240px of page");
+  assert.equal(drawerTop([Number.NaN, 120.4], 900), 120);
 });

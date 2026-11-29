@@ -58,7 +58,34 @@ export function openSourceState(band: Band, state: { drawer: boolean; page: bool
   return state;
 }
 
-// --- Phone tab bar (02 §9.4) -------------------------------------------------------------------------------------
+/**
+ * The Drawer's top edge: just below the lowest of the board head and spine (03 §15 "full height below the spine"), but
+ * never so low that less than 240px of page is left, and never above the viewport.
+ */
+export function drawerTop(edges: number[], viewportHeight: number): number {
+  const lowest = edges.reduce((max, y) => (Number.isFinite(y) && y > max ? y : max), 0);
+  return Math.round(Math.max(0, Math.min(lowest, viewportHeight - 240)));
+}
+
+/**
+ * Whether Escape closes the source Drawer or page view. The Drawer is not modal, so Escape is only its own when nothing
+ * else claims it: never while another modal is open (a confirm dialog must get its own close request), never when a
+ * handler already took it, and never from a field or control elsewhere on the board. It does close the pushed phone
+ * view (it is the modal), and the Drawer when focus is inside it, on what opened it, or on the page itself.
+ */
+export function escapeClosesSource(e: {
+  defaultPrevented: boolean;
+  otherModalOpen: boolean;
+  pushed: boolean;
+  inMat: boolean;
+  onOpener: boolean;
+  onPage: boolean;
+}): boolean {
+  if (e.defaultPrevented || e.otherModalOpen) return false;
+  return e.pushed || e.inMat || e.onOpener || e.onPage;
+}
+
+// --- Phone tab bar (02 §9.4)-------------------------------------------------------------------------------------
 
 export type PhoneTab = {
   section: Exclude<RailTab["section"], "docs">;
@@ -86,7 +113,8 @@ export function phoneTabs(tabs: RailTab[], open: Section | null): PhoneTab[] {
   return five.map((t, i) => {
     const badge = t.flag ? Number.parseInt(t.flag, 10) || undefined : undefined;
     const label = PHONE_LABEL[t.section];
-    const spoken = t.section === "maint" ? "Maintenance" : label;
+    // The visible word starts the name (WCAG 2.5.3 Label in Name: "Maint." is what a voice-control user says).
+    const spoken = t.section === "maint" ? `${label} (Maintenance)` : label;
     return {
       section: t.section,
       label,

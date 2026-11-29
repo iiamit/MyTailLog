@@ -11,6 +11,7 @@ import { aircraftTail } from "@/lib/v2/landing";
 import { leftText } from "@/lib/v2/status";
 import { DOC_LABEL, DOCUMENT_TYPES, carryAboard, docTitle, docsGap, matchesQuery, plural } from "@/lib/v2/docs";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { CiteLink } from "@/ui/SourceView";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice, fieldClass } from "@/ui/Form";
 import { StatusMark } from "@/ui/Marks";
@@ -238,9 +239,9 @@ export default async function DocumentsPage({
                   <li key={r.key} className="flex min-h-11 items-center gap-3 py-2">
                     <span className="min-w-0 flex-1 text-body-strong">
                       {r.docId ? (
-                        <Link href={sel(r.docId)} replace scroll={false} className="hover:underline">
+                        <CiteLink href={sel(r.docId)} className="hover:underline">
                           {r.label}
-                        </Link>
+                        </CiteLink>
                       ) : (
                         r.label
                       )}
@@ -268,9 +269,9 @@ export default async function DocumentsPage({
                   const item = expiryItems.get(d.id);
                   return (
                     <li key={d.id} className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1 py-2">
-                      <Link href={sel(d.id)} replace scroll={false} className="min-w-0 flex-1 text-body-strong hover:underline">
+                      <CiteLink href={sel(d.id)} className="min-w-0 flex-1 text-body-strong hover:underline">
                         {docTitle(d)}
-                      </Link>
+                      </CiteLink>
                       {d.expires_on ? (
                         <>
                           <span className="text-small text-ink-2 tabular-nums">{fmtDate(d.expires_on)}</span>
@@ -324,9 +325,9 @@ export default async function DocumentsPage({
                             <tr key={d.id} aria-current={isSel ? "true" : undefined} className={isSel ? "bg-leaf-2" : ""}>
                               <td className="py-2.5 pr-3 text-ink-2">{DOC_LABEL[t]}</td>
                               <td className="py-2.5 pr-3">
-                                <Link href={sel(d.id)} replace scroll={false} className="text-body-strong hover:underline">
+                                <CiteLink href={sel(d.id)} className="text-body-strong hover:underline">
                                   {docTitle(d)}
-                                </Link>
+                                </CiteLink>
                                 {d.reference && <span className="block text-caption text-ink-3">{d.reference}</span>}
                               </td>
                               <td className="py-2.5 pr-3 whitespace-nowrap tabular-nums text-ink-2">{d.document_date ? fmtDate(d.document_date) : ""}</td>

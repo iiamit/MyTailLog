@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, FileImage, X } from "lucide-react";
-import { DRAWER_MAX, PHONE_MAX, bandFor, openSourceState, readDrawerOpen, writeDrawerOpen, type Band } from "@/lib/v2/shell";
+import { DRAWER_MAX, PHONE_MAX, bandFor, drawerTop, escapeClosesSource, openSourceState, readDrawerOpen, writeDrawerOpen, type Band } from "@/lib/v2/shell";
 
 /**
  * Where the source page lives at each width (03 §15): inline on the desktop spread, a Drawer over the left leaf from
@@ -74,6 +75,31 @@ export function closeSource() {
   if (back?.isConnected) back.focus();
 }
 
+/** Any open modal (a ConfirmSubmit, the Shortcuts sheet, a phone sheet) other than the mat itself. */
+function otherModalOpen(mat: HTMLElement | null): boolean {
+  let modals: HTMLElement[];
+  try {
+    modals = [...document.querySelectorAll<HTMLElement>('dialog[open]:modal, [aria-modal="true"]')];
+  } catch {
+    // A browser without :modal: every open <dialog> counts.
+    modals = [...document.querySelectorAll<HTMLElement>('dialog[open], [aria-modal="true"]')];
+  }
+  return modals.some((m) => m !== mat && !mat?.contains(m));
+}
+
+/** Whether an Escape keydown belongs to the source view (see escapeClosesSource in lib/v2/shell.ts). */
+function escapeForSource(e: KeyboardEvent, mat: HTMLElement | null, pushed: boolean): boolean {
+  const target = e.target instanceof Element ? e.target : null;
+  return escapeClosesSource({
+    defaultPrevented: e.defaultPrevented,
+    otherModalOpen: otherModalOpen(mat),
+    pushed,
+    inMat: Boolean(target && mat?.contains(target)),
+    onOpener: Boolean(target && (target === opener || target.closest(".show-page, .page-cite"))),
+    onPage: !target || target === document.body || target === document.documentElement,
+  });
+}
+
 /**
  * The dark mat that holds a scanned page (02 §3.13). `pinned` keeps it inline at every width, for screens where the
  * scan is the work (the review desk, 03 §15).
@@ -105,15 +131,38 @@ export function SourceMat({
     last.current = pathname;
   }, [pathname]);
 
+  // The Drawer runs full height below the spine (03 §15): its top follows the board head and spine, so "Show page" and
+  // the spine stay in reach while it is open.
+  useEffect(() => {
+    const mat = ref.current;
+    if (!mat || pinned || band !== "drawer") return;
+    const measure = () => {
+      const board = mat.closest(".board");
+      const edges = [...(board?.querySelectorAll<HTMLElement>(".board-head, .spine") ?? [])]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.height > 0)
+        .map((r) => r.bottom);
+      mat.style.setProperty("--source-top", `${drawerTop(edges, window.innerHeight)}px`);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("resize", measure);
+      mat.style.removeProperty("--source-top");
+    };
+  }, [band, drawer, pinned]);
+
   // Opening moves focus to Close / Back (02 §3.15); Escape closes; the pushed view keeps Tab inside itself.
   useEffect(() => {
     if (!open) return;
     if (opener) bar.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       const inside = ref.current?.contains(e.target as Node);
-      if (e.key === "Escape" && (inside || pushed || !document.querySelector('[aria-expanded="true"]:not(.show-page)'))) {
-        e.preventDefault();
-        closeSource();
+      if (e.key === "Escape") {
+        if (escapeForSource(e, ref.current, pushed)) {
+          e.preventDefault();
+          closeSource();
+        }
       } else if (e.key === "Tab" && pushed && ref.current) {
         const items = [...ref.current.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])')];
         if (!items.length) return;
@@ -204,6 +253,12 @@ export function ShowPageButton() {
 }
 
 /**
+ * Below 1024 a cite is a 44px target (03 §15, 11 §3) without moving the text around it: the padding makes the box, the
+ * negative margin gives the line its height back.
+ */
+const CITE_TARGET = "max-lg:inline-flex max-lg:min-h-11 max-lg:min-w-11 max-lg:items-center max-lg:-my-3 max-lg:py-3";
+
+/**
  * PageCite (02 §5.4) as a button: selects the row's page (the caller's onSelect) and, below 1280, opens it in the
  * Drawer or the pushed page view. On the desktop spread it only loads the mat, never navigates.
  */
@@ -217,9 +272,45 @@ export function PageCite({ label, name, onSelect, current }: { label: string; na
       }}
       aria-label={name}
       aria-current={current ? "true" : undefined}
-      className={`page-cite text-caption text-board-ink underline decoration-dotted underline-offset-[3px] hover:decoration-solid ${current ? "font-bold" : ""}`}
+      className={`page-cite text-caption text-board-ink underline decoration-dotted underline-offset-[3px] hover:decoration-solid ${CITE_TARGET} ${current ? "font-bold" : ""}`}
     >
       {label}
     </button>
+  );
+}
+
+/**
+ * PageCite as a link, for server-drawn boards that select the page through the URL (?sel=, ?part=, ?doc=). The link
+ * loads the page into the mat as before; below 1280 the click also opens the Drawer or pushes the page view (03 §15:
+ * "opened by any PageCite"). A modified click (new tab) only follows the link.
+ */
+export function CiteLink({
+  href,
+  className,
+  children,
+  "aria-label": ariaLabel,
+  "aria-current": ariaCurrent,
+}: {
+  href: string;
+  className?: string;
+  children: React.ReactNode;
+  "aria-label"?: string;
+  "aria-current"?: "true" | "page";
+}) {
+  return (
+    <Link
+      href={href}
+      replace
+      scroll={false}
+      aria-label={ariaLabel}
+      aria-current={ariaCurrent}
+      onClick={(e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        openSource(e.currentTarget);
+      }}
+      className={`page-cite ${className ?? ""} ${CITE_TARGET}`}
+    >
+      {children}
+    </Link>
   );
 }

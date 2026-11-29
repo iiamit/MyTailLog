@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Leaf, Leaves, SourceMat } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
 import { fieldClass } from "@/ui/Form";
+import { openSource } from "@/ui/SourceView";
 
 type Citation = { id: string; date: string | null; label: string; snippet: string; pageId: string | null };
 type Match = { id: string; entry_date: string | null; description: string | null; work_performed: string | null };
@@ -89,7 +90,7 @@ export function AskDesk({ aircraftId, initialQuestion }: { aircraftId: string; i
         <h2 className="text-heading">Answer</h2>
         <p className="mt-2 whitespace-pre-wrap text-body text-ink-2">{answer}</p>
         {citations.length > 0 && <><h3 className="mt-5 text-section">Source entries</h3><ul className="mt-2 space-y-2">{citations.map((c) => <li key={c.id}>
-          <button type="button" onClick={() => setSelected(c)} className="state-layer w-full rounded-control border border-control-border p-3 text-left" aria-pressed={selected?.id === c.id}>
+          <button type="button" onClick={(e) => { setSelected(c); if (c.pageId) openSource(e.currentTarget); }} className="state-layer w-full rounded-control border border-control-border p-3 text-left" aria-pressed={selected?.id === c.id}>
             <span className="text-label">{c.label} · {c.date ?? "Undated"}</span><span className="mt-1 block text-small text-ink-2">{c.snippet}</span>
           </button>
           <Link href={`${a}/logbooks/entries/${c.id}`} className="mt-1 inline-block text-small text-board-ink underline">Open entry</Link>

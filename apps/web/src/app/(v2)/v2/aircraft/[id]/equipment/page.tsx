@@ -11,6 +11,7 @@ import { aircraftTabs } from "@/lib/v2/tabs";
 import { entryTitle, fmtDay } from "@/lib/v2/books";
 import { adPhrase, equipmentVerdict, pageLabels, type LinkedAd } from "@/lib/v2/equipment";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { CiteLink } from "@/ui/SourceView";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Field, FormLeaf, Notice, fieldClass } from "@/ui/Form";
 import { TrustMark, YourNote } from "@/ui/Marks";
@@ -206,7 +207,7 @@ export default async function EquipmentPage({ params, searchParams }: { params: 
                         <p className="text-small text-ink-3">
                           {p.is_installed ? "installed" : "removed"} {proposalDate(p) ? fmtDay(proposalDate(p)!) : "date not read"}
                           {p.page_id && labels.get(p.page_id) && (
-                            <> · <Link href={`${self}?proposal=${p.id}`} replace scroll={false} className="text-board-ink underline decoration-dotted underline-offset-[3px]">{labels.get(p.page_id)}</Link></>
+                            <> · <CiteLink href={`${self}?proposal=${p.id}`} className="text-board-ink underline decoration-dotted underline-offset-[3px]">{labels.get(p.page_id)}</CiteLink></>
                           )}
                           {[p.part_number && `P/N ${p.part_number}`, p.serial_number && `S/N ${p.serial_number}`].filter(Boolean).map((t) => ` · ${t}`)}
                         </p>
@@ -269,7 +270,7 @@ export default async function EquipmentPage({ params, searchParams }: { params: 
                             {c.install_date ? fmtDay(c.install_date) : "date unknown"}
                             <span className="block text-caption">
                               {pg && labels.get(pg) ? (
-                                <Link href={`${self}?part=${c.id}`} replace scroll={false} className="text-board-ink underline decoration-dotted underline-offset-[3px]">{labels.get(pg)}</Link>
+                                <CiteLink href={`${self}?part=${c.id}`} className="text-board-ink underline decoration-dotted underline-offset-[3px]">{labels.get(pg)}</CiteLink>
                               ) : (
                                 <YourNote />
                               )}
