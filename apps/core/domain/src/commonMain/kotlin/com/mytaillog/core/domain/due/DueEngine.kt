@@ -499,7 +499,7 @@ fun computeStatus(input: DueInput, today: String, horizonMonths: Int = 12, visit
         push(Reading(e.id, null, e.entryDate, "entry", mutableMapOf("tach" to e.tach, "hobbs" to e.hobbs, "airframe" to e.airframe)))
     for (r in input.hoursReading) if (!r.source.endsWith("_estimate"))
         push(Reading(r.id, r.id, r.readingDate,
-            when (r.source) { "manual" -> "manual"; "tach_photo" -> "tach_photo"; else -> "myflightbook" },
+            when (r.source) { "manual" -> "manual"; "tach_photo" -> "tach_photo"; "api" -> "api"; else -> "myflightbook" },
             mutableMapOf("tach" to r.tach, "hobbs" to r.hobbs, "airframe" to r.airframe)))
     val resets = resolveResets(readings, input.meterReset)
 

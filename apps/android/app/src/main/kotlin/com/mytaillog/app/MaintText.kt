@@ -123,6 +123,7 @@ fun readingSource(source: String?): String = when (source) {
     "manual" -> "logged by you"
     "tach_photo" -> "from a photo of the tach"
     "myflightbook" -> "from MyFlightBook"
+    "api" -> "from a connected app"
     "adsb" -> "from ADS-B"
     "log_entry", "entry", "extraction" -> "from a log entry"
     null -> "logged"

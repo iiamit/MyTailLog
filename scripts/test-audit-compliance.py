@@ -23,13 +23,19 @@ class AtomicCompliance(unittest.TestCase):
   user,ac,ad,version,*_=ad_fixture()
   result=record(user,ac,ad,version)
   self.assertEqual(result['status'],'ok')
-  self.assertEqual(result['row']['next_due_date'],'2026-12-01') # JS calendar rollover parity.
+  self.assertEqual(result['row']['next_due_date'],'2026-11-30') # Oct 31 + 1 month clamps to month end (09 §3.2).
   self.assertEqual(result['row']['next_due_hours'],250)
   with connect() as db:
    rows=db.execute('select done_date::text,done_hours,source from item_completion where ad_compliance_id=%s order by done_date',(ad,)).fetchall()
    self.assertEqual(rows,[('2026-01-15',100,'import'),('2026-10-31',200,'mark_done')])
    actual=db.execute('select updated_at from ad_compliance where id=%s',(ad,)).fetchone()[0]
    self.assertEqual(actual,datetime.fromisoformat(result['row']['updated_at']))
+ def test_month_end_compliance_clamps_next_due_to_end_of_february(self):
+  user,ac,ad,version,*_=ad_fixture()
+  with connect() as db: version=db.execute('update ad_compliance set interval_months=6 where id=%s returning updated_at',(ad,)).fetchone()[0]
+  result=record(user,ac,ad,version,date='2026-08-31')
+  self.assertEqual(result['status'],'ok')
+  self.assertEqual(result['row']['next_due_date'],'2027-02-28') # Aug 31 + 6 months = end of Feb, never Mar 3.
  def test_stale_rendered_version_creates_no_history(self):
   user,ac,ad,version,*_=ad_fixture()
   with connect() as db: db.execute("update ad_compliance set notes='newer edit' where id=%s",(ad,))

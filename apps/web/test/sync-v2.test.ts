@@ -179,6 +179,36 @@ test("push v2: a viewer's edit is refused with viewer_read_only; a viewer may st
   assert.equal(writes.filter((w) => w.table === "squawk").length, 1);
 });
 
+test("push v2: a viewer may add photos to their own squawk and snooze a reminder; every other write is viewer_read_only", async () => {
+  const { db, writes } = fake({ editor: false, gap, rows: { squawk: [{ id: "sq", reported_by: "u" }], squawk_photo: [] } });
+  const r = await pushV2(db, "u", {
+    mutations: [
+      { id: "p1", type: "squawkPhoto.create", aircraftId: "ac", payload: { id: "photo-0001", squawkId: "sq", blobId: "blob-0001" } },
+      { id: "s1", type: "reminder.snooze", aircraftId: "ac", payload: { itemKey: "mx:annual", dueSignature: "2027-01-31|" } },
+      setGap("e1", gap.updated_at),
+      { id: "e2", type: "squawk.resolve", aircraftId: "ac", payload: { squawkId: "sq" }, base: gap.updated_at },
+      { id: "e3", type: "squawkPhoto.delete", aircraftId: "ac", payload: { photoId: "photo-0001" }, base: gap.updated_at },
+      { id: "e4", type: "mx.complete", aircraftId: "ac", payload: { itemId: "i" }, base: gap.updated_at },
+    ],
+  });
+  const results = (r.body as { results: { id: string; status: string; code?: string }[] }).results;
+  assert.deepEqual(results.map((x) => [x.id, x.status, x.code ?? null]), [
+    ["p1", "ok", null], ["s1", "ok", null],
+    ["e1", "error", "viewer_read_only"], ["e2", "error", "viewer_read_only"], ["e3", "error", "viewer_read_only"], ["e4", "error", "viewer_read_only"],
+  ]);
+  assert.deepEqual(writes.filter((w) => w.op === "insert").map((w) => w.table), ["squawk_photo", "reminder_snooze"]);
+});
+
+test("push v2: a viewer's photo on someone else's squawk is refused by the write rule, and nothing is written", async () => {
+  const { db, writes } = fake({ editor: false, rows: { squawk: [{ id: "sq", reported_by: "someone-else" }], squawk_photo: [] } });
+  const r = await pushV2(db, "u", {
+    mutations: [{ id: "p2", type: "squawkPhoto.create", aircraftId: "ac", payload: { id: "photo-0002", squawkId: "sq", blobId: "blob-0002" } }],
+  });
+  const [res] = (r.body as { results: { status: string; code?: string; error?: string }[] }).results;
+  assert.deepEqual([res.status, res.code, res.error], ["error", "refused", "You can add photos only to squawks you reported."]);
+  assert.equal(writes.filter((w) => w.table === "squawk_photo").length, 0);
+});
+
 test("push v2: a malformed envelope is a 400 with a code; a bad mutation fails alone", async () => {
   assert.equal((await pushV2(fake({}).db, "u", { nope: 1 })).status, 400);
   const r = await pushV2(fake({ gap }).db, "u", { mutations: [{ id: "x", type: "made.up", aircraftId: "ac" }, setGap("m5", gap.updated_at)] });

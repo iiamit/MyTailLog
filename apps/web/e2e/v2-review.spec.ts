@@ -59,3 +59,25 @@ test("review desk refuses to overwrite an entry changed after rendering", async 
   const { data: saved } = await admin.from("log_entry").select("description, owner_confirmed").eq("id", entry!.id).single();
   expect(saved).toMatchObject({ description: "Updated on another device", owner_confirmed: false });
 });
+
+test("confirming on the v2 review desk updates the gap list", async ({ page, scratch }) => {
+  test.setTimeout(60_000);
+  const admin = createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!);
+  const { data: book } = await admin.from("logbook").select("id").eq("aircraft_id", scratch.id).eq("type", "airframe").single();
+  const pageId = randomUUID();
+  expect((await admin.from("page").insert({ id: pageId, aircraft_id: scratch.id, logbook_id: book!.id,
+    storage_path: `${scratch.id}/e2e-gap-review.jpg`, page_sequence: 1, review_status: "unreviewed", extraction_status: "extracted" })).error).toBeNull();
+  // Confirmed 1998 and 2005 entries leave a stored 7-year gap; the read page holds 2000, 2002 and 2004.
+  const row = (entry_date: string, owner_confirmed: boolean) => ({ aircraft_id: scratch.id, logbook_id: book!.id, page_id: pageId,
+    entry_date, description: `Oil and filter changed ${entry_date}`, owner_confirmed });
+  expect((await admin.from("log_entry").insert([row("1998-01-01", true), row("2005-01-01", true),
+    row("2000-01-01", false), row("2002-01-01", false), row("2004-01-01", false)])).error).toBeNull();
+  const { data: gap, error: gapError } = await admin.from("logbook_gap").insert({ aircraft_id: scratch.id, logbook_id: book!.id,
+    from_date: "1998-01-01", to_date: "2005-01-01", source: "coverage_rule" }).select("id").single();
+  expect(gapError).toBeNull();
+
+  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/logbooks/review/${pageId}`)}`);
+  await page.getByRole("button", { name: /Confirm page and next/ }).click();
+  await expect.poll(async () => (await admin.from("page").select("review_status").eq("id", pageId).single()).data?.review_status).toBe("confirmed");
+  await expect.poll(async () => (await admin.from("logbook_gap").select("status").eq("id", gap!.id).single()).data?.status).toBe("filled");
+});

@@ -49,7 +49,9 @@ export const MUTATIONS = {
   "proposals.dismiss": { base: "never" },
   "mx.scan": { base: "never", online: true },
   "equipment.scan": { base: "never", online: true },
-  "squawk.create": { base: "never" },
+  // 09 §5.3 viewer writes: report a squawk, add photos to your own squawk, snooze a reminder.
+  // The write functions and RLS still limit a viewer to their own rows.
+  "squawk.create": { base: "never", anyRole: true },
   "squawk.resolve": { base: "always" },
   "squawk.reopen": { base: "always" },
   "squawk.update": { base: "always" },
@@ -68,7 +70,7 @@ export const MUTATIONS = {
   "visitSuggestion.dismiss": { base: "never" },
   "provider.upsert": { base: "ifId" },
   "provider.delete": { base: "always" },
-  "squawkPhoto.create": { base: "never" },
+  "squawkPhoto.create": { base: "never", anyRole: true },
   "squawkPhoto.delete": { base: "always" },
   "document.setExpiry": { base: "always" },
   "timeCheck.dismiss": { base: "never" },

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Db } from "@/lib/writes";
-import { validateEnvelope, validateMutation, type MutationType, type PushResult } from "@/lib/sync/mutations";
+import { isAnyRole, MUTATION_TYPES, validateEnvelope, validateMutation, type MutationType, type PushResult } from "@/lib/sync/mutations";
 import { applyMutation, editChecker } from "@/lib/sync/push";
 import { pullChanges, type PullPage } from "@/lib/sync/pull";
 
@@ -17,10 +17,11 @@ import { pullChanges, type PullPage } from "@/lib/sync/pull";
 export const VIEWER_READ_ONLY = "You don't have edit access to this aircraft.";
 
 /**
- * The only writes a viewer's mutation may make (09 §5.3). `squawkPhoto.create`
- * and `reminder.snooze` join when those types exist in the catalogue.
+ * The only writes a viewer's mutation may make (09 §5.3): the catalogue's
+ * any-role types (`squawk.create`, `squawkPhoto.create` on the viewer's own
+ * squawk, `reminder.snooze`). One rule shared with the v1 push path.
  */
-export const VIEWER_WRITES: ReadonlySet<MutationType> = new Set<MutationType>(["squawk.create"]);
+export const VIEWER_WRITES: ReadonlySet<MutationType> = new Set<MutationType>(MUTATION_TYPES.filter(isAnyRole));
 
 export type Resolution = "keep_mine" | "keep_both" | "take_theirs" | "discard";
 export type PushResultV2 = PushResult & { code?: string; replayed?: boolean };
@@ -92,10 +93,11 @@ export async function pushV2(supabase: Db, userId: string, body: unknown): Promi
     }
     const resolution = (raw as { resolution?: unknown }).resolution === "keep_both" ? "keep_both" : undefined;
     let r: PushResultV2;
-    if (!VIEWER_WRITES.has(m.type) && !(await canEdit(m.aircraftId))) {
+    if (!isAnyRole(m.type) && !(await canEdit(m.aircraftId))) {
       r = { id: m.id, status: "error", error: VIEWER_READ_ONLY, code: "viewer_read_only" };
     } else {
-      // Access is settled above; the write function and RLS still check it (viewer squawks are inserts AS the viewer).
+      // Access is settled above; the write function and RLS still check it (viewer squawks, photos on
+      // their own squawk and snoozes are writes AS the viewer, limited to their own rows).
       const applied = await applyMutation(supabase, userId, async () => true, m, true, resolution);
       r = applied.status === "conflict" ? { ...applied, code: "conflict" } : applied.status === "error" ? { ...applied, code: "refused" } : applied;
     }
