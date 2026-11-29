@@ -2,6 +2,7 @@ package com.mytaillog.app
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasSetTextAction
@@ -88,6 +89,31 @@ class HangarFlowTest {
         compose.onNodeWithText("Hangar").assertExists()
         compose.onNodeWithContentDescription("N1234X, Yours. Open its Status.").assertExists()
         compose.onNodeWithContentDescription("N734DM, Demo aircraft, read only. Open its Status.").assertExists()
+    }
+
+    @Test
+    fun theSwitchersHangarCoversTheShellAndKeepsItsState() {
+        val own = AircraftAccess(AircraftSummary("a1", "N1234X", "me"), AircraftRole.Owner)
+        compose.setContent {
+            MyTailLogTheme(dark = false) {
+                HangarGate(StatusUi(listOf(own, demo), "a1", loading = false), FakeHangar(), online = true, { sampleSnapshot() }, {}, {}) { open ->
+                    // Stands in for a tab's stack and scroll: state that only survives if the shell stays composed.
+                    var taps by remember { mutableStateOf(0) }
+                    androidx.compose.foundation.layout.Column {
+                        androidx.compose.material3.TextButton({ taps++ }) { Text("Tapped $taps") }
+                        androidx.compose.material3.TextButton(open) { Text("All aircraft") }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Tapped 0").performClick()
+        compose.onNodeWithText("All aircraft").performClick()
+        compose.onNodeWithText("Hangar").assertExists()
+        // Under the cover the shell is out of the accessibility tree.
+        compose.onNodeWithText("Tapped 1").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Back to N1234X").performClick()
+        compose.onNodeWithText("Hangar").assertDoesNotExist()
+        compose.onNodeWithText("Tapped 1").assertExists()
     }
 
     @Test

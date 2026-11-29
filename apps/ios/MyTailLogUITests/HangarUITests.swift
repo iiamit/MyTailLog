@@ -76,6 +76,22 @@ final class HangarUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Status for N734DX"].waitForExistence(timeout: 5))
     }
 
+    @MainActor func testTheSwitchersHangarCoversTheShellAndKeepsItsState() {
+        let app = launch("MTL_UI_TEST_HANGAR", "online")
+        defer { app.terminate() }
+        XCTAssertTrue(button(app, "Look around the demo").waitForExistence(timeout: 10))
+        button(app, "Look around the demo").tap()
+        XCTAssertTrue(button(app, "Tapped 0").waitForExistence(timeout: 5))
+        button(app, "Tapped 0").tap()
+        XCTAssertTrue(button(app, "Tapped 1").waitForExistence(timeout: 5))
+        button(app, "All aircraft").tap()
+        XCTAssertTrue(app.staticTexts["Hangar"].waitForExistence(timeout: 5))
+        // Under the cover the shell is hidden from VoiceOver.
+        XCTAssertFalse(button(app, "Tapped 1").exists)
+        button(app, "Close").tap()
+        XCTAssertTrue(button(app, "Tapped 1").waitForExistence(timeout: 5))
+    }
+
     @MainActor func testTheEmptyStatusButtonSeedsTheItems() {
         let app = launch("MTL_UI_TEST_SEED", "owner")
         defer { app.terminate() }

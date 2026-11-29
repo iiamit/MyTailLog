@@ -44,11 +44,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -119,7 +121,8 @@ fun HangarGate(
     var setupId by rememberSaveable { mutableStateOf<String?>(null) }
     var setupTail by rememberSaveable { mutableStateOf("") }
     var firstAircraft by rememberSaveable { mutableStateOf(false) }
-    val showHangar = open || (needsHangar(ui) && !lookingAround)
+    // On launch with no aircraft of the owner's, the hangar is the whole screen (there is no shell yet).
+    val launchHangar = needsHangar(ui) && !lookingAround
 
     val id = setupId
     when {
@@ -128,14 +131,28 @@ fun HangarGate(
             open = false
             refresh()
         }
-        showHangar -> HangarScreen(
+        launchHangar -> HangarScreen(
             aircraft = hangarOrder(ui.aircraft),
             online = online,
             onOpen = { a -> open = false; lookingAround = true; select(a) },
             onAdd = { adding = true },
-            back = ui.current?.takeIf { open }?.let { it.aircraft.tailNumber to { open = false } },
         )
-        else -> content { open = true }
+        // The switcher's "All aircraft" covers the shell instead of replacing it, so each tab keeps its stack and
+        // scroll (06 M-HANGAR-01). Under the cover the shell is hidden from TalkBack and takes no touches.
+        else -> Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().then(if (open) Modifier.clearAndSetSemantics {} else Modifier)) { content { open = true } }
+            if (open) {
+                Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
+                    HangarScreen(
+                        aircraft = hangarOrder(ui.aircraft),
+                        online = online,
+                        onOpen = { a -> open = false; lookingAround = true; select(a) },
+                        onAdd = { adding = true },
+                        back = ui.current?.let { it.aircraft.tailNumber to { open = false } },
+                    )
+                }
+            }
+        }
     }
     if (adding) {
         AddAircraftSheet(

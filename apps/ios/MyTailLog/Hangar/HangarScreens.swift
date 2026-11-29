@@ -38,13 +38,26 @@ struct HangarGate<Content: View>: View {
                     tabs.hangarOpen = false
                     refresh()
                 }
-            } else if tabs.hangarOpen || (HangarRules.needsHangar(aircraft: aircraft, loaded: loaded) && !lookingAround) {
+            } else if HangarRules.needsHangar(aircraft: aircraft, loaded: loaded) && !lookingAround {
+                // On launch with no aircraft of the owner's, the hangar is the whole screen (there is no shell yet).
                 HangarScreen(aircraft: HangarRules.order(aircraft), online: online,
                              close: tabs.hangarOpen && currentTail != nil ? { tabs.hangarOpen = false } : nil,
                              open: { id in tabs.hangarOpen = false; lookingAround = true; select(id) },
                              add: { adding = true })
             } else {
-                content
+                // The switcher's "All aircraft" covers the shell instead of replacing it, so each tab keeps its stack and
+                // scroll (06 M-HANGAR-01). Under the cover the shell is hidden from VoiceOver and takes no touches.
+                ZStack {
+                    content
+                        .accessibilityHidden(tabs.hangarOpen)
+                        .allowsHitTesting(!tabs.hangarOpen)
+                    if tabs.hangarOpen {
+                        HangarScreen(aircraft: HangarRules.order(aircraft), online: online,
+                                     close: currentTail != nil ? { tabs.hangarOpen = false } : nil,
+                                     open: { id in tabs.hangarOpen = false; lookingAround = true; select(id) },
+                                     add: { adding = true })
+                    }
+                }
             }
         }
         .sheet(isPresented: $adding) {

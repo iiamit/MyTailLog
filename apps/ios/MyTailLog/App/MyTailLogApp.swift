@@ -131,10 +131,18 @@ private struct HangarUITestScreen: View {
             VStack {
                 Text("Status for \(aircraft.first { $0.id == current }?.tailNumber ?? "none")")
                 Text("Refreshed \(refreshed)")
+                ShellStateProbe()
+                Button("All aircraft") { tabs.hangarOpen = true }
             }
         }
         .environment(tabs)
     }
+}
+
+/// Stands in for a tab's stack and scroll: state that survives only while the shell stays in the hierarchy.
+private struct ShellStateProbe: View {
+    @State private var taps = 0
+    var body: some View { Button("Tapped \(taps)") { taps += 1 } }
 }
 
 /// NAT-14: an empty Status with the real StatusContent and Recs; the seed is queued on a throwaway offline store.
