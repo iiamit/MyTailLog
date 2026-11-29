@@ -77,9 +77,39 @@ export function decodeSource(value: string | undefined): SignupSource | null {
 }
 
 /** Only brand-new accounts are attributed. */
-export function isFreshAccount(createdAt: string | undefined, now = Date.now()): boolean {
+export function isFreshAccount(createdAt: string | undefined, now = Date.now(), windowMs = CLAIM_WINDOW_MS): boolean {
   const t = createdAt ? Date.parse(createdAt) : NaN;
-  return Number.isFinite(t) && now - t >= 0 && now - t < CLAIM_WINDOW_MS;
+  return Number.isFinite(t) && now - t >= 0 && now - t < windowMs;
+}
+
+/**
+ * GRO-12: a store install's campaign, sent once by a phone after its first sign-in. Android reads Play's install
+ * referrer (utm_source, utm_medium, utm_campaign of the store link); the App Store's campaign token (ct) and provider
+ * token are reported only in App Store Connect, so iOS has nothing to send. No device identifier is involved.
+ * A phone can take longer than the web's hour to sign up (store download, email confirmation), so a day.
+ */
+export const STORE_CLAIM_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const STORES = { play: "play-store", app_store: "app-store" } as const;
+export type Store = keyof typeof STORES;
+
+/**
+ * The signup_source for a store install, or null when there is nothing to record: an unknown store, no campaign
+ * source, or Play's own organic tag (utm_source=google-play&utm_medium=organic, which Play reports for an install
+ * that came from no campaign link). Values are cleaned like the web's tags.
+ */
+export function sourceFromStore(body: unknown, now = new Date()): SignupSource | null {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const b = body as Record<string, unknown>;
+  const store = typeof b.store === "string" && Object.hasOwn(STORES, b.store) ? (b.store as Store) : null;
+  if (!store) return null;
+  const out: SignupSource = { landing: STORES[store], at: now.toISOString() };
+  for (const k of ["utm_source", "utm_medium", "utm_campaign"] as const) {
+    const v = clean(typeof b[k] === "string" ? (b[k] as string) : undefined);
+    if (v) out[k] = v;
+  }
+  if (!out.utm_source) return null;
+  if (out.utm_source === "google-play" && (!out.utm_medium || out.utm_medium === "organic")) return null;
+  return out;
 }
 
 /** Answers for "How did you hear about MyTailLog?" (mirrors the 0066 check). */

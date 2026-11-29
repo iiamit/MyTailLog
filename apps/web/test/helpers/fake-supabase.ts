@@ -8,7 +8,7 @@
 
 export type Row = Record<string, unknown>;
 export type Role = "owner" | "editor" | "viewer";
-export type FakeUser = { id: string; email: string; token: string; isAdmin?: boolean };
+export type FakeUser = { id: string; email: string; token: string; isAdmin?: boolean; /** auth.users.created_at (default 2025-01-01). */ createdAt?: string };
 type Who = { kind: "service" } | { kind: "anon" } | { kind: "user"; user: FakeUser };
 export type WriteLog = { who: string; table: string; op: string; rows: Row[] };
 type RpcResult = { data?: unknown; error?: { code: string; message: string }; status?: number };
@@ -325,7 +325,7 @@ export class FakeSupabase {
     if (path === "/auth/v1/user") {
       if (who.kind !== "user") return json({ code: 401, error_code: "bad_jwt", msg: "invalid JWT" }, 401);
       const u = who.user;
-      return json({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: {}, user_metadata: {}, created_at: "2025-01-01T00:00:00Z" });
+      return json({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: {}, user_metadata: {}, created_at: u.createdAt ?? "2025-01-01T00:00:00Z" });
     }
     if (path.startsWith("/auth/v1/admin/users/")) {
       if (who.kind !== "service") return json({ msg: "forbidden" }, 403);

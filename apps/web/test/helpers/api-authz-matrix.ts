@@ -86,6 +86,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "DELETE /api/push": { gate: "owner-row", body: () => json({ token: "CANARY-ME-device", platform: "ios" }), why: "only the account that registered a device token can remove it" },
   "POST /api/push/test": { gate: "signed-in", why: "sends to the caller's own devices" },
   "POST /api/growth/heard-about": { gate: "signed-in", body: () => json({ answer: "reddit" }) },
+  "POST /api/growth/install-source": { gate: "signed-in", body: () => json({ store: "play", utm_source: "aso", utm_campaign: "launch" }), why: "the caller's own profile row only" },
   "POST /api/growth/summary": { gate: "signed-in", body: () => json({ event: "summary_shared" }) },
   "GET /api/registry": { gate: "signed-in", query: () => "?tail=N12345", why: "public FAA registry lookup for signed-in users (answered by a local stub)" },
   "POST /api/aircraft/enroll": { gate: "signed-in", body: () => json({ id: NEW_ID, tail_number: "N99999" }), why: "creates an aircraft the caller owns" },
