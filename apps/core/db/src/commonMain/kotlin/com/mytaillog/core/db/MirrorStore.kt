@@ -108,6 +108,18 @@ class MirrorStore(private val driver: SqlDriver) : PullSink {
         }.value?.let { Json.parseToJsonElement(it).jsonObject }
     }
 
+    /** Every stored row of one aircraft (`_raw` of a typed table, or the raw JSON of unknown_record), oldest change first. */
+    fun rows(table: String, aircraftId: String): List<JsonObject> {
+        val typed = MirrorTables.isTyped(table)
+        val sql = if (typed) "SELECT _raw FROM $table WHERE aircraft_id = ? ORDER BY _seq" else "SELECT raw FROM unknown_record WHERE table_name = ? ORDER BY seq"
+        val out = driver.executeQuery(null, sql, { cur ->
+            val list = mutableListOf<String>()
+            while (cur.next().value) cur.getString(0)?.let(list::add)
+            QueryResult.Value(list)
+        }, 1) { bindString(0, if (typed) aircraftId else table) }.value.map { Json.parseToJsonElement(it).jsonObject }
+        return if (typed) out else out.filter { (it["aircraft_id"] as? JsonPrimitive)?.content == aircraftId }
+    }
+
     fun count(table: String): Long =
         driver.executeQuery(null, "SELECT count(*) FROM $table", { cur -> cur.next(); QueryResult.Value(cur.getLong(0) ?: 0) }, 0).value
 

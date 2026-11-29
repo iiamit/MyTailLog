@@ -11,6 +11,10 @@ import com.mytaillog.core.db.OUTBOX_DB
 import com.mytaillog.core.db.mirror.MirrorDatabase
 import com.mytaillog.core.db.outbox.OutboxDatabase
 import com.mytaillog.core.domain.Mutation
+import com.mytaillog.core.domain.due.DueItem
+import com.mytaillog.core.domain.markdone.MarkDoneRequest
+import com.mytaillog.core.domain.markdone.buildMarkDone
+import com.mytaillog.core.db.markDonePreview
 import com.mytaillog.core.sync.Conflicts
 import com.mytaillog.core.sync.FieldDiff
 import com.mytaillog.core.sync.PushReport
@@ -156,6 +160,29 @@ class OfflineCore(dir: String, baseUrl: String) {
             while (cur.next().value) cur.getString(0)?.let(ids::add)
             QueryResult.Value(ids)
         }, 0).value.mapNotNull { fileById(it).executeAsOneOrNull() }
+
+    // --- Mark done (NAT-03, 06 M-STATUS-06/07) ------------------------------------------------
+
+    private val requests = Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+    /**
+     * Validates and builds the `mx.complete` change for [requestJson] (a MarkDoneRequest). Returns
+     * {"payload": {…} | null, "label": "…" | null, "problem": "…" | null}; Swift queues the payload under [mutationId].
+     */
+    fun markDoneJson(mutationId: String, requestJson: String, today: String): String = runCatching {
+        val built = buildMarkDone(mutationId, requests.decodeFromString(MarkDoneRequest.serializer(), requestJson), today)
+        buildJsonObject {
+            put("payload", built.payload ?: JsonNull)
+            put("label", built.label)
+            put("problem", built.problem)
+        }.toString()
+    }.getOrDefault("""{"payload":null,"label":null,"problem":"That didn't work. Try again."}""")
+
+    /** The item as Status will show it once this change syncs (a DueItem as JSON), from the mirror; "" when unknown. */
+    fun markDonePreviewJson(aircraftId: String, mutationId: String, requestJson: String, today: String): String = runCatching {
+        val req = requests.decodeFromString(MarkDoneRequest.serializer(), requestJson)
+        mirror.markDonePreview(aircraftId, mutationId, req, today)?.let { Json.encodeToString(DueItem.serializer(), it) }.orEmpty()
+    }.getOrDefault("")
 
     // --- Mirror reads -----------------------------------------------------------------------
 
