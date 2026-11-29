@@ -1,7 +1,7 @@
 import { ownerJson } from "@/lib/owner/body";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { ownerAccess, ownerError } from "@/lib/owner/access";
+import { ownerAccess, ownerError, dbError } from "@/lib/owner/access";
 import { expenseInput, parseCsv } from "@/lib/owner/validation";
 export async function POST(
   req: Request,
@@ -33,7 +33,7 @@ export async function POST(
       p_aircraft: id,
       p_rows: rows,
     });
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     return NextResponse.json({ ok: true, count: rows.length });
   } catch (e) {
     return ownerError(e);

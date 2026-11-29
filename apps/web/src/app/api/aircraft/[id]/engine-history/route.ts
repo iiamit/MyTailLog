@@ -1,7 +1,7 @@
 import { ownerJson } from "@/lib/owner/body";
 import { isDeepStrictEqual } from "node:util";
 import { NextResponse } from "next/server";
-import { ownerAccess, ownerError } from "@/lib/owner/access";
+import { ownerAccess, ownerError, dbError } from "@/lib/owner/access";
 import { buildEngineHistory } from "@/lib/owner/engineHistory";
 import { loadRecordPages } from "@/lib/loadLogEntries";
 import { loadLogEntries } from "@/lib/loadLogEntries";
@@ -75,7 +75,7 @@ export async function POST(
       .eq("aircraft_id", id)
       .eq("id", row.id)
       .maybeSingle();
-    if (readError) throw new Error(readError.message);
+    if (readError) throw dbError(readError);
     if (old) {
       if (
         Object.entries(row).some(
@@ -114,7 +114,7 @@ export async function POST(
         409,
       );
     }
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     return NextResponse.json({ event: data });
   } catch (e) {
     return ownerError(e);

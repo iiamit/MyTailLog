@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ownerAccess, ownerError } from "@/lib/owner/access";
+import { ownerAccess, ownerError, dbError } from "@/lib/owner/access";
 import { getBlob } from "@/lib/storage";
 import { analyzeInbox } from "@/lib/owner/analyze";
 import {
@@ -25,7 +25,7 @@ export async function POST(
     .eq("id", item)
     .eq("aircraft_id", id)
     .maybeSingle();
-  if (readError) return ownerError(new Error(readError.message), 503);
+  if (readError) return ownerError(dbError(readError), 503);
   if (!source) return ownerError(new Error("Inbox item not found."), 404);
   if (source.state === "approved")
     return ownerError(new Error("This upload is already approved."), 409);
@@ -41,7 +41,7 @@ export async function POST(
     .or(`processing_until.is.null,processing_until.lt.${now}`)
     .select("*")
     .maybeSingle();
-  if (claimError) return ownerError(new Error(claimError.message), 503);
+  if (claimError) return ownerError(dbError(claimError), 503);
   if (!claimed)
     return ownerError(
       new Error("This upload is being read. Retry in a moment."),
@@ -69,7 +69,7 @@ export async function POST(
       p_kind: result.kind,
       p_proposal: result.proposal,
     });
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     if (!data)
       return ownerError(
         new Error(

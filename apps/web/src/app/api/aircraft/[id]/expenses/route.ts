@@ -1,6 +1,6 @@
 import { ownerJson } from "@/lib/owner/body";
 import { NextResponse } from "next/server";
-import { ownerAccess, ownerError } from "@/lib/owner/access";
+import { ownerAccess, ownerError, dbError } from "@/lib/owner/access";
 import { loadLogEntries } from "@/lib/loadLogEntries";
 import { periodUsage } from "@/lib/owner/usage";
 import { ownerRows } from "@/lib/owner/load";
@@ -106,7 +106,7 @@ export async function POST(
       .eq("aircraft_id", id)
       .eq("id", row.id)
       .maybeSingle();
-    if (readError) return ownerError(new Error(readError.message), 503);
+    if (readError) return ownerError(dbError(readError), 503);
     if (existing) {
       if (
         Object.entries(row).some(
@@ -144,8 +144,7 @@ export async function POST(
       );
     }
     if (error)
-      return ownerError(
-        new Error(error.message),
+      return ownerError(dbError(error),
         error.code === "23505" ? 409 : 400,
       );
     return NextResponse.json({ expense: data });

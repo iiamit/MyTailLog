@@ -1,3 +1,4 @@
+import { dbError } from "./errors";
 import { createHash } from "node:crypto";
 import { assertImageBytes, decodeImage, IMAGE_MIME, withImageSlot } from "@/lib/images/guard";
 import { dHash } from "@/lib/v2/capture";
@@ -89,6 +90,6 @@ export async function stagePage(
     p_id: item,
     p_page: page,
   });
-  if (error) throw new Error(error.message);
+  if (error) throw dbError(error);
   return data;
 }
