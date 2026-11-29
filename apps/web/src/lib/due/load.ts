@@ -15,7 +15,12 @@ export type LoadedDueInput = {
 };
 
 type DueTables = Omit<MapInput, "aircraft" | "record_room">;
-type DueHead = Omit<LoadedDueInput, "input"> & { aircraft: MapInput["aircraft"]; record_room: NonNullable<MapInput["record_room"]> };
+type DueHead = Omit<LoadedDueInput, "input"> & {
+  aircraft: MapInput["aircraft"];
+  record_room: NonNullable<MapInput["record_room"]>;
+  /** False when the change_log seq could not be read: the load then bypasses the cache (no stale reuse, no store). */
+  seqKnown?: boolean;
+};
 
 /** Supabase caps result sets; page through so long histories are not cut off. */
 async function pageAll<T>(supabase: SupabaseClient<Database>, id: string, table: string, columns: string): Promise<T[]> {
@@ -50,6 +55,7 @@ async function loadDueHead(supabase: SupabaseClient<Database>, id: string, userI
     record_room,
     today: todayIn(profile.data?.time_zone),
     inputsSeq: Number(seq.data?.seq ?? 0),
+    seqKnown: !seq.error,
     preferences: (profile.data?.preferences as Preferences | null | undefined) ?? null,
   };
 }
@@ -72,7 +78,7 @@ async function loadDueTables(supabase: SupabaseClient<Database>, id: string): Pr
 }
 
 function assemble(head: DueHead, tables: DueTables): LoadedDueInput {
-  const { aircraft, record_room, ...rest } = head;
+  const { aircraft, record_room, seqKnown: _seqKnown, ...rest } = head;
   return { input: { aircraft, ...tables, record_room } as MapInput, ...rest };
 }
 
@@ -122,6 +128,13 @@ export function createDueCache(deps: Partial<DueCacheDeps> = {}) {
   async function load(supabase: SupabaseClient<Database>, id: string, userId: string): Promise<DueSnapshot | null> {
     const head = await d.head(supabase, id, userId);
     if (!head) return null;
+    if (head.seqKnown === false) {
+      // Without the seq a write could not invalidate the entry, so read fresh and keep nothing.
+      const loaded = assemble(head, await d.tables(supabase, id));
+      const snap = computeStatus(loaded.input, loaded.today);
+      let model: MapModel | undefined;
+      return { loaded, snap, model: () => (model ??= buildMapModel(loaded.input, loaded.today)) };
+    }
     const key = scope(id, userId) + JSON.stringify([head.inputsSeq, head.today, head.record_room]);
     const now = d.now();
     let entry = entries.get(key);

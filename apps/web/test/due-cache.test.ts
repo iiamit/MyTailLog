@@ -18,13 +18,13 @@ const fixture = Object.values(build())
 
 function world() {
   const { aircraft, record_room, ...tables } = structuredClone(fixture.input);
-  const state = { seq: 10, today: fixture.today, record_room: record_room ?? [], visible: true, now: 0 };
+  const state = { seq: 10, today: fixture.today, record_room: record_room ?? [], visible: true, now: 0, seqKnown: true };
   const calls = { head: 0, tables: 0 };
   const deps: Partial<DueCacheDeps> = {
     head: async () => {
       calls.head++;
       if (!state.visible) return null;
-      return { aircraft, record_room: state.record_room, today: state.today, inputsSeq: state.seq, preferences: null };
+      return { aircraft, record_room: state.record_room, today: state.today, inputsSeq: state.seq, seqKnown: state.seqKnown, preferences: null };
     },
     tables: async () => {
       calls.tables++;
@@ -72,6 +72,20 @@ test("the cache is per caller, per day and per record-room state", async () => {
   w.state.record_room = [{ id: "r1", purpose: "buyer", revoked_at: null, expires_at: "2099-12-31T00:00:00Z" } as never];
   await cache.load(db, "ac1", "u1");
   assert.equal(w.calls.tables, 4, "record_room has no change_log trigger, so it is part of the key");
+});
+
+test("a failed change_log seq read bypasses the cache: nothing is reused or stored", async () => {
+  const w = world();
+  const cache = createDueCache(w.deps);
+  await cache.load(db, "ac1", "u1");
+  w.state.seqKnown = false;
+  const a = await cache.load(db, "ac1", "u1");
+  const b = await cache.load(db, "ac1", "u1");
+  assert.ok(a && b);
+  assert.equal(w.calls.tables, 3, "each load without a seq reads the tables fresh");
+  assert.notEqual(a.snap, b.snap);
+  assert.equal(cache.size(), 1, "the bypassed loads were not stored");
+  assert.deepEqual(a.snap, computeStatus(a.loaded.input, fixture.today));
 });
 
 test("a caller who lost access gets null even with a warm cache", async () => {
