@@ -49,9 +49,11 @@ insert into reminder_snooze(id,user_id,aircraft_id,item_key,due_signature) value
  ('11300000-0000-4000-a000-000000000082','00000000-0000-0000-0000-00000000000b','11300000-0000-4000-a000-000000000001','mx:annual','fixture');
 
 -- Helpers (security invoker, so the statement runs as the impersonated user under RLS). Rolled back with the rest.
--- tst03_rows: rows the statement touched; -1 when RLS refused it outright (an insert's WITH CHECK); -2 when a guard
--- trigger refused it first (validate_engine_observation can't see another tenant's component, so it raises before RLS).
-create function tst03_rows(stmt text) returns int language plpgsql as $$
+-- tst03_rows: rows the statement touched; -1 when RLS refused it outright (WITH CHECK). -2 only when the caller names
+-- the guard trigger that may refuse first: validate_engine_observation runs before RLS and can't see a component on an
+-- aircraft the caller has no access to. Any other exception propagates, so an unrelated trigger error can't pass for
+-- an RLS refusal.
+create function tst03_rows(stmt text, guard text default null) returns int language plpgsql as $$
 declare n int;
 begin
   execute stmt;
@@ -59,8 +61,12 @@ begin
   return n;
 exception
   when insufficient_privilege then return -1;
-  when raise_exception then return -2;
+  when raise_exception then
+    if guard is not null and sqlerrm = guard then return -2; end if;
+    raise;
 end $$;
+-- The engine observation guard's refusal for a component that is not on the row's aircraft (or not visible).
+create function tst03_engine_guard() returns text language sql as $$ select 'Choose an engine on this aircraft'::text $$;
 create function tst03_count(stmt text) returns bigint language plpgsql as $$
 declare n bigint;
 begin
@@ -102,8 +108,15 @@ do $$ declare r record; begin
     assert tst03_count(format('select 1 from %I where aircraft_id=%L', r.t, '11300000-0000-4000-a000-000000000001')) = 0, 'outsider reads ' || r.t;
     assert tst03_rows(format('update %I set aircraft_id=aircraft_id where aircraft_id=%L', r.t, '11300000-0000-4000-a000-000000000001')) = 0, 'outsider updates ' || r.t;
     assert tst03_rows(format('delete from %I where aircraft_id=%L', r.t, '11300000-0000-4000-a000-000000000001')) = 0, 'outsider deletes ' || r.t;
-    assert tst03_rows(r.stmt) < 0, 'outsider inserts ' || r.t || ' on A';
+    if r.t = 'engine_observation' then
+      assert tst03_rows(r.stmt, tst03_engine_guard()) = -2, 'outsider inserts engine_observation on A';
+    else
+      assert tst03_rows(r.stmt) = -1, 'outsider inserts ' || r.t || ' on A';
+    end if;
   end loop;
+  -- WITH CHECK on a move: their own B gap and expense cannot be re-pointed at A.
+  assert tst03_rows('update logbook_gap set aircraft_id=''11300000-0000-4000-a000-000000000001'' where id=''11300000-0000-4000-a000-000000000032''') = -1, 'outsider moves own gap onto A';
+  assert tst03_rows('update aircraft_expense set aircraft_id=''11300000-0000-4000-a000-000000000001'' where id=''11300000-0000-4000-a000-000000000072''') = -1, 'outsider moves own expense onto A';
   -- Still the owner of B: their own gap and expense are theirs.
   assert tst03_count('select 1 from logbook_gap where aircraft_id=''11300000-0000-4000-a000-000000000002''') = 1, 'outsider cannot read own gap';
   assert tst03_count('select 1 from aircraft_expense where aircraft_id=''11300000-0000-4000-a000-000000000002''') = 1, 'outsider cannot read own expense';
@@ -121,7 +134,7 @@ begin
       'viewer read of ' || r.t;
     assert tst03_rows(format('update %I set aircraft_id=aircraft_id where aircraft_id=%L', r.t, '11300000-0000-4000-a000-000000000001')) = 0, 'viewer updates ' || r.t;
     assert tst03_rows(format('delete from %I where aircraft_id=%L', r.t, '11300000-0000-4000-a000-000000000001')) = 0, 'viewer deletes ' || r.t;
-    assert tst03_rows(r.stmt) < 0, 'viewer inserts ' || r.t;
+    assert tst03_rows(r.stmt) = -1, 'viewer inserts ' || r.t;
   end loop;
   assert tst03_count('select 1 from logbook_gap where aircraft_id=''11300000-0000-4000-a000-000000000002''') = 0, 'viewer reads another aircraft''s gap';
   -- Snoozes: their own only (the spec lets a viewer snooze), never the owner's, never in someone else's name.
@@ -130,9 +143,9 @@ begin
   assert tst03_rows('delete from reminder_snooze where id=''11300000-0000-4000-a000-000000000081''') = 0, 'viewer deletes the owner''s snooze';
   assert tst03_rows('update reminder_snooze set until_at=now() where id=''11300000-0000-4000-a000-000000000082''') = 1, 'viewer cannot update own snooze';
   assert tst03_rows((select stmt from tst03_inserts(2) where t='reminder_snooze')) = 1, 'viewer cannot snooze';
-  assert tst03_rows('insert into reminder_snooze(user_id,aircraft_id,item_key,due_signature) values (''00000000-0000-0000-0000-00000000000a'',''11300000-0000-4000-a000-000000000001'',''mx:annual'',''forged'')') < 0,
+  assert tst03_rows('insert into reminder_snooze(user_id,aircraft_id,item_key,due_signature) values (''00000000-0000-0000-0000-00000000000a'',''11300000-0000-4000-a000-000000000001'',''mx:annual'',''forged'')') = -1,
     'viewer snoozes in the owner''s name';
-  assert tst03_rows('insert into reminder_snooze(user_id,aircraft_id,item_key,due_signature) values (auth.uid(),''11300000-0000-4000-a000-000000000002'',''mx:annual'',''elsewhere'')') < 0,
+  assert tst03_rows('insert into reminder_snooze(user_id,aircraft_id,item_key,due_signature) values (auth.uid(),''11300000-0000-4000-a000-000000000002'',''mx:annual'',''elsewhere'')') = -1,
     'viewer snoozes an aircraft they cannot see';
 end $$;
 reset role;
@@ -147,7 +160,7 @@ do $$ declare r record; o record; begin
       assert tst03_count('select 1 from aircraft_expense') = 0, 'editor reads finances';
       assert tst03_rows('update aircraft_expense set notes=''x'' where aircraft_id=''11300000-0000-4000-a000-000000000001''') = 0, 'editor updates finances';
       assert tst03_rows('delete from aircraft_expense where aircraft_id=''11300000-0000-4000-a000-000000000001''') = 0, 'editor deletes finances';
-      assert tst03_rows(r.stmt) < 0, 'editor inserts finances';
+      assert tst03_rows(r.stmt) = -1, 'editor inserts finances';
       continue;
     end if;
     assert tst03_count(format('select 1 from %I where aircraft_id=%L', r.t, '11300000-0000-4000-a000-000000000001')) = 1, 'editor cannot read ' || r.t;
@@ -159,6 +172,12 @@ do $$ declare r record; o record; begin
   assert tst03_count('select 1 from reminder_snooze') = 0, 'editor reads other users'' snoozes';
   assert tst03_rows('delete from reminder_snooze') = 0, 'editor deletes other users'' snoozes';
   assert tst03_rows((select stmt from tst03_inserts(3) where t='reminder_snooze')) = 1, 'editor cannot snooze';
+  -- WITH CHECK on a move: an A row cannot be re-pointed at B, which the editor has no access to. The engine guard
+  -- refuses the observation first (A's engine is not on B).
+  assert tst03_rows('update logbook_gap set aircraft_id=''11300000-0000-4000-a000-000000000002'' where id=''11300000-0000-4000-a000-000000000031''') = -1, 'editor moves a gap to B';
+  assert tst03_rows('update time_check_dismissal set aircraft_id=''11300000-0000-4000-a000-000000000002'' where id=''11300000-0000-4000-a000-000000000041''') = -1, 'editor moves a time check to B';
+  assert tst03_rows('update visit_suggestion_dismissal set aircraft_id=''11300000-0000-4000-a000-000000000002'' where id=''11300000-0000-4000-a000-000000000051''') = -1, 'editor moves a visit dismissal to B';
+  assert tst03_rows('update engine_observation set aircraft_id=''11300000-0000-4000-a000-000000000002'' where id=''11300000-0000-4000-a000-000000000061''', tst03_engine_guard()) = -2, 'editor moves an observation to B';
 end $$;
 reset role;
 
@@ -190,5 +209,10 @@ do $$ begin
   assert (select count(*) from aircraft_expense where aircraft_id='11300000-0000-4000-a000-000000000001') = 1, 'only the fixture expense remains';
   assert (select note from logbook_gap where id='11300000-0000-4000-a000-000000000031') = 'asked the seller', 'gap note changed';
   assert (select count(*) from logbook_gap where aircraft_id='11300000-0000-4000-a000-000000000001') = 1, 'gap rows';
+  assert (select aircraft_id from logbook_gap where id='11300000-0000-4000-a000-000000000032') = '11300000-0000-4000-a000-000000000002', 'B''s gap moved';
+  assert (select aircraft_id from aircraft_expense where id='11300000-0000-4000-a000-000000000072') = '11300000-0000-4000-a000-000000000002', 'B''s expense moved';
+  assert (select count(*) from time_check_dismissal where aircraft_id='11300000-0000-4000-a000-000000000002') = 0, 'a time check moved to B';
+  assert (select count(*) from visit_suggestion_dismissal where aircraft_id='11300000-0000-4000-a000-000000000002') = 0, 'a visit dismissal moved to B';
+  assert (select count(*) from engine_observation where aircraft_id='11300000-0000-4000-a000-000000000002') = 0, 'an observation moved to B';
 end $$;
 rollback;
