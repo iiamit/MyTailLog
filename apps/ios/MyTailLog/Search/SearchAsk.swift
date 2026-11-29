@@ -95,7 +95,7 @@ struct AskClient: Sendable {
 /// session and cleared on aircraft change (M-ASK-01).
 @MainActor @Observable
 final class SearchAskModel {
-    static let askFailed = "Asking didn't work. Try again."
+    nonisolated static let askFailed = "Asking didn't work. Try again."
 
     private(set) var aircraftId: String?
     private(set) var query = ""
