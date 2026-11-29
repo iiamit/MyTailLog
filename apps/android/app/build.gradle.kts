@@ -115,6 +115,10 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
         check(url.isPresent && key.isPresent && api.isPresent) {
             "Release builds need -Pmytaillog.supabaseUrl, -Pmytaillog.supabaseKey and -Pmytaillog.apiUrl (see apps/android/README.md)."
         }
+        // Sessions and records only travel over TLS (05 §26); the platform refuses cleartext, so fail at build time.
+        check(url.get().startsWith("https://") && api.get().startsWith("https://")) {
+            "-Pmytaillog.supabaseUrl and -Pmytaillog.apiUrl must be https:// URLs."
+        }
     }
 }
 
