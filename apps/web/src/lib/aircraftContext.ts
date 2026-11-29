@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { getAircraftRole, canEditRole } from "@/lib/access";
@@ -30,7 +31,7 @@ export type AircraftShellContext = {
   badges: { equipment: number; status: number; review: number };
 };
 
-export async function getAircraftShellContext(
+export const getAircraftShellContext = cache(async function getAircraftShellContext(
   supabase: SupabaseClient<Database>,
   id: string,
 ): Promise<AircraftShellContext | null> {
@@ -147,4 +148,4 @@ export async function getAircraftShellContext(
       review: review ?? 0,
     },
   };
-}
+});

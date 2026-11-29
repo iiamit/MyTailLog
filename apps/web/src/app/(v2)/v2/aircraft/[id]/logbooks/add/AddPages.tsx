@@ -431,7 +431,7 @@ export function AddPages({
 /** ProgressBar (02 §5.16): determinate, ink on leaf-2. */
 function Progress({ value, max, text }: { value: number; max: number; text: string }) {
   return (
-    <div role="progressbar" aria-valuenow={value} aria-valuemax={max} aria-valuetext={text}
+    <div role="progressbar" aria-label="Logbook page progress" aria-valuenow={value} aria-valuemax={max} aria-valuetext={text}
       className="mt-1 h-2.5 overflow-hidden rounded-[1px] bg-leaf-2 shadow-[inset_0_0_0_1px_var(--color-rule)]">
       <div className="h-full bg-ink" style={{ width: `${Math.min(100, (value / Math.max(1, max)) * 100)}%` }} />
     </div>

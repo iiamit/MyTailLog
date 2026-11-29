@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { fmtDate } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
@@ -42,7 +42,7 @@ export default async function StatusPage({
   const sp = await searchParams;
   const filter = parseFilter(sp.filter);
   const supabase = await createClient();
-  const [context, { data: auth }] = await Promise.all([getAircraftShellContext(supabase, id), supabase.auth.getUser()]);
+  const [context, { data: auth }] = await Promise.all([getAircraftShellContext(supabase, id), getUser()]);
   if (!context || !auth.user) notFound();
   const a = `/aircraft/${id}`;
 

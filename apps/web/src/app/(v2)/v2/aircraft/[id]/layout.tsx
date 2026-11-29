@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getUser } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { loadRailCounts, railTabs } from "@/lib/v2/rail";
 import { Rail, type RailAircraft } from "@/ui/Rail";
@@ -24,7 +24,7 @@ export default async function V2AircraftLayout({
   const context = await getAircraftShellContext(supabase, id);
   if (!context) notFound();
 
-  const { data: auth } = await supabase.auth.getUser();
+  const { data: auth } = await getUser();
   const email = auth.user?.email?.toLowerCase() ?? "";
   const [counts, { data: fleet }, { data: shares }] = await Promise.all([
     loadRailCounts(supabase, context, auth.user?.id ?? null),
