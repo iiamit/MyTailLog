@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { getAircraftRole, canEditRole } from "@/lib/access";
-import { buildStatusItems, summarizeStatusItems } from "@/lib/status";
+import { summarizeStatusItems } from "@/lib/status";
+import { v1StatusFor } from "@/lib/due/v1Server";
 import { toReadings, currentMetersFrom, pageAll, ENTRY_READING_COLUMNS, HOURS_READING_COLUMNS } from "@/lib/aircraftHours";
 import { type Meter, type MeterReset, type TachBridge } from "@/lib/hobbsTach";
 
@@ -46,8 +47,7 @@ export async function getAircraftShellContext(
     role,
     { data: entryHours, error: entryError },
     { data: readings, error: readingError },
-    { data: items, error: itemError },
-    { data: ads, error: adError },
+    v1,
     { data: resetRows, error: resetError },
     { count: equipment },
     { data: unconfirmed },
@@ -59,15 +59,8 @@ export async function getAircraftShellContext(
     // Paged past the 1,000-row response cap; trust columns feed the unconfirmed gate.
     pageAll((from, to) => supabase.from("log_entry").select(ENTRY_READING_COLUMNS).eq("aircraft_id", id).order("id").range(from, to)),
     pageAll((from, to) => supabase.from("hours_reading").select(HOURS_READING_COLUMNS).eq("aircraft_id", id).order("id").range(from, to)),
-    supabase.from("maintenance_item").select("*").eq("aircraft_id", id),
-    supabase
-      .from("ad_compliance")
-      .select(
-        "id, reference, kind, next_due_date, next_due_hours, status, verified_report_page_id, verified_at",
-      )
-      .eq("aircraft_id", id)
-      .eq("recurring", true)
-      .not("status", "in", "(not_applicable,superseded)"),
+    // Status from the due engine (M3): the same answer v2 Status and the reminders give.
+    v1StatusFor(supabase, id),
     supabase
       .from("meter_reset")
       .select("meter, reset_date, prior_value, new_value")
@@ -132,21 +125,7 @@ export async function getAircraftShellContext(
   let currentHours: number | null = null;
   for (const r of raw) currentHours = bump(bump(bump(currentHours, r.hobbs), r.tach), r.airframe);
 
-  // Airworthiness urgency runs on the reconciled per-meter currents: regulatory
-  // items on tach, usage items (oil) on hobbs — on the stitched TOTAL scale, so a
-  // replaced meter that restarted near zero doesn't read as time going backwards.
-  const status = buildStatusItems(items ?? [], ads ?? [], {
-    tach: meters.tach.tach,
-    hobbs: meters.hobbs.hobbs,
-    airframe: meters.airframe.airframe,
-    tachEstimated: meters.tach.estimated,
-    hobbsEstimated: meters.hobbs.estimated,
-    airframeEstimated: meters.airframe.estimated,
-    baselineFor: meters.baselineFor,
-    toTotalHours: meters.toTotalHours,
-  });
-  const annun = entryError || readingError || itemError || adError || resetError
-    ? null : summarizeStatusItems(status);
+  const annun = v1 ? summarizeStatusItems(v1.items) : null;
 
   return {
     id,

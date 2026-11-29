@@ -6,13 +6,8 @@ import { dueText, type Urgency } from "@/lib/compliance";
 import { getCurrentMeters, currentMetersFrom } from "@/lib/aircraftHours";
 import { LoadError } from "@/components/LoadError";
 import { getAircraftRole, canEditRole } from "@/lib/access";
-import {
-  buildStatusItems,
-  sortStatusItems,
-  summarizeStatusItems,
-  statusCountdown,
-  type AdLite,
-} from "@/lib/status";
+import { sortStatusItems, summarizeStatusItems, statusCountdown } from "@/lib/status";
+import { v1StatusFor } from "@/lib/due/v1Server";
 import { CameraIcon, ArchiveIcon } from "@/components/icons";
 import { coverageByLogbook, axisPercent } from "@/lib/coverage";
 import { startProgress } from "@/lib/startProgress";
@@ -44,8 +39,7 @@ export default async function AircraftPage({
     { data: pages, error: pageError },
     { data: entryRows, error: entryError },
     { data: recent, error: recentError },
-    { data: mxItems, error: itemError },
-    { data: ads, error: adError },
+    { data: mxItems },
     { count: readingCount },
   ] = await Promise.all([
     supabase.from("logbook").select("id, type, title").eq("aircraft_id", id),
@@ -57,15 +51,7 @@ export default async function AircraftPage({
       .eq("aircraft_id", id)
       .order("entry_date", { ascending: false, nullsFirst: false })
       .limit(3),
-    supabase.from("maintenance_item").select("*").eq("aircraft_id", id),
-    supabase
-      .from("ad_compliance")
-      .select(
-        "id, reference, kind, next_due_date, next_due_hours, status, verified_report_page_id, verified_at",
-      )
-      .eq("aircraft_id", id)
-      .eq("recurring", true)
-      .not("status", "in", "(not_applicable,superseded)"),
+    supabase.from("maintenance_item").select("kind, last_done_date").eq("aircraft_id", id),
     supabase.from("hours_reading").select("id", { count: "exact", head: true }).eq("aircraft_id", id),
   ]);
 
@@ -75,20 +61,11 @@ export default async function AircraftPage({
     airframe: aircraft.enrollment_airframe,
     date: aircraft.enrollment_date,
   }).catch(() => null);
-  const { tach: ct, hobbs: ch, airframe: ca, baselineFor, toTotalHours } = meters ?? currentMetersFrom([], []);
-  const statusUnavailable = Boolean(itemError || adError || !meters);
-
-  // Unified airworthiness list → annunciator counts + most-urgent + forecast.
-  const status = buildStatusItems(mxItems ?? [], (ads ?? []) as AdLite[], {
-    tach: ct.tach,
-    hobbs: ch.hobbs,
-    airframe: ca.airframe,
-    tachEstimated: ct.estimated,
-    hobbsEstimated: ch.estimated,
-    airframeEstimated: ca.estimated,
-    baselineFor,
-    toTotalHours,
-  });
+  const { tach: ct, hobbs: ch } = meters ?? currentMetersFrom([], []);
+  // Unified status list → annunciator counts + most-urgent + forecast, from the due engine (M3).
+  const v1 = await v1StatusFor(supabase, id);
+  const statusUnavailable = !v1 || !meters;
+  const status = v1?.items ?? [];
   const sorted = sortStatusItems(status);
   const annun = summarizeStatusItems(status);
   const attention = annun.overdue + annun.due;

@@ -4,7 +4,8 @@ import { Disclaimer } from "@/components/Disclaimer";
 import { ImportBackup } from "./ImportBackup";
 import { RemoveShared } from "./RemoveShared";
 import { HeardAbout } from "./HeardAbout";
-import { buildStatusItems, summarizeStatusItems } from "@/lib/status";
+import { loadFleetStatus } from "@/lib/due/fleet";
+import { v1SummaryOf } from "@/lib/due/v1";
 import { currentMetersFrom, pageAll, toReadings } from "@/lib/aircraftHours";
 import type { Meter } from "@/lib/hobbsTach";
 import { LoadError } from "@/components/LoadError";
@@ -49,21 +50,21 @@ export default async function Dashboard() {
   const spanMin = new Map<string, number>();
   const spanMax = new Map<string, number>();
   const needsReview = new Map<string, number>();
-  const statusByAircraft = new Map<string, ReturnType<typeof summarizeStatusItems>>();
+  const statusByAircraft = new Map<string, ReturnType<typeof v1SummaryOf>>();
   let statusUnavailable = false;
   let entriesUnavailable = false;
 
   if (list.length > 0) {
-    const [entryResult, readingResult, itemResult, adResult, resetResult] = await Promise.all([
+    const [entryResult, readingResult, resetResult, fleetStatus] = await Promise.all([
       // Paged: a fleet's history easily passes the 1,000-row response cap.
       pageAll((from, to) => supabase.from("log_entry").select("id, aircraft_id, page_id, owner_confirmed, hobbs, tach, airframe, entry_date, hours_reviewed_at, authored_superseded_by, trust, replaced_by_entry_id").order("id").range(from, to)),
       pageAll((from, to) => supabase.from("hours_reading").select("id, aircraft_id, hobbs, tach, airframe, reading_date, hours_reviewed_at, source").order("id").range(from, to)),
-      supabase.from("maintenance_item").select("*"),
-      supabase.from("ad_compliance").select("aircraft_id, id, reference, kind, next_due_date, next_due_hours, status, verified_report_page_id, verified_at").eq("recurring", true).not("status", "in", "(not_applicable,superseded)"),
       supabase.from("meter_reset").select("aircraft_id, meter, reset_date, prior_value, new_value").order("reset_date", { ascending: true }),
+      // Status from the due engine (M3): the same counts v2's hangar, Status and the reminders give.
+      user ? loadFleetStatus(supabase, list.map((a) => a.id), user.id).catch(() => null) : Promise.resolve(null),
     ]);
     entriesUnavailable = Boolean(entryResult.error);
-    statusUnavailable = [entryResult, readingResult, itemResult, adResult, resetResult].some((r) => r.error);
+    statusUnavailable = [entryResult, readingResult, resetResult].some((r) => r.error) || !fleetStatus;
     const entries = entryResult.data ?? [];
     for (const e of entries) {
       entryCount.set(e.aircraft_id, (entryCount.get(e.aircraft_id) ?? 0) + 1);
@@ -85,16 +86,8 @@ export default async function Dashboard() {
       }));
       const meters = currentMetersFrom(raw, resets);
       if (meters.face.tach != null) hoursMax.set(a.id, meters.face.tach);
-      const status = buildStatusItems(
-        (itemResult.data ?? []).filter((r) => r.aircraft_id === a.id),
-        (adResult.data ?? []).filter((r) => r.aircraft_id === a.id),
-        {
-          tach: meters.tach.tach, hobbs: meters.hobbs.hobbs, airframe: meters.airframe.airframe,
-          tachEstimated: meters.tach.estimated, hobbsEstimated: meters.hobbs.estimated, airframeEstimated: meters.airframe.estimated,
-          baselineFor: meters.baselineFor, toTotalHours: meters.toTotalHours,
-        },
-      );
-      statusByAircraft.set(a.id, summarizeStatusItems(status));
+      const engine = fleetStatus?.get(a.id);
+      if (engine) statusByAircraft.set(a.id, v1SummaryOf(engine.snap));
     }
   }
 

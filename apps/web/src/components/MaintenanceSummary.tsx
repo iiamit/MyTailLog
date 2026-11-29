@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getCurrentMeters } from "@/lib/aircraftHours";
 import { AD_STATUS_LABEL, urgencyLabel, type Urgency } from "@/lib/compliance";
-import { buildStatusItems, sortStatusItems, daysUntil, hoursRemaining, type StatusItem } from "@/lib/status";
+import { sortStatusItems, daysUntil, hoursRemaining, type StatusItem } from "@/lib/status";
+import { v1StatusFor } from "@/lib/due/v1Server";
 import { usefulLoad } from "@/lib/weightBalance";
 import { maintenanceSummaryText } from "@/lib/summaryShare";
 import type { Aircraft, AdStatus, Database } from "@/lib/database.types";
@@ -59,17 +60,8 @@ export type SummaryData = Awaited<ReturnType<typeof loadSummary>>;
 
 export async function loadSummary(supabase: SupabaseClient<Database>, aircraft: Aircraft) {
   const id = aircraft.id;
-  const [{ data: mxItems }, { data: recurringAds }, { data: allAds }, { data: squawks }, { data: components }, { data: wb }] =
+  const [{ data: allAds }, { data: squawks }, { data: components }, { data: wb }] =
     await Promise.all([
-      supabase.from("maintenance_item").select("*").eq("aircraft_id", id).throwOnError(),
-      // Only recurring, still-applicable ADs carry a countdown — same filter the
-      // Status page uses, so the two views can't disagree.
-      supabase
-        .from("ad_compliance")
-        .select("id, reference, kind, next_due_date, next_due_hours, status, verified_report_page_id, verified_at")
-        .eq("aircraft_id", id)
-        .eq("recurring", true)
-        .not("status", "in", "(not_applicable,superseded)").throwOnError(),
       supabase
         .from("ad_compliance")
         .select("kind, reference, title, status, recurring, complied_date, next_due_date, next_due_hours")
@@ -95,25 +87,17 @@ export async function loadSummary(supabase: SupabaseClient<Database>, aircraft: 
         .limit(1),
     ]);
 
-  const { tach: ct, hobbs: ch, airframe: ca, baselineFor, toTotalHours } = await getCurrentMeters(supabase, id, {
+  const { tach: ct, hobbs: ch, airframe: ca } = await getCurrentMeters(supabase, id, {
     hobbs: aircraft.enrollment_hobbs,
     tach: aircraft.enrollment_tach,
     airframe: aircraft.enrollment_airframe,
     date: aircraft.enrollment_date,
   });
 
-  const statusItems = sortStatusItems(
-    buildStatusItems(mxItems ?? [], recurringAds ?? [], {
-      tach: ct.tach,
-      hobbs: ch.hobbs,
-      airframe: ca.airframe,
-      tachEstimated: ct.estimated,
-      hobbsEstimated: ch.estimated,
-      airframeEstimated: ca.estimated,
-      baselineFor,
-      toTotalHours,
-    }),
-  );
+  // Status from the due engine (M3), the same answer the Status screens and reminders give.
+  const v1 = await v1StatusFor(supabase, id);
+  if (!v1) throw new Error("Status could not be worked out.");
+  const statusItems = sortStatusItems(v1.items);
 
   const overdue = statusItems.filter((s) => s.urgency === "overdue");
   const dueSoon = statusItems.filter((s) => s.urgency === "due_soon");

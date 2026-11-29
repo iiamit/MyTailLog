@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMeters } from "@/lib/aircraftHours";
 import { urgencyLabel, type Urgency } from "@/lib/compliance";
+import { v1StatusFor } from "@/lib/due/v1Server";
 import {
-  buildStatusItems,
   sortStatusItems,
   daysUntil,
   hoursRemaining,
@@ -221,37 +221,18 @@ export default async function StatusPage({
     .single();
   if (!aircraft) notFound();
 
-  const [{ data: items, error: itemError }, { data: ads, error: adError }] = await Promise.all([
-    supabase.from("maintenance_item").select("*").eq("aircraft_id", id),
-    supabase
-      .from("ad_compliance")
-      .select("id, reference, kind, next_due_date, next_due_hours, status, verified_report_page_id, verified_at")
-      .eq("aircraft_id", id)
-      .eq("recurring", true)
-      .not("status", "in", "(not_applicable,superseded)"),
-  ]);
-
   const meters = await getCurrentMeters(supabase, id, {
     hobbs: aircraft.enrollment_hobbs,
     tach: aircraft.enrollment_tach,
     airframe: aircraft.enrollment_airframe,
     date: aircraft.enrollment_date,
   }).catch(() => null);
-  if (!meters || itemError || adError) return <main className="mx-auto max-w-6xl p-6"><LoadError message="Tracked status could not be loaded. No assessment is available." href={`/aircraft/${id}/status`} /></main>;
-  const { tach: ct, hobbs: ch, airframe: ca, baselineFor, toTotalHours, utilization } = meters;
+  // Status from the due engine (M3); meters only feed the projection labels.
+  const v1 = await v1StatusFor(supabase, id);
+  if (!meters || !v1) return <main className="mx-auto max-w-6xl p-6"><LoadError message="Tracked status could not be loaded. No assessment is available." href={`/aircraft/${id}/status`} /></main>;
+  const { tach: ct, hobbs: ch, airframe: ca, utilization } = meters;
 
-  const statusItems = sortStatusItems(
-    buildStatusItems(items ?? [], ads ?? [], {
-      tach: ct.tach,
-      hobbs: ch.hobbs,
-      airframe: ca.airframe,
-      tachEstimated: ct.estimated,
-      hobbsEstimated: ch.estimated,
-      airframeEstimated: ca.estimated,
-      baselineFor,
-      toTotalHours,
-    }),
-  );
+  const statusItems = sortStatusItems(v1.items);
 
   const overdueItems = statusItems.filter((s) => s.urgency === "overdue");
   const dueItems = statusItems.filter((s) => s.urgency === "due_soon");

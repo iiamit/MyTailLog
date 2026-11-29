@@ -2,6 +2,12 @@
 // Airworthiness status — the unified compliance list used by both the
 // maintenance forecast and the at-a-glance Status grid. One source of truth so
 // the two views never drift. Pure functions over already-loaded rows.
+//
+// Legacy (M3): the web screens and /api/v1 now read the due engine
+// (lib/due/engine.ts) through lib/due/v1.ts. buildStatusItems stays only for the
+// Capacitor app (apps/mobile), which computes status offline from its own rows,
+// and is deleted with it. test/status-differential.test.ts lists every case where
+// this file and the engine disagree.
 // ===========================================================================
 
 import { effectiveNextDue, maintenanceNextDue } from "./maintenance";
