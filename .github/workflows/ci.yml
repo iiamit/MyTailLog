@@ -213,6 +213,19 @@ jobs:
           disable-animations: true
           working-directory: apps/android
           script: ./gradlew --console=plain :app:connectedDebugAndroidTest
+      # A green Gradle run with no tests found would pass silently; count what ran and fail on none.
+      - name: Device test counts
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, sys, xml.etree.ElementTree as ET
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          for path in glob.glob("app/build/outputs/androidTest-results/connected/**/TEST-*.xml", recursive=True):
+              suite = ET.parse(path).getroot()
+              for k in totals: totals[k] += int(suite.get(k, 0))
+          print(f"API ${{ matrix.api-level }} device tests: {totals}")
+          sys.exit(0 if totals["tests"] >= 9 and not (totals["failures"] or totals["errors"]) else 1)
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}
         with:

@@ -103,7 +103,7 @@ final class HermeticBackend: URLProtocol {
     static func pushResults(_ body: Data) -> [[String: Any]] {
         let request = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
         let mutations = request?["mutations"] as? [[String: Any]] ?? []
-        return mutations.compactMap { m in
+        return mutations.compactMap { (m: [String: Any]) -> [String: Any]? in
             guard let id = m["id"] as? String else { return nil }
             return scenario == "conflict" ? ["id": id, "status": "conflict", "code": "conflict"] : ["id": id, "status": "ok"]
         }
