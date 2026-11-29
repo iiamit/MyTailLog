@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
 import { chooseDesign } from "./design";
 
-// WEB-05 (M4 gate): status-first setup, W-SETUP-01. F01 reaches "status ready" (a dated annual and a current meter,
+// Status-first setup, W-SETUP-01. F01 reaches "status ready" (a dated annual and a current meter,
 // owner_status_ready in 0066) on one screen without scanning anything, and the last annual can be read from a
 // photographed page inline. The page read runs through the E2E_STUB_AI double, which returns one annual dated
 // 2026-07-14; it lands AI-read and only "That's right" moves the annual.
@@ -36,14 +36,24 @@ test("F01: setup reaches status ready without scanning, and /start moves to setu
   await page.getByRole("button", { name: "Save meters" }).click();
   await expect(page.getByText("Saved.").first()).toBeVisible({ timeout: 20_000 });
 
-  // 2. The last annual, typed.
+  // 2. The last annual, typed. Every answer can be changed after it is saved: a mistyped, too-recent date is
+  // corrected to the earlier, right one (moving last-done backward, which only the owner's own answer may do).
+  const mistyped = daysAgo(30);
   const annualDate = daysAgo(100);
-  await page.getByLabel("Date of the last annual").fill(annualDate);
+  await page.getByLabel("Date of the last annual").fill(mistyped);
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect.poll(() => annualLastDone(scratch.id), { timeout: 20_000 }).toBe(mistyped);
+  const lastAnnual = page.locator("section", { has: page.getByRole("heading", { name: "Last annual" }) });
+  await expect(lastAnnual.getByText(", your answer")).toBeVisible();
+  await lastAnnual.getByRole("button", { name: "Change" }).click();
+  await expect(lastAnnual.getByLabel("Date of the last annual")).toHaveValue(mistyped);
+  await lastAnnual.getByLabel("Date of the last annual").fill(annualDate);
+  await lastAnnual.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => annualLastDone(scratch.id), { timeout: 20_000 }).toBe(annualDate);
-  await expect(page.getByText(", your answer")).toBeVisible();
+  await expect(lastAnnual.getByText(", your answer")).toBeVisible();
+  await expect(lastAnnual.getByRole("button", { name: "Change" })).toBeVisible();
 
-  // 3. Reminders are offered on the same screen.
+  // 3. Reminders are offered on the same screen (first-enrollment default: e2e/first-enrollment-reminders.spec.ts).
   await expect(page.getByRole("checkbox", { name: /Email me before anything comes due/ })).toBeVisible();
 
   // The first verdict, then Status: no longer the setup situation, with "What we know" while nothing is scanned.

@@ -8,6 +8,9 @@ import * as maintenance from "@/lib/writes/maintenance";
 import * as meters from "@/lib/writes/meters";
 import { isIsoDate } from "@/lib/writes/meters";
 import { DEFAULT_SEED_KINDS } from "@/lib/maintenance";
+import { loadDueInput } from "@/lib/due/load";
+import { computeStatus, fmtDate } from "@/lib/due/engine";
+import { typedAnswerMayMoveBack } from "@/lib/v2/setupStatus";
 
 // Guided start (/aircraft/[id]/start). Thin wrappers over lib/writes, like every
 // other action: the rules live there. The one judgment made here is that the
@@ -69,9 +72,14 @@ export async function pageEntries(aircraftId: string, pageId: string): Promise<E
   }));
 }
 
+/** Correcting an answer (setup's "Change"): an earlier date may replace the saved one only when that one is the
+ *  owner's own typed answer, not a confirmed logbook entry or a recorded completion. */
+export type MarkOptions = { correct?: boolean };
+
 /** Mark a seeded Part 91 item done on a date, adding the defaults first if this
- *  aircraft predates seeding at enroll. Never moves last-done backward. */
-async function markKindDone(aircraftId: string, kind: string, date: string, hours: number | null): Promise<Result> {
+ *  aircraft predates seeding at enroll. Never moves last-done backward, except
+ *  to correct the owner's own typed answer ({@link MarkOptions}). */
+async function markKindDone(aircraftId: string, kind: string, date: string, hours: number | null, opts: MarkOptions = {}): Promise<Result> {
   if (!validPastDate(date)) return { error: "Pick a valid date on or before today." };
   const { supabase, ctx } = await session(aircraftId);
   const seeded = await maintenance.seedStandard(supabase, ctx);
@@ -86,7 +94,18 @@ async function markKindDone(aircraftId: string, kind: string, date: string, hour
     .limit(1)
     .maybeSingle();
   if (!item) return { error: "Couldn't find that item on this aircraft." };
-  if (item.last_done_date && item.last_done_date > date) return { ok: true }; // already newer
+  if (item.last_done_date && item.last_done_date > date) {
+    if (!opts.correct) return { ok: true }; // already newer
+    const [{ count, error: countError }, loaded] = await Promise.all([
+      supabase.from("item_completion").select("id", { count: "exact", head: true }).eq("maintenance_item_id", item.id),
+      loadDueInput(supabase, aircraftId, ctx.userId),
+    ]);
+    if (countError || !loaded) return { error: "Couldn't check where the saved date came from. Try again." };
+    const last = computeStatus(loaded.input, loaded.today).items.find((i) => i.key === `mx:${item.id}`)?.lastDone ?? null;
+    if (!typedAnswerMayMoveBack(last, count ?? 0)) {
+      return { error: `The saved date, ${fmtDate(item.last_done_date)}, comes from a confirmed logbook record, so an earlier date can't replace it here. Open the item to correct that record.` };
+    }
+  }
 
   const r = await maintenance.markDone(supabase, ctx, { itemId: item.id, date, hours });
   if (r.status !== "ok") return { error: failMessage(r) };
@@ -98,6 +117,7 @@ async function markKindDone(aircraftId: string, kind: string, date: string, hour
 export async function confirmAnnual(
   aircraftId: string,
   input: { entryId: string; date: string },
+  opts: MarkOptions = {},
 ): Promise<Result> {
   if (!validPastDate(input.date)) return { error: "Pick a valid date on or before today." };
   const { supabase, ctx } = await session(aircraftId);
@@ -106,11 +126,11 @@ export async function confirmAnnual(
   const confirmed = await entries.update(supabase, ctx, { entryId: input.entryId, fields: { entry_date: input.date } });
   if (confirmed.status !== "ok") return { error: failMessage(confirmed) };
   const tach = typeof confirmed.row?.tach === "number" ? confirmed.row.tach : null;
-  return markKindDone(aircraftId, "annual", input.date, tach);
+  return markKindDone(aircraftId, "annual", input.date, tach, opts);
 }
 
 /** Step 2 (typed path), and step 3's optional dates for the other Part 91 items. */
-export async function setItemDate(aircraftId: string, input: { kind: string; date: string }): Promise<Result> {
+export async function setItemDate(aircraftId: string, input: { kind: string; date: string }, opts: MarkOptions = {}): Promise<Result> {
   if (!DEFAULT_SEED_KINDS.includes(input.kind)) return { error: "Unknown item." };
-  return markKindDone(aircraftId, input.kind, input.date, null);
+  return markKindDone(aircraftId, input.kind, input.date, null, opts);
 }

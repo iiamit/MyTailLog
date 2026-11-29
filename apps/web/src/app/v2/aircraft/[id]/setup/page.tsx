@@ -15,7 +15,7 @@ import { Button, buttonClass } from "@/ui/Button";
 import { StatusMark } from "@/ui/Marks";
 import { Qr } from "@/ui/Qr";
 import { Verdict } from "@/ui/Verdict";
-import { ItemDateForm, LastAnnual, MetersForm, RemindersToggle } from "./SetupClient";
+import { ItemDateForm, KnownAnnual, LastAnnual, MetersForm, RemindersToggle } from "./SetupClient";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   return { title: `Set up ${await aircraftTail((await params).id)}` };
@@ -77,10 +77,16 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
           </HungSection>
           <HungSection title="Last annual" count="Usually the last inspection in the airframe logbook">
             {annualKnown ? (
-              <p className="text-body">
-                {fmtDate(annual!.lastDone!.date!)}
-                {annual!.lastDone!.pageLabel ? `, ${annual!.lastDone!.pageLabel}` : ", your answer"}
-              </p>
+              <KnownAnnual
+                aircraftId={id}
+                airframeLogbookId={airframe?.id ?? null}
+                today={today}
+                date={annual!.lastDone!.date!}
+                dateLabel={fmtDate(annual!.lastDone!.date!)}
+                source={annual!.lastDone!.entryId ? `, ${annual!.lastDone!.pageLabel ?? "confirmed logbook entry"}` : ", your answer"}
+                entryBacked={Boolean(annual!.lastDone!.entryId)}
+                itemHref={annual!.key ? `${a}/status/item/${encodeURIComponent(annual!.key)}` : null}
+              />
             ) : (
               <LastAnnual aircraftId={id} airframeLogbookId={airframe?.id ?? null} today={today} />
             )}

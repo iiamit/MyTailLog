@@ -20,11 +20,14 @@ export async function saveMeters(aircraftId: string, fd: FormData): Promise<Resu
   return r;
 }
 
-/** A Part 91 item's last date (the annual, or transponder, pitot-static, ELT). Never moves last-done backward. */
+/**
+ * A Part 91 item's last date (the annual, or transponder, pitot-static, ELT). Never moves last-done backward,
+ * except when the owner changes their own typed answer ("Change", `correct=1`).
+ */
 export async function saveItemDate(aircraftId: string, kind: string, fd: FormData): Promise<Result> {
   const date = String(fd.get("date") ?? "");
   if (!date) return { error: "Pick a date on or before today." };
-  const r = await setItemDate(aircraftId, { kind, date });
+  const r = await setItemDate(aircraftId, { kind, date }, { correct: fd.get("correct") === "1" });
   revalidatePath(`/aircraft/${aircraftId}/setup`);
   return r;
 }
@@ -36,12 +39,12 @@ export async function annualPageEntries(aircraftId: string, pageId: string): Pro
 
 /**
  * "That's right": the owner confirms which entry is the last annual (and its date, corrected if the reading was
- * off). Only this confirmation moves the annual; the AI reading alone never does (M3).
+ * off). Only this confirmation moves the annual; an unconfirmed AI reading never does (S-UNCONF, 04 §0.4).
  */
-export async function confirmAnnualEntry(aircraftId: string, entryId: string, date: string): Promise<Result> {
+export async function confirmAnnualEntry(aircraftId: string, entryId: string, date: string, correct = false): Promise<Result> {
   if (!entryId) return { error: "Choose the annual entry." };
   if (!date) return { error: "Pick a date on or before today." };
-  const r = await confirmAnnual(aircraftId, { entryId, date });
+  const r = await confirmAnnual(aircraftId, { entryId, date }, { correct });
   revalidatePath(`/aircraft/${aircraftId}/setup`);
   return r;
 }

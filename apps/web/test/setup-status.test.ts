@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pagesIn, usesSetupLayout, whatWeKnow } from "../src/lib/v2/setupStatus";
+import { pagesIn, typedAnswerMayMoveBack, usesSetupLayout, whatWeKnow } from "../src/lib/v2/setupStatus";
 import type { MeterView } from "../src/lib/due/engine";
 
 // WEB-05: /status renders W-SETUP-02 for the setup situation, and for a status-ready aircraft with nothing
@@ -59,4 +59,16 @@ test("what we know names every source and guesses nothing", () => {
   assert.equal(confirmed[0].value, "Not recorded yet");
   assert.equal(confirmed[1].source, "confirmed by you, Airframe p. 12");
   assert.equal(whatWeKnow({ tach: meter(null, null, null), hobbs: meter(null, null, null) }, null, fmt)[1].value, "Not given yet");
+});
+
+// W-SETUP-01: every answer can be changed after it is saved. Setup may move a last-done date earlier only to
+// correct the owner's own typed answer; a confirmed entry or a recorded completion is corrected at that record.
+test("the owner's typed annual may be corrected to an earlier date", () => {
+  assert.equal(typedAnswerMayMoveBack(annual(null).lastDone, 0), true);
+  assert.equal(typedAnswerMayMoveBack(null, 0), true, "nothing counted yet");
+});
+
+test("a date from a confirmed entry or a recorded completion is not overwritten from setup", () => {
+  assert.equal(typedAnswerMayMoveBack(annual("e1").lastDone, 0), false, "confirmed logbook entry");
+  assert.equal(typedAnswerMayMoveBack(annual(null).lastDone, 1), false, "a completion row drives last done");
 });

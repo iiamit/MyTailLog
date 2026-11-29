@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupportedFile, rasterizeFile } from "@/lib/capture/importFiles";
 import { makeThumbnail } from "@/lib/capture/thumbnail";
@@ -13,7 +14,7 @@ import { annualPageEntries, confirmAnnualEntry, saveItemDate, saveMeters } from 
 type Res = { ok: true } | { error: string };
 
 /** A small form that saves on submit, says what happened, and refreshes the first status beside it. */
-function useSave() {
+function useSave(onSaved?: () => void) {
   const router = useRouter();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -23,7 +24,11 @@ function useSave() {
     const r = await p.catch(() => ({ error: "That didn't save. Check your connection and try again." }));
     setBusy(false);
     setMsg("error" in r ? { ok: false, text: r.error } : { ok: true, text: "Saved." });
-    if (!("error" in r)) router.refresh();
+    if (!("error" in r)) {
+      onSaved?.();
+      router.refresh();
+    }
+    return !("error" in r);
   };
   const said = msg && (
     <span role={msg.ok ? "status" : "alert"} className={`text-small ${msg.ok ? "text-ink-2" : "font-semibold text-alarm-text"}`}>
@@ -68,9 +73,30 @@ export function MetersForm({ aircraftId, tach, hobbs }: { aircraftId: string; ta
   );
 }
 
-/** "Add date" for a Part 91 item: a DateInput, max today. */
-export function ItemDateForm({ aircraftId, kind, label, today, cta = "Save" }: { aircraftId: string; kind: string; label: string; today: string; cta?: string }) {
-  const { run, busy, said } = useSave();
+/**
+ * "Add date" for a Part 91 item: a DateInput, max today. `correct` changes the owner's own saved answer, which may
+ * move it earlier (a mistyped, too-recent annual must be fixable before the first verdict relies on it).
+ */
+export function ItemDateForm({
+  aircraftId,
+  kind,
+  label,
+  today,
+  cta = "Save",
+  correct = false,
+  defaultValue,
+  onSaved,
+}: {
+  aircraftId: string;
+  kind: string;
+  label: string;
+  today: string;
+  cta?: string;
+  correct?: boolean;
+  defaultValue?: string;
+  onSaved?: () => void;
+}) {
+  const { run, busy, said } = useSave(onSaved);
   return (
     <form
       action={async (fd) => {
@@ -78,8 +104,9 @@ export function ItemDateForm({ aircraftId, kind, label, today, cta = "Save" }: {
       }}
       className="flex flex-wrap items-end gap-2"
     >
+      {correct && <input type="hidden" name="correct" value="1" />}
       <Field label={label}>
-        <input name="date" type="date" max={today} required className={`${fieldClass} w-[180px]!`} />
+        <input name="date" type="date" max={today} required defaultValue={defaultValue} className={`${fieldClass} w-[180px]!`} />
       </Field>
       <button type="submit" disabled={busy} className={`${buttonClass("secondary", "s")} mb-1`}>{busy ? "Saving…" : cta}</button>
       {said && <span className="mb-2">{said}</span>}
@@ -99,9 +126,32 @@ const looksAnnual = (t: string) => /\bannual\b/i.test(t);
  * The read uploads one page to the airframe logbook, reads it and lists its entries; the annual counts only after
  * "That's right". Typing stays one tap away and needs no AI, so it is the resilient path.
  */
-export function LastAnnual({ aircraftId, airframeLogbookId, today }: { aircraftId: string; airframeLogbookId: string | null; today: string }) {
+export function LastAnnual({
+  aircraftId,
+  airframeLogbookId,
+  today,
+  correct = false,
+  current,
+  onSaved,
+}: {
+  aircraftId: string;
+  airframeLogbookId: string | null;
+  today: string;
+  /** Changing a saved annual rather than giving the first one. */
+  correct?: boolean;
+  current?: string;
+  onSaved?: () => void;
+}) {
   const [mode, setMode] = useState<"type" | "page">("type");
   const [read, setRead] = useState<Read>({ at: "choose" });
+  // The photographed page is shown from a local object URL; release it when the pick list goes away.
+  const photo = read.at === "pick" ? read.photo : null;
+  useEffect(
+    () => () => {
+      if (photo) URL.revokeObjectURL(photo);
+    },
+    [photo],
+  );
   const [error, setError] = useState<string | null>(null);
   const [online, setOnline] = useState(true);
   useEffect(() => {
@@ -177,7 +227,17 @@ export function LastAnnual({ aircraftId, airframeLogbookId, today }: { aircraftI
         {segment("type", "Type the date")}
         {segment("page", "Find it on a scanned page")}
       </div>
-      {mode === "type" && <ItemDateForm aircraftId={aircraftId} kind="annual" label="Date of the last annual" today={today} />}
+      {mode === "type" && (
+        <ItemDateForm
+          aircraftId={aircraftId}
+          kind="annual"
+          label="Date of the last annual"
+          today={today}
+          correct={correct}
+          defaultValue={current}
+          onSaved={onSaved}
+        />
+      )}
       {mode === "page" && !online && <p className="text-small text-ink-2">Reading a page needs a connection. Type the date instead.</p>}
       {mode === "page" && online && !airframeLogbookId && (
         <p className="text-small text-ink-2">This aircraft has no airframe logbook to add the page to. Type the date instead.</p>
@@ -187,7 +247,10 @@ export function LastAnnual({ aircraftId, airframeLogbookId, today }: { aircraftI
           <p className="text-small text-ink-2">
             Photograph the page with your most recent annual sign-off. It joins the airframe logbook, and its other entries wait in Review.
           </p>
-          <label className={`${buttonClass("secondary", "s")} w-fit cursor-pointer`}>
+          {/* The input is visually hidden, so the label carries the keyboard focus ring (WCAG 2.4.7). */}
+          <label
+            className={`${buttonClass("secondary", "s")} w-fit cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-focus has-[:focus-visible]:shadow-[0_0_0_2px_var(--color-focus-inner)]`}
+          >
             Photograph or upload the page
             <input
               type="file"
@@ -210,6 +273,8 @@ export function LastAnnual({ aircraftId, airframeLogbookId, today }: { aircraftI
           entries={read.entries}
           photo={read.photo}
           today={today}
+          correct={correct}
+          onSaved={onSaved}
           onNone={() => {
             setMode("type");
             setRead({ at: "choose" });
@@ -230,15 +295,19 @@ function PickAnnual({
   entries,
   photo,
   today,
+  correct,
+  onSaved,
   onNone,
 }: {
   aircraftId: string;
   entries: ExtractedEntry[];
   photo: string | null;
   today: string;
+  correct: boolean;
+  onSaved?: () => void;
   onNone: () => void;
 }) {
-  const { run, busy, said } = useSave();
+  const { run, busy, said } = useSave(onSaved);
   const initial = entries.find((e) => looksAnnual(e.text)) ?? entries[0];
   const [id, setId] = useState(initial.id);
   const chosen = entries.find((e) => e.id === id) ?? initial;
@@ -289,7 +358,7 @@ function PickAnnual({
           type="button"
           disabled={busy || !date}
           className={`${buttonClass("secondary", "s")} mb-1`}
-          onClick={() => run(confirmAnnualEntry(aircraftId, id, date))}
+          onClick={() => run(confirmAnnualEntry(aircraftId, id, date, correct))}
         >
           {busy ? "Saving…" : "That's right"}
         </button>
@@ -304,7 +373,7 @@ function PickAnnual({
 }
 
 export function RemindersToggle({ on, email }: { on: boolean; email: string }) {
-  const { run, said } = useSave();
+  const { run, busy, said } = useSave();
   const [checked, setChecked] = useState(on);
   return (
     <div className="grid gap-1">
@@ -312,16 +381,20 @@ export function RemindersToggle({ on, email }: { on: boolean; email: string }) {
         <input
           type="checkbox"
           checked={checked}
-          onChange={(e) => {
-            setChecked(e.target.checked);
+          disabled={busy}
+          onChange={async (e) => {
+            const next = e.target.checked;
+            setChecked(next);
             // The preferences endpoint merges, so this only flips the master switch.
-            run(
+            const saved = await run(
               fetch("/api/me/preferences", {
                 method: "PATCH",
                 headers: { "content-type": "application/json" },
-                body: JSON.stringify({ notify_due: e.target.checked }),
+                body: JSON.stringify({ notify_due: next }),
               }).then((r) => (r.ok ? { ok: true as const } : { error: "That didn't save. Try again." })),
             );
+            // The box must show what is saved: it decides whether due-date emails go out.
+            if (!saved) setChecked(!next);
           }}
           className="mt-1 size-[18px] shrink-0"
         />
@@ -331,6 +404,92 @@ export function RemindersToggle({ on, email }: { on: boolean; email: string }) {
         </span>
       </label>
       {said}
+    </div>
+  );
+}
+
+/**
+ * A saved last annual: its date and where it came from, with "Change" (W-SETUP-01: every answer can be changed
+ * after it is saved). The owner's own typed date can be corrected to any date, earlier included. A date from a
+ * confirmed logbook entry is corrected at that entry, from the item page; setup can still record a newer annual.
+ */
+export function KnownAnnual({
+  aircraftId,
+  airframeLogbookId,
+  today,
+  date,
+  dateLabel,
+  source,
+  entryBacked,
+  itemHref,
+}: {
+  aircraftId: string;
+  airframeLogbookId: string | null;
+  today: string;
+  date: string;
+  dateLabel: string;
+  source: string;
+  entryBacked: boolean;
+  itemHref: string | null;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  if (!editing)
+    return (
+      <p className="flex flex-wrap items-center gap-3 text-body">
+        <span>
+          {dateLabel}
+          {source}
+        </span>
+        <button
+          type="button"
+          className={buttonClass("quiet", "s")}
+          onClick={() => {
+            setSaved(false);
+            setEditing(true);
+          }}
+        >
+          Change
+        </button>
+        {saved && (
+          <span role="status" className="text-small text-ink-2">
+            Saved.
+          </span>
+        )}
+      </p>
+    );
+  return (
+    <div className="grid gap-3">
+      <p className="text-small text-ink-2">
+        Saved: {dateLabel}
+        {source}.{" "}
+        {entryBacked ? (
+          <>
+            That date comes from a confirmed logbook entry, so an earlier date can&apos;t replace it here.{" "}
+            {itemHref && (
+              <Link href={itemHref} className="font-semibold text-ink underline">
+                Open the annual to correct that entry
+              </Link>
+            )}
+          </>
+        ) : (
+          "Give the right date, or find it on a scanned page."
+        )}
+      </p>
+      <LastAnnual
+        aircraftId={aircraftId}
+        airframeLogbookId={airframeLogbookId}
+        today={today}
+        correct
+        current={entryBacked ? undefined : date}
+        onSaved={() => {
+          setSaved(true);
+          setEditing(false);
+        }}
+      />
+      <button type="button" className={`${buttonClass("quiet", "s")} w-fit`} onClick={() => setEditing(false)}>
+        Cancel
+      </button>
     </div>
   );
 }

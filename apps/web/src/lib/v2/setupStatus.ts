@@ -60,3 +60,12 @@ export function whatWeKnow(
     },
   ];
 }
+
+/**
+ * W-SETUP-01 "each answer can be changed after it is saved": setup may move an item's last-done date earlier only
+ * to correct the owner's own typed answer. A date backed by a confirmed logbook entry, or by recorded completions,
+ * is corrected at that record instead (the item page), never overwritten from setup.
+ */
+export function typedAnswerMayMoveBack(lastDone: Pick<DueItem, "lastDone">["lastDone"], completionRows: number): boolean {
+  return completionRows === 0 && !lastDone?.entryId;
+}
