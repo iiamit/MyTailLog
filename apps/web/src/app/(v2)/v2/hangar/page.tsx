@@ -37,7 +37,7 @@ export default async function HangarPage() {
   const email = user.email?.toLowerCase() ?? "";
 
   const [{ data: shares }, statuses, { data: me }] = await Promise.all([
-    email ? supabase.from("aircraft_share").select("aircraft_id, role").ilike("invited_email", email) : Promise.resolve({ data: [] }),
+    email ? supabase.from("aircraft_share").select("aircraft_id, role").eq("invited_email", email) : Promise.resolve({ data: [] }),
     loadFleetStatus(supabase, fleet.map((a) => a.id), user.id).catch(() => new Map<string, FleetStatus>()),
     supabase.from("profile").select("heard_about, created_at").eq("id", user.id).maybeSingle(),
   ]);

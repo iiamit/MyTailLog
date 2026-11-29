@@ -106,3 +106,13 @@ export function roomMapView(s: ShareInput, room: RoomFlags): RoomMapView {
     scanLinks: room.include_scans,
   };
 }
+
+/**
+ * The record room's document title (03 §16): "{tail}, records shared by {owner name}". An owner with no name on the
+ * profile reads as "records shared by the owner"; an inactive link gets the generic title so it leaks nothing.
+ */
+export function roomDocumentTitle(tail: string | null | undefined, ownerName: string | null | undefined): string {
+  const t = tail?.trim();
+  if (!t) return "Shared aircraft records · MyTailLog";
+  return `${t}, records shared by ${ownerName?.trim() || "the owner"}`;
+}

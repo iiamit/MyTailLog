@@ -267,6 +267,21 @@ export function parseTheme(value: string | undefined): Theme {
   return value === "light" || value === "dark" ? value : "system";
 }
 
+/**
+ * The leaf colour (color.leaf in tokens.json, light and com.mytaillog.dark) of each theme: the browser chrome matches
+ * the binder's paper, not v1's fixed cockpit #0a0d13 (web-gap §4.3).
+ */
+export const LEAF_COLOR = { light: "#ffffff", dark: "#1c1e23" } as const;
+
+/** `<meta name="theme-color">` for a theme: one colour when the owner chose one, a light/dark pair for "Match system". */
+export function themeColorFor(theme: Theme): string | { media: string; color: string }[] {
+  if (theme !== "system") return LEAF_COLOR[theme];
+  return [
+    { media: "(prefers-color-scheme: light)", color: LEAF_COLOR.light },
+    { media: "(prefers-color-scheme: dark)", color: LEAF_COLOR.dark },
+  ];
+}
+
 /** A same-origin relative path, or the fallback. Guards the opt-in redirect against open redirects. */
 export function safeNext(next: string | null, fallback = "/dashboard"): string {
   return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : fallback;

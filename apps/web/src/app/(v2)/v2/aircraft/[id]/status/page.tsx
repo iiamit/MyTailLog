@@ -128,7 +128,7 @@ export default async function StatusPage({
       <p>
         {notifyOn ? "Reminders: email and phone before each item, at your lead times." : "Reminders are off."}{" "}
         {context.isOwner && (
-          <Link href="/profile#reminders" className="font-semibold text-board-ink underline decoration-dotted">
+          <Link href="/account/settings#reminders" className="font-semibold text-board-ink underline decoration-dotted">
             {notifyOn ? "Change lead times" : "Turn them on"}
           </Link>
         )}

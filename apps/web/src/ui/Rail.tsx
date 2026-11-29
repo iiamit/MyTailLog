@@ -362,7 +362,7 @@ export function KeyHint({ children, dark, light }: { children: React.ReactNode; 
     <span
       aria-hidden
       className={`key-hint ml-auto rounded-leaf border px-[5px] py-[3px] text-[12px] leading-none font-medium ${
-        dark ? "border-rule-2 text-ink-3" : light ? "border-rule-2 text-ink-3" : "border-[#4a4e57] text-on-cover-2"
+        dark ? "border-rule-2 text-ink-3" : light ? "border-rule-2 text-ink-3" : "border-on-cover-2/50 text-on-cover-2"
       }`}
     >
       {children}

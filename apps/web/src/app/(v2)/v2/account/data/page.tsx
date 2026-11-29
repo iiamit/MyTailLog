@@ -33,7 +33,7 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
   const [{ backups }, role, counts] = await Promise.all([
     loadSettings(supabase, user.id),
     current && !owner
-      ? supabase.from("aircraft_share").select("role").eq("aircraft_id", current.id).ilike("invited_email", user.email ?? "").maybeSingle().then((r) => r.data?.role ?? "viewer")
+      ? supabase.from("aircraft_share").select("role").eq("aircraft_id", current.id).eq("invited_email", (user.email ?? "").toLowerCase()).maybeSingle().then((r) => r.data?.role ?? "viewer")
       : Promise.resolve(owner ? "owner" : null),
     current
       ? Promise.all(
