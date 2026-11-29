@@ -59,13 +59,13 @@ export const GUIDES = {
   "annual-inspection-prep": {
     title: "Preparing records for your annual inspection",
     description: "A step-by-step way to have the logbooks, due items, recurring ADs and open squawks ready before the annual, with an evidence packet for your IA.",
-    lede: "The inspection is your IA's work. Having the records ready is yours, and it starts weeks before the airplane goes in.",
+    lede: "The inspection is your inspector's work. Having the records ready is yours, and it starts weeks before the airplane goes in.",
     kind: "HowTo",
     group: "rituals",
     published: "2026-11-29",
     updated: "2026-11-29",
     sections: [
-      ["Know what the annual covers", "14 CFR 91.409(a) calls for an annual inspection within the preceding 12 calendar months. Calendar months means the day doesn't matter: an annual signed any day in March 2026 is good through March 31, 2027. An IA performs the inspection and signs it."],
+      ["Know what the annual covers", "14 CFR 91.409(a) calls for an annual inspection within the preceding 12 calendar months. Calendar months means the day doesn't matter: an annual signed any day in March 2026 is good through March 31, 2027. The inspection is done and signed by someone authorized under Part 43, usually an IA."],
       ["Start from the last confirmed annual", "Status shows the annual due date from the last annual entry you confirmed. If none is confirmed yet, photograph the page with the last annual and confirm the entry beside the scan. Entries read by AI don't count until you confirm them."],
       ["List what falls due before the annual", "Open Maintenance, then Annual prep. It lists the items that fall due before the annual and can ride along with it, recurring ADs, open squawks for the shop, and loose ends in the records. Take that list to the call where you book the shop."],
       ["Review the recurring ADs", "Each recurring AD shows its last recorded compliance and the next due date or tach time. Check each one against the signed logbook entry. Whether an AD applies to your aircraft is for your mechanic to decide, not the app."],
