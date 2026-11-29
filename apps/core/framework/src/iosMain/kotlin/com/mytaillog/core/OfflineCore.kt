@@ -202,6 +202,27 @@ class OfflineCore(dir: String, baseUrl: String) {
 
     fun cursor(): Long = mirror.cursor()
 
+    // --- Search and the page cache (06 M-ASK-01, 05 §7.3) ---------------------------------------
+
+    /** The aircraft's records matching [text], as [{kind, id, aircraftId, title, date, pageId, logbookId, trust, status}]. */
+    fun searchJson(aircraftId: String, text: String, limit: Int): String = buildJsonArray {
+        for (h in mirror.search(aircraftId, text, limit)) add(buildJsonObject {
+            put("kind", h.kind.wire); put("id", h.id); put("aircraftId", h.aircraftId); put("title", h.title)
+            put("date", h.date); put("pageId", h.pageId); put("logbookId", h.logbookId); put("trust", h.trust); put("status", h.status)
+        })
+    }.toString()
+
+    /** Whether the search text reads as a question, so the Ask row leads (M-ASK-01; the rule Android uses too). */
+    fun looksLikeQuestion(text: String): Boolean = com.mytaillog.core.api.AskApi.looksLikeQuestion(text)
+
+    /** Pages cited by what is due: the page cache pins them. */
+    fun citedPageIds(): List<String> = mirror.citedPageIds().sorted()
+
+    /** Every mirrored page as [{id, aircraftId, version}], for the thumbnail backfill and the offline copy. */
+    fun mirrorPagesJson(aircraftId: String?): String = buildJsonArray {
+        for (p in mirror.mirrorPages(aircraftId)) add(buildJsonObject { put("id", p.id); put("aircraftId", p.aircraftId); put("version", p.version) })
+    }.toString()
+
     fun close() {
         http.close()
         mirrorDriver.close()
