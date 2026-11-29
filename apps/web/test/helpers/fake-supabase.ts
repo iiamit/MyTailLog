@@ -172,17 +172,25 @@ export class FakeSupabase {
         return { data: { status: "ok", row: { deleted: pages.length } } };
       },
       // 0059/0225: security definer; the token is (re)claimed for the caller only, and a token bound to an
-      // installation moves only to a caller sending that installation id.
+      // installation moves only to a caller sending that installation id (a provisional binding doesn't lock).
       register_device_token: (args, { who }) => {
         if (who.kind !== "user") return denied("not signed in");
         const rows = (this.tables.device_token ??= []);
         const existing = rows.find((r) => r.token === args.p_token);
         const installation = (args.p_installation as string | undefined) ?? null;
-        if (existing?.installation_id && existing.installation_id !== installation && existing.user_id !== who.user.id)
+        const firm = Boolean(existing?.installation_id) && !existing?.binding_provisional;
+        if (existing && firm && existing.installation_id !== installation && existing.user_id !== who.user.id)
           return denied("registered to another installation");
+        const holder = existing?.user_id === who.user.id;
+        const installation_id = installation ?? (holder ? (existing?.installation_id ?? null) : null);
+        const binding_provisional = !existing
+          ? false
+          : holder
+            ? Boolean(existing.binding_provisional)
+            : !(firm && existing.installation_id === installation);
         const row: Row = {
           id: existing?.id ?? crypto.randomUUID(), user_id: who.user.id, token: args.p_token, platform: args.p_platform,
-          installation_id: installation ?? (existing?.user_id === who.user.id ? existing.installation_id ?? null : null),
+          installation_id, binding_provisional,
         };
         if (existing) Object.assign(existing, row); else rows.push(row);
         this.writes.push({ who: this.whoName(who), table: "device_token", op: "upsert", rows: [row] });

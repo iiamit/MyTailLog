@@ -51,3 +51,19 @@ test("POST /api/push refuses a malformed installation id", async () => {
   assert.equal(res.status, 400);
   assert.equal(row("apns-2"), undefined);
 });
+
+test("POST /api/push: a binding made by taking another account's unbound token doesn't lock out the real phone", async () => {
+  const OTHER = "0225cccc-0000-4000-a000-000000000002";
+  assert.equal((await register(USERS.owner, { token: "fcm-legacy", platform: "android" })).status, 200);
+  // Claim first without an id, then bind: the binding still doesn't lock.
+  assert.equal((await register(USERS.outsider, { token: "fcm-legacy", platform: "android" })).status, 200);
+  assert.equal((await register(USERS.outsider, { token: "fcm-legacy", platform: "android", installation_id: OTHER })).status, 200);
+  assert.equal(row("fcm-legacy")?.binding_provisional, true, "taken from another account: provisional");
+  // The phone that really holds the token registers with its own installation id and takes it back.
+  assert.equal((await register(USERS.owner, { token: "fcm-legacy", platform: "android", installation_id: PHONE })).status, 200);
+  assert.equal(row("fcm-legacy")?.user_id, USERS.owner.id);
+  // A token its holder binds itself is firm: another account is refused.
+  assert.equal((await register(USERS.owner, { token: "fcm-own", platform: "android", installation_id: PHONE })).status, 200);
+  assert.equal(row("fcm-own")?.binding_provisional, false);
+  assert.equal((await register(USERS.outsider, { token: "fcm-own", platform: "android", installation_id: OTHER })).status, 409);
+});
