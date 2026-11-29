@@ -238,7 +238,7 @@ fun ReviewScreen(vm: BooksViewModel, startPageId: String?, nav: BooksNav, wide: 
             if (needsWebsiteReview(b, page)) {
                 Column(Modifier.padding(Tokens.Space.s4), verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
                     Text(stringResource(R.string.review_document_on_web), color = c.ink, style = MaterialTheme.typography.bodyLarge)
-                    DButton("Review document on website", { browser.openUri("${BuildConfig.API_URL.trimEnd('/')}/v2/aircraft/$aircraftId/logbooks/review/${page.id}") })
+                    DButton(stringResource(R.string.review_document_on_website), { browser.openUri("${BuildConfig.API_URL.trimEnd('/')}/v2/aircraft/$aircraftId/logbooks/review/${page.id}") })
                 }
             } else Drawer(b, ui.canEdit, entries, entry, field, outcomes, ready && page.identitySuggestions.none { it.status == "pending" } && !vm.detailsPending(page.id), busy, wide, page.unreadRotated, page.ocrText, editKey,
                 onEntry = { entryIx = it; field = null }, onField = { field = it }, onOutcome = ::outcome, onConfirm = ::confirm, identity = { PageIdentityReview(vm, b, page, aircraftId, ui.canEdit) })
@@ -284,10 +284,11 @@ fun ReviewScreen(vm: BooksViewModel, startPageId: String?, nav: BooksNav, wide: 
 @Composable
 private fun ReviewHeader(back: String, onBack: () -> Unit, title: String?, sub: String?, prev: (() -> Unit)?, next: (() -> Unit)?) {
     val c = MyTailLogTheme.colors
+    val backLabel = stringResource(R.string.review_back_to, back)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Tokens.Space.s2), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.heightIn(min = Tokens.Size.phoneTouchMin).focusRing().clickable(role = Role.Button, onClick = onBack)
-                .semantics(mergeDescendants = true) { contentDescription = "Back to $back" }.padding(end = Tokens.Space.s2),
+                .semantics(mergeDescendants = true) { contentDescription = backLabel }.padding(end = Tokens.Space.s2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(LucideIcons.ChevronLeft, contentDescription = null, tint = c.onCover, modifier = Modifier.size(20.dp))

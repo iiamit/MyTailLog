@@ -322,4 +322,22 @@
     <string name="docs_add_to">Add to Documents</string>
     <string name="docs_added">Added to Documents.</string>
     <string name="docs_added_offline">Saved on this phone. It uploads when you have signal.</string>
+    <!-- NAT-18: the rest of the Aircraft board's copy. -->
+    <string name="ac_engine_since_overhaul">Engine since overhaul · %1$s h</string>
+    <string name="ac_prop_since_overhaul">Prop since overhaul · %1$s h</string>
+    <string name="ac_hobbs">Hobbs</string>
+    <string name="ac_details_from_logbooks">Aircraft details can come from your logbooks: open a page in Logbooks, choose Review, then find and accept its details. You do not need to enter them again.</string>
+    <string name="ac_record_represents">This record represents</string>
+    <string name="ac_kind_engine">Complete engine</string>
+    <string name="ac_kind_propeller">Complete propeller</string>
+    <string name="ac_kind_accessory">Accessory or engine part</string>
+    <string name="ac_kind_equipment">Other equipment</string>
+    <string name="ac_engine_trends_note">Consumption and compression trends are grouped by engine and lifecycle period in Engine history.</string>
+    <string name="ac_open_engine_history">Open engine history</string>
+    <string name="ac_import_oil_report">Import oil report</string>
+    <string name="ac_unassigned">Unassigned</string>
+    <string name="ac_overhaul_apart_engine">The engine log says %1$s since overhaul; the meters say %2$s, %3$s h apart.</string>
+    <string name="ac_overhaul_apart_prop">The propeller log says %1$s since overhaul; the meters say %2$s, %3$s h apart.</string>
+    <string name="ac_overhaul_digit_swap">Two digits may be swapped.</string>
+    <string name="ac_overhaul_tell_ia">Mention it to your IA; only a new entry can correct the book.</string>
 </resources>

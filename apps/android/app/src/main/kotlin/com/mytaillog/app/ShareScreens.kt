@@ -297,7 +297,9 @@ private fun RoomPreview(recs: Recs, d: RoomDraft, books: Books?) {
             val from = LocalDate.parse(map.range.from.take(10))
             val start = if (d.audience == Audience.Insurer) today.minusYears(5) else from
             val span = java.time.temporal.ChronoUnit.DAYS.between(start, today).coerceAtLeast(1).toFloat()
-            Canvas(Modifier.fillMaxWidth().height(64.dp).semantics { contentDescription = "Whole-life map, ${start.year} to today" + (gap?.let { ", gap ${it.from.take(4)} to ${it.to.take(4)}" } ?: "") }) {
+            val mapLabel = gap?.let { stringResource(R.string.share_map_label_gap, start.year, it.from.take(4), it.to.take(4)) }
+                ?: stringResource(R.string.share_map_label, start.year)
+            Canvas(Modifier.fillMaxWidth().height(64.dp).semantics { contentDescription = mapLabel }) {
                 val y = 22.dp.toPx()
                 fun x(date: String) = (java.time.temporal.ChronoUnit.DAYS.between(start, LocalDate.parse(date.take(10))).coerceIn(0, span.toLong()) / span) * size.width
                 drawLine(c.line("airframe"), Offset(0f, y), Offset(size.width, y), 3.dp.toPx())
@@ -355,7 +357,7 @@ private fun FileButtons(recs: Recs, online: Boolean, viewer: Boolean, onToast: (
     }
     GroupHeader(stringResource(R.string.share_files))
     val nav = LocalRecNav.current
-    DButton("Prepare annual packet", { nav.open(Routes.ANNUAL_PACKET) }, kind = ButtonKind.Secondary, enabled = online)
+    DButton(stringResource(R.string.owner_annual_title), { nav.open(Routes.ANNUAL_PACKET) }, kind = ButtonKind.Secondary, enabled = online)
     files.forEach { (path, label, name) ->
         DButton(
             stringResource(label), {

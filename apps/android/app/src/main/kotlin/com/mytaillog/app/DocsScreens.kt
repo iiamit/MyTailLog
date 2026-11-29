@@ -118,7 +118,7 @@ fun DocumentsScreen(recs: Recs, back: Pair<String, () -> Unit>?) {
         if (docs.isEmpty() && held.isEmpty()) {
             Empty(stringResource(R.string.docs_empty))
         }
-        DButton("Document inbox", { nav.open(Routes.DOCUMENT_INBOX) }, kind = ButtonKind.Secondary)
+        DButton(stringResource(R.string.owner_inbox_title), { nav.open(Routes.DOCUMENT_INBOX) }, kind = ButtonKind.Secondary)
         Field(stringResource(R.string.rec_search), q, { q = it })
         if (held.isNotEmpty()) Well {
             Lede(pluralStringResource(R.plurals.docs_held, held.size, held.size))

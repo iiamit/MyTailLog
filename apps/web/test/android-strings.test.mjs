@@ -50,14 +50,19 @@ test("the owner and hangar string files exist, carry plurals where counts vary, 
   assert.match(readFileSync(join(ROOT, `${APP}/res/values/strings_owner.xml`), "utf8"), /<plurals name="owner_import_accepted">/);
 });
 
-test("no Compose Text call anywhere in the app takes an English literal", () => {
+test("no Compose copy call anywhere in the app takes an English literal", () => {
   const kt = sourceFiles(ROOT).filter((p) => relative(ROOT, p).split(sep).join("/").startsWith(`${APP}/kotlin/`) && p.endsWith(".kt"));
   assert.ok(kt.length > 20, "expected the app's Kotlin sources to be scanned");
+  // The design system's copy-carrying calls (also when the literal sits on the next line) and accessibility labels.
+  const COPY_CALL = /\b(?:Text|DButton|Note|Title|Lede|Field|Choice|DateRow|Empty)\(\s*"[A-Z]|contentDescription\s*=\s*"[A-Z]/g;
   const hits = [];
   for (const file of kt) {
-    readFileSync(file, "utf8").split("\n").forEach((line, i) => {
-      if (/\bText\(\s*"[A-Za-z]/.test(line) && !line.trim().startsWith("//")) hits.push(`${relative(ROOT, file)}:${i + 1}`);
-    });
+    const source = readFileSync(file, "utf8");
+    for (const m of source.matchAll(COPY_CALL)) {
+      const lineStart = source.lastIndexOf("\n", m.index) + 1;
+      if (source.slice(lineStart, m.index).trim().startsWith("//")) continue;
+      hits.push(`${relative(ROOT, file)}:${source.slice(0, m.index).split("\n").length}`);
+    }
   }
   assert.deepEqual(hits, [], "move these strings into a strings*.xml file");
 });

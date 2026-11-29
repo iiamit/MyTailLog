@@ -82,8 +82,8 @@ fun AircraftTab(recs: Recs, status: StatusHost?, onDocuments: () -> Unit, onSett
                 tach?.let { Meter(stringResource(R.string.tach_label), it) }
                 hobbs?.let { Meter("Hobbs", it) }
             }
-            overhaul(recs, "engine_tbo", tach)?.let { Lede("Engine since overhaul · ${hours1(it)} h") }
-            overhaul(recs, "prop_overhaul", tach)?.let { Lede("Prop since overhaul · ${hours1(it)} h") }
+            overhaul(recs, "engine_tbo", tach)?.let { Lede(stringResource(R.string.ac_engine_since_overhaul, hours1(it))) }
+            overhaul(recs, "prop_overhaul", tach)?.let { Lede(stringResource(R.string.ac_prop_since_overhaul, hours1(it))) }
             RecRow(stringResource(R.string.ac_see_readings), onClick = { nav.open(Routes.HOURS) }, trailing = { Chevron() })
         }
         checks?.let { list -> TimeChecks(recs, list.filter { !it.dismissed }) }
@@ -168,8 +168,10 @@ private fun TimeChecks(recs: Recs, checks: List<TimeCheck>) {
     apart.forEach { t ->
         Well(alarm = true) {
             Text(
-                "The ${if (t.component == "prop") "propeller" else "engine"} log says ${hours1(t.written)} since overhaul; the meters say ${hours1(t.calculated)}, ${hours1(t.difference)} h apart." +
-                    (if (t.digitSwap) " Two digits may be swapped." else "") + " Mention it to your IA; only a new entry can correct the book.",
+                stringResource(
+                    if (t.component == "prop") R.string.ac_overhaul_apart_prop else R.string.ac_overhaul_apart_engine,
+                    hours1(t.written), hours1(t.calculated), hours1(t.difference),
+                ) + (if (t.digitSwap) " " + stringResource(R.string.ac_overhaul_digit_swap) else "") + " " + stringResource(R.string.ac_overhaul_tell_ia),
                 color = MyTailLogTheme.colors.onAlarmBg, style = MaterialTheme.typography.bodyMedium,
             )
             t.pageLabel?.let { PageCite(it, stringResource(R.string.your_note), Section.Books) }
@@ -237,7 +239,7 @@ private fun CorrectReading(recs: Recs, r: Rec, onDone: () -> Unit) {
     Sheet(stringResource(R.string.ac_correct), onDone) {
         DateRow(stringResource(R.string.rec_date), date, { date = it }, pastOnly = true)
         Field(stringResource(R.string.tach_label), tach, { tach = it }, number = true, placeholder = stringResource(R.string.ac_leave_blank))
-        Field("Hobbs", hobbs, { hobbs = it }, number = true, placeholder = stringResource(R.string.ac_leave_blank))
+        Field(stringResource(R.string.ac_hobbs), hobbs, { hobbs = it }, number = true, placeholder = stringResource(R.string.ac_leave_blank))
         DButton(stringResource(R.string.ac_save_correction), {
             recs.change("reading.update", "hours_reading", r.id, "Correct reading", json("readingId" to r.id, "date" to date, "tach" to num(tach), "hobbs" to num(hobbs)))
             onDone()
@@ -294,7 +296,7 @@ fun EquipmentScreen(recs: Recs) {
         }
         val installed = all.filter { it.b("is_installed") }.sortedBy { it.s("name") }
         val removed = all.filter { !it.b("is_installed") }.sortedByDescending { it.s("removal_date") }
-        Note("Aircraft details can come from your logbooks: open a page in Logbooks, choose Review, then find and accept its details. You do not need to enter them again.")
+        Note(stringResource(R.string.ac_details_from_logbooks))
         GroupHeader(stringResource(R.string.ac_installed), count = installed.size.toString())
         if (installed.isEmpty()) Note(stringResource(R.string.ac_no_equipment), Modifier.padding(vertical = Tokens.Space.s2))
         installed.forEach { comp ->
@@ -358,9 +360,9 @@ fun ComponentEditor(recs: Recs, id: String) {
     }) {
         Field(stringResource(R.string.maint_name), name, { name = it })
         Field(stringResource(R.string.ac_manufacturer), make, { make = it })
-        Field("Model", componentModel, { componentModel = it })
+        Field(stringResource(R.string.ac_model), componentModel, { componentModel = it })
         Field(stringResource(R.string.ac_type), category, { category = it })
-        Choice("This record represents", listOf("" to "Not classified", "engine" to "Complete engine", "propeller" to "Complete propeller", "accessory" to "Accessory or engine part", "equipment" to "Other equipment"), componentKind) { componentKind = it }
+        Choice(stringResource(R.string.ac_record_represents), listOf("" to stringResource(R.string.identity_not_classified), "engine" to stringResource(R.string.ac_kind_engine), "propeller" to stringResource(R.string.ac_kind_propeller), "accessory" to stringResource(R.string.ac_kind_accessory), "equipment" to stringResource(R.string.ac_kind_equipment)), componentKind) { componentKind = it }
         Field(stringResource(R.string.ac_part_number), pn, { pn = it })
         Field(stringResource(R.string.ac_serial_number), sn, { sn = it })
         DateRow(stringResource(R.string.ac_installed_on), installed, { installed = it }, pastOnly = true, clearable = true)
@@ -481,8 +483,8 @@ fun OilScreen(recs: Recs) {
     var deleting by remember { mutableStateOf<Rec?>(null) }
     var adding by remember { mutableStateOf(false) }
     Board(stringResource(R.string.ac_oil), Section.Aircraft, back = stringResource(R.string.section_aircraft) to nav.back, toast = recs.toast, onToastDone = { recs.toast = null }) {
-        Note("Consumption and compression trends are grouped by engine and lifecycle period in Engine history.")
-        DButton("Open engine history", { nav.open(Routes.ENGINE_HISTORY) }, kind = ButtonKind.Secondary)
+        Note(stringResource(R.string.ac_engine_trends_note))
+        DButton(stringResource(R.string.ac_open_engine_history), { nav.open(Routes.ENGINE_HISTORY) }, kind = ButtonKind.Secondary)
         if (recs.canEdit) DButton(stringResource(R.string.add_oil), { adding = true }, kind = ButtonKind.Secondary, icon = LucideIcons.Droplet, modifier = Modifier.padding(top = Tokens.Space.s2))
         GroupHeader(stringResource(R.string.ac_oil_added), count = adds.size.toString())
         adds.forEach { o ->
@@ -490,7 +492,7 @@ fun OilScreen(recs: Recs) {
                 menu = if (recs.canEdit) listOf(stringResource(R.string.rec_delete) to { deleting = o }) else emptyList())
         }
         GroupHeader(stringResource(R.string.ac_lab))
-        if (recs.canEdit) DButton("Import oil report", { nav.open(Routes.DOCUMENT_INBOX) }, kind = ButtonKind.Secondary)
+        if (recs.canEdit) DButton(stringResource(R.string.ac_import_oil_report), { nav.open(Routes.DOCUMENT_INBOX) }, kind = ButtonKind.Secondary)
         if (samples.isEmpty()) Note(stringResource(R.string.ac_no_samples), Modifier.padding(vertical = Tokens.Space.s2))
         else LabTable(samples.take(4))
     }
@@ -535,7 +537,7 @@ fun AddOilSheet(recs: Recs, initialComponentId: String? = null, onDone: () -> Un
     var notes by rememberSaveable { mutableStateOf("") }
     val quarts = when (q) { 0 -> 0.5; 1 -> 1.0; 2 -> 2.0; else -> num(other) }
     Sheet(stringResource(R.string.add_oil), onDone) {
-        if (engines.isNotEmpty()) Choice("Engine", listOf("" to "Unassigned") + engines.map { it.id to (it.s("name") ?: it.id) }, componentId ?: "") { componentId = it.ifEmpty { null } }
+        if (engines.isNotEmpty()) Choice(stringResource(R.string.owner_engine), listOf("" to stringResource(R.string.ac_unassigned)) + engines.map { it.id to (it.s("name") ?: it.id) }, componentId ?: "") { componentId = it.ifEmpty { null } }
         Note(stringResource(R.string.ac_quarts))
         Segmented(listOf("½", "1", "2", stringResource(R.string.ac_other)), q) { q = it }
         if (q == 3) Field(stringResource(R.string.ac_quarts), other, { other = it }, number = true, placeholder = "0.5")
