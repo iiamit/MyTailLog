@@ -109,5 +109,6 @@ export const STATIC_CSP_SOURCES = [
   "/favicon.ico",
   "/sw.js",
   "/manifest.webmanifest",
-  "/:file(.*\.(?:svg|png|jpg|jpeg|gif|webp))",
+  // String.raw keeps the backslash: in a plain string "\." is just "." and "/m/<token>png" would match.
+  String.raw`/:file(.*\.(?:svg|png|jpg|jpeg|gif|webp))`,
 ];

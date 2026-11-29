@@ -166,7 +166,11 @@ const runsProxy = (p) => proxyRe.test(p);
 const getsStatic = (p) => staticRes.some((re) => re.test(p));
 
 test("every path gets exactly one CSP source: the proxy's nonce CSP or the static one", () => {
-  const pages = ["/", "/hangar", "/v2/aircraft/1/status", "/r/tok", "/m/tok", "/oauth/consent/x", "/login", "/pdf.worker.min.mjs"];
+  const pages = [
+    "/", "/hangar", "/v2/aircraft/1/status", "/r/tok", "/m/tok", "/oauth/consent/x", "/login", "/pdf.worker.min.mjs",
+    // Tokens and slugs that merely end in an image extension's letters are pages, not static files.
+    "/m/abcpng", "/r/tokensvg", "/guides/how-to-read-a-jpeg",
+  ];
   const statics = ["/api/aircraft/1/expenses", "/api/csp-report", "/api/oidc/token", "/_next/static/chunks/a.js", "/_next/image", "/favicon.ico", "/sw.js", "/manifest.webmanifest", "/brand/badge.svg", "/x/y.png"];
   for (const p of pages) {
     assert.ok(runsProxy(p), `${p} should run the proxy`);
