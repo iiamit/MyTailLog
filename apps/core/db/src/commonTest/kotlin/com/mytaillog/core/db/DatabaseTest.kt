@@ -1,5 +1,6 @@
 package com.mytaillog.core.db
 
+import app.cash.sqldelight.db.AfterVersion
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlSchema
@@ -86,5 +87,50 @@ class DatabaseTest {
         assertEquals(listOf("m2"), q.pending().executeAsList().map { it.id })
         repeat(205) { q.log(it.toLong(), "sent", "x", null); q.trimActivity() }
         assertEquals(200, q.recentActivity(500).executeAsList().size)
+    }
+
+    /**
+     * outbox.db is never rebuilt, so every phone in the field upgrades in place. 1.sqm (v1 to v2) adds conflict_report:
+     * a v1 file, with unsent work in it, must take the migration and keep that work.
+     */
+    @Test
+    fun aV1OutboxMigratesAndKeepsItsWork() {
+        val driver = inMemoryDriver(OutboxV1)
+        driver.execute(null, "INSERT INTO mutation(id, aircraft_id, type, payload, label, created_at) VALUES ('m1', 'a1', 'oil.create', '{}', 'Oil', 1)", 0)
+        driver.execute(null, "INSERT INTO file_job(id, kind, aircraft_id, local_path, bytes, meta, created_at) VALUES ('f1', 'page', 'a1', '/p.jpg', 10, '{}', 1)", 0)
+
+        assertEquals(2L, OutboxDatabase.Schema.version)
+        OutboxDatabase.Schema.migrate(driver, OutboxV1.version, OutboxDatabase.Schema.version)
+
+        val q = OutboxDatabase(driver).outboxQueries
+        assertEquals(listOf("m1"), q.all().executeAsList().map { it.id })
+        assertEquals(listOf("f1"), q.filesToUpload().executeAsList().map { it.id })
+        q.queueReport("m9", "take_theirs", 5)
+        q.reportFailed("m9")
+        val report = q.reports().executeAsList().single()
+        assertEquals("m9" to "take_theirs", report.mutation_id to report.resolution)
+        assertEquals(1L, report.attempts)
+    }
+
+    /** outbox.db as d70ffa2 shipped it (schema v1), before conflict_report. */
+    private object OutboxV1 : SqlSchema<QueryResult.Value<Unit>> {
+        override val version = 1L
+        override fun create(driver: SqlDriver): QueryResult.Value<Unit> {
+            listOf(
+                """CREATE TABLE mutation (id TEXT NOT NULL PRIMARY KEY, aircraft_id TEXT NOT NULL, type TEXT NOT NULL,
+                   payload TEXT NOT NULL, target_table TEXT, target_id TEXT, base TEXT, base_row TEXT, label TEXT NOT NULL,
+                   created_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, next_try_at INTEGER,
+                   status TEXT NOT NULL DEFAULT 'pending', error TEXT, server_row TEXT, depends_on TEXT, resolution TEXT)""",
+                "CREATE INDEX mutation_order ON mutation(created_at, id)",
+                """CREATE TABLE file_job (id TEXT NOT NULL PRIMARY KEY, kind TEXT NOT NULL, aircraft_id TEXT NOT NULL,
+                   local_path TEXT NOT NULL, bytes INTEGER NOT NULL, sha256 TEXT, meta TEXT NOT NULL,
+                   status TEXT NOT NULL DEFAULT 'held', progress REAL NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
+                   error TEXT, created_at INTEGER NOT NULL)""",
+                "CREATE TABLE activity (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, ref TEXT)",
+            ).forEach { driver.execute(null, it, 0) }
+            return QueryResult.Unit
+        }
+
+        override fun migrate(driver: SqlDriver, oldVersion: Long, newVersion: Long, vararg callbacks: AfterVersion) = QueryResult.Unit
     }
 }
