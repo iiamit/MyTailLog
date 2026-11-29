@@ -4,19 +4,24 @@ import Link from "next/link";
 import { useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
+  BookOpen,
   Check,
   ChevronsUpDown,
   CircleUserRound,
   Droplet,
   FilePlus2,
+  FileText,
   Flag,
+  ListChecks,
   Pencil,
   Plane,
   PlaneLanding,
   Plus,
   Search,
+  Share2,
   Upload,
   Warehouse,
+  Wrench,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { sectionFor, type Section } from "@/lib/uiV2";
@@ -47,7 +52,21 @@ export const ADD_ITEMS: { key: string; label: string; detail: string; section: S
   { key: "W", label: "Write a logbook entry", detail: "Sign it with a code sent by email", section: "books", icon: Pencil, path: "logbooks/entries/new" },
 ];
 
-/** The binder cover (02 §3.1–3.7): plate and switcher, six section tabs, Search / Add / Account. */
+/** SectionIcon (02 §9.8) for the six SectionTabs; the tablet IconRail shows it above the tab's 12px label. */
+const SECTION_ICON: Record<RailTab["section"], typeof Plane> = {
+  status: ListChecks,
+  books: BookOpen,
+  maint: Wrench,
+  aircraft: Plane,
+  docs: FileText,
+  share: Share2,
+};
+
+/**
+ * The binder cover (02 §3.1–3.7): plate and switcher, six section tabs, Search / Add / Account. By band (03 §15):
+ * 216px from 1280, 184px at 1024-1279, and at 768-1023 the 72px IconRail (tail only, icon tabs with 12px labels, the
+ * review flag as a count badge, icon-only foot with tooltips). Below 768 the phone shell replaces it.
+ */
 export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, userShortName, isAdmin }: Props) {
   const segments = useSelectedLayoutSegments();
   const open = sectionFor(segments[0]);
@@ -80,7 +99,7 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
   const total = tabs.reduce((s, t) => s + t.weight, 0) || 1;
 
   return (
-    <aside className="rail flex h-dvh shrink-0 flex-col gap-1 bg-cover pt-[18px] pb-4 pl-[14px] text-on-cover max-lg:w-[184px] lg:w-[216px] max-md:hidden">
+    <aside className="rail flex h-dvh shrink-0 flex-col gap-1 bg-cover pt-[18px] pb-4 pl-[14px] text-on-cover max-md:hidden md:max-lg:w-[72px] md:max-lg:pl-0 lg:max-xl:w-[184px] xl:w-[216px]" data-band-rail="">
       <Popover
         open={menu === "switch"}
         onClose={() => setMenu(null)}
@@ -92,13 +111,13 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
             aria-expanded={menu === "switch"}
             aria-label={`${tail}, ${plateLine}. Switch aircraft`}
             onClick={() => setMenu(menu === "switch" ? null : "switch")}
-            className={`state-layer block w-full rounded-tab pt-0.5 pr-[14px] pb-3.5 pl-1 text-left ${menu === "switch" ? "bg-cover-2" : ""}`}
+            className={`state-layer block w-full rounded-tab pt-0.5 pr-[14px] pb-3.5 pl-1 text-left md:max-lg:min-h-11 md:max-lg:px-1 md:max-lg:pb-2 md:max-lg:text-center ${menu === "switch" ? "bg-cover-2" : ""}`}
           >
-            <span className="flex items-center justify-between text-[24px] leading-[1.1] font-extrabold tracking-[.02em]">
+            <span className="flex items-center justify-between text-[24px] leading-[1.1] font-extrabold tracking-[.02em] md:max-lg:justify-center md:max-lg:text-[14px] md:max-lg:tracking-normal md:max-lg:break-all">
               {tail}
-              <ChevronsUpDown aria-hidden size={16} className={menu === "switch" ? "" : "opacity-60"} />
+              <ChevronsUpDown aria-hidden size={16} className={`md:max-lg:hidden ${menu === "switch" ? "" : "opacity-60"}`} />
             </span>
-            <span className="block truncate text-[13px] text-on-cover-2">{plateLine}</span>
+            <span className="block truncate text-[13px] text-on-cover-2 md:max-lg:hidden">{plateLine}</span>
           </button>
         )}
       >
@@ -133,6 +152,7 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
         {tabs.map((t) => {
           const isOpen = open === t.section;
           const name = [t.label, ...t.lines, t.flag].filter(Boolean).join(", ");
+          const Icon = SECTION_ICON[t.section];
           return (
             <Link
               key={t.section}
@@ -142,19 +162,29 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
               aria-label={name}
               // Content height first, then a √n share of the free rail height (02 §3.4 height rule).
               style={{ flex: `${(t.weight / total) * 6} 0 auto` }}
-              className={`state-layer relative flex max-h-[180px] min-h-[50px] flex-col gap-px rounded-l-tab bg-board py-[11px] pl-3 text-on-board ${
+              className={`state-layer relative flex max-h-[180px] min-h-[50px] flex-col gap-px rounded-l-tab bg-board py-[11px] pl-3 text-on-board md:max-lg:mr-0 md:max-lg:h-14 md:max-lg:min-h-14 md:max-lg:flex-[0_0_56px]! md:max-lg:items-center md:max-lg:justify-center md:max-lg:gap-0.5 md:max-lg:rounded-none md:max-lg:py-1 md:max-lg:pr-0 md:max-lg:pl-0 ${
                 isOpen ? "mr-0 pr-6" : "mr-3 pr-3"
               }`}
             >
-              <span className="text-tab">{t.label}</span>
+              <Icon aria-hidden size={20} className="hidden md:max-lg:block" />
+              {/* 72px tab: a long label ("Maintenance") hyphenates onto a second line inside the tab instead of overflowing it. */}
+              <span className="text-tab md:max-lg:max-w-full md:max-lg:px-0.5 md:max-lg:text-center md:max-lg:text-[12px] md:max-lg:leading-none md:max-lg:font-semibold md:max-lg:break-words md:max-lg:hyphens-auto">
+                {t.label}
+              </span>
               {t.lines.map((l) => (
-                <span key={l} className="text-tab-sub truncate max-lg:max-w-[130px]">
+                <span key={l} className="text-tab-sub truncate max-lg:max-w-[130px] md:max-lg:hidden">
                   {l}
                 </span>
               ))}
               {t.flag && (
-                <span className={`absolute top-2.5 rounded-leaf bg-alarm px-1.5 py-px text-[12px] font-bold text-on-alarm ${isOpen ? "right-3" : "right-[22px]"}`}>
+                <span className={`absolute top-2.5 rounded-leaf bg-alarm px-1.5 py-px text-[12px] font-bold text-on-alarm md:max-lg:hidden ${isOpen ? "right-3" : "right-[22px]"}`}>
                   {t.flag}
+                </span>
+              )}
+              {t.flagCount != null && (
+                // Tablet: the flag becomes a count badge on the icon (03 §15); the tab's name still says "n to review".
+                <span aria-hidden className="absolute top-1 right-1.5 hidden min-w-5 rounded-leaf bg-alarm px-1 text-center text-[12px] leading-5 font-bold text-on-alarm md:max-lg:block">
+                  {t.flagCount}
                 </span>
               )}
             </Link>
@@ -162,13 +192,14 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
         })}
       </nav>
 
-      <nav aria-label="Tools" className="mt-auto grid gap-2 pr-[14px]">
+      <nav aria-label="Tools" className="mt-auto grid gap-2 pr-[14px] md:max-lg:px-3">
         <Link
           href={`${a}/ask`}
           aria-keyshortcuts="/"
-          className="state-layer flex h-[42px] items-center gap-2.5 rounded-tab bg-cover-2 px-3 text-[15px] font-semibold"
+          title="Search or ask (/)"
+          className={`state-layer flex h-[42px] items-center gap-2.5 rounded-tab bg-cover-2 px-3 text-[15px] font-semibold ${TABLET_ICON_BUTTON}`}
         >
-          <Search aria-hidden size={18} /> Search or ask
+          <Search aria-hidden size={18} className="shrink-0" /> <span className="md:max-lg:sr-only">Search or ask</span>
           <KeyHint>/</KeyHint>
         </Link>
         {canEdit && (
@@ -183,10 +214,11 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
                 aria-haspopup="menu"
                 aria-expanded={menu === "add"}
                 aria-keyshortcuts="N"
+                title="Add (N)"
                 onClick={() => setMenu(menu === "add" ? null : "add")}
-                className="state-layer flex h-[42px] items-center gap-2.5 rounded-tab bg-on-cover px-3 text-[15px] font-semibold text-cover"
+                className={`state-layer flex h-[42px] items-center gap-2.5 rounded-tab bg-on-cover px-3 text-[15px] font-semibold text-cover ${TABLET_ICON_BUTTON}`}
               >
-                <Plus aria-hidden size={18} /> Add
+                <Plus aria-hidden size={18} className="shrink-0" /> <span className="md:max-lg:sr-only">Add</span>
                 <KeyHint dark>N</KeyHint>
               </button>
             )}
@@ -223,6 +255,7 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
           next={`${a}/status`}
           aircraftId={aircraftId}
           isAdmin={isAdmin}
+          tablet
         />
       </nav>
     </aside>
@@ -238,8 +271,9 @@ export function AccountButton({
   onToggle,
   onClose,
   name,
+  tablet,
   ...menu
-}: { open: boolean; onToggle: () => void; onClose: () => void; name: string } & Omit<Parameters<typeof AccountMenu>[0], "unread" | "onInbox">) {
+}: { open: boolean; onToggle: () => void; onClose: () => void; name: string; tablet?: boolean } & Omit<Parameters<typeof AccountMenu>[0], "unread" | "onInbox">) {
   const [unread, setUnread] = useUnread();
   const [inbox, setInbox] = useState(false);
   const close = () => {
@@ -258,14 +292,15 @@ export function AccountButton({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={unread ? `${name}, ${unread} unread notifications` : undefined}
+          title={tablet ? `Account: ${name}` : undefined}
           onClick={() => (open ? close() : onToggle())}
-          className="state-layer flex h-[42px] items-center gap-2.5 rounded-tab px-3 text-[15px] font-semibold"
+          className={`state-layer flex h-[42px] items-center gap-2.5 rounded-tab px-3 text-[15px] font-semibold ${tablet ? TABLET_ICON_BUTTON : ""}`}
         >
           <span className="relative">
             <CircleUserRound aria-hidden size={18} />
             {!!unread && <span aria-hidden className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-on-cover ring-2 ring-cover" />}
           </span>
-          <span className="truncate">{name}</span>
+          <span className={`truncate ${tablet ? "md:max-lg:sr-only" : ""}`}>{name}</span>
         </button>
       )}
     >
@@ -357,11 +392,14 @@ export function AccountMenu({
   );
 }
 
+/** RailFoot at 768-1023: a 44px icon button whose label moves to a tooltip and the accessible name (03 §15). */
+const TABLET_ICON_BUTTON = "md:max-lg:h-11 md:max-lg:justify-center md:max-lg:gap-0 md:max-lg:px-0 md:max-lg:[&_.key-hint]:hidden";
+
 export function KeyHint({ children, dark, light }: { children: React.ReactNode; dark?: boolean; light?: boolean }) {
   return (
     <span
       aria-hidden
-      className={`key-hint ml-auto rounded-leaf border px-[5px] py-[3px] text-[12px] leading-none font-medium ${
+      className={`key-hint ml-auto rounded-leaf border px-[5px] py-[3px] text-[12px] leading-none font-semibold ${
         dark ? "border-rule-2 text-ink-3" : light ? "border-rule-2 text-ink-3" : "border-[#4a4e57] text-on-cover-2"
       }`}
     >

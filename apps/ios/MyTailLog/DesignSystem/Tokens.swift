@@ -72,7 +72,7 @@ public enum Tokens {
         public static let lineEngine = Color.dynamic(light: RGBA(168, 50, 107, 1), dark: RGBA(240, 140, 188, 1))
         public static let linePropeller = Color.dynamic(light: RGBA(74, 79, 87, 1), dark: RGBA(195, 199, 206, 1))
         public static let lineAvionics = Color.dynamic(light: RGBA(15, 127, 166, 1), dark: RGBA(92, 203, 233, 1))
-        public static let lineOther = Color.dynamic(light: RGBA(138, 143, 151, 1), dark: RGBA(138, 143, 151, 1))
+        public static let lineOther = Color.dynamic(light: RGBA(107, 112, 120, 1), dark: RGBA(138, 143, 151, 1))
         public static let lineEngine2 = Color.dynamic(light: RGBA(196, 95, 143, 1), dark: RGBA(247, 176, 210, 1))
     }
     public enum Space {

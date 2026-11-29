@@ -5,7 +5,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { fmtDate } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel } from "@/lib/mapModel";
 import { staleWBChanges, type EquipChange } from "@/lib/weightBalance";
 import { aircraftTail } from "@/lib/v2/landing";
 import { leftText } from "@/lib/v2/status";
@@ -210,7 +209,7 @@ export default async function DocumentsPage({
         tail={context.reg}
         context={selected?.document_date ? `Dated ${fmtDate(selected.document_date)}` : "The whole life"}
         href={`${a}/logbooks/map`}
-        model={due ? buildMapModel(due.loaded.input, due.loaded.today) : null}
+        model={due ? due.model() : null}
         window={selected?.document_date ? { from: selected.document_date, to: selected.document_date } : null}
         statusHref={`${a}/status`}
       />
@@ -282,7 +281,7 @@ export default async function DocumentsPage({
                         <>
                           <StatusMark kind="no_record" label="No date on file" />
                           {canEdit && (
-                            <Link href={`${sel(d.id)}&panel=edit`} replace scroll={false} className={buttonClass("secondary", "s")}>
+                            <Link href={`${sel(d.id)}&panel=edit`} replace scroll={false} className={buttonClass("secondary", "m")}>
                               Add the date
                             </Link>
                           )}

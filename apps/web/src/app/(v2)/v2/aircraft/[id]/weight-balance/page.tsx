@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel } from "@/lib/mapModel";
 import { staleWBChanges, usefulLoad, type EquipChange } from "@/lib/weightBalance";
 import { aircraftTail } from "@/lib/v2/landing";
 import { aircraftTabs } from "@/lib/v2/tabs";
@@ -59,7 +58,7 @@ export default async function WeightBalancePage({ params, searchParams }: { para
   const selected = rows.find((r) => r.id === sp.revision) ?? null;
   const panel = edit ? sp.panel : undefined;
   const today = due?.loaded.today ?? new Date().toISOString().slice(0, 10);
-  const model = due ? buildMapModel(due.loaded.input, due.loaded.today) : null;
+  const model = due ? due.model() : null;
   const useful = current ? usefulLoad(current.empty_weight, current.max_gross_weight) : null;
 
   let right: React.ReactNode;
@@ -206,7 +205,7 @@ export default async function WeightBalancePage({ params, searchParams }: { para
                         </td>
                         {edit && (
                           <td className="py-2 text-right whitespace-nowrap">
-                            <Link href={`${self}?revision=${r.id}&panel=edit`} className={buttonClass("quiet", "s")}>Edit</Link>
+                            <Link href={`${self}?revision=${r.id}&panel=edit`} className={buttonClass("quiet", "m")}>Edit</Link>
                             <form action={deleteRevision.bind(null, id, r.id, r.updated_at)} className="inline">
                               <ConfirmSubmit label="Delete" question={`Delete the ${fmtDay(r.revision_date)} revision? The paperwork itself is not affected.`} />
                             </form>

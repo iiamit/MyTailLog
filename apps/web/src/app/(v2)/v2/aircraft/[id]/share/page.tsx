@@ -8,7 +8,6 @@ import { decryptSecret } from "@/lib/crypto";
 import { addDays, daysBetween, fmtDate } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
 import { documentTypeLabel } from "@/lib/documents";
-import { buildMapModel } from "@/lib/mapModel";
 import { roomActive, roomOpens, roomUrl, ROOM_LIST_COLS, type Room } from "@/lib/recordRoom";
 import { aircraftTail } from "@/lib/v2/landing";
 import { BOOK } from "@/lib/v2/status";
@@ -158,7 +157,7 @@ export default async function ShareHub({
         tail={context.reg}
         context="whole record"
         href={`${a}/logbooks/map`}
-        model={due ? buildMapModel(due.loaded.input, due.loaded.today) : null}
+        model={due ? due.model() : null}
         statusHref={`${a}/status`}
       />
       <Leaves split="1.5fr 1fr">

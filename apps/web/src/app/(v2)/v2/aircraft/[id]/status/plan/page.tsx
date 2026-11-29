@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { addMonths, computeStatus, fmtDate, type VisitView } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel, isIsoDate } from "@/lib/mapModel";
+import { isIsoDate } from "@/lib/mapModel";
 import { aircraftTail } from "@/lib/v2/landing";
 import { clampPlanDate, parseRate } from "@/lib/v2/plan";
 import { fmtMeter, lanesFor } from "@/lib/v2/status";
@@ -146,7 +146,7 @@ export default async function PlanPage({
         tail={context.reg}
         context="The next 24 months"
         href={`${a}/logbooks/map`}
-        model={buildMapModel(loaded.input, today)}
+        model={due.model()}
         window={{ from: today, to }}
         statusHref={`${a}/status/plan`}
         windowDescription="the next 24 months bracketed"

@@ -6,9 +6,8 @@ import { ExternalLink } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import type { AdCompliance, AdReference } from "@/lib/database.types";
-import { computeStatus, fmtDate, type DueItem, type Trust } from "@/lib/due/engine";
-import { loadDueInput } from "@/lib/due/load";
-import { buildMapModel } from "@/lib/mapModel";
+import { fmtDate, type DueItem, type Trust } from "@/lib/due/engine";
+import { dueSnapshot } from "@/lib/due/load";
 import { aircraftTail } from "@/lib/v2/landing";
 import { BOOK, calendarCell, fmtMeter, hoursCell } from "@/lib/v2/status";
 import { adState, axisX, intervalSummary, miniAxis, untrackedRefs } from "@/lib/v2/ads";
@@ -42,17 +41,17 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
   const a = `/aircraft/${id}`;
   const self = `${a}/maintenance/ads`;
 
-  const [loaded, adsRes, compsRes, refsRes, aircraftRes] = await Promise.all([
-    loadDueInput(supabase, id, auth.user.id).catch(() => undefined),
+  const [due, adsRes, compsRes, refsRes, aircraftRes] = await Promise.all([
+    dueSnapshot(id, auth.user.id).catch(() => undefined),
     supabase.from("ad_compliance").select("*").eq("aircraft_id", id),
     supabase.from("component").select("id, name, make, is_installed").eq("aircraft_id", id).order("name"),
     supabase.from("log_entry").select("id, page_id, entry_date, ad_refs, sb_refs, description")
       .eq("aircraft_id", id).eq("owner_confirmed", true).or("ad_refs.neq.{},sb_refs.neq.{}"),
     supabase.from("aircraft").select("make, model").eq("id", id).maybeSingle(),
   ]);
-  if (loaded === null) notFound();
-
-  const snap = loaded ? computeStatus(loaded.input, loaded.today) : null;
+  if (due === null) notFound();
+  const loaded = due?.loaded;
+  const snap = due?.snap ?? null;
   const head = (spine: React.ReactNode) => (
     <>
       <BoardHead
@@ -76,7 +75,7 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
   );
 
   // S-ERR: nothing half-drawn.
-  if (!loaded || !snap || adsRes.error) {
+  if (!due || !loaded || !snap || adsRes.error) {
     return (
       <Board section="maint">
         {head(<Spine tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />)}
@@ -189,7 +188,7 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
         <TrustMark level={stop.trust} onMat />
         {/* eslint-disable-next-line @next/next/no-img-element -- signed, per-user page image */}
         <img src={src} alt={`${stop.pageLabel ?? "Logbook page"}, compliance with ${selected!.ad.reference}`} className="h-auto w-full rounded-[var(--radius-s)]" />
-        {stop.what && <p className="font-paper text-paper text-on-cover">&ldquo;{stop.what}&rdquo;</p>}
+        {stop.what && <p className="font-paper text-paper text-on-cover"><span className="sr-only">Logbook says: </span>{stop.what}</p>}
         <div>
           <a href={src} target="_blank" rel="noopener" className={buttonClass("on-mat", "s")}>Zoom</a>
         </div>
@@ -215,7 +214,7 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
       tail={context.reg}
       context={span ? `${span.from.slice(0, 4)} to ${span.to.slice(0, 4)}` : "The whole life"}
       href={`${a}/logbooks/map`}
-      model={buildMapModel(input, today)}
+      model={due.model()}
       window={span}
       windowDescription={span ? `this AD's compliance bracketed` : undefined}
     />

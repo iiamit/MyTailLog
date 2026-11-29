@@ -20,7 +20,8 @@ import {
 } from "@/lib/owner/uploadQueue";
 import { CURRENCIES, currencyDigits, moneyMinor } from "@/lib/owner/validation";
 import { rasterizeFile } from "@/lib/capture/importFiles";
-import { fieldClass } from "@/ui/Form";
+import { shrinkPhoto } from "@/lib/capture/shrinkPhoto";
+import { Field, fieldClass } from "@/ui/Form";
 import { Button } from "@/ui/Button";
 type Inbox = {
   items: InboxItem[];
@@ -143,7 +144,9 @@ export function InboxClient({ aircraftId }: { aircraftId: string }) {
     if (!files?.length) return;
     setBusy(true);
     try {
-      for (const file of Array.from(files)) {
+      for (const chosen of Array.from(files)) {
+        // Photos are shrunk to the server's 40 MP / 25 MB caps; PDFs are kept as chosen.
+        const file = await shrinkPhoto(chosen, { maxBytes: 25 * 1024 * 1024 });
         if (file.size > 25 * 1024 * 1024)
           throw new Error(`${file.name} exceeds 25 MB.`);
         await saveInboxUpload({
@@ -178,18 +181,17 @@ export function InboxClient({ aircraftId }: { aircraftId: string }) {
             aria-label="Upload documents"
             className="space-y-3"
           >
-            <label className="block" htmlFor="inbox-files">
-              PDFs or images, up to 25 MB each
-            </label>
-            <input
-              id="inbox-files"
-              name="files"
-              type="file"
-              accept="application/pdf,image/jpeg,image/png,image/webp"
-              multiple
-              required
-              className={fieldClass}
-            />
+            <Field label="PDFs or images, up to 25 MB each">
+              <input
+                id="inbox-files"
+                name="files"
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                multiple
+                required
+                className={`${fieldClass} h-auto py-2`}
+              />
+            </Field>
             <Button type="submit" disabled={busy}>
               {busy ? "Saving…" : "Upload documents"}
             </Button>
@@ -205,7 +207,7 @@ export function InboxClient({ aircraftId }: { aircraftId: string }) {
         )}
 
         <div className="space-y-2">
-          <h2 className="text-xl font-semibold">Your inbox</h2>
+          <h2 className="text-heading">Your inbox</h2>
           {!data.items.length && (
             <p>No documents yet. Add a file above to get started.</p>
           )}
@@ -373,7 +375,7 @@ function InboxReview({
   }
   return (
     <section className="min-w-0 space-y-4" aria-label="Review document">
-      <h2 className="text-xl font-semibold break-words">{item.file_name}</h2>
+      <h2 className="text-heading break-words">{item.file_name}</h2>
       <a href={`${endpoint}/${item.id}/file`} className="underline">
         Open original
       </a>
@@ -420,7 +422,7 @@ function InboxReview({
           <Button variant="quiet" onClick={analyze} disabled={busy}>
             Read and suggest a destination
           </Button>
-          <p className="text-sm text-ink-2">
+          <p className="text-small text-ink-2">
             Uses your configured AI allowance. You can choose the destination
             yourself instead.
           </p>
@@ -430,7 +432,7 @@ function InboxReview({
             className="space-y-4"
           >
             <fieldset>
-              <legend>Where should this go?</legend>
+              <legend className="text-label">Where should this go?</legend>
               {(
                 [
                   ["logbook", "Logbook pages"],
@@ -460,8 +462,7 @@ function InboxReview({
               </p>
             )}
             {kind === "logbook" && (
-              <label className="block">
-                Logbook
+              <Field label="Logbook">
                 <select
                   name="logbook"
                   className={fieldClass}
@@ -477,7 +478,7 @@ function InboxReview({
                     </option>
                   ))}
                 </select>
-              </label>
+              </Field>
             )}
             {kind === "invoice" && (
               <>
@@ -486,8 +487,7 @@ function InboxReview({
                   confirm maintenance compliance or expose the invoice to
                   viewers.
                 </p>
-                <label className="block">
-                  Invoice date
+                <Field label="Invoice date">
                   <input
                     type="date"
                     name="date"
@@ -495,9 +495,8 @@ function InboxReview({
                     defaultValue={String(proposal.date ?? "")}
                     className={fieldClass}
                   />
-                </label>
-                <label className="block">
-                  Currency
+                </Field>
+                <Field label="Currency">
                   <select
                     name="currency"
                     value={currency}
@@ -508,9 +507,8 @@ function InboxReview({
                       <option key={c}>{c}</option>
                     ))}
                   </select>
-                </label>
-                <label className="block">
-                  Total (negative for refund)
+                </Field>
+                <Field label="Total (negative for refund)">
                   <input
                     name="amount"
                     inputMode="decimal"
@@ -518,18 +516,16 @@ function InboxReview({
                     defaultValue={amount}
                     className={fieldClass}
                   />
-                </label>
-                <label className="block">
-                  Vendor
+                </Field>
+                <Field label="Vendor">
                   <input
                     name="vendor"
                     maxLength={200}
                     defaultValue={String(proposal.vendor ?? "")}
                     className={fieldClass}
                   />
-                </label>
-                <label className="block">
-                  Category
+                </Field>
+                <Field label="Category">
                   <select
                     name="category"
                     className={fieldClass}
@@ -546,29 +542,26 @@ function InboxReview({
                       <option key={c}>{c}</option>
                     ))}
                   </select>
-                </label>
-                <label className="block">
-                  Cost type
+                </Field>
+                <Field label="Cost type">
                   <select name="cost_type" className={fieldClass}>
                     <option value="variable">Variable</option>
                     <option value="fixed">Fixed</option>
                   </select>
-                </label>
-                <label className="block">
-                  Notes
+                </Field>
+                <Field label="Notes">
                   <textarea
                     name="notes"
                     maxLength={4000}
                     defaultValue={String(proposal.notes ?? "")}
-                    className={fieldClass}
+                    className={`${fieldClass} h-auto py-2`}
                   />
-                </label>
+                </Field>
               </>
             )}
             {kind === "oil_report" && (
               <>
-                <label className="block">
-                  Engine
+                <Field label="Engine">
                   <select name="engine" className={fieldClass}>
                     <option value="">
                       Unassigned — choose later if uncertain
@@ -580,7 +573,7 @@ function InboxReview({
                       </option>
                     ))}
                   </select>
-                </label>
+                </Field>
                 <p>
                   Check every sample against the original. Identical samples for
                   the same engine and date are kept unchanged.
@@ -590,9 +583,8 @@ function InboxReview({
                     key={i}
                     className="space-y-2 rounded border border-rule p-3"
                   >
-                    <legend>Sample {i + 1}</legend>
-                    <label className="block">
-                      Sample date
+                    <legend className="text-label">Sample {i + 1}</legend>
+                    <Field label="Sample date">
                       <input
                         type="date"
                         required
@@ -602,11 +594,10 @@ function InboxReview({
                         }
                         className={fieldClass}
                       />
-                    </label>
+                    </Field>
                     {["oil_hours", "engine_hours", "oil_added_quarts"].map(
                       (key) => (
-                        <label className="block" key={key}>
-                          {key.replaceAll("_", " ")}
+                        <Field key={key} label={key.replaceAll("_", " ")}>
                           <input
                             type="number"
                             min="0"
@@ -623,14 +614,13 @@ function InboxReview({
                             }
                             className={fieldClass}
                           />
-                        </label>
+                        </Field>
                       ),
                     )}
                     {Object.entries(
                       (s.elements_ppm ?? {}) as Record<string, number>,
                     ).map(([element, value]) => (
-                      <label key={element} className="block">
-                        {element} (ppm)
+                      <Field key={element} label={`${element} (ppm)`}>
                         <input
                           type="number"
                           min="0"
@@ -644,7 +634,7 @@ function InboxReview({
                           }
                           className={fieldClass}
                         />
-                      </label>
+                      </Field>
                     ))}
                   </fieldset>
                 ))}

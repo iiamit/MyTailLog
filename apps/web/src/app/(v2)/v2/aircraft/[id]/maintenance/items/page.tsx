@@ -191,9 +191,9 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
                         <td className={td}>{remindText(r.remind_lead_days, r.remind_lead_hours)}</td>
                         <td className={`${td} whitespace-nowrap text-right`}>
                           {context.canEdit && (
-                            <Link href={`${self}?item=${r.id}&panel=edit`} replace scroll={false} className={buttonClass("quiet", "s")}>Edit</Link>
+                            <Link href={`${self}?item=${r.id}&panel=edit`} replace scroll={false} className={buttonClass("quiet", "m")}>Edit</Link>
                           )}
-                          <Link href={`${a}/status/item/mx:${r.id}`} className={buttonClass("quiet", "s")}>Open its history</Link>
+                          <Link href={`${a}/status/item/mx:${r.id}`} className={buttonClass("quiet", "m")}>Open its history</Link>
                         </td>
                       </tr>
                     );

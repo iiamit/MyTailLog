@@ -9,27 +9,6 @@
       "reason": "The rail's section tabs and the aircraft switcher have an aria-label that does not contain their visible text (WCAG 2.5.3). Shared shell on every aircraft screen; fix with the v2 shell work (WEB-01, WEB-02)."
     },
     {
-      "route": "*",
-      "scheme": "forced",
-      "rule": "color-contrast",
-      "within": "aside.rail",
-      "reason": "Under forced colours, the rail's cover text (tail, plate line, switcher, Add button, hangar captions) keeps its own colours against the system background. WEB-17 moves the cover to system colours; its acceptance (axe forced-colours run passes) means removing this entry."
-    },
-    {
-      "route": "*",
-      "scheme": "forced",
-      "rule": "color-contrast",
-      "within": ".bg-mat",
-      "reason": "Under forced colours, the source mat's caption keeps its own colour against the system background. WEB-17 moves the mat to system colours; its acceptance means removing this entry."
-    },
-    {
-      "route": "logbooks/entries/new",
-      "scheme": "*",
-      "rule": "scrollable-region-focusable",
-      "within": "section[aria-label=\"Sticker preview\"]",
-      "reason": "The sticker preview section scrolls but cannot take keyboard focus; needs tabindex and a label (WEB-24 polish)."
-    },
-    {
       "route": "maintenance/annual",
       "scheme": "*",
       "rule": "scrollable-region-focusable",

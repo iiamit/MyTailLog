@@ -10,7 +10,7 @@ import { describeShape, sameShapePairs, shapeMask, shapeOf, type Mask } from "./
 // (shape-mask.ts: a byte compare would pass four same dots in four hues), and each carries its word;
 // with Windows High Contrast (forced colours) Status still shows every status word and Maintenance and
 // the map render.
-// Whether the marks themselves stay visible in forced colours is WEB-17's check.
+// With forced colours every mark keeps a visible shape (WEB-17, v2.css forced-colors block).
 // Full-page screenshots of each run are attached to the report for review.
 const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
 
@@ -36,8 +36,7 @@ async function maskOf(png: Buffer): Promise<Mask> {
 
 /**
  * The StatusMark whose word is exactly `word` (02 §5.2: mark plus word), in the due table's State column.
- * The filter chips above the table carry compact marks too, and the selected chip's ink fill hides its
- * own ink dot, so they are not the marks this check compares.
+ * The filter chips above the table carry compact marks too, so they are not the marks this check compares.
  */
 const markFor = (page: Page, word: string) =>
   page.locator("table td span:has(> span[aria-hidden])").and(page.getByText(word, { exact: true })).first();
@@ -82,7 +81,13 @@ test("new design: every status word survives forced colours", async ({ page, scr
   for (const [route, words] of pages) {
     await page.goto(`${scratch.path}/${route}`);
     await expect(page.getByText("Application error")).toHaveCount(0);
-    for (const word of words) await expect(markFor(page, word), `${route}: ${word}`).toBeVisible();
+    for (const word of words) {
+      await expect(markFor(page, word), `${route}: ${word}`).toBeVisible();
+      // WEB-17: the mark itself stays visible (a filled dot drawn by background alone vanishes under forced colours).
+      const png = await markFor(page, word).locator(":scope > span[aria-hidden]").screenshot({ animations: "disabled" });
+      await testInfo.attach(`forced-mark-${word.replace(/ /g, "-").toLowerCase()}.png`, { body: png, contentType: "image/png" });
+      expect((await maskOf(png)).area, `${word} mark is visible in forced colours`).toBeGreaterThan(0);
+    }
     await testInfo.attach(`forced-${route.replace(/[/?=]/g, "-")}.png`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   }
   // Maintenance lists the rules (no status words there); every tracked item keeps its name.
@@ -95,5 +100,26 @@ test("new design: every status word survives forced colours", async ({ page, scr
   await page.goto(`${scratch.path}/logbooks/map`);
   await expect(page.getByText("Application error")).toHaveCount(0);
   await expect(page.locator("aside.rail")).toBeVisible();
+  // WEB-17: hollow map shapes (leaf-filled stops, current and due-soon rings, resolved squawk diamonds) stay hollow,
+  // and the overdue ring stays solid, so filled versus hollow survives forced colours.
+  const fills = await page.evaluate(() => {
+    const probe = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    const host = document.querySelector('[data-ui="v2"] svg');
+    if (!host) return null;
+    host.appendChild(probe);
+    const canvasText = getComputedStyle(probe).fill;
+    probe.remove();
+    const of = (sel: string) => [...document.querySelectorAll(sel)].map((el) => getComputedStyle(el).fill);
+    return {
+      canvasText,
+      hollow: of('[data-ui="v2"] svg :is(circle, rect)[fill*="leaf"]'),
+      solid: of('[data-ui="v2"] svg circle[fill*="alarm"]'),
+    };
+  });
+  if (fills) {
+    testInfo.annotations.push({ type: "forced-map-shapes", description: `${fills.hollow.length} hollow, ${fills.solid.length} solid` });
+    for (const f of fills.hollow) expect(f, "a hollow map shape is not filled with CanvasText").not.toBe(fills.canvasText);
+    for (const f of fills.solid) expect(f, "the overdue ring stays solid").toBe(fills.canvasText);
+  }
   await testInfo.attach("forced-logbooks-map.png", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
 });

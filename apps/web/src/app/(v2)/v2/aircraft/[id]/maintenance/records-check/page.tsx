@@ -397,7 +397,7 @@ export default async function RecordsCheckPage({ params, searchParams }: { param
                     <span className="min-w-0 flex-1">
                       {pick(`gap:${g.id}`, gapName(g))}
                       <span className="block text-small">
-                        {settledWord(g.status)} {g.note && <span className="font-paper">“{g.note}”</span>}
+                        {settledWord(g.status)} {g.note && <span className="font-paper"><span className="sr-only">Note: </span>{g.note}</span>}
                       </span>
                     </span>
                     {edit && (

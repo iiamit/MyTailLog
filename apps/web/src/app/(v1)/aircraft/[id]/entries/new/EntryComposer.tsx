@@ -142,7 +142,7 @@ export function EntryComposer({ aircraftId, tailNumber, books, fullName, credent
           <button type="button" onClick={() => { setChallengeId(""); setPendingInput(null); setCode(""); setError(""); }} className={buttonClass("quiet")}>Edit entry</button></div>
       </section>}
     </Leaf>
-    <Leaf label="Sticker preview">
+    <Leaf label="Sticker preview" focusable>
       <h2 className="text-heading">Sticker preview</h2><p className="mt-1 text-small text-ink-3">Print the signed entry from its detail page. The entry ID and digest are added when you sign.</p>
       <div className="mt-5 border-2 border-ink bg-leaf p-5 font-paper text-body leading-relaxed text-ink">
         <p className="border-b border-rule pb-2 font-bold">{tailNumber} · {books.find((b) => b.id === bookId)?.label ?? "Logbook"}</p>

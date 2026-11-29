@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel } from "@/lib/mapModel";
 import { aircraftTail } from "@/lib/v2/landing";
 import { aircraftTabs } from "@/lib/v2/tabs";
 import { entryTitle, fmtDay } from "@/lib/v2/books";
@@ -73,7 +72,7 @@ export default async function EquipmentPage({ params, searchParams }: { params: 
   const proposal = props.find((p) => p.id === sp.proposal) ?? null;
   const panel = edit ? sp.panel : undefined;
   const today = due?.loaded.today ?? new Date().toISOString().slice(0, 10);
-  const model = due ? buildMapModel(due.loaded.input, due.loaded.today) : null;
+  const model = due ? due.model() : null;
 
   const entryOptions = (selected: string | null) => (
     <>
@@ -160,7 +159,7 @@ export default async function EquipmentPage({ params, searchParams }: { params: 
         {pageId ? (
           <>
             <ScanViewer src={`/api/page/${pageId}/image`} alt={`${label}, scanned page`} />
-            {proposal?.source && <p className="text-paper text-on-cover">&ldquo;{proposal.source}&rdquo;</p>}
+            {proposal?.source && <p className="font-paper text-paper text-on-cover"><span className="sr-only">Logbook says: </span>{proposal.source}</p>}
           </>
         ) : proposal || part ? (
           <p className="m-auto max-w-[300px] text-center text-[15px] text-on-cover-2">

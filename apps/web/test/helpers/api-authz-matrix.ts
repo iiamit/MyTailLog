@@ -121,6 +121,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "GET /api/aircraft/[id]/dossier": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/map": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/visits": { gate: "aircraft", min: "viewer" },
+  "GET /api/aircraft/[id]/rail": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/time-checks": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/providers/proposals": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/reading-queue": { gate: "aircraft", min: "viewer" },

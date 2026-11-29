@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Expense } from "@/lib/owner/contracts";
 import { CURRENCIES, currencyDigits, moneyMinor } from "@/lib/owner/validation";
 import { Button, buttonClass } from "@/ui/Button";
-import { fieldClass } from "@/ui/Form";
+import { Field, fieldClass } from "@/ui/Form";
 type Costs = {
   expenses: Expense[];
   entries: { id: string; date: string | null; description: string }[];
@@ -131,7 +131,7 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
   return (
     <Leaves>
       <Leaf label="Ownership cost ledger" className="space-y-6">
-        <h2 className="text-xl font-semibold">Ownership costs</h2>
+        <h2 className="text-heading">Ownership costs</h2>
         <p>
           Private to the aircraft owner. Recorded spending and reserve estimates
           are separate; currencies are never combined.
@@ -156,8 +156,7 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
           }}
           className="flex flex-wrap items-end gap-3"
         >
-          <label>
-            From
+          <Field label="From">
             <input
               name="from"
               type="date"
@@ -165,9 +164,8 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
               onChange={(e) => setFrom(e.target.value)}
               className={fieldClass}
             />
-          </label>
-          <label>
-            Through
+          </Field>
+          <Field label="Through">
             <input
               name="to"
               type="date"
@@ -175,12 +173,12 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
               onChange={(e) => setTo(e.target.value)}
               className={fieldClass}
             />
-          </label>
+          </Field>
           <Button type="submit" variant="quiet" disabled={busy}>
             Apply period
           </Button>
           <a
-            className="p-3 underline"
+            className={buttonClass("quiet")}
             href={`${endpoint}${period ? `${period}&` : "?"}format=csv`}
           >
             Export CSV
@@ -189,7 +187,7 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
         <div className="grid gap-3 sm:grid-cols-2">
           {data?.totals.map((t) => (
             <div key={t.currency} className="border-b border-rule py-4">
-              <h3 className="font-semibold">{t.currency}</h3>
+              <h3 className="text-section">{t.currency}</h3>
               <p>Recorded spending: {money(t.actual_minor, t.currency)}</p>
               <p>Reserve estimates: {money(t.reserve_minor, t.currency)}</p>
               {t.actual_per_hour_minor != null && (
@@ -202,7 +200,7 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
             </div>
           ))}
         </div>
-        <p className="text-sm text-ink-2">
+        <p className="text-small text-ink-2">
           {data?.denominator.hours
             ? `${data.denominator.hours} measured hours. `
             : "Cost per hour is not calculated: "}
@@ -211,7 +209,7 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
           denominator.
         </p>
         <section className="min-w-0">
-          <h3 className="mb-3 text-lg font-semibold">Expenses</h3>
+          <h3 className="mb-3 text-section">Expenses</h3>
           {data?.expenses.length === 0 && <p>No expenses in this period.</p>}
           <ul className="space-y-3">
             {data?.expenses.map((row) => (
@@ -296,16 +294,15 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
             aria-label="Import expenses"
             className="space-y-3"
           >
-            <label className="block">
-              CSV file (up to 500 rows)
+            <Field label="CSV file (up to 500 rows)">
               <input
                 type="file"
                 name="csv"
                 accept="text/csv,.csv"
                 required
-                className={fieldClass}
+                className={`${fieldClass} h-auto py-2`}
               />
-            </label>
+            </Field>
             <Button type="submit" disabled={busy}>
               Validate and import CSV
             </Button>
@@ -318,7 +315,7 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
       <Leaf label="Expense details">
         {" "}
         <section>
-          <h3 id="expense-heading" className="mb-3 text-lg font-semibold">
+          <h3 id="expense-heading" className="mb-3 text-section">
             {editing ? "Edit expense" : "Add expense"}
           </h3>
           <form
@@ -327,8 +324,7 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
             aria-labelledby="expense-heading"
             className="space-y-3"
           >
-            <label className="block">
-              Date
+            <Field label="Date">
               <input
                 name="date"
                 type="date"
@@ -338,9 +334,8 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
                 }
                 className={fieldClass}
               />
-            </label>
-            <label className="block">
-              Currency
+            </Field>
+            <Field label="Currency">
               <select
                 name="currency"
                 value={currency}
@@ -351,9 +346,8 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
                   <option key={c}>{c}</option>
                 ))}
               </select>
-            </label>
-            <label className="block">
-              Amount (negative for a refund)
+            </Field>
+            <Field label="Amount (negative for a refund)">
               <input
                 name="amount"
                 inputMode="decimal"
@@ -368,9 +362,8 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
                 }
                 className={fieldClass}
               />
-            </label>
-            <label className="block">
-              Category
+            </Field>
+            <Field label="Category">
               <select
                 name="category"
                 defaultValue={editing?.category ?? "maintenance"}
@@ -387,9 +380,9 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
                   <option key={c}>{c}</option>
                 ))}
               </select>
-            </label>
+            </Field>
             <fieldset>
-              <legend>Cost type</legend>
+              <legend className="text-label">Cost type</legend>
               <label className="mr-4 inline-block py-2">
                 <input
                   name="cost_type"
@@ -410,7 +403,7 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
               </label>
             </fieldset>
             <fieldset>
-              <legend>Record as</legend>
+              <legend className="text-label">Record as</legend>
               <label className="mr-4 inline-block py-2">
                 <input
                   name="basis"
@@ -430,35 +423,31 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
                 Reserve estimate
               </label>
             </fieldset>
-            <label className="block">
-              Vendor
+            <Field label="Vendor">
               <input
                 name="vendor"
                 maxLength={200}
                 defaultValue={editing?.vendor ?? ""}
                 className={fieldClass}
               />
-            </label>
-            <label className="block">
-              Paid by
+            </Field>
+            <Field label="Paid by">
               <input
                 name="payer"
                 maxLength={200}
                 defaultValue={editing?.payer ?? ""}
                 className={fieldClass}
               />
-            </label>
-            <label className="block">
-              Notes
+            </Field>
+            <Field label="Notes">
               <textarea
                 name="notes"
                 maxLength={4000}
                 defaultValue={editing?.notes ?? ""}
-                className={fieldClass}
+                className={`${fieldClass} h-auto py-2`}
               />
-            </label>
-            <label className="block">
-              Maintenance entry (optional)
+            </Field>
+            <Field label="Maintenance entry (optional)">
               <select
                 name="log_entry_id"
                 defaultValue={editing?.log_entry_id ?? ""}
@@ -471,9 +460,8 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="block">
-              Supporting document (optional)
+            </Field>
+            <Field label="Supporting document (optional)">
               <select
                 name="document_id"
                 defaultValue={editing?.document_id ?? ""}
@@ -486,7 +474,7 @@ export function CostsClient({ aircraftId }: { aircraftId: string }) {
                   </option>
                 ))}
               </select>
-            </label>
+            </Field>
             <div className="flex gap-3">
               <Button type="submit" disabled={busy || !draftId}>
                 Save expense
