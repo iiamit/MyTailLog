@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Metadata } from "next";
 import { ImageResponse } from "next/og";
+import { hit } from "./rateLimit";
 
 // ===========================================================================
 // Social preview cards (GRO-03): what Reddit, forums, Facebook groups and messengers show for a link. One D-styled
@@ -98,6 +99,45 @@ export function adModelCard(name: string, count: number): OgCard {
 
 export const guideCard = (g: { title: string; description: string }): OgCard => ({ eyebrow: "Guide", title: g.title, line: g.description });
 
+// --- Serving the AD model card ----------------------------------------------------------
+
+/** Card renders per minute per visitor (hashed IP), the fixed-window limiter the other public routes use. */
+export const OG_RATE = 30;
+const AD_CARD_CACHE_MAX = 200;
+const AD_CARD_CACHE = "public, max-age=86400, s-maxage=86400";
+/** Rendered PNGs by make, model and AD count: a new AD changes the count and so the key. Oldest out first. */
+const adCards = new Map<string, Uint8Array>();
+const textResponse = (status: number, body: string, headers: Record<string, string> = {}) =>
+  new Response(body, { status, headers: { "Content-Type": "text/plain; charset=utf-8", ...headers } });
+
+export type AdCardDeps = {
+  /** The model page's data, as the page resolves it, or null for a non-canonical slug or a model no AD names. */
+  load(make: string, model: string): Promise<{ name: string; count: number } | null>;
+  /** The hashed IP the rate limit counts. */
+  visitorKey: string;
+  /** Draws the card (tests count calls). */
+  render?: (card: OgCard) => Response;
+};
+
+/**
+ * GET /ads/{make}/{model}/og.png. Drawing a card costs real CPU (satori and resvg), so each visitor is rate limited
+ * and each (model, count) is drawn once per instance; a CDN in front caches it further (s-maxage).
+ */
+export async function serveAdModelCard(make: string, model: string, deps: AdCardDeps): Promise<Response> {
+  const wait = hit(`og:${deps.visitorKey}`, OG_RATE, 60_000);
+  if (wait) return textResponse(429, "Too many requests\n", { "Retry-After": String(wait) });
+  const data = await deps.load(make, model).catch(() => null);
+  if (!data) return textResponse(404, "Not found\n");
+  const key = `${make}/${model}/${data.count}`;
+  let png = adCards.get(key);
+  if (!png) {
+    png = new Uint8Array(await (deps.render ?? ((c: OgCard) => ogImage(c)))(adModelCard(data.name, data.count)).arrayBuffer());
+    if (adCards.size >= AD_CARD_CACHE_MAX) adCards.delete(adCards.keys().next().value!);
+    adCards.set(key, png);
+  }
+  return new Response(png as BodyInit, { status: 200, headers: { "Content-Type": "image/png", "Cache-Control": AD_CARD_CACHE } });
+}
+
 // --- Metadata that points at a card ---------------------------------------------------
 
 export const adModelImagePath = (makeSlug: string, modelKey: string) => `/ads/${makeSlug}/${modelKey.toLowerCase()}/og.png`;
@@ -124,7 +164,7 @@ export function adModelMetadata(o: { makeSlug: string; modelKey: string; name: s
     title,
     description,
     alternates: { canonical },
-    ...previewMetadata({ title, description, path: canonical, image: adModelImagePath(o.makeSlug, o.modelKey), alt: `${title}: ${o.count} ADs` }),
+    ...previewMetadata({ title, description, path: canonical, image: adModelImagePath(o.makeSlug, o.modelKey), alt: `${title}: ${o.count} AD${o.count === 1 ? "" : "s"}` }),
   };
 }
 
