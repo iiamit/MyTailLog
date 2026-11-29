@@ -271,3 +271,91 @@ html[data-ui="v2"] > body {
     overflow: visible;
   }
 }
+
+/* ---- Increased contrast and forced colours (11 §8, WEB-17) ------------------------------------------------------
+   prefers-contrast: more: ink-3 becomes ink-2, rules step up (rule to rule-2; rule-2 to ink-2, since ink-3 is now ink-2), focus rings thicken
+   to 3px, and the dashed "no record" ring gains a "?" glyph. The selector outranks the light and dark theme blocks. */
+@media (prefers-contrast: more) {
+  [data-ui="v2"]:not([data-contrast="x"]):not([data-theme="x"]) {
+    --color-ink-3: var(--color-ink-2);
+    --color-rule: var(--color-rule-2);
+    --color-rule-2: var(--color-ink-2);
+  }
+  [data-ui="v2"] :focus-visible {
+    outline-width: 3px;
+  }
+  [data-ui="v2"] [data-mark="no_record"] {
+    position: relative;
+  }
+  [data-ui="v2"] [data-mark="no_record"]::after {
+    content: "?";
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 8px;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--color-ink-2);
+  }
+}
+
+/* forced-colors: active (Windows High Contrast): system colours throughout. Status and trust marks keep their shapes
+   in CanvasText; the cover and the source mat take Canvas and CanvasText explicitly; maps draw in CanvasText with
+   their dash patterns intact. */
+@media (forced-colors: active) {
+  [data-ui="v2"] .rail,
+  [data-ui="v2"] .bg-mat,
+  [data-ui="v2"] .rail [class*="bg-"],
+  [data-ui="v2"] .bg-mat [class*="bg-"]:not(img) {
+    background-color: Canvas;
+    color: CanvasText;
+  }
+  [data-ui="v2"] .rail *,
+  [data-ui="v2"] .bg-mat * {
+    color: CanvasText;
+    border-color: CanvasText;
+  }
+  /* The open section tab and the current aircraft read as selected without their board colour. */
+  [data-ui="v2"] .rail [aria-current],
+  [data-ui="v2"] .rail [aria-current] * {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+  /* Pills and buttons that were drawn by fill alone get an outline. */
+  [data-ui="v2"] .rail button,
+  [data-ui="v2"] .rail [class*="bg-alarm"],
+  [data-ui="v2"] [data-mark-word="overdue"] {
+    border: 1px solid CanvasText;
+  }
+  /* Filled marks (the current dot, the overdue dot, confirmed and signed trust marks, the unread dot). */
+  [data-ui="v2"] [data-mark="current"],
+  [data-ui="v2"] [data-mark="overdue"],
+  [data-ui="v2"] [data-trust="confirmed"],
+  [data-ui="v2"] [data-trust="signed"],
+  [data-ui="v2"] .rail span[aria-hidden][class*="rounded-full"][class*="bg-"] {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+  /* Ring marks keep their border style (solid, dashed, dotted) in CanvasText. */
+  [data-ui="v2"] [data-mark],
+  [data-ui="v2"] [data-trust] {
+    border-color: CanvasText;
+  }
+  /* Maps, the spine and the line ahead: lines, stops and labels in CanvasText on Canvas. */
+  [data-ui="v2"] svg text {
+    fill: CanvasText;
+  }
+  [data-ui="v2"] svg [stroke]:not([stroke="none"]):not([stroke="transparent"]) {
+    stroke: CanvasText;
+  }
+  [data-ui="v2"] svg :is(circle, path, polygon)[fill]:not([fill="none"]):not([fill="transparent"]),
+  [data-ui="v2"] svg rect[transform][fill]:not([fill="none"]):not([fill="transparent"]) {
+    fill: CanvasText;
+  }
+  [data-ui="v2"] svg rect:not([transform])[fill]:not([fill="none"]):not([fill="transparent"]),
+  [data-ui="v2"] svg [fill*="leaf"],
+  [data-ui="v2"] svg [fill*="paper"] {
+    fill: Canvas;
+  }
+}

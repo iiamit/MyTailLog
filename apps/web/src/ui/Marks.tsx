@@ -24,9 +24,11 @@ const TEXT: Record<MarkKind, string> = {
 export function StatusMark({ kind, label, compact }: { kind: MarkKind; label?: string; compact?: boolean }) {
   return (
     <span
+      data-mark-word={kind}
       className={`inline-flex items-center gap-[7px] font-bold whitespace-nowrap ${compact ? "text-caption" : "text-small"} ${TEXT[kind]}`}
     >
-      <span aria-hidden className={`inline-block shrink-0 rounded-full ${compact ? "size-2.5" : "size-3"} ${MARK[kind]}`} />
+      {/* data-mark: forced colours and increased contrast restyle the shape (v2.css, 11 §8). */}
+      <span aria-hidden data-mark={kind} className={`inline-block shrink-0 rounded-full ${compact ? "size-2.5" : "size-3"} ${MARK[kind]}`} />
       {label ?? (kind === "advisory" ? "Advisory" : kind === "neutral" ? "" : STATUS_WORD[kind])}
     </span>
   );
@@ -42,7 +44,7 @@ const TRUST_MARK: Record<Trust, [string, string]> = {
 export function TrustMark({ level, label, onMat }: { level: Trust; label?: string; onMat?: boolean }) {
   return (
     <span className={`inline-flex items-center gap-[5px] text-caption whitespace-nowrap ${onMat ? "text-on-cover" : "text-ink-2"}`}>
-      <span aria-hidden className={`inline-block size-[9px] shrink-0 ${TRUST_MARK[level][onMat ? 1 : 0]}`} />
+      <span aria-hidden data-trust={level} className={`inline-block size-[9px] shrink-0 ${TRUST_MARK[level][onMat ? 1 : 0]}`} />
       {label ?? TRUST_WORD[level]}
     </span>
   );

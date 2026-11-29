@@ -10,7 +10,7 @@ import { describeShape, sameShapePairs, shapeMask, shapeOf, type Mask } from "./
 // (shape-mask.ts: a byte compare would pass four same dots in four hues), and each carries its word;
 // with Windows High Contrast (forced colours) Status still shows every status word and Maintenance and
 // the map render.
-// Whether the marks themselves stay visible in forced colours is WEB-17's check.
+// With forced colours every mark keeps a visible shape (WEB-17, v2.css forced-colors block).
 // Full-page screenshots of each run are attached to the report for review.
 const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
 
@@ -82,7 +82,13 @@ test("new design: every status word survives forced colours", async ({ page, scr
   for (const [route, words] of pages) {
     await page.goto(`${scratch.path}/${route}`);
     await expect(page.getByText("Application error")).toHaveCount(0);
-    for (const word of words) await expect(markFor(page, word), `${route}: ${word}`).toBeVisible();
+    for (const word of words) {
+      await expect(markFor(page, word), `${route}: ${word}`).toBeVisible();
+      // WEB-17: the mark itself stays visible (a filled dot drawn by background alone vanishes under forced colours).
+      const png = await markFor(page, word).locator(":scope > span[aria-hidden]").screenshot({ animations: "disabled" });
+      await testInfo.attach(`forced-mark-${word.replace(/ /g, "-").toLowerCase()}.png`, { body: png, contentType: "image/png" });
+      expect((await maskOf(png)).area, `${word} mark is visible in forced colours`).toBeGreaterThan(0);
+    }
     await testInfo.attach(`forced-${route.replace(/[/?=]/g, "-")}.png`, { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
   }
   // Maintenance lists the rules (no status words there); every tracked item keeps its name.
