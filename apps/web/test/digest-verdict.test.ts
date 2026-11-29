@@ -27,6 +27,22 @@ test("several lapses: the count, then the oldest one", () => {
   assert.match(reminderVerdict([r("lapse", item("AD 2011-10-09", "2026-11-01")), r("lapse", item("Annual", "2026-11-20"))], TODAY), /The oldest: AD 2011-10-09, lapsed 28 days ago\./);
 });
 
+test("the oldest lapse counts hours lapses by when they passed, at the aircraft's rate (M7)", () => {
+  // 100 h over at 0.5 h a day passed about 200 days ago, before the annual's Nov 1 date.
+  const hundred = item("100-hour inspection", null, { dueAt: 2100, remaining: -100 });
+  const annual = item("Annual", "2026-11-01");
+  assert.equal(reminderVerdict([r("lapse", annual), r("lapse", hundred)], TODAY, 0.5),
+    "2 items are overdue. The oldest: 100-hour inspection, lapsed at 2,100.0 tach.");
+  // 2 h over at 0.5 h a day is 4 days ago: the annual is older.
+  const recent = item("100-hour inspection", null, { dueAt: 2100, remaining: -2 });
+  assert.match(reminderVerdict([r("lapse", recent), r("lapse", annual)], TODAY, 0.5), /The oldest: annual, lapsed 28 days ago\./);
+  // No rate: an hours lapse can't be dated, so the dated lapse is named.
+  assert.match(reminderVerdict([r("lapse", hundred), r("lapse", annual)], TODAY), /The oldest: annual, lapsed 28 days ago\./);
+  // An item whose hours lapsed while its calendar limit is still ahead reads by hours, not "today".
+  const both = item("Oil change", "2027-02-01", { dueAt: 2050, remaining: -5 });
+  assert.equal(reminderVerdict([r("lapse", both)], TODAY, 0.5), "1 item is overdue: Oil change lapsed at 2,050.0 tach.");
+});
+
 test("nothing lapsed: Nothing tracked is overdue, then the next item", () => {
   const v = reminderVerdict([r("lead", item("Annual", "2026-12-31"))], TODAY);
   assert.equal(v, "Nothing tracked is overdue. Next: annual by Dec 31.");
