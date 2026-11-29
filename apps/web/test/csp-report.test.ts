@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseCspReport, redactUrl } from "../src/lib/cspReport";
+import { MAX_BODY, parseCspReport, readCapped, redactUrl } from "../src/lib/cspReport";
 
 // PEN-05: the CSP report endpoint logs only the directive, the blocked origin and a redacted page path.
 const SELF = "https://mytaillog.com";
@@ -43,4 +43,26 @@ test("junk is not a report", () => {
   assert.equal(parseCspReport(JSON.stringify({ hello: 1 }), SELF), null);
   assert.equal(parseCspReport("x".repeat(20_000), SELF), null);
   assert.equal(parseCspReport(JSON.stringify([{ type: "csp-violation", body: null }]), SELF), null);
+});
+
+test("the report body is read with a byte cap, never buffered whole", async () => {
+  const post = (body: BodyInit, headers: Record<string, string> = {}) =>
+    new Request("https://mytaillog.com/api/csp-report", { method: "POST", body, headers, duplex: "half" } as RequestInit);
+  assert.equal(await readCapped(post('{"csp-report":{}}')), '{"csp-report":{}}');
+  assert.equal(await readCapped(post("x", { "content-length": String(MAX_BODY + 1) })), null, "a declared oversize body is refused unread");
+  // A chunked body with no length: the read stops at the first chunk past the cap and cancels the stream.
+  let pulled = 0;
+  let cancelled = false;
+  const endless = new ReadableStream<Uint8Array>({
+    pull(c) {
+      pulled++;
+      c.enqueue(new Uint8Array(4096));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  assert.equal(await readCapped(post(endless)), null);
+  assert.ok(pulled <= MAX_BODY / 4096 + 2, `read ${pulled} chunks`);
+  assert.equal(cancelled, true);
 });

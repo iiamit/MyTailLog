@@ -4,7 +4,7 @@
 
 export type CspViolation = { directive: string; blocked: string; page: string; disposition: string };
 
-const MAX_BODY = 16 * 1024;
+export const MAX_BODY = 16 * 1024;
 const MAX_REPORTS = 10;
 
 /** A URL reduced to what is safe to log: an origin for other sites, a path with token segments masked for ours. */
@@ -36,6 +36,41 @@ function one(r: Record<string, unknown>, selfOrigin: string): CspViolation {
     page: redactUrl(r["document-uri"] ?? r.documentURL, selfOrigin),
     disposition: str(r.disposition, 10),
   };
+}
+
+/**
+ * The request body as text, or null once it passes `max` bytes: a declared Content-Length over the cap is refused
+ * without reading, and the stream is cancelled as soon as the running total passes it, so a public endpoint never
+ * buffers a large body.
+ */
+export async function readCapped(req: Request, max = MAX_BODY): Promise<string | null> {
+  const declared = Number(req.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) return null;
+  if (!req.body) return "";
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > max) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  return new TextDecoder().decode(all);
 }
 
 /** The violations in a report body (either format), or null when it is not a CSP report. */

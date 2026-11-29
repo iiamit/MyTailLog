@@ -1,5 +1,5 @@
 import { clientIp } from "@/lib/clientIp";
-import { parseCspReport } from "@/lib/cspReport";
+import { parseCspReport, readCapped } from "@/lib/cspReport";
 import { publicOrigin } from "@/lib/publicOrigin";
 import { hit } from "@/lib/rateLimit";
 
@@ -12,8 +12,9 @@ const REPORT_RATE = 20;
 // csp.config.mjs). Public by necessity: the browser sends no credentials. It writes nothing but a log line, keeps
 // nothing a report says beyond the redacted fields (lib/cspReport.ts), and always answers 204.
 export async function POST(req: Request) {
-  const text = await req.text().catch(() => "");
-  const violations = parseCspReport(text, publicOrigin(req));
+  // Read at most 16 KB: the proxy skips /api, so nothing upstream caps this public body.
+  const text = await readCapped(req);
+  const violations = text === null ? null : parseCspReport(text, publicOrigin(req));
   if (violations && hit(`csp:${clientIp(req.headers) ?? "unknown"}`, REPORT_RATE, 60_000) === null) {
     for (const v of violations) console.warn("[csp-violation]", v);
   }
