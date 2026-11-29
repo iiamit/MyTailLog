@@ -140,12 +140,14 @@ test("v2 screens load the due input only through the request-cached dueSnapshot"
 
 test("indirect due loads in v2 screens reuse the snapshot's input", () => {
   // Only the share builders wrap loadDueInput outside lib/due; a v2 screen must hand them dueSnapshot's load.
+  // Server actions (lib/actions) and writes (lib/writes) run in their own request, never while a screen renders.
   const lib = fileURLToPath(new URL("../src/lib/", import.meta.url));
   const walk = (d: string): string[] =>
     readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : /\.tsx?$/.test(n) ? [join(d, n)] : []));
   const wrappers = walk(lib)
     .filter((f) => /\bloadDueInput\b/.test(readFileSync(f, "utf8")))
     .map((f) => relative(lib, f).replace(/\\/g, "/"))
+    .filter((f) => !/^(actions|writes)\//.test(f))
     .sort();
   assert.deepEqual(wrappers, ["due/load.ts", "share/model.ts"]);
 
@@ -160,7 +162,8 @@ test("indirect due loads in v2 screens reuse the snapshot's input", () => {
 test("every section under the binder has its own loading.tsx (03 §16)", () => {
   const binder = fileURLToPath(new URL("../src/app/(v2)/v2/aircraft/[id]/", import.meta.url));
   const sections = readdirSync(binder).filter((n) => !n.startsWith("[") && statSync(join(binder, n)).isDirectory());
-  assert.ok(sections.length >= 15);
+  // 14 since Engine history moved under Hours and engine (hours/engine).
+  assert.ok(sections.length >= 14);
   const missing = sections.filter((s) => !statSync(join(binder, s), { throwIfNoEntry: false }) || !readdirSync(join(binder, s)).includes("loading.tsx"));
   assert.deepEqual(missing, []);
 });

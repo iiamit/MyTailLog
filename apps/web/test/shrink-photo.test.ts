@@ -179,11 +179,13 @@ test("every browser photo upload path shrinks before it posts", () => {
     "(v2)/v2/aircraft/[id]/maintenance/squawks/Panels.tsx",
     "(v2)/v2/aircraft/[id]/oil/ImportReport.tsx",
     "(v1)/aircraft/[id]/documents/DocumentsClient.tsx",
-    "(v1)/aircraft/[id]/pages/[pageId]/review/EntryExtras.tsx",
     "(v1)/aircraft/[id]/oil-analysis/OilAnalysisClient.tsx",
   ]) {
     assert.match(app(p), /shrink(Form)?Photo\(/, `${p} should shrink photos before upload`);
   }
+  // The review page's attachments, shared by both designs since the route trees stopped importing each other.
+  const extras = readFileSync(fileURLToPath(new URL("../src/components/review/EntryExtras.tsx", import.meta.url)), "utf8");
+  assert.match(extras, /shrinkPhoto\(/, "components/review/EntryExtras.tsx should shrink photos before upload");
   // Squawk photos (Controls.tsx and Panels.tsx) both go through Panels.uploadPhoto.
   assert.match(app("(v2)/v2/aircraft/[id]/maintenance/squawks/Controls.tsx"), /uploadPhoto\(/);
 });
