@@ -12,7 +12,6 @@ import android.view.Menu
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import com.mytaillog.core.db.offlineStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -158,7 +157,7 @@ private fun AppRoot(
                     { lastKnown(java.io.File(cache, "aircraft.json"), { statusApi.aircraft(user.id, user.email) }, ::encodeAircraft, ::decodeAircraft) },
                     { id -> lastKnown(java.io.File(cache, "status-$id.json"), { statusApi.status(id) }, ::encodeStatus, ::decodeStatus) },
                     // NAT-07 (09 §3.12): the server's snapshot with this phone's outbox laid over it, from core.
-                    local = { snap -> withContext(Dispatchers.IO) { store.mirror.offlineStatus(snap.body, store.queued()) } },
+                    local = { snap -> withContext(Dispatchers.IO) { store.offlineStatus(snap) } },
                 )
             }
             val ui by model.ui.collectAsStateWithLifecycle()

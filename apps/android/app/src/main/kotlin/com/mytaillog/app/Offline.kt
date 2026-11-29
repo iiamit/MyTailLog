@@ -2,11 +2,15 @@ package com.mytaillog.app
 
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
+import com.mytaillog.core.api.StatusSnapshot
 import com.mytaillog.core.api.SyncApi
 import com.mytaillog.core.api.SyncHttpException
 import com.mytaillog.core.db.MirrorStore
+import com.mytaillog.core.db.offlineStatus
 import com.mytaillog.core.db.outbox.OutboxDatabase
 import com.mytaillog.core.domain.Mutation
+import com.mytaillog.core.domain.due.OfflineStatus
+import com.mytaillog.core.domain.due.StatusHold
 import com.mytaillog.core.sync.Resolution
 import com.mytaillog.core.sync.RowRef
 import com.mytaillog.core.sync.SyncEngine
@@ -448,6 +452,7 @@ class OfflineStore(
         val m = q.byId(mutationId).executeAsOneOrNull() ?: return
         if (m.status == SyncEngine.SENDING) return
         q.remove(mutationId)
+        synchronized(statusHold) { statusHold.forget() } // it will never land, so Status stops counting it (NAT-07)
         q.log(now(), "discarded", "Discarded: ${m.label}", mutationId)
         refresh()
     }
@@ -458,6 +463,16 @@ class OfflineStore(
     }
 
     fun queued() = q.all().executeAsList()
+
+    /** Status adjusted across a send (NAT-07): see [StatusHold]. */
+    private val statusHold = StatusHold()
+
+    /**
+     * Status as this phone shows it (NAT-07, 09 §3.12): the server's [snap] with this aircraft's waiting changes laid
+     * over it by the core, held across a send until the next snapshot counts them. The app and the widget read this.
+     */
+    fun offlineStatus(snap: StatusSnapshot): OfflineStatus =
+        synchronized(statusHold) { mirror.offlineStatus(snap.body, snap.computedAt, queued(), statusHold) }
 
     fun activity(limit: Long = 200) = q.recentActivity(limit).executeAsList()
 

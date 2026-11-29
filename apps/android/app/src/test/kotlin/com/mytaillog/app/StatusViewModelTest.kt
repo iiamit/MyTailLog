@@ -3,6 +3,7 @@ package com.mytaillog.app
 import com.mytaillog.core.api.AircraftAccess
 import com.mytaillog.core.api.AircraftRole
 import com.mytaillog.core.api.AircraftSummary
+import com.mytaillog.core.domain.due.StatusHold
 import com.mytaillog.core.domain.due.WaitingChange
 import com.mytaillog.core.domain.due.offlineStatus
 import kotlinx.serialization.json.buildJsonObject
@@ -127,5 +128,42 @@ class StatusViewModelTest {
         assertFalse(vm.ui.value.onThisPhone)
         assertFalse(vm.ui.value.failed)
         assertEquals(snapFor("m"), vm.ui.value.snapshot)
+    }
+
+    /**
+     * NAT-07 after a send: the push drains the outbox before the next snapshot. The flight stays counted, on screen and
+     * so on the widget, through a failed refresh, until the server's next snapshot replaces it.
+     */
+    @Test
+    fun aSendKeepsTheFlightCountedUntilTheServersNextSnapshot() {
+        val hold = StatusHold()
+        var waiting = listOf(flight("f1", 3.0))
+        var fail = false
+        val before = snapFor("m").copy(computedAt = "2026-11-18T08:00:00Z")
+        var server = before
+        val vm = StatusViewModel({ listOf(mine) }, { if (fail) throw RuntimeException("offline") else server },
+            local = { s -> hold.read(s.body, s.computedAt, offlineStatus(s.body, waiting), unsettled = false) })
+        assertEquals(6.7, oilLeft(vm), 1e-9)
+
+        // The push lands and the outbox empties: the kept snapshot predates it, and the flight still counts.
+        val counted = offlineStatus(before.body, waiting).body
+        waiting = emptyList()
+        vm.outboxChanged()
+        assertTrue(vm.ui.value.onThisPhone)
+        assertEquals(6.7, oilLeft(vm), 1e-9)
+
+        // The status fetch after the push fails: still counted.
+        fail = true
+        vm.refresh()
+        assertTrue(vm.ui.value.failed)
+        assertEquals(6.7, oilLeft(vm), 1e-9)
+
+        // The server's next snapshot counts the flight: shown as it is.
+        fail = false
+        server = before.copy(body = counted, computedAt = "2026-11-18T09:00:00Z")
+        vm.refresh()
+        assertFalse(vm.ui.value.onThisPhone)
+        assertEquals(server, vm.ui.value.snapshot)
+        assertEquals(6.7, oilLeft(vm), 1e-9)
     }
 }
