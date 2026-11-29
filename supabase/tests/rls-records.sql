@@ -27,6 +27,11 @@ insert into page(id,logbook_id,aircraft_id,storage_path) values
 insert into log_entry(id,page_id,logbook_id,aircraft_id,entry_date)
 select ('11300000-0000-4000-a000-00000000010'||n)::uuid,'11300000-0000-4000-a000-000000000011','11300000-0000-4000-a000-000000000010','11300000-0000-4000-a000-000000000001',make_date(2020,n,1)
 from generate_series(1,5) n;
+-- One entry on B, so a move of an A row to B can carry B's own references past the link guard (0128).
+insert into page(id,logbook_id,aircraft_id,storage_path) values
+ ('11300000-0000-4000-a000-000000000021','11300000-0000-4000-a000-000000000020','11300000-0000-4000-a000-000000000002','11300000-0000-4000-a000-000000000002/pages/p1.jpg');
+insert into log_entry(id,page_id,logbook_id,aircraft_id,entry_date) values
+ ('11300000-0000-4000-a000-000000000201','11300000-0000-4000-a000-000000000021','11300000-0000-4000-a000-000000000020','11300000-0000-4000-a000-000000000002','2020-01-01');
 insert into component(id,aircraft_id,name,category) values
  ('11300000-0000-4000-a000-000000000012','11300000-0000-4000-a000-000000000001','Engine','engine'),
  ('11300000-0000-4000-a000-000000000022','11300000-0000-4000-a000-000000000002','Engine','engine');
@@ -114,8 +119,9 @@ do $$ declare r record; begin
       assert tst03_rows(r.stmt) = -1, 'outsider inserts ' || r.t || ' on A';
     end if;
   end loop;
-  -- WITH CHECK on a move: their own B gap and expense cannot be re-pointed at A.
-  assert tst03_rows('update logbook_gap set aircraft_id=''11300000-0000-4000-a000-000000000001'' where id=''11300000-0000-4000-a000-000000000032''') = -1, 'outsider moves own gap onto A';
+  -- WITH CHECK on a move: their own B gap and expense cannot be re-pointed at A. The gap moves with A's logbook,
+  -- so the link guard (0128) is satisfied and the refusal is the policy's.
+  assert tst03_rows('update logbook_gap set aircraft_id=''11300000-0000-4000-a000-000000000001'', logbook_id=''11300000-0000-4000-a000-000000000010'' where id=''11300000-0000-4000-a000-000000000032''') = -1, 'outsider moves own gap onto A';
   assert tst03_rows('update aircraft_expense set aircraft_id=''11300000-0000-4000-a000-000000000001'' where id=''11300000-0000-4000-a000-000000000072''') = -1, 'outsider moves own expense onto A';
   -- Still the owner of B: their own gap and expense are theirs.
   assert tst03_count('select 1 from logbook_gap where aircraft_id=''11300000-0000-4000-a000-000000000002''') = 1, 'outsider cannot read own gap';
@@ -172,10 +178,11 @@ do $$ declare r record; o record; begin
   assert tst03_count('select 1 from reminder_snooze') = 0, 'editor reads other users'' snoozes';
   assert tst03_rows('delete from reminder_snooze') = 0, 'editor deletes other users'' snoozes';
   assert tst03_rows((select stmt from tst03_inserts(3) where t='reminder_snooze')) = 1, 'editor cannot snooze';
-  -- WITH CHECK on a move: an A row cannot be re-pointed at B, which the editor has no access to. The engine guard
-  -- refuses the observation first (A's engine is not on B).
-  assert tst03_rows('update logbook_gap set aircraft_id=''11300000-0000-4000-a000-000000000002'' where id=''11300000-0000-4000-a000-000000000031''') = -1, 'editor moves a gap to B';
-  assert tst03_rows('update time_check_dismissal set aircraft_id=''11300000-0000-4000-a000-000000000002'' where id=''11300000-0000-4000-a000-000000000041''') = -1, 'editor moves a time check to B';
+  -- WITH CHECK on a move: an A row cannot be re-pointed at B, which the editor has no access to. The gap and the
+  -- time check move with B's own logbook and entry, so the link guard (0128) is satisfied and the refusal is the
+  -- policy's. The engine guard refuses the observation first (A's engine is not on B).
+  assert tst03_rows('update logbook_gap set aircraft_id=''11300000-0000-4000-a000-000000000002'', logbook_id=''11300000-0000-4000-a000-000000000020'' where id=''11300000-0000-4000-a000-000000000031''') = -1, 'editor moves a gap to B';
+  assert tst03_rows('update time_check_dismissal set aircraft_id=''11300000-0000-4000-a000-000000000002'', log_entry_id=''11300000-0000-4000-a000-000000000201'' where id=''11300000-0000-4000-a000-000000000041''') = -1, 'editor moves a time check to B';
   assert tst03_rows('update visit_suggestion_dismissal set aircraft_id=''11300000-0000-4000-a000-000000000002'' where id=''11300000-0000-4000-a000-000000000051''') = -1, 'editor moves a visit dismissal to B';
   assert tst03_rows('update engine_observation set aircraft_id=''11300000-0000-4000-a000-000000000002'' where id=''11300000-0000-4000-a000-000000000061''', tst03_engine_guard()) = -2, 'editor moves an observation to B';
 end $$;
