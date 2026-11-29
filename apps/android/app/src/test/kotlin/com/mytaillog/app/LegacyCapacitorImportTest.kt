@@ -207,6 +207,28 @@ class LegacyCapacitorImportTest {
     }
 
     @Test
+    fun unreadableOriginalsPreventImportAndAutomaticDeletion() = runTest {
+        for (missingBody in listOf(false, true)) {
+            val old = oldApp()
+            if (missingBody) File(old.uploadsDir, "$DOC.b64").delete()
+            else File(old.uploadsDir, "$DOC.json").writeText("{broken")
+            val store = store()
+            val flow = LegacyImportFlow(store, old).also { store.legacy = it }
+            flow.check()
+            assertNull(flow.import())
+            flow.settle()
+            assertTrue(store.queued().isEmpty())
+            assertTrue(store.pageJobs().isEmpty())
+            assertFalse(old.manifestFile.exists())
+            assertTrue(old.dbFile.exists())
+            assertTrue(old.uploadsDir.exists())
+            assertTrue(store.sync.value.legacyNotice!!.contains("Nothing was imported or deleted"))
+            store.close()
+            old.delete()
+        }
+    }
+
+    @Test
     fun anotherUsersImportIsLeftAloneAndNotOfferedAgain() {
         val old = oldApp()
         old.saveManifest(com.mytaillog.core.sync.LegacyManifest("someone-else", listOf("x"), emptyList(), 0))
