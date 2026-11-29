@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aircraftTargets, catalogMake, composeNewAds, isNewAd, newAdLeads, newAdLine, type CatalogAd } from "../src/lib/newAds";
+import { readFileSync } from "node:fs";
+import {
+  aircraftTargets, catalogMake, composeNewAds, isNewAd, newAdGroupsFor, newAdLeads, newAdLine, newAdReceipts, planNewAds,
+  type CatalogAd, type NewAdGroup,
+} from "../src/lib/newAds";
 import { digestHtml, digestSubject } from "../src/lib/reminderEmail";
 import { ALERT_DEFAULTS, resolveAlerts } from "../src/lib/reminders";
 import { appLinkToWeb } from "../src/ui/NotificationInbox";
@@ -100,4 +104,62 @@ test("digest text is escaped", () => {
   const html = digestHtml([{ aircraftId: "a", title: "<b>x</b>", lines: ["Tom & Jerry"] }]);
   assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
   assert.match(html, /Tom &amp; Jerry/);
+});
+
+// --- the daily run's decisions (cron wiring) ---------------------------------------
+
+const groups: NewAdGroup[] = [{ aircraftId: "ac-1", tail: "N734DM", leads: newAdLeads([ad({}), ad({ ad_number: "2026-24-01" })], N734DM, { now: NOW }) }];
+
+test("off means nothing is read and nothing is planned, whatever is pending", async () => {
+  let reads = 0;
+  const got = await newAdGroupsFor(false, async () => { reads += 1; return groups; });
+  assert.deepEqual(got, []);
+  assert.equal(reads, 0, "an owner who never turned the line on costs no reads");
+  assert.deepEqual(planNewAds({ enabled: false, groups, sent: [], emailOpen: true }), { inbox: [], email: [] });
+});
+
+test("a failed new-AD read gives no lines instead of stopping the user's reminders", async () => {
+  const errors: unknown[] = [];
+  const got = await newAdGroupsFor(true, async () => { throw new Error("component read failed"); }, (e) => errors.push(e));
+  assert.deepEqual(got, []);
+  assert.equal(errors.length, 1);
+  assert.deepEqual(await newAdGroupsFor(true, async () => groups), groups);
+});
+
+test("on: each AD goes once per aircraft and channel; a receipt on one channel holds only that channel", () => {
+  assert.equal(groups[0].leads.length, 2);
+  const fresh = planNewAds({ enabled: true, groups, sent: [], emailOpen: true });
+  assert.equal(fresh.inbox[0].leads.length, 2);
+  assert.equal(fresh.email[0].leads.length, 2);
+
+  // Yesterday's run put both in the inbox and one in the email.
+  const sent = [
+    ...newAdReceipts("u-1", "in_app", groups),
+    ...newAdReceipts("u-1", "email", [{ ...groups[0], leads: [groups[0].leads[0]] }]),
+  ];
+  const later = planNewAds({ enabled: true, groups, sent, emailOpen: true });
+  assert.deepEqual(later.inbox, [], "the inbox already has both");
+  assert.deepEqual(later.email.map((g) => g.leads.map((l) => l.adNumber)), [["2026-24-01"]], "only the AD not yet emailed");
+
+  // A receipt for another aircraft holds nothing here.
+  const other = planNewAds({ enabled: true, groups, sent: newAdReceipts("u-1", "in_app", [{ ...groups[0], aircraftId: "ac-2" }]), emailOpen: false });
+  assert.equal(other.inbox[0].leads.length, 2);
+  assert.deepEqual(other.email, [], "no email when the digest email is closed today");
+});
+
+test("receipts are reminder_log rows of kind new_ad keyed by the AD", () => {
+  assert.deepEqual(newAdReceipts("u-1", "email", groups)[0], {
+    user_id: "u-1", aircraft_id: "ac-1", item_key: "newad:2026-23-04", due_signature: "2026-23-04",
+    kind: "new_ad", channel: "email", nth: 1, visit_id: null,
+  });
+});
+
+test("the daily cron wires the decisions: opt-in gate, best-effort read, plan per channel, ordered catalog read", () => {
+  const src = readFileSync(new URL("../src/app/api/cron/daily/route.ts", import.meta.url), "utf8");
+  assert.match(src, /newAdGroupsFor\(alerts\.new_ads === true,/);
+  assert.match(src, /planNewAds\(\{ enabled: alerts\.new_ads === true, groups: adGroups, sent, emailOpen: open\.includes\("email"\) \}\)/);
+  assert.match(src, /newAdReceipts\(userId, "in_app", adInbox\)/);
+  assert.match(src, /newAdReceipts\(userId, "email", adMail\)/);
+  assert.match(src, /\.order\("first_seen_at", \{ ascending: false \}\)/);
+  assert.doesNotMatch(src, /alerts\.new_ads \? await newAdGroups/, "the unguarded read is gone");
 });

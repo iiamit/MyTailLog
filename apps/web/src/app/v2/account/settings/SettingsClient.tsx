@@ -377,7 +377,7 @@ export function RemindersSection({ notifyDue, onboardingOn, alerts }: { notifyDu
         <span>
           New ADs that name my aircraft, engine or propeller model
           <span className="block text-small text-ink-3">
-            One line in the inbox and the daily email. A lead to check with your mechanic, not an applicability check.
+            One line in the inbox, and in the daily email when reminder emails are on. A lead to check with your mechanic, not an applicability check.
           </span>
         </span>
       </label>

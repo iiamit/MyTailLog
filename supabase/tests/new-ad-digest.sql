@@ -1,4 +1,4 @@
--- 0151 new-AD line (M12.2): first_seen_at is set once and survives the weekly upsert, and reminder_log takes
+-- 0151/0152 new-AD line (M12.2): first_seen_at is set once and survives the weekly upsert, and reminder_log takes
 -- the 'new_ad' kind once per user, aircraft, AD and channel. Rolls back.
 begin;
 insert into auth.users(id,email) values ('01510000-0000-4000-a000-00000000000a','newad-owner@example.test') on conflict (id) do nothing;
@@ -31,5 +31,11 @@ do $$ begin
     values ('01510000-0000-4000-a000-00000000000a', '01510000-0000-4000-b000-000000000001', 'x', 'x', 'not_a_kind', 'email', 1);
   raise exception 'reminder_log took an unknown kind';
 exception when check_violation then null; end $$;
+-- 0151 adds the check NOT VALID (no scan under ACCESS EXCLUSIVE); 0152 validates it.
+do $$ begin
+  assert (select convalidated from pg_constraint where conname = 'reminder_log_kind_check' and conrelid = 'reminder_log'::regclass),
+    'reminder_log_kind_check left unvalidated';
+  assert (select attnotnull from pg_attribute where attrelid = 'ad_catalog'::regclass and attname = 'first_seen_at'), 'first_seen_at nullable';
+end $$;
 
 rollback;

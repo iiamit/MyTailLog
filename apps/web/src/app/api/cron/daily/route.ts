@@ -15,7 +15,10 @@ import {
 } from "@/lib/reminders";
 import { composeAircraft, composePush, phrase, type Composed } from "@/lib/notifications";
 import { digestHtml, digestSubject } from "@/lib/reminderEmail";
-import { aircraftTargets, composeNewAds, newAdLeads, newAdLine, NEW_AD_WINDOW_DAYS, type CatalogAd, type NewAdLead } from "@/lib/newAds";
+import {
+  aircraftTargets, composeNewAds, newAdGroupsFor, newAdLeads, newAdLine, newAdReceipts, NEW_AD_WINDOW_DAYS, planNewAds,
+  type CatalogAd, type NewAdGroup,
+} from "@/lib/newAds";
 import { json, cronDenied } from "@/lib/cronAuth";
 import { sendToDevices } from "../../push/devices";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -130,7 +133,7 @@ async function runSync(supabase: Service, emailById: Map<string, string>): Promi
 type Loaded = { tail: string; input: MapInput; overrides: Map<string, LeadOverride> };
 type Group = { aircraftId: string; tail: string; today: string; reminders: Reminder[]; visits: Map<string, string>; sent: SentRow[] };
 /** M12.2: one aircraft's new-AD leads, for users who turned the line on. */
-type AdGroup = { aircraftId: string; tail: string; leads: NewAdLead[] };
+type AdGroup = NewAdGroup;
 
 async function runReminders(supabase: Service, emailById: Map<string, string>): Promise<number> {
   const { data: profiles } = await supabase.from("profile").select("id, preferences, time_zone");
@@ -213,7 +216,9 @@ async function remindUser(
     const visits = new Map(snap.visits.planned.filter((v) => v.id).map((v) => [v.id!, v.weekOf]));
     if (reminders.length) groups.push({ aircraftId: ac.id, tail: loaded.tail, today, reminders, visits, sent: mine });
   }
-  const adGroups = alerts.new_ads ? await newAdGroups(supabase, aircraft, await recentAds(), now) : [];
+  // Optional and best effort: a failed read here never stops the due-item reminders below.
+  const adGroups = await newAdGroupsFor(alerts.new_ads === true, async () => newAdGroups(supabase, aircraft, await recentAds(), now),
+    (e) => console.error(`[cron] new ADs failed for user ${userId}: ${(e as Error)?.message ?? e}`));
   if (groups.length === 0 && adGroups.length === 0) return false;
 
   const pending = (channel: Channel) =>
@@ -227,14 +232,6 @@ async function remindUser(
     if (error) throw error;
   };
   const compose = (gs: Group[]) => gs.map((g) => composeAircraft({ id: g.aircraftId, tail: g.tail }, g.reminders, g.today, g.visits));
-  // New-AD leads not yet sent on a channel, and their once-per-AD receipts (0151: kind 'new_ad').
-  const adPending = (channel: Channel) => adGroups
-    .map((g) => ({ ...g, leads: g.leads.filter((l) => !sent.some((s) => s.channel === channel && s.aircraft_id === g.aircraftId && s.item_key === l.itemKey)) }))
-    .filter((g) => g.leads.length);
-  const adReceipts = (channel: Channel, gs: AdGroup[]) => gs.flatMap((g) => g.leads.map((l) => ({
-      user_id: userId, aircraft_id: g.aircraftId, item_key: l.itemKey, due_signature: l.adNumber,
-      kind: "new_ad", channel, nth: 1, visit_id: null,
-    })));
 
   // Inbox: every reminder lands there (08 §3.17), one notification per aircraft.
   const inbox = pending("in_app");
@@ -246,22 +243,24 @@ async function remindUser(
     const { error } = await supabase.rpc("commit_reminder_inbox", { p_notifications: rows, p_receipts: receipts("in_app", inbox) });
     if (error) throw error;
   }
-  const adInbox = adPending("in_app");
+  // notify_due stays the master switch for email and push, as in v1.
+  const open = openChannels(alerts, sent, { tz, now, notifyDue: prefs.notify_due === true, hasEmail: !!email });
+  // New-AD leads not yet sent on each channel, and their once-per-AD receipts (0151: kind 'new_ad').
+  const adPlan = planNewAds({ enabled: alerts.new_ads === true, groups: adGroups, sent, emailOpen: open.includes("email") });
+  const adInbox = adPlan.inbox;
   if (adInbox.length) {
     const rows = adInbox.map((g) => {
       const c = composeNewAds({ id: g.aircraftId, tail: g.tail }, g.leads);
       return { user_id: userId, aircraft_id: g.aircraftId, kind: c.kind, title: c.title.slice(0, 140), body: c.body.slice(0, 600), deep_link: c.deepLink, actions: c.actions, payload: c.payload };
     });
-    const { error } = await supabase.rpc("commit_reminder_inbox", { p_notifications: rows, p_receipts: adReceipts("in_app", adInbox) });
+    const { error } = await supabase.rpc("commit_reminder_inbox", { p_notifications: rows, p_receipts: newAdReceipts(userId, "in_app", adInbox) });
     // A database without 0151 refuses the kind; the reminders above still went out.
     if (error) console.error(`[cron] new-AD inbox failed for user ${userId}: ${error.message}`);
   }
 
-  // notify_due stays the master switch for email and push, as in v1.
-  const open = openChannels(alerts, sent, { tz, now, notifyDue: prefs.notify_due === true, hasEmail: !!email });
   let emailed = false;
   const mail = open.includes("email") ? pending("email") : [];
-  const adMail = open.includes("email") ? adPending("email") : [];
+  const adMail = adPlan.email;
   if (email && (mail.length || adMail.length)) {
     const composed = compose(mail);
     const due = mail.map((g, i) => ({
@@ -284,7 +283,7 @@ async function remindUser(
     // Not logged when delivery failed, so the next run tries again.
     if (emailed && mail.length) await log("email", mail);
     if (emailed && adMail.length) {
-      const { error } = await supabase.from("reminder_log").insert(adReceipts("email", adMail));
+      const { error } = await supabase.from("reminder_log").insert(newAdReceipts(userId, "email", adMail));
       if (error) console.error(`[cron] new-AD receipts failed for user ${userId}: ${error.message}`);
     }
   }
@@ -343,15 +342,20 @@ async function loadUserEmails(supabase: Service): Promise<Map<string, string>> {
 
 // --- New ADs (M12.2) -------------------------------------------------------
 
+const RECENT_AD_LIMIT = 500;
+
 /** ADs the catalog first stored within the window (0151 first_seen_at). Empty, not fatal, before 0151. */
 async function loadRecentAds(supabase: Service): Promise<CatalogAd[]> {
   const since = new Date(Date.now() - NEW_AD_WINDOW_DAYS * 86_400_000).toISOString();
   const { data, error } = await supabase.from("ad_catalog")
-    .select("ad_number, title, effective_date, makes, models, first_seen_at").gte("first_seen_at", since).limit(500);
+    .select("ad_number, title, effective_date, makes, models, first_seen_at").gte("first_seen_at", since)
+    .order("first_seen_at", { ascending: false }).limit(RECENT_AD_LIMIT);
   if (error) {
     console.error(`[cron] recent ADs: ${error.message}`);
     return [];
   }
+  // Newest first, so a backfill larger than the limit drops the oldest, never the newest. Say so when it happens.
+  if ((data ?? []).length >= RECENT_AD_LIMIT) console.warn(`[cron] recent ADs: ${RECENT_AD_LIMIT} rows, the limit; older new ADs in the window were not read`);
   return data ?? [];
 }
 

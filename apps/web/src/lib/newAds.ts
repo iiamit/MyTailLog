@@ -99,3 +99,52 @@ export function composeNewAds(a: { id: string; tail: string }, leads: NewAdLead[
     payload: { adNumbers: leads.map((l) => l.adNumber) },
   };
 }
+
+// --- The daily run's decisions (the cron reads and writes; these decide) -------------------------------------
+
+export type NewAdGroup = { aircraftId: string; tail: string; leads: NewAdLead[] };
+/** A reminder_log row as far as new-AD leads care: which AD (item_key), for which aircraft, on which channel. */
+export type NewAdSent = { aircraft_id: string; item_key: string; channel: string };
+type NewAdChannel = "in_app" | "email";
+
+/**
+ * One user's new-AD groups, or none. Off by default: nothing is read unless the user turned the line on. Best
+ * effort: a failed read is logged and gives no lines, so the optional line can never stop that day's reminders.
+ */
+export async function newAdGroupsFor(
+  enabled: boolean,
+  load: () => Promise<NewAdGroup[]>,
+  onError: (e: unknown) => void = (e) => console.error(`[cron] new ADs: ${(e as Error)?.message ?? e}`),
+): Promise<NewAdGroup[]> {
+  if (!enabled) return [];
+  try {
+    return await load();
+  } catch (e) {
+    onError(e);
+    return [];
+  }
+}
+
+/** The leads not yet sent on `channel`: each AD goes once per aircraft and channel (0151 kind 'new_ad'). */
+export function pendingNewAds(groups: NewAdGroup[], sent: NewAdSent[], channel: NewAdChannel): NewAdGroup[] {
+  return groups
+    .map((g) => ({ ...g, leads: g.leads.filter((l) => !sent.some((s) => s.channel === channel && s.aircraft_id === g.aircraftId && s.item_key === l.itemKey)) }))
+    .filter((g) => g.leads.length);
+}
+
+/**
+ * What the day's run sends. Nothing unless the line is on. The inbox gets every unsent lead; the email gets them
+ * only when the digest email is open today (notify_due, the email channel, one email a day), as for reminders.
+ */
+export function planNewAds(o: { enabled: boolean; groups: NewAdGroup[]; sent: NewAdSent[]; emailOpen: boolean }): { inbox: NewAdGroup[]; email: NewAdGroup[] } {
+  if (!o.enabled) return { inbox: [], email: [] };
+  return { inbox: pendingNewAds(o.groups, o.sent, "in_app"), email: o.emailOpen ? pendingNewAds(o.groups, o.sent, "email") : [] };
+}
+
+/** The reminder_log receipts for leads sent on one channel. due_signature is the AD number; nth is always 1. */
+export function newAdReceipts(userId: string, channel: NewAdChannel, groups: NewAdGroup[]) {
+  return groups.flatMap((g) => g.leads.map((l) => ({
+    user_id: userId, aircraft_id: g.aircraftId, item_key: l.itemKey, due_signature: l.adNumber,
+    kind: "new_ad", channel, nth: 1, visit_id: null,
+  })));
+}

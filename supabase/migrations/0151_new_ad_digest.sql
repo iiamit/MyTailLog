@@ -14,14 +14,17 @@
 -- reminder_log gains the kind 'new_ad' (item_key 'newad:<AD number>'): its
 -- unique key keeps each AD to one line per user, aircraft and channel, and an
 -- email that carries only these lines still counts toward the one digest a day.
+--
+-- Locks: the column comes with a constant default (no table rewrite, no NOT
+-- NULL scan), then the existing rows are back-dated. The kind check is added
+-- NOT VALID, so this migration doesn't scan reminder_log (which grows without
+-- bound) under ACCESS EXCLUSIVE; 0152 validates it in its own transaction.
 -- ===========================================================================
 
-alter table ad_catalog add column first_seen_at timestamptz;
+alter table ad_catalog add column first_seen_at timestamptz not null default now();
 update ad_catalog set first_seen_at = least(updated_at, now() - interval '30 days');
-alter table ad_catalog alter column first_seen_at set default now();
-alter table ad_catalog alter column first_seen_at set not null;
 create index ad_catalog_first_seen_idx on ad_catalog (first_seen_at desc);
 
 alter table reminder_log drop constraint reminder_log_kind_check;
 alter table reminder_log add constraint reminder_log_kind_check
-  check (kind in ('lead','lapse','weekly','visit','visit_risk','document','reading_done','gap','new_ad'));
+  check (kind in ('lead','lapse','weekly','visit','visit_risk','document','reading_done','gap','new_ad')) not valid;
