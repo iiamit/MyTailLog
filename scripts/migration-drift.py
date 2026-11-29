@@ -72,6 +72,8 @@ def applied_from_api(ref: str, token: str) -> list[str]:
         headers={'Authorization': f'Bearer {token}', 'Content-Type': 'application/json', 'User-Agent': 'migration-drift'},
         method='POST',
     )
+    # HTTPS host is fixed above; the project ref is restricted to 20 alphanumerics.
+    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
     with urllib.request.urlopen(req, timeout=30) as res:
         return names(json.load(res))
 

@@ -21,6 +21,8 @@ const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  // Integration tests share a small TEST database; parallel writes exhaust its IO budget.
+  workers: process.env.CI ? 1 : undefined,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   // The JSON report feeds e2e.yml's job-summary failure report (scripts/e2e-failure-report.mjs).

@@ -168,7 +168,7 @@ test.describe("new design at 1024px, Hours", () => {
 
       const cite = hoursCite(page);
       await cite.click();
-      await expect(page).toHaveURL(new RegExp(`[?&]sel=${pageId}`));
+      await expect(page).toHaveURL((url) => url.searchParams.get("sel") === pageId);
       await expect(mat).toHaveAttribute("data-drawer", "open");
       await expect(mat.locator(`img[src="/api/page/${pageId}/image"]`)).toBeVisible();
       await expect(mat.getByRole("button", { name: "Close the page" })).toBeFocused();
@@ -228,7 +228,7 @@ test.describe("new design at 390px, Hours", () => {
       await cite.click();
       const view = page.getByRole("dialog", { name: /p\. 1/ });
       await expect(view).toBeVisible();
-      await expect(page).toHaveURL(new RegExp(`[?&]sel=${pageId}`));
+      await expect(page).toHaveURL((url) => url.searchParams.get("sel") === pageId);
       await expect(view.locator(`img[src="/api/page/${pageId}/image"]`)).toBeVisible();
       const box = (await view.boundingBox())!;
       expect(box.x).toBeLessThanOrEqual(1);

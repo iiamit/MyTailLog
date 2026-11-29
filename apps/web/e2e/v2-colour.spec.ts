@@ -40,7 +40,7 @@ async function maskOf(png: Buffer): Promise<Mask> {
  * own ink dot, so they are not the marks this check compares.
  */
 const markFor = (page: Page, word: string) =>
-  page.locator("table td span:has(> span[aria-hidden])").filter({ hasText: new RegExp(`^${word}$`) }).first();
+  page.locator("table td span:has(> span[aria-hidden])").and(page.getByText(word, { exact: true })).first();
 
 test("new design: status marks stay distinct without colour (grayscale)", async ({ page, scratch }, testInfo) => {
   test.setTimeout(120_000);
