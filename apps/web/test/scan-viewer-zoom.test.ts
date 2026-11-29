@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ENHANCE_FILTER, ZOOM_MAX, clampZoom, zoomStep } from "../src/ui/ScanViewer";
+import { ENHANCE_FILTER, ZOOM_MAX, clampZoom, startsDrag, zoomStep } from "../src/ui/ScanViewer";
 
 // WEB-18: the Status mat is the books' ScanViewer, with the entry lit, zoom to 6x, drag-pan and Enhance faded ink.
 
@@ -31,4 +31,21 @@ test("the Status mat uses ScanViewer with the item's entry lit", () => {
   assert.match(viewer, /addEventListener\("wheel", onWheel, \{ passive: false \}\)/);
   assert.match(viewer, /onPointerMove=\{onPointerMove\}/);
   assert.match(viewer, /Enhance faded ink/);
+});
+
+test("a press on a control inside the page is not captured for dragging", () => {
+  const on = (hit: boolean) => ({ closest: () => (hit ? {} : null) });
+  assert.equal(startsDrag(on(true)), false, "Try again stays clickable");
+  assert.equal(startsDrag(on(false)), true);
+  const viewer = readFileSync(new URL("../src/ui/ScanViewer.tsx", import.meta.url), "utf8");
+  assert.match(viewer, /if \(!startsDrag\(e\.target as Element\)\) return;/);
+  assert.match(viewer, /if \(scale > 1 \|\| pointers\.current\.size === 2\)[^\n]*setPointerCapture/);
+});
+
+test("only discrete zoom steps are announced, not every wheel tick", () => {
+  const viewer = readFileSync(new URL("../src/ui/ScanViewer.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(viewer, /data-zoom-level aria-live/, "the visible readout is not a live region");
+  assert.match(viewer, /data-zoom-announce aria-live="polite"/);
+  const wheel = viewer.slice(viewer.indexOf("const onWheel"), viewer.indexOf('addEventListener("wheel"'));
+  assert.doesNotMatch(wheel, /setAnnounced/);
 });

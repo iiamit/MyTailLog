@@ -20,6 +20,12 @@ export const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(1, Math.roun
 export const zoomStep = (s: number, k: "+" | "-" | "0") => (k === "0" ? 1 : clampZoom(s + (k === "+" ? 0.5 : -0.5)));
 /** "Enhance faded ink" (02 §6.1): more contrast and a little less brightness, so pale pencil and old ink read. */
 export const ENHANCE_FILTER = "grayscale(0.35) contrast(1.75) brightness(0.96)";
+/**
+ * Whether a press inside the page should start a drag. A press on a control (the error state's "Try again") must
+ * not be captured, or the click lands on the capture target and never reaches the button.
+ */
+export const startsDrag = (target: { closest?: (sel: string) => unknown } | null) =>
+  !target?.closest?.("button, a, input, select, textarea, [role='button']");
 
 const pct = (b: Box) => ({ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` });
 
@@ -57,7 +63,15 @@ export function ScanViewer({
   }, [state, attempt]);
 
   const [enhance, setEnhance] = useState(false);
-  const zoom = (k: "+" | "-" | "0") => setScale((s) => zoomStep(s, k));
+  // Only discrete steps (buttons and keys) are announced; wheel and pinch change the visible readout silently, so a
+  // screen reader is not flooded with one announcement per wheel tick.
+  const [announced, setAnnounced] = useState("");
+  const zoom = (k: "+" | "-" | "0") =>
+    setScale((s) => {
+      const n = zoomStep(s, k);
+      setAnnounced(`${Math.round(n * 100)}%`);
+      return n;
+    });
   useEffect(() => {
     if (zoomRef) zoomRef.current = zoom;
   });
@@ -81,8 +95,10 @@ export function ScanViewer({
   const pinch = useRef<{ d: number; s: number } | null>(null);
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (!startsDrag(e.target as Element)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    // Capture only when there is something to drag or pinch, so a plain click at fit width stays a plain click.
+    if (scale > 1 || pointers.current.size === 2) (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), s: scale };
@@ -136,8 +152,11 @@ export function ScanViewer({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <span data-zoom-level aria-live="polite" className="mr-auto text-caption text-on-cover-2">
+        <span data-zoom-level className="mr-auto text-caption text-on-cover-2">
           {Math.round(scale * 100)}%
+        </span>
+        <span data-zoom-announce aria-live="polite" className="sr-only">
+          {announced}
         </span>
         <button type="button" className={buttonClass("on-mat", "s")} aria-pressed={enhance} onClick={() => setEnhance((v) => !v)}>
           <Contrast aria-hidden size={16} /> Enhance faded ink
@@ -148,7 +167,7 @@ export function ScanViewer({
         <button type="button" className={buttonClass("on-mat", "s")} aria-label="Zoom in" disabled={scale >= ZOOM_MAX} onClick={() => zoom("+")} aria-keyshortcuts="+ - 0">
           <ZoomIn aria-hidden size={16} />
         </button>
-        <button type="button" className={buttonClass("on-mat", "s")} onClick={() => setScale((s) => (s > 1 ? 1 : 2))}>
+        <button type="button" className={buttonClass("on-mat", "s")} onClick={() => setScale((s) => { const n = s > 1 ? 1 : 2; setAnnounced(`${n * 100}%`); return n; })}>
           {scale > 1 ? "Fit page" : "Zoom"}
         </button>
       </div>
