@@ -155,6 +155,19 @@ export const LINE_TOKEN: Record<string, string> = {
 // --- Line ahead geometry (10 §5, §7, §8.3) ----------------------------------
 
 export const LA = { width: 680, height: 226, nameCol: 84, todayX: 110, horizonX: 672, laneTop: 40, laneGap: 45, tickY: 222 };
+export type LaGeo = typeof LA & { labels: boolean };
+/** Below this many pixels of drawing the ring labels are dropped and the due list carries them (WEB-04, 10 §7). */
+export const LA_LABEL_MIN_WIDTH = 560;
+/**
+ * The line ahead's geometry at its measured pixel width (WEB-04), as RouteMap and the Spine are laid out: one viewBox
+ * unit is one CSS pixel, so 13px labels stay 13px and 24px hit targets stay 24px at every width. Heights are fixed;
+ * only the time axis stretches. Unmeasured (server render), it is the 680-unit drawing of 10 §8.3.
+ */
+export function laGeo(width?: number | null): LaGeo {
+  const w = width && width > 0 ? Math.max(280, Math.round(width)) : LA.width;
+  return { ...LA, width: w, horizonX: w - 8, labels: w >= LA_LABEL_MIN_WIDTH };
+}
+const LA_DEFAULT = laGeo();
 const LANE_ORDER = ["airframe", "engine", "prop", "avionics"];
 const CHAR_W = 7; // shortcut: average glyph width of type.map-label at 13 units; measure text if labels start colliding.
 
@@ -168,10 +181,17 @@ export function lanesFor(books: string[], ringLines: string[]): string[] {
   return lanes.length ? lanes : LANE_ORDER;
 }
 
-export function xFor(date: string, from: string, to: string): number {
+export function xFor(date: string, from: string, to: string, g: LaGeo = LA_DEFAULT): number {
   const span = Math.max(1, daysBetween(from, to));
   const d = Math.min(Math.max(daysBetween(from, date), 0), span);
-  return LA.todayX + ((LA.horizonX - LA.todayX) * d) / span;
+  return g.todayX + ((g.horizonX - g.todayX) * d) / span;
+}
+
+/** The date under an x position in drawing units (Plan ahead's pointer), clamped to the window. */
+export function dateForX(x: number, from: string, to: string, g: LaGeo = LA_DEFAULT): string {
+  const span = daysBetween(from, to);
+  const f = Math.min(Math.max((x - g.todayX) / (g.horizonX - g.todayX), 0), 1);
+  return addDays(from, Math.round(f * span));
 }
 
 /** Ring label: "Oil change, 9.7 h", "Annual ≈ Mar 28", "VOR check, lapsed 7 days ago". */
@@ -190,11 +210,11 @@ const PRIORITY: Record<DueStatus, number> = { overdue: 0, due_soon: 1, current: 
 export type LaBox = [number, number, number, number];
 
 /** Where each visit cap's label sits on the line ahead, so ring labels keep clear of it. */
-export function capBoxes(caps: { date: string; lines: string[]; label: string }[], lanes: string[], from: string, to: string): LaBox[] {
+export function capBoxes(caps: { date: string; lines: string[]; label: string }[], lanes: string[], from: string, to: string, g: LaGeo = LA_DEFAULT): LaBox[] {
   return caps.flatMap((c) => {
-    const ys = c.lines.filter((l) => lanes.includes(l)).map((l) => LA.laneTop + lanes.indexOf(l) * LA.laneGap);
+    const ys = c.lines.filter((l) => lanes.includes(l)).map((l) => g.laneTop + lanes.indexOf(l) * g.laneGap);
     if (!ys.length) return [];
-    const x = xFor(c.date, from, to);
+    const x = xFor(c.date, from, to, g);
     const y1 = Math.min(...ys) - 10;
     const w = c.label.length * CHAR_W;
     // Only the label: a ring label may cross the cap's thin outline, but two labels must never overprint.
@@ -208,12 +228,13 @@ export function layoutLineAhead(
   from: string,
   to: string,
   obstacles: LaBox[] = [],
-): { rings: PlacedRing[]; more: number } {
-  const laneY = (line: string) => LA.laneTop + lanes.indexOf(line) * LA.laneGap;
+  g: LaGeo = LA_DEFAULT,
+): { rings: PlacedRing[]; more: number; labels: boolean } {
+  const laneY = (line: string) => g.laneTop + lanes.indexOf(line) * g.laneGap;
   const placed: PlacedRing[] = [];
   const lastX = new Map<string, { x: number; flip: number }>();
   for (const r of [...rings].filter((r) => lanes.includes(r.line)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
-    const x = xFor(r.date, from, to);
+    const x = xFor(r.date, from, to, g);
     const ly = laneY(r.line);
     const prev = lastX.get(r.line);
     let y = ly;
@@ -223,10 +244,12 @@ export function layoutLineAhead(
     placed.push({ ...r, x, y, laneY: ly, labelX: null, labelY: null, anchor: "start" });
   }
 
+  // Too narrow for labels: the rings stay, the due list names them (WEB-04).
+  if (!g.labels) return { rings: placed, more: 0, labels: false };
   type Box = LaBox;
   const boxes: Box[] = [...obstacles, ...placed.map((p): Box => [p.x - 10, p.y - 10, p.x + 10, p.y + 10])];
-  boxes.push([LA.todayX - 1, 0, LA.todayX + 1, LA.height]); // today line
-  boxes.push([0, LA.tickY - 12, LA.width, LA.height]); // axis
+  boxes.push([g.todayX - 1, 0, g.todayX + 1, g.height]); // today line
+  boxes.push([0, g.tickY - 12, g.width, g.height]); // axis
   const hits = (b: Box) => boxes.some((o) => b[0] < o[2] + 3 && b[2] + 3 > o[0] && b[1] < o[3] + 3 && b[3] + 3 > o[1]);
   let more = 0;
   for (const p of [...placed].sort((a, b) => PRIORITY[a.status] - PRIORITY[b.status] || a.x - b.x)) {
@@ -237,7 +260,7 @@ export function layoutLineAhead(
       for (const anchor of ["start", "end"] as const) {
         const x0 = anchor === "start" ? p.x + 8 : p.x - 8 - w;
         const box: Box = [x0, baseline - 11, x0 + w, baseline + 3];
-        if (box[0] < LA.nameCol || box[2] > LA.width || hits(box)) continue;
+        if (box[0] < g.nameCol || box[2] > g.width || hits(box)) continue;
         boxes.push(box);
         p.labelX = anchor === "start" ? p.x + 8 : p.x - 8;
         p.labelY = baseline;
@@ -249,24 +272,24 @@ export function layoutLineAhead(
     }
     if (!done) more++;
   }
-  return { rings: placed, more };
+  return { rings: placed, more, labels: true };
 }
 
 /** Month ticks every two months; the first is "Today", the last carries its year (02 §4.5). */
-export function monthTicks(from: string, to: string): { x: number; label: string; anchor: "start" | "middle" | "end" }[] {
-  const ticks: { x: number; label: string; anchor: "start" | "middle" | "end" }[] = [{ x: LA.todayX, label: "Today", anchor: "middle" }];
+export function monthTicks(from: string, to: string, g: LaGeo = LA_DEFAULT): { x: number; label: string; anchor: "start" | "middle" | "end" }[] {
+  const ticks: { x: number; label: string; anchor: "start" | "middle" | "end" }[] = [{ x: g.todayX, label: "Today", anchor: "middle" }];
   const [y, m] = from.split("-").map(Number);
   for (let i = 2; ; i += 2) {
     const d = new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 10);
     if (d > to) break;
-    const x = xFor(d, from, to);
+    const x = xFor(d, from, to, g);
     if (x - ticks[ticks.length - 1].x < 40) continue;
     ticks.push({ x, label: new Date(`${d}T00:00:00Z`).toLocaleString("en-US", { month: "short", timeZone: "UTC" }), anchor: "middle" });
   }
   // The horizon tick names its month and year, right-aligned; a two-month tick crowding it gives way.
-  while (ticks.length > 1 && LA.horizonX - ticks[ticks.length - 1].x < 76) ticks.pop();
+  while (ticks.length > 1 && g.horizonX - ticks[ticks.length - 1].x < 76) ticks.pop();
   const end = new Date(`${to}T00:00:00Z`);
-  ticks.push({ x: LA.horizonX, label: `${end.toLocaleString("en-US", { month: "short", timeZone: "UTC" })} ${end.getUTCFullYear()}`, anchor: "end" });
+  ticks.push({ x: g.horizonX, label: `${end.toLocaleString("en-US", { month: "short", timeZone: "UTC" })} ${end.getUTCFullYear()}`, anchor: "end" });
   return ticks;
 }
 
