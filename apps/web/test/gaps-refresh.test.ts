@@ -11,7 +11,7 @@ import type { Db } from "../src/lib/writes";
 type Row = Record<string, unknown>;
 
 /** Stand-in for one aircraft whose airframe book has confirmed entries in 1998 and 2005 (a 7-year gap). */
-function fake(o: { rpcStatus?: string; rpcError?: boolean; entries?: Row[] } = {}) {
+function fake(o: { rpcStatus?: string; rpcError?: boolean; entries?: Row[]; upsertError?: { message: string; code?: string } } = {}) {
   const calls: string[] = [];
   const writes: { table: string; op: string; rows: unknown; options?: unknown }[] = [];
   const entries = o.entries ?? [
@@ -24,7 +24,7 @@ function fake(o: { rpcStatus?: string; rpcError?: boolean; entries?: Row[] } = {
     q.range = () => Promise.resolve({ data: table === "log_entry" ? entries : [], error: null });
     q.maybeSingle = () => Promise.resolve({ data: table === "aircraft" ? { year: null } : null, error: null });
     q.insert = (rows: unknown) => (writes.push({ table, op: "insert", rows }), Promise.resolve({ error: null }));
-    q.upsert = (rows: unknown, options: unknown) => (writes.push({ table, op: "upsert", rows, options }), Promise.resolve({ error: null }));
+    q.upsert = (rows: unknown, options: unknown) => (writes.push({ table, op: "upsert", rows, options }), Promise.resolve({ error: o.upsertError ?? null }));
     q.update = () => q;
     q.then = (res: (v: unknown) => unknown) =>
       Promise.resolve({ data: table === "logbook" ? [{ id: "lb", type: "airframe", component_ref: null, title: null }] : [], error: null }).then(res);
@@ -55,6 +55,17 @@ test("gap inserts skip a gap another run already stored (unique key, 0126)", asy
   const gap = writes.find((w) => w.table === "logbook_gap")!;
   assert.equal(gap.op, "upsert");
   assert.deepEqual(gap.options, { onConflict: "logbook_id,from_date,to_date,source", ignoreDuplicates: true });
+});
+
+test("a failed gap insert is logged, not swallowed, and never fails the confirm", async (t) => {
+  // e.g. the web build deployed before 0126: PostgREST refuses an onConflict with no matching unique key.
+  const logged: string[] = [];
+  t.mock.method(console, "error", (msg: unknown) => { logged.push(String(msg)); });
+  const { db } = fake({ upsertError: { message: "there is no unique or exclusion constraint matching the ON CONFLICT specification", code: "42P10" } });
+  const r = await confirmReviewEntries(db, "ac", confirmArgs);
+  assert.equal(r.error, null);
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /^\[gaps\] refresh insert failed for aircraft ac \(42P10\): there is no unique/);
 });
 
 test("an undo refreshes gaps too; a refused confirm does not", async () => {
