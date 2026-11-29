@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentMeters } from "@/lib/aircraftHours";
 import { getAircraftRole, canEditRole } from "@/lib/access";
-import { buildStatusItems, sortStatusItems } from "@/lib/status";
+import { getCurrentMeters } from "@/lib/aircraftHours";
+import { sortStatusItems } from "@/lib/status";
+import { v1StatusFor } from "@/lib/due/v1Server";
 import { dueText } from "@/lib/compliance";
 import { DEFAULT_SEED_KINDS, STANDARD_ITEMS } from "@/lib/maintenance";
 import { startProgress } from "@/lib/startProgress";
@@ -31,25 +32,14 @@ export default async function StartPage({ params }: { params: Promise<{ id: stri
   const progress = startProgress(aircraft, readings ?? 0, items ?? []);
   const step = !progress.hours ? 1 : !progress.annual ? 2 : 3;
 
-  const { tach, hobbs, airframe, baselineFor, toTotalHours } = await getCurrentMeters(supabase, id, {
+  const { tach, hobbs } = await getCurrentMeters(supabase, id, {
     hobbs: aircraft.enrollment_hobbs,
     tach: aircraft.enrollment_tach,
     airframe: aircraft.enrollment_airframe,
     date: aircraft.enrollment_date,
   });
-
-  const status = sortStatusItems(
-    buildStatusItems(items ?? [], [], {
-      tach: tach.tach,
-      hobbs: hobbs.hobbs,
-      airframe: airframe.airframe,
-      tachEstimated: tach.estimated,
-      hobbsEstimated: hobbs.estimated,
-      airframeEstimated: airframe.estimated,
-      baselineFor,
-      toTotalHours,
-    }),
-  );
+  // Status from the due engine (M3); the ADs are not part of guided setup.
+  const status = sortStatusItems(((await v1StatusFor(id))?.items ?? []).filter((x) => x.source === "maintenance"));
   const rows: StatusRow[] = DEFAULT_SEED_KINDS.map((kind) => {
     const s = status.find((x) => x.kind === kind && x.lastDoneDate);
     const label = STANDARD_ITEMS.find((x) => x.kind === kind)?.label ?? kind;

@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMeters } from "@/lib/aircraftHours";
 import { auditADs, auditAnnuals, auditContinuity } from "@/lib/audit";
-import { buildStatusItems, sortStatusItems } from "@/lib/status";
+import { sortStatusItems } from "@/lib/status";
+import { v1StatusFor } from "@/lib/due/v1Server";
 import { loadLogEntries, loadRecordPages } from "@/lib/loadLogEntries";
 import { engineTrends } from "@/lib/engineTrends";
 import { PrintButton } from "@/components/PrintButton";
@@ -21,11 +22,10 @@ export default async function PrebuyPage({ params }: { params: Promise<{ id: str
   if (!aircraft) notFound();
   const { data: { user } } = await supabase.auth.getUser();
   const isOwner = user?.id === aircraft.owner_id;
-  const [entries, pages, { data: logbooks }, { data: maintenance }, { data: ads }, { data: squawks }, { data: components }] = await Promise.all([
+  const [entries, pages, { data: logbooks }, { data: ads }, { data: squawks }, { data: components }] = await Promise.all([
     loadLogEntries(supabase, id),
     loadRecordPages(supabase, id),
     supabase.from("logbook").select("id, type, title").eq("aircraft_id", id),
-    supabase.from("maintenance_item").select("*").eq("aircraft_id", id).throwOnError(),
     supabase.from("ad_compliance").select("*").eq("aircraft_id", id).throwOnError(),
     supabase.from("squawk").select("id, description, severity, status, reported_at").eq("aircraft_id", id).eq("status", "open"),
     supabase.from("component").select("id, name, make, part_number, serial_number").eq("aircraft_id", id).eq("is_installed", true),
@@ -34,10 +34,11 @@ export default async function PrebuyPage({ params }: { params: Promise<{ id: str
     hobbs: aircraft.enrollment_hobbs, tach: aircraft.enrollment_tach,
     airframe: aircraft.enrollment_airframe, date: aircraft.enrollment_date,
   });
-  const current = { tach: meters.tach.tach, hobbs: meters.hobbs.hobbs, airframe: meters.airframe.airframe,
-    tachEstimated: meters.tach.estimated, hobbsEstimated: meters.hobbs.estimated,
-    airframeEstimated: meters.airframe.estimated, baselineFor: meters.baselineFor, toTotalHours: meters.toTotalHours };
-  const status = sortStatusItems(buildStatusItems(maintenance ?? [], (ads ?? []).filter((ad) => ad.recurring && ad.status !== "not_applicable" && ad.status !== "superseded"), current));
+  const current = { tach: meters.tach.tach, hobbs: meters.hobbs.hobbs, airframe: meters.airframe.airframe };
+  // Status from the due engine (M3). A null result fails the page like any other read here.
+  const v1 = await v1StatusFor(id, user?.id);
+  if (!v1) throw new Error("Status could not be worked out.");
+  const status = sortStatusItems(v1.items);
   const urgent = status.filter((item) => item.urgency === "overdue" || item.urgency === "due_soon" || item.urgency === "none");
   const auditEntries = entries.filter((e) => !e.authored_superseded_by).map((e) => ({ date: e.entry_date,
     text: `${e.description ?? ""} ${e.work_performed ?? ""}`.toLowerCase() }));

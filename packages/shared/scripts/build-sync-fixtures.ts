@@ -1,4 +1,5 @@
-// Sync conflict fixtures (fixtures/README.md): writes packages/shared/fixtures/sync-columns.json (the payload-key to
+// Sync fixtures (fixtures/README.md): writes packages/shared/fixtures/mutations.json (the mutation catalogue the Kotlin
+// core generates MutationCatalogue.kt from), sync-columns.json (the payload-key to
 // column table the conflict diff and the Keep both check use) and sync-conflicts.json (yours/theirs cases run through
 // the TypeScript rules). The Kotlin core generates its column table from sync-columns.json at build time and runs every
 // case in sync-conflicts.json (apps/core/sync ConflictFixturesTest). Never edit the JSON by hand.
@@ -7,8 +8,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  ALWAYS_SEND, COLUMN_ALIAS, ID_KEY, NESTED, baseFieldsFor, canKeepBoth, conflictDiff, keepBothPayload, keepBothVerified,
-  type MutationType,
+  ALWAYS_SEND, COLUMN_ALIAS, ID_KEY, MAX_MUTATIONS, MUTATIONS, MUTATION_TYPES, NESTED, baseFieldsFor, canKeepBoth, conflictDiff,
+  isAnyRole, isOnlineOnly, keepBothPayload, keepBothVerified, type MutationType,
 } from "../../../apps/web/src/lib/sync/mutations";
 
 const FIXTURES = new URL("../fixtures/", import.meta.url);
@@ -193,9 +194,17 @@ export function build(): Record<string, string> {
       };
     }),
   };
+  // The mutation catalogue (TST-07): the Kotlin core generates MutationCatalogue.kt from this file at build time.
+  const mutations = {
+    rule: "09 §5.3 mutation catalogue (lib/sync/mutations.ts MUTATIONS, MAX_MUTATIONS)",
+    algoVersion: ALGO_VERSION,
+    maxPerPush: MAX_MUTATIONS,
+    types: Object.fromEntries(MUTATION_TYPES.map((t) => [t, { base: MUTATIONS[t].base, online: isOnlineOnly(t), anyRole: isAnyRole(t) }])),
+  };
   return {
     "sync-columns.json": JSON.stringify(columns, null, 2) + "\n",
     "sync-conflicts.json": JSON.stringify(conflicts, null, 2) + "\n",
+    "mutations.json": JSON.stringify(mutations, null, 2) + "\n",
   };
 }
 

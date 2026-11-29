@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMeters } from "@/lib/aircraftHours";
 import { auditADs, auditAnnuals, auditContinuity } from "@/lib/audit";
-import { buildStatusItems, sortStatusItems } from "@/lib/status";
+import { sortStatusItems } from "@/lib/status";
+import { v1StatusFor } from "@/lib/due/v1Server";
 import { dueText, type Urgency } from "@/lib/compliance";
 import { loadLogEntries, loadRecordPages } from "@/lib/loadLogEntries";
 import { getAircraftRole, canEditRole } from "@/lib/access";
@@ -24,10 +25,9 @@ export default async function AnnualPrepPage({ params }: { params: Promise<{ id:
   if (!aircraft) notFound();
   const canEdit = canEditRole(await getAircraftRole(supabase, id, aircraft.owner_id));
 
-  const [entries, pages, { data: maintenance }, { data: ads }, { data: squawks }] = await Promise.all([
+  const [entries, pages, { data: ads }, { data: squawks }] = await Promise.all([
     loadLogEntries(supabase, id),
     loadRecordPages(supabase, id),
-    supabase.from("maintenance_item").select("*").eq("aircraft_id", id),
     supabase.from("ad_compliance").select("*").eq("aircraft_id", id),
     supabase
       .from("squawk")
@@ -42,18 +42,9 @@ export default async function AnnualPrepPage({ params }: { params: Promise<{ id:
     airframe: aircraft.enrollment_airframe,
     date: aircraft.enrollment_date,
   });
-  const current = {
-    tach: meters.tach.tach,
-    hobbs: meters.hobbs.hobbs,
-    airframe: meters.airframe.airframe,
-    tachEstimated: meters.tach.estimated,
-    hobbsEstimated: meters.hobbs.estimated,
-    airframeEstimated: meters.airframe.estimated,
-    baselineFor: meters.baselineFor,
-    toTotalHours: meters.toTotalHours,
-  };
-  const recurringAds = (ads ?? []).filter((ad) => ad.recurring && ad.status !== "not_applicable" && ad.status !== "superseded");
-  const status = sortStatusItems(buildStatusItems(maintenance ?? [], recurringAds, current));
+  const current = { tach: meters.tach.tach };
+  // Status from the due engine (M3), the same answer v2 and the reminders give.
+  const status = sortStatusItems((await v1StatusFor(id))?.items ?? []);
 
   const annual = status.find((s) => s.kind === "annual" && s.source === "maintenance");
   const horizon =

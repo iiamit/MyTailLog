@@ -78,7 +78,15 @@ test("resource server enforces token + per-aircraft grant boundary", async ({ pa
     // A → 200 with a summary
     const aRes = await page.request.get(`${baseURL}/api/v1/aircraft/${scratch.id}/airworthiness`, authz);
     expect(aRes.status()).toBe(200);
-    expect((await aRes.json()).summary).toBeTruthy();
+    const aBody = await aRes.json();
+    expect(aBody.summary).toBeTruthy();
+    // M3: served from the due engine; nothing_overdue and as_of added, airworthy deprecated but kept with the same value.
+    expect(typeof aBody.summary.nothing_overdue).toBe("boolean");
+    expect(aBody.summary.airworthy).toBe(aBody.summary.nothing_overdue);
+    expect(aBody.as_of).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(aRes.headers()["deprecation"]).toMatch(/^@\d+$/);
+    expect(aRes.headers()["link"]).toContain('rel="deprecation"');
+    expect(aRes.headers()["sunset"]).toBeUndefined();
 
     // B → 404, and its data must never appear in the body
     const bRes = await page.request.get(`${baseURL}/api/v1/aircraft/${bId}/airworthiness`, authz);

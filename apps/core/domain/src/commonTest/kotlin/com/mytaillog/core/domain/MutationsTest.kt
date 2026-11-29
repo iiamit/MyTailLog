@@ -3,6 +3,8 @@ package com.mytaillog.core.domain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,6 +22,30 @@ class MutationsTest {
         assertFalse(Mutations.needsBase("reminder.snooze", JsonObject(emptyMap())))
         assertTrue(Mutations.needsBase("visit.setStatus", JsonObject(emptyMap())))
         assertFalse(Mutations.needsBase("visit.create", JsonObject(emptyMap())))
+    }
+
+    @Test
+    fun catalogueEqualsTheServersFixture() {
+        // TST-07: packages/shared/fixtures/mutations.json is written from the server's MUTATIONS table and the build
+        // generates MutationCatalogue.kt from it; this reads the file again at run time so a stale build output fails.
+        val file = Json.parseToJsonElement(JsonDiff.read("mutations.json")).jsonObject
+        val types = file["types"]!!.jsonObject
+        assertEquals(JsonDiff.int(file["maxPerPush"]), Mutations.MAX_PER_PUSH)
+        assertEquals(types.keys.toList(), Mutations.catalogue.keys.toList())
+        val bases = mapOf("never" to Mutations.Base.Never, "always" to Mutations.Base.Always, "ifId" to Mutations.Base.IfId)
+        for ((type, rule) in types) {
+            val r = rule.jsonObject
+            assertEquals(
+                Mutations.Rule(
+                    bases.getValue(r["base"]!!.jsonPrimitive.content),
+                    online = r["online"]!!.jsonPrimitive.content == "true",
+                    anyRole = r["anyRole"]!!.jsonPrimitive.content == "true",
+                ),
+                Mutations.catalogue[type],
+                type,
+            )
+        }
+        assertTrue(Mutations.catalogue.getValue("squawk.create").anyRole)
     }
 
     @Test

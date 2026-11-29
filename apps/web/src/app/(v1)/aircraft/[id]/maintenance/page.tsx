@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentMeters, getLatestMfbReading } from "@/lib/aircraftHours";
-import { buildStatusItems, sortStatusItems } from "@/lib/status";
+import { sortStatusItems } from "@/lib/status";
+import { v1StatusFor } from "@/lib/due/v1Server";
 import { MaintenanceClient } from "./MaintenanceClient";
 import { LoadError } from "@/components/LoadError";
 
@@ -25,14 +26,6 @@ export default async function MaintenancePage({
     .select("*")
     .eq("aircraft_id", id);
 
-  // Recurring ADs that have a next-due join the same forecast list.
-  const { data: ads, error: adError } = await supabase
-    .from("ad_compliance")
-    .select("id, reference, kind, next_due_date, next_due_hours, status, verified_report_page_id, verified_at")
-    .eq("aircraft_id", id)
-    .eq("recurring", true)
-    .not("status", "in", "(not_applicable,superseded)");
-
   // Both meters, reconciled from hobbs/tach readings. Regulatory items count
   // down on tach; usage items (oil) on hobbs.
   const meters = await getCurrentMeters(supabase, id, {
@@ -41,25 +34,16 @@ export default async function MaintenancePage({
     airframe: aircraft.enrollment_airframe,
     date: aircraft.enrollment_date,
   }).catch(() => null);
-  if (!meters || itemError || adError) return <main className="mx-auto max-w-6xl p-6"><LoadError message="The maintenance forecast could not be loaded. No assessment is available." href={`/aircraft/${id}/maintenance`} /></main>;
-  const { tach: ct, hobbs: ch, airframe: ca, baselineFor, toTotalHours, utilization } = meters;
+  // The due list (maintenance items + the ADs the engine tracks) comes from the due engine (M3).
+  const v1 = await v1StatusFor(id);
+  if (!meters || itemError || !v1) return <main className="mx-auto max-w-6xl p-6"><LoadError message="The maintenance forecast could not be loaded. No assessment is available." href={`/aircraft/${id}/maintenance`} /></main>;
+  const { tach: ct, hobbs: ch, utilization } = meters;
 
   // Latest reading synced from MyFlightBook, for an honest "as of <date>" note.
   const mfbReading = await getLatestMfbReading(supabase, id);
 
-  // Unified due list (maintenance items + recurring ADs), sorted by urgency.
-  const dueItems = sortStatusItems(
-    buildStatusItems(items ?? [], ads ?? [], {
-      tach: ct.tach,
-      hobbs: ch.hobbs,
-      airframe: ca.airframe,
-      tachEstimated: ct.estimated,
-      hobbsEstimated: ch.estimated,
-      airframeEstimated: ca.estimated,
-      baselineFor,
-      toTotalHours,
-    }),
-  );
+  // Unified due list, sorted by urgency.
+  const dueItems = sortStatusItems(v1.items);
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-8">

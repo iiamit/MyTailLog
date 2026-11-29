@@ -5,7 +5,8 @@
 // (packages/shared/fixtures, built by packages/shared/scripts/build-due-fixtures.ts);
 // change one, change both and regenerate.
 //
-// v1 (lib/status.ts) is untouched and still drives the v1 screens.
+// The v1 screens and the public /api/v1 airworthiness endpoint read this engine
+// through lib/due/v1.ts (M3). lib/status.ts is kept only for the Capacitor app.
 // Relative imports only: the fixture generator runs this file outside Next.
 // ===========================================================================
 
