@@ -96,7 +96,8 @@ MyTailLog for iPhone, iPad and Android is rebuilt as a native app. Your aircraft
 - Writing and signing a logbook entry.
 - Managing a logbook's pages: selecting several at once, moving them, and splitting a logbook into volumes.
 - Connecting Apple or Google sign-in to your account (the app shows which methods are connected).
-- Keeping a full offline copy of every page image (the app keeps the pages you view and the ones your due items cite).
+
+**Not in 2.0:** a switch to keep an offline copy of every page image. The app keeps the pages you open and the ones your due items cite.
 
 Phones on iOS below 18 or Android below 10 can't install 2.0. Your records are all on the website, which works in the phone's browser.
 
