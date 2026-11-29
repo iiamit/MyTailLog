@@ -51,7 +51,9 @@ import com.mytaillog.design.PhoneLeaf
 import com.mytaillog.design.Section
 import com.mytaillog.design.Tokens
 import com.mytaillog.design.section
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -98,6 +100,8 @@ fun SyncBars(s: SyncState, onOpen: (() -> Unit)?) {
     val text = when {
         s.conflicts > 0 -> pluralStringResource(R.plurals.sync_conflict_bar, s.conflicts.toInt(), s.conflicts.toInt())
         access != null -> access
+        // The previous version's unsent work (05 §29.3): said until the owner uploads or deletes it in M-SYS-01.
+        s.legacyNotice != null -> s.legacyNotice
         else -> offlineBarText(s) ?: return
     }
     Row(
@@ -130,6 +134,8 @@ fun WaitingScreen(host: CaptureHost, section: Section, backLabel: String, onBack
     var discarding by remember { mutableStateOf<Pair<String, String>?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
     var showActivity by remember { mutableStateOf(false) }
+    var deletingLegacy by remember { mutableStateOf(false) }
+    var importingLegacy by remember { mutableStateOf(false) }
     // The access notice was shown once in the bar; here the refused changes carry the same words.
     LaunchedEffect(Unit) { store.dismissAccessNotice() }
 
@@ -148,6 +154,18 @@ fun WaitingScreen(host: CaptureHost, section: Section, backLabel: String, onBack
                 )
                 toast?.let { Text(it, color = c.ink2, style = MaterialTheme.typography.bodyMedium) }
                 DButton(stringResource(R.string.sync_now), { host.kick(); scope.launch { store.syncNow() } }, kind = ButtonKind.Secondary, enabled = sync.online && !sync.syncing, busyText = if (sync.syncing) stringResource(R.string.syncing) else null, modifier = Modifier.padding(vertical = Tokens.Space.s2))
+
+                sync.legacyNotice?.let { notice ->
+                    LegacySection(notice, canImport = store.legacy?.canImport == true && !importingLegacy, busy = importingLegacy, onUpload = {
+                        importingLegacy = true
+                        scope.launch {
+                            withContext(Dispatchers.IO) { runCatching { store.legacy?.import() } }
+                                .onSuccess { welcome -> if (welcome != null) { toast = welcome; host.kick() } }
+                                .onFailure { toast = resources.getString(R.string.legacy_import_failed) }
+                            importingLegacy = false
+                        }
+                    }, onDelete = { deletingLegacy = true })
+                }
 
                 val conflicts = all.filter { it.status == SyncEngine.CONFLICT }
                 if (conflicts.isNotEmpty()) GroupHeader(stringResource(R.string.sync_two_places), count = "${conflicts.size}")
@@ -207,6 +225,16 @@ fun WaitingScreen(host: CaptureHost, section: Section, backLabel: String, onBack
             }
         }
     }
+    if (deletingLegacy) {
+        AlertDialog(
+            onDismissRequest = { deletingLegacy = false },
+            title = { Text(stringResource(R.string.legacy_delete_title)) },
+            text = { Text(stringResource(R.string.legacy_delete_body)) },
+            confirmButton = { TextButton({ store.legacy?.discard(); deletingLegacy = false }) { Text(stringResource(R.string.legacy_delete), color = c.alarmText) } },
+            dismissButton = { TextButton({ deletingLegacy = false }) { Text(stringResource(R.string.legacy_keep), color = c.ink) } },
+            containerColor = c.leaf, titleContentColor = c.ink, textContentColor = c.ink,
+        )
+    }
     discarding?.let { (id, label) ->
         AlertDialog(
             onDismissRequest = { discarding = null },
@@ -217,6 +245,21 @@ fun WaitingScreen(host: CaptureHost, section: Section, backLabel: String, onBack
             containerColor = c.leaf, titleContentColor = c.ink, textContentColor = c.ink,
         )
     }
+}
+
+/**
+ * M-SYS-01's "From the previous version" (05 §29.3): what the Capacitor build left, kept until the owner uploads it with
+ * this account or deletes it (asked first). Upload waits for the first sync, so an old mark-done finds its item.
+ */
+@Composable
+private fun LegacySection(notice: String, canImport: Boolean, busy: Boolean, onUpload: () -> Unit, onDelete: () -> Unit) {
+    val c = MyTailLogTheme.colors
+    GroupHeader(stringResource(R.string.legacy_title))
+    Text(notice, color = c.ink, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(600)), modifier = Modifier.padding(top = Tokens.Space.s2))
+    Text(stringResource(R.string.legacy_why), color = c.ink2, style = MaterialTheme.typography.bodyMedium)
+    if (!canImport && !busy) Text(stringResource(R.string.legacy_needs_sync), color = c.ink2, style = MaterialTheme.typography.bodyMedium)
+    DButton(stringResource(R.string.legacy_upload), onUpload, enabled = canImport, busyText = if (busy) stringResource(R.string.legacy_upload) else null, modifier = Modifier.padding(top = Tokens.Space.s2))
+    DButton(stringResource(R.string.legacy_delete), onDelete, kind = ButtonKind.Quiet, enabled = !busy)
 }
 
 fun summaryLine(changes: Int, pages: Int): String {

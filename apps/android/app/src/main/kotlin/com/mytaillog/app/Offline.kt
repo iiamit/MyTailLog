@@ -49,6 +49,8 @@ data class SyncState(
     val version: Long = 0,
     /** Tail numbers whose access ended at the last sync: "You no longer have access to N4321J.", shown until M-SYS-01 is opened. */
     val lostAccess: List<String> = emptyList(),
+    /** "3 changes and 2 pages from the previous version are on this phone." until the owner uploads or deletes them (05 §29.3). */
+    val legacyNotice: String? = null,
 )
 
 /** One captured page waiting on this phone (a `file_job` of kind page, 05 §7.2). */
@@ -133,6 +135,11 @@ class OfflineStore(
         if (tails.isNotEmpty()) state.update { it.copy(lostAccess = (it.lostAccess + tails).distinct()) }
     }
 
+    /** What the previous (Capacitor) version left on this phone, and the notice about it (05 §29.3). Set by the app. */
+    var legacy: LegacyImportFlow? = null
+
+    fun setLegacyNotice(text: String?) = state.update { it.copy(legacyNotice = text) }
+
     /** The owner has seen the access notice (M-SYS-01 lists the refused changes with the same words). */
     fun dismissAccessNotice() = state.update { it.copy(lostAccess = emptyList()) }
 
@@ -167,6 +174,8 @@ class OfflineStore(
                 val t = now()
                 mirror.db.mirrorQueries.setState(LAST_SYNC, t.toString())
                 state.update { it.copy(lastSync = t, failed = false) }
+                // Every imported change and file accepted or discarded: the previous version's files can go (05 §29.3 step 6).
+                legacy?.settle()
             }
         } catch (e: CancellationException) {
             throw e
@@ -247,16 +256,18 @@ class OfflineStore(
 
     fun newBatchId(): String = UUID.randomUUID().toString()
 
-    /** Writes the page and its thumbnail and records the file job. Returns (file job id, page id). */
-    fun addPage(t: ScanTarget, batchId: String, jpeg: ByteArray, thumb: ByteArray?, phash: String?): Pair<String, String> {
+    /**
+     * Writes the page and its thumbnail and records the file job. Returns (file job id, page id). A page carried over
+     * from the previous version keeps its [pageId] and [capturedAt].
+     */
+    fun addPage(t: ScanTarget, batchId: String, jpeg: ByteArray, thumb: ByteArray?, phash: String?, pageId: String = UUID.randomUUID().toString(), capturedAt: String? = null): Pair<String, String> {
         val jobId = UUID.randomUUID().toString()
-        val pageId = UUID.randomUUID().toString()
         val file = File(pagesDir, "$jobId.jpg")
         writeAtomically(file, jpeg)
         thumb?.let { writeAtomically(File(thumbsDir, "$pageId.jpg"), it) }
         val meta = buildJsonObject {
             put("pageId", pageId); put("logbookId", t.logbookId); put("batchId", batchId); put("book", t.book); put("tail", t.tail)
-            put("capturedAt", java.time.Instant.ofEpochMilli(now()).toString()); put("isHandwritten", t.handwritten); phash?.let { put("phash", it) }
+            put("capturedAt", capturedAt ?: java.time.Instant.ofEpochMilli(now()).toString()); put("isHandwritten", t.handwritten); phash?.let { put("phash", it) }
         }
         q.addFile(jobId, "page", t.aircraftId, file.path, jpeg.size.toLong(), null, meta.toString(), now())
         refresh()
@@ -321,8 +332,7 @@ class OfflineStore(
     // ---------------------------------------------------------------------------------------
 
     /** Keeps [bytes] in [file] and records the job; [meta] carries what the upload needs. Returns the job id. */
-    fun addFile(kind: String, aircraftId: String, file: File, bytes: ByteArray, meta: JsonObject): String {
-        val jobId = UUID.randomUUID().toString()
+    fun addFile(kind: String, aircraftId: String, file: File, bytes: ByteArray, meta: JsonObject, jobId: String = UUID.randomUUID().toString()): String {
         file.parentFile?.mkdirs()
         writeAtomically(file, bytes)
         q.addFile(jobId, kind, aircraftId, file.path, bytes.size.toLong(), null, meta.toString(), now())

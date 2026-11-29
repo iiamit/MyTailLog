@@ -73,6 +73,8 @@ class MyTailLogApp : Application() {
         val outbox = AndroidSqliteDriver(OutboxDatabase.Schema, this, File(dir, OUTBOX_DB).path)
         OfflineStore(userId, dir, mirror, outbox, syncApi, captureApi, records = recordsApi).also {
             it.setOnline(online.value)
+            // Unsent work the previous (Capacitor) version left: the notice, or the end of an import (05 §29.3).
+            it.legacy = LegacyImportFlow(it, LegacyCapacitorFiles.of(this)).also { flow -> runCatching { flow.check() } }
             offline = it
         }
     }
@@ -84,6 +86,8 @@ class MyTailLogApp : Application() {
         SyncWorker.cancel(this@MyTailLogApp)
         if (offline?.userId == userId) { offline?.close(); offline = null }
         File(filesDir, userId).deleteRecursively()
+        // Work imported from the previous version went with the outbox, as the old app's own sign-out discarded it.
+        LegacyCapacitorFiles.of(this@MyTailLogApp).let { old -> if (old.manifest()?.userId == userId) { old.delete(); old.manifestFile.delete() } }
         // Widgets and launcher shortcuts name the aircraft; they go with the account (05 §8.6).
         WidgetData.clear(this@MyTailLogApp)
         ShortcutManagerCompat.removeAllDynamicShortcuts(this@MyTailLogApp)
