@@ -7,12 +7,21 @@ import {
   type PacketEvidence,
 } from "./annualPacket";
 
+/** How a hand-off preset (lib/handoff.ts) names its PDF and heads its index; the annual packet uses the defaults. */
+export type ArchiveOptions = {
+  /** The PDF's name at the root of the ZIP (default annual-summary.pdf). */
+  pdfName?: string;
+  /** Lines put above the records text in README.txt, e.g. who the ZIP is for and what was left out. */
+  preface?: string[];
+};
+
 /** One source file at a time, with stream backpressure; a missing selection fails the download. */
 export function annualArchive(
   packet: AnnualPacket,
   pdf: Buffer,
   selected: PacketEvidence[],
   read: (e: PacketEvidence) => Promise<Uint8Array | null>,
+  options: ArchiveOptions = {},
 ): ReadableStream<Uint8Array> {
   async function* chunks() {
     const pending: Uint8Array[] = [];
@@ -40,11 +49,12 @@ export function annualArchive(
         fileName: e.fileName,
       })),
     };
-    add("annual-summary.pdf", pdf);
+    add(options.pdfName ?? "annual-summary.pdf", pdf);
     add(
       "README.txt",
       enc.encode(
-        annualPacketText(packet) +
+        (options.preface?.length ? options.preface.join("\n") + "\n\n" : "") +
+          annualPacketText(packet) +
           "\n\nIncluded files\n" +
           selected.map((e) => e.fileName).join("\n"),
       ),

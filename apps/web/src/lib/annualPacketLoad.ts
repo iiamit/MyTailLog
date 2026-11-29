@@ -44,7 +44,7 @@ export async function loadAnnualPacket(
   for (let offset = 0; ; offset += 500) {
     const { data, error } = await client
       .from("document")
-      .select("id, title, file_name, storage_path, mime_type")
+      .select("id, type, title, file_name, storage_path, mime_type")
       .eq("aircraft_id", aircraftId)
       .order("id")
       .range(offset, offset + 499);
@@ -63,6 +63,7 @@ export async function loadAnnualPacket(
         available,
         href: `/api/document/${doc.id}`,
         fileName: `documents/${doc.id}-${name}`,
+        docType: doc.type,
       });
     }
     if (!data || data.length < 500) break;
@@ -83,5 +84,7 @@ export async function loadAnnualPacket(
   return {
     packet: buildAnnualPacket(share, evidence, directives ?? []),
     paths,
+    /** The same records, so a hand-off preset (api/aircraft/[id]/handoff) builds its PDF without a second read. */
+    share,
   };
 }

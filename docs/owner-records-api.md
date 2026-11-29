@@ -18,6 +18,7 @@ The new web design and native 2.0 test builds use these contracts. Native public
 | `/expenses/{expense}` | PATCH, DELETE | Owner only |
 | `/expenses/import` | POST | Owner only |
 | `/annual-packet` | GET, POST | Aircraft access; evidence limited to accessible records |
+| `/handoff?audience=buyer\|insurer` | GET | Aircraft access; documents limited to accessible records |
 
 Keep stable upload/expense/observation UUIDs across retries. Versioned edits use the last returned `updated_at` as `base`; reload after a 409 rather than retrying with an invented version. Authentication failures return 401, denied roles 403, and inaccessible aircraft 404. Server failures must not be treated as empty records. Mutation requests with an unrecognized browser Origin are refused.
 
@@ -134,6 +135,8 @@ The public [expense import guide](https://mytaillog.com/help#expense-csv) explai
 ## Annual packet and backups
 
 `GET /api/aircraft/{id}/annual-packet?format=json|pdf` prepares the current summary. `POST` to the same endpoint with `{ format: "zip", pageIds: [], documentIds: [] }` produces the PDF plus explicitly selected evidence and its index. Foreign source IDs are rejected. There is no historical-snapshot date filter. Originals are never included by default, and the ZIP is limited to 100 MB and 100 selected files. Private inbox originals and the ownership ledger are not automatically added. A downloaded packet is an independent copy; revoking a room link cannot revoke that file.
+
+`GET /api/aircraft/{id}/handoff?audience=buyer|insurer` returns the Share hub's evidence ZIP for that reader: the pre-buy dossier (`pre-buy-dossier.pdf`) and every stored document for a buyer, or the maintenance summary (`maintenance-summary.pdf`) with the registration, airworthiness certificate, weight and balance and insurance documents for an insurer. Page scans are not included; the IA's ZIP is the annual packet above, where the owner picks them. Files past the 100 MB and 100-file limits are left out and counted in `README.txt` instead of failing the download.
 
 Backup format 3 includes engine observations and, in owner exports, the private inbox originals and ownership ledger. Restoring creates a new aircraft, remaps references and reconnects existing destinations without reapplying extracted entries or charging invoices twice. Pending raster pages can be regenerated from the retained originals. Older backup formats remain readable.
 

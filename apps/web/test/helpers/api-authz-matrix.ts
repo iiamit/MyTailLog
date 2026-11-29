@@ -130,6 +130,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "GET /api/aircraft/[id]/first-read": { gate: "aircraft", min: "viewer", query: (t) => `?logbookId=${t.ids.logbook}` },
   "GET /api/aircraft/[id]/gaps/[gapId]/evidence": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/annual-packet": { gate: "aircraft", min: "viewer", query: () => "?format=json" },
+  "GET /api/aircraft/[id]/handoff": { gate: "aircraft", min: "viewer", query: () => "?audience=buyer" },
   "POST /api/aircraft/[id]/annual-packet": { gate: "aircraft", min: "viewer", body: () => json({ format: "zip", pageIds: [], documentIds: [] }) },
   "POST /api/aircraft/[id]/plan": { gate: "aircraft", min: "viewer", body: () => json({ date: "2027-03-01" }) },
   "GET /api/aircraft/[id]/engine-history": { gate: "aircraft", min: "viewer" },
