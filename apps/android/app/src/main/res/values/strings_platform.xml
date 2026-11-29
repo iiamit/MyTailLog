@@ -31,6 +31,7 @@
     <!-- Notification actions (05 §10.2, 06 M-SCAN-04) -->
     <string name="push_mark_done">Mark done</string>
     <string name="push_remind_week">Remind me in a week</string>
+    <string name="push_open_page">Open the page</string>
     <string name="push_plan_visit">Plan the visit</string>
     <string name="push_remind_friday">Remind me Friday</string>
     <string name="push_review_n">Review the %1$d</string>

@@ -7,6 +7,9 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.mytaillog.core.api.SyncApi
 import com.mytaillog.core.db.mirror.MirrorDatabase
@@ -34,6 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -110,13 +114,17 @@ class PushActionsTest {
         assertTrue(parseSnoozeItems("""[{"itemKey":"mx:a"}]""").isEmpty())
     }
 
-    @Test fun aDueReminderOffersMarkDoneAndRemindMeInAWeekOnComingDue() {
+    @Test fun aDueReminderOffersMarkDoneRemindMeInAWeekAndOpenThePageOnComingDue() {
         assertTrue(PushNotifier.show(app, due))
         val sbn = active().single { it.notification.extras.getString(Notification.EXTRA_TITLE) == "N734DM: Annual due Dec 31" }
         assertEquals(Channels.DUE, sbn.notification.channelId)
-        assertEquals(listOf("Mark done", "Remind me in a week"), sbn.notification.actionTitles())
+        assertEquals(listOf("Mark done", "Remind me in a week", "Open the page"), sbn.notification.actionTitles())
         // Mark done opens the item: a completion needs a date, a meter and an entry.
         assertEquals(due[EXTRA_DEEP_LINK], shadowOf(sbn.notification.actions[0].actionIntent).savedIntent.dataString)
+        // Open the page opens the push's link in the app.
+        val page = shadowOf(sbn.notification.actions[2].actionIntent).savedIntent
+        assertEquals(due[EXTRA_DEEP_LINK], page.dataString)
+        assertEquals(MainActivity::class.java.name, page.component!!.className)
     }
 
     @Test fun visitAndSeveralItemsGetTheirOwnActions() {
@@ -149,6 +157,20 @@ class PushActionsTest {
         val moved = active().single { it.id == sbn.id && it.tag == sbn.tag }.notification
         assertEquals("Reminder moved to Nov 25.", moved.extras.getString(Notification.EXTRA_TITLE))
         assertTrue(moved.actions.isNullOrEmpty())
+    }
+
+    @Test fun aStoreThatRefusesTheSnoozeLeavesTheReminderAsItWas() = runTest {
+        PushNotifier.show(app, due)
+        val sbn = active().single { it.notification.extras.getString(Notification.EXTRA_TITLE) == "N734DM: Annual due Dec 31" }
+        val intent = shadowOf(sbn.notification.actions.single { it.title.toString() == "Remind me in a week" }.actionIntent).savedIntent
+        val store = offlineStore()
+        store.close() // every enqueue now fails
+        var kicked = 0
+        assertFalse(PushActionReceiver.handle(app, intent, store, wednesday) { kicked++ })
+        assertEquals(0, kicked)
+        // Nothing was queued, so the note doesn't claim the reminder moved.
+        val still = active().single { it.id == sbn.id && it.tag == sbn.tag }.notification
+        assertEquals("N734DM: Annual due Dec 31", still.extras.getString(Notification.EXTRA_TITLE))
     }
 
     @Test fun signedOutSnoozeQueuesNothingAndClearsTheNote() {
@@ -194,6 +216,41 @@ class PushActionsTest {
         val later = shadowOf(sbn.notification.actions.single { it.title.toString() == "Later" }.actionIntent).savedIntent
         assertFalse(PushActionReceiver.handle(app, later, null))
         assertTrue(active().none { it.tag == PushNotifier.readingTag("b2") })
+    }
+
+    @Test fun theDoneListKeepsTheNewestBatchesInOrder() {
+        val ids = (0..PushNotifier.DONE_KEPT).map { "batch-$it" } // one more than are kept
+        ids.forEach { PushNotifier.markDone(app, it) }
+        assertFalse(PushNotifier.isDone(app, "batch-0")) // only the oldest goes
+        assertTrue(ids.drop(1).all { PushNotifier.isDone(app, it) })
+        // Marking an old batch again makes it the newest, so the next one to go is batch-2.
+        PushNotifier.markDone(app, "batch-1")
+        PushNotifier.markDone(app, "batch-new")
+        assertTrue(PushNotifier.isDone(app, "batch-1"))
+        assertFalse(PushNotifier.isDone(app, "batch-2"))
+        assertTrue(PushNotifier.isDone(app, "batch-3"))
+    }
+
+    @Test fun theReadingWorkerNeverRunsInTheBackgroundOrAsExpeditedWork() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        val wm = WorkManager.getInstance(app)
+        fun jobs(): List<WorkInfo> = wm.getWorkInfosForUniqueWork(ReadingWorker.uniqueName("ac1")).get()
+        // Backgrounded (no activity started): nothing is enqueued; the server's FCM pushes carry the progress.
+        assertFalse(AppForeground.visible)
+        ReadingWorker.start(app, "ac1", listOf("b1"), "N734DM")
+        assertTrue(jobs().isEmpty())
+
+        val activity = Robolectric.buildActivity(android.app.Activity::class.java).get()
+        AppForeground.onActivityStarted(activity)
+        try {
+            ReadingWorker.start(app, "ac1", listOf("b1"), "N734DM")
+            assertEquals(1, jobs().size)
+            // Plain work: an expedited request is what would need a foreground service.
+            assertFalse(ReadingWorker.request("ac1", listOf("b1"), null).workSpec.expedited)
+        } finally {
+            AppForeground.onActivityStopped(activity)
+        }
+        assertFalse(AppForeground.visible)
     }
 
     @Test fun theReadingWorkerUsesTheSameSlotAsThePush() {

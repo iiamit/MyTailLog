@@ -15,6 +15,7 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -176,12 +177,17 @@ class ReadingWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         /** After pages reach storage (SyncWorker): one job per aircraft, replaced by the newest upload. Not expedited: no foreground service. */
         fun start(context: Context, aircraftId: String, batches: List<String>, tail: String?) {
             if (!AppForeground.visible) return // in the background the server's pushes carry the progress
-            val req = OneTimeWorkRequestBuilder<ReadingWorker>()
+            WorkManager.getInstance(context).enqueueUniqueWork(uniqueName(aircraftId), ExistingWorkPolicy.REPLACE, request(aircraftId, batches, tail))
+        }
+
+        fun uniqueName(aircraftId: String) = "reading-$aircraftId"
+
+        /** Plain work: never expedited, so WorkManager never needs a foreground service for it. */
+        fun request(aircraftId: String, batches: List<String>, tail: String?): OneTimeWorkRequest =
+            OneTimeWorkRequestBuilder<ReadingWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInputData(workDataOf(AIRCRAFT to aircraftId, BATCHES to batches.toTypedArray(), TAIL to tail))
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork("reading-$aircraftId", ExistingWorkPolicy.REPLACE, req)
-        }
     }
 }
 

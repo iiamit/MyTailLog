@@ -133,17 +133,24 @@ object PushNotifier {
     const val READING_ID = 8100
     fun readingTag(batchId: String) = "reading:$batchId"
 
-    /** Batches whose "pages are read" note went up, so a late progress push can't replace it. */
-    private const val PREF_DONE = "reading_done_batches"
+    /**
+     * Batches whose "pages are read" note went up, so a late progress push can't replace it: the newest
+     * [DONE_KEPT], oldest first, one per line (batch ids are UUIDs).
+     */
+    private const val PREF_DONE = "reading_done_batch_list"
+    const val DONE_KEPT = 50
+
+    private fun doneList(context: Context): List<String> =
+        devicePrefs(context).getString(PREF_DONE, null).orEmpty().split('
+').filter { it.isNotBlank() }
 
     fun markDone(context: Context, batchId: String) {
-        val prefs = devicePrefs(context)
-        val done = prefs.getStringSet(PREF_DONE, emptySet()).orEmpty()
-        val next = if (done.size >= 50) setOf(batchId) else done + batchId
-        prefs.edit().putStringSet(PREF_DONE, next).apply()
+        val next = (doneList(context) - batchId + batchId).takeLast(DONE_KEPT)
+        devicePrefs(context).edit().putString(PREF_DONE, next.joinToString("
+")).apply()
     }
 
-    fun isDone(context: Context, batchId: String) = batchId in devicePrefs(context).getStringSet(PREF_DONE, emptySet()).orEmpty()
+    fun isDone(context: Context, batchId: String) = batchId in doneList(context)
 
     /**
      * Draws [data] (a data message's fields) and returns whether a notification went up. [pull] runs for the kinds
@@ -235,13 +242,14 @@ object PushNotifier {
             .setContentIntent(openPending(context, n.deepLink, "$key/open"))
             .setAutoCancel(true)
             .setGroup(group)
-        // 05 §10.2: the category's actions. Mark done opens the item (a completion needs a date, a meter and an entry);
+        // 05 §10.2: the category's actions (DUE: Mark done, Remind me in a week, Open the page). Mark done opens the item (a completion needs a date, a meter and an entry);
         // the reminders run in the background and work offline.
         val snooze = n.aircraftId != null && n.items.isNotEmpty()
         when (n.category) {
             "DUE" -> {
                 b.addAction(0, context.getString(R.string.push_mark_done), openPending(context, n.deepLink, "$key/done"))
                 if (snooze) b.addAction(0, context.getString(R.string.push_remind_week), actionPending(context, PushActionReceiver.SNOOZE_WEEK, null, id, n.channelId, n.aircraftId, n.items, "$key/week"))
+                b.addAction(0, context.getString(R.string.push_open_page), openPending(context, n.deepLink, "$key/page"))
             }
             "DUE_MANY" -> {
                 if (snooze) b.addAction(0, context.getString(R.string.push_remind_week), actionPending(context, PushActionReceiver.SNOOZE_WEEK, null, id, n.channelId, n.aircraftId, n.items, "$key/week"))
@@ -337,22 +345,27 @@ class PushActionReceiver : BroadcastReceiver() {
             val items = parseSnoozeItems(intent.getStringExtra(EXTRA_ITEMS))
             if (store == null || aircraftId == null || items.isEmpty()) { nm.cancel(tag, id); return false }
             val until = snoozeUntil(for_, now)
-            val queued = runCatching {
-                items.forEach { item ->
-                    val payload = buildJsonObject {
-                        put("itemKey", item.itemKey)
-                        put("dueSignature", item.dueSignature)
-                        put("until", until.toString())
-                    }
-                    store.enqueue(Mutation(UUID.randomUUID().toString(), SNOOZE_TYPE, aircraftId, payload), context.getString(R.string.push_snooze_label))
+            // One entry per item. If the store refuses one partway, the note counts only what was queued, so it never
+            // says more moved than did, and a reminder with nothing queued stays as it was.
+            var queued = 0
+            for (item in items) {
+                val payload = buildJsonObject {
+                    put("itemKey", item.itemKey)
+                    put("dueSignature", item.dueSignature)
+                    put("until", until.toString())
                 }
-            }.isSuccess
-            if (!queued) return false
+                val ok = runCatching {
+                    store.enqueue(Mutation(UUID.randomUUID().toString(), SNOOZE_TYPE, aircraftId, payload), context.getString(R.string.push_snooze_label))
+                }.isSuccess
+                if (!ok) break
+                queued++
+            }
+            if (queued == 0) return false
             kick()
             val channel = intent.getStringExtra(EXTRA_CHANNEL)?.takeIf { it in setOf(Channels.DUE, Channels.PAGES) } ?: Channels.DUE
             val note = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_book)
-                .setContentTitle(snoozedText(until, now.zone, items.size))
+                .setContentTitle(snoozedText(until, now.zone, queued))
                 .setSilent(true)
                 .setAutoCancel(true)
                 .setTimeoutAfter(TimeUnit.HOURS.toMillis(1))

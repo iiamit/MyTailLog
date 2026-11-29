@@ -69,7 +69,7 @@ class MyTailLogApp : Application() {
         super.onCreate()
         // Reading progress polls only while the app is on screen (ReadingWorker, NAT-13).
         registerActivityLifecycleCallbacks(AppForeground)
-        val cm =getSystemService(ConnectivityManager::class.java) ?: return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
         online.value = cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { setOnline(true) }
