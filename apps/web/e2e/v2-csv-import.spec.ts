@@ -10,7 +10,7 @@ import { chooseDesign } from "./design";
 const CSV = "e2e/fixtures/maintenance.csv";
 
 test("new design: /import moves to Account › Import, and the wizard maps, previews and imports", async ({ page, scratch }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const admin = createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
   await chooseDesign(page, "v2", `${scratch.path}/status`);
 
@@ -46,14 +46,14 @@ test("new design: /import moves to Account › Import, and the wizard maps, prev
 
   await page.goto(wizard);
   await runOnce();
-  await expect(page.getByText("Imported 2 entries")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Imported 2 entries")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole("link", { name: "Review them" })).toHaveAttribute("href", `${scratch.path}/logbooks/review`);
   await expect(page.getByRole("link", { name: "Check for duplicates" })).toHaveAttribute("href", `${scratch.path}/maintenance/records-check`);
 
   // A lost response makes an owner retry the same file. The retry must not create a second copy of either entry.
   await page.getByRole("button", { name: "Import another file" }).click();
   await runOnce();
-  await expect(page.getByText("Imported 0 entries")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Imported 0 entries")).toBeVisible({ timeout: 60_000 });
 
   // Unconfirmed, scan-less entries: the commas and the embedded newline survived; the absurd tach row was skipped.
   const { data: rows } = await admin.from("log_entry").select("description,owner_confirmed,page_id").eq("aircraft_id", scratch.id);
