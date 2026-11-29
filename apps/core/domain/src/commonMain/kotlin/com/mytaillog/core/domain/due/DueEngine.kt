@@ -794,7 +794,8 @@ private fun computeVisits(input: DueInput, items: List<DueItem>, rate: Rate, tod
                     m.item?.status ?: if (m.key.startsWith("squawk:")) "open" else "no_record", m.done)
             },
             due.size,
-            due.filter { it.item!!.firstDate!! < weekOf }.map { AtRisk(it.key, it.item!!.firstDate!!) },
+            // An item with no first date (no record, or hours that cannot be dated) cannot be at risk (engine.ts: null < week is false).
+            due.mapNotNull { m -> m.item!!.firstDate?.takeIf { it < weekOf }?.let { AtRisk(m.key, it) } },
             updatedAt?.ifEmpty { null },
         )
     }
