@@ -86,6 +86,11 @@ export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filte
         router.replace(`/aircraft/${aircraftId}/status`, { scroll: false });
         return;
       }
+      // Esc puts the situation's panel back once a row has replaced it (W-STATUS-02).
+      if (e.key === "Escape" && aside && chosen) {
+        setChosen(false);
+        return;
+      }
       const at = ordered.findIndex((i) => i.key === selected);
       if (e.key === "j" || e.key === "k") {
         const next = ordered[Math.min(Math.max(at + (e.key === "j" ? 1 : -1), 0), ordered.length - 1)];
@@ -101,7 +106,7 @@ export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filte
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [ordered, selected, canEdit, aircraftId, router, selectedCap]);
+  }, [ordered, selected, canEdit, aircraftId, router, selectedCap, aside, chosen]);
 
   const byKey = new Map(items.map((i) => [i.key, i]));
   const counts = filterCounts(items);

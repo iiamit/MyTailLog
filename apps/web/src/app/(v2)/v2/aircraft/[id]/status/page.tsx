@@ -100,13 +100,11 @@ export default async function StatusPage({
           Log a flight
         </Button>
       )}
-      {context.isOwner && (
-        <SituationMenu
-          aircraftId={id}
-          override={loaded.input.aircraft.situation_override ?? null}
-          items={situationMenu(loaded.input.aircraft.situation_override ?? null, snap.situation, context.reg)}
-        />
-      )}
+      <SituationMenu
+        aircraftId={id}
+        override={loaded.input.aircraft.situation_override ?? null}
+        items={situationMenu(loaded.input.aircraft.situation_override ?? null, snap.situation, context.reg, { isOwner: context.isOwner })}
+      />
     </>
   );
 

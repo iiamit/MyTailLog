@@ -1,7 +1,7 @@
 // W-STATUS-02 situations and the board-head More menu (14 D4, 04 W-STATUS-01 Interactions). Pure, so the node tests
 // pin which overrides the owner is offered and which panel each situation draws.
 
-import type { Situation } from "@/lib/due/engine";
+import type { DueItem, Situation } from "@/lib/due/engine";
 
 export type Override = "in_shop" | "preparing_sale" | null;
 export type MenuItem = { label: string; value: Override };
@@ -10,10 +10,11 @@ export type MenuItem = { label: string; value: Override };
  * What the owner's More menu offers (D4): with no override, "It's in the shop" and "I'm selling {tail}"; with one
  * set, the way back ("Not in the shop any more" / "Not selling any more") and the other override. A visit marked in
  * the shop or a live buyer room also sets a situation, but only the visit or the room clears those, so the menu
- * never offers to clear what it did not set. Nothing during setup: there is no Status to change yet.
+ * never offers to clear what it did not set. Nothing during setup: there is no Status to change yet. Nothing for
+ * editors and viewers: only the owner sets a situation (D4), and setSituation refuses anyone else on the server.
  */
-export function situationMenu(override: Override, situation: Situation, tail: string): MenuItem[] {
-  if (situation === "setup") return [];
+export function situationMenu(override: Override, situation: Situation, tail: string, { isOwner }: { isOwner: boolean }): MenuItem[] {
+  if (!isOwner || situation === "setup") return [];
   const shop: MenuItem = { label: "It's in the shop", value: "in_shop" };
   const sale: MenuItem = { label: `I'm selling ${tail}`, value: "preparing_sale" };
   if (override === "in_shop") return [{ label: "Not in the shop any more", value: null }, sale];
@@ -42,4 +43,28 @@ export function parseOverride(v: unknown): Override | undefined {
  */
 export function panelClears(override: Override, situation: Situation): boolean {
   return override !== null && override === situation;
+}
+
+export type MovedDate = { itemKey: string; label: string; doneDate: string; nextDue: string | null; entryId: string; pageLabel: string | null };
+
+/**
+ * The all-clear panel's "What {Month}'s entries moved" (04 W-STATUS-02): only entries that changed a due date, which
+ * are the entries behind an item's last completion, done within the last `days` days and not just read by the AI.
+ * An oil top-off or a squawk note moves nothing and is never listed. Newest first, at most `limit`.
+ */
+export function entriesThatMoved(
+  items: Pick<DueItem, "key" | "label" | "firstDate" | "lastDone">[],
+  today: string,
+  days = 30,
+  limit = 6,
+): MovedDate[] {
+  const since = new Date(Date.parse(`${today}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+  return items
+    .flatMap((i) => {
+      const ld = i.lastDone;
+      if (!ld?.entryId || !ld.date || ld.trust === "ai_read" || ld.date < since || ld.date > today) return [];
+      return [{ itemKey: i.key, label: i.label, doneDate: ld.date, nextDue: i.firstDate, entryId: ld.entryId, pageLabel: ld.pageLabel }];
+    })
+    .sort((x, y) => (x.doneDate < y.doneDate ? 1 : x.doneDate > y.doneDate ? -1 : x.label.localeCompare(y.label)))
+    .slice(0, limit);
 }

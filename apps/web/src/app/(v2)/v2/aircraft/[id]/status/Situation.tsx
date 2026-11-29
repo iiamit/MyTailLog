@@ -1,20 +1,28 @@
 import Link from "next/link";
 import { fmtDate, type DueInput, type DueItem, type StatusBody } from "@/lib/due/engine";
-import { panelClears, situationMenu, type Override } from "@/lib/v2/situation";
+import { entriesThatMoved, panelClears, situationMenu, type Override } from "@/lib/v2/situation";
+import { CiteLink } from "@/ui/SourceView";
 import { Button } from "@/ui/Button";
+import { MenuDisclosure } from "@/ui/MenuDisclosure";
 import { setSituationOverride } from "./actions";
 
 /**
  * The board head's More menu for the owner's overrides (14 D4, W-STATUS-01 Interactions): a disclosure of plain
- * buttons, each a form, so it works without script and every choice is one Tab and Enter away. Owner only.
+ * buttons, each a form, so it works without script and every choice is one Tab and Enter away. Escape or a click
+ * outside closes it. Owner only.
  */
 export function SituationMenu({ aircraftId, override, items }: { aircraftId: string; override: Override; items: ReturnType<typeof situationMenu> }) {
   if (!items.length) return null;
   return (
-    <details data-situation-menu className="relative">
-      <summary className="state-layer inline-flex min-h-11 cursor-pointer list-none items-center rounded-control border border-on-board-2 px-3 text-[14px] font-semibold text-on-board [&::-webkit-details-marker]:hidden">
-        More<span className="sr-only">: {override === "in_shop" ? "in the shop" : override === "preparing_sale" ? "preparing a sale" : "situation"}</span>
-      </summary>
+    <MenuDisclosure
+      data-situation-menu=""
+      className="relative"
+      summary={
+        <summary className="state-layer inline-flex min-h-11 cursor-pointer list-none items-center rounded-control border border-on-board-2 px-3 text-[14px] font-semibold text-on-board [&::-webkit-details-marker]:hidden">
+          More<span className="sr-only">: {override === "in_shop" ? "in the shop" : override === "preparing_sale" ? "preparing a sale" : "situation"}</span>
+        </summary>
+      }
+    >
       <div className="absolute right-0 z-20 mt-1 grid min-w-[240px] gap-0.5 rounded-leaf bg-leaf p-1 text-ink shadow-leaf">
         {items.map((m) => (
           <form key={m.label} action={setSituationOverride.bind(null, aircraftId)}>
@@ -25,7 +33,7 @@ export function SituationMenu({ aircraftId, override, items }: { aircraftId: str
           </form>
         ))}
       </div>
-    </details>
+    </MenuDisclosure>
   );
 }
 
@@ -165,22 +173,23 @@ export function SituationLeaf({ s, a, aircraftId, canEdit, isOwner }: { s: Loade
   }
 
   if (snap.situation === "all_clear") {
-    const since = new Date(Date.parse(`${snap.today}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10);
-    const moved = (input.log_entry ?? [])
-      .filter((e) => e.trust !== "ai_read" && !e.replaced_by_entry_id && e.entry_date && e.entry_date >= since && e.entry_date <= snap.today)
-      .sort((x, y) => (x.entry_date! < y.entry_date! ? 1 : -1))
-      .slice(0, 6);
+    const moved = entriesThatMoved(snap.items, snap.today);
     const month = new Date(`${snap.today}T00:00:00Z`).toLocaleString("en-US", { month: "long", timeZone: "UTC" });
     return (
       <Panel id="all_clear" title={`What ${month}'s entries moved`}>
         {moved.length ? (
           <ul className="divide-y divide-rule border-y border-rule">
-            {moved.map((e) => (
-              <li key={e.id} className="py-2 text-body">
-                <Link href={`${a}/logbooks/entries/${e.id}`} className={linkCls}>
-                  {e.description || "Entry"}
-                </Link>
-                <span className="text-ink-2">, {fmtDate(e.entry_date!)}</span>
+            {moved.map((m) => (
+              <li key={m.itemKey} className="py-2 text-body">
+                {m.label}, {fmtDate(m.doneDate)}
+                {m.nextDue ? <span className="text-ink-2"> · next due {fmtDate(m.nextDue)}</span> : null}{" "}
+                <CiteLink
+                  href={`${a}/logbooks/entries/${m.entryId}`}
+                  aria-label={`The entry for ${m.label}, ${fmtDate(m.doneDate)}`}
+                  className="text-caption text-board-ink underline decoration-dotted underline-offset-[3px]"
+                >
+                  {m.pageLabel ?? "Entry"}
+                </CiteLink>
               </li>
             ))}
           </ul>
