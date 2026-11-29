@@ -1,0 +1,147 @@
+package com.mytaillog.core.api
+
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.request.patch
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+/** An FAA registry match (GET /api/registry?tail=…, apps/web/src/lib/faa/registry.ts RegistryRecord). */
+@Serializable
+data class RegistryRecord(
+    val tailNumber: String,
+    val make: String? = null,
+    val model: String? = null,
+    val serialNumber: String? = null,
+    val year: Int? = null,
+    val engineMake: String? = null,
+    val engineModel: String? = null,
+    val registrantName: String? = null,
+) {
+    /** "1978 Cessna 172N", or null when the registry gave none of it. */
+    val aircraftLine: String? get() = listOfNotNull(year?.toString(), make, model).joinToString(" ").ifBlank { null }
+    val engineLine: String? get() = listOfNotNull(engineMake, engineModel).joinToString(" ").ifBlank { null }
+}
+
+@Serializable
+private data class RegistryReply(val record: RegistryRecord? = null)
+
+/** What the owner typed when the registry had no match ("Add N12345 anyway"). Every field optional. */
+data class ManualDetails(val make: String? = null, val model: String? = null, val year: Int? = null, val serialNumber: String? = null)
+
+@Serializable
+data class EnrolledAircraft(val id: String, @SerialName("tail_number") val tailNumber: String)
+
+@Serializable
+private data class EnrollReply(val aircraft: EnrolledAircraft)
+
+/**
+ * The online-only hangar calls (05 §6.5: never queued): look a tail up, enroll it, and first setup's answers. An
+ * interface so the apps' UI tests can run the whole flow against a stub.
+ */
+interface HangarService {
+    /** The registry's record, or null when it has none for [tail] (404). */
+    suspend fun lookup(tail: String): RegistryRecord?
+    /** `aircraft.enroll` (POST /api/aircraft/enroll). [id] is the client's idempotency key: a retry finds the same row. */
+    suspend fun enroll(id: String, tail: String, record: RegistryRecord?, manual: ManualDetails?): EnrolledAircraft
+    /** Today's meters (POST /api/aircraft/{id}/setup `meters`). */
+    suspend fun saveMeters(aircraftId: String, tach: Double?, hobbs: Double?)
+    /** A seeded Part 91 item's last date (POST /api/aircraft/{id}/setup `item`); the server refuses future dates. */
+    suspend fun saveItemDate(aircraftId: String, kind: String, date: String)
+    /** The due-date email switch (PATCH /api/me/preferences `notify_due`). */
+    suspend fun setReminders(on: Boolean)
+    /** "How did you hear about MyTailLog?" (POST /api/growth/heard-about), the same profile field the web writes. */
+    suspend fun heardAbout(answer: String)
+}
+
+/** The enroll body: the web form's field names (pickEnrollFields). The registry fills what the owner didn't type. */
+fun enrollBody(id: String, tail: String, record: RegistryRecord?, manual: ManualDetails?): JsonObject = buildJsonObject {
+    put("id", id)
+    put("tail_number", tail)
+    fun text(key: String, v: String?) { v?.trim()?.takeIf { it.isNotEmpty() }?.let { put(key, it) } }
+    text("make", manual?.make ?: record?.make)
+    text("model", manual?.model ?: record?.model)
+    text("serial_number", manual?.serialNumber ?: record?.serialNumber)
+    (manual?.year ?: record?.year)?.let { put("year", it) }
+}
+
+fun metersBody(tach: Double?, hobbs: Double?): JsonObject = buildJsonObject {
+    put("meters", buildJsonObject {
+        put("tach", tach)
+        put("hobbs", hobbs)
+    })
+}
+
+fun itemDateBody(kind: String, date: String): JsonObject = buildJsonObject {
+    put("item", buildJsonObject { put("kind", kind); put("date", date) })
+}
+
+class HangarApi(
+    private val http: HttpClient,
+    private val apiBaseUrl: String,
+    private val accessToken: suspend () -> String,
+) : HangarService {
+    private fun url(path: String) = "${apiBaseUrl.trimEnd('/')}$path"
+
+    override suspend fun lookup(tail: String): RegistryRecord? {
+        val res = http.get(url("/api/registry")) {
+            bearerAuth(accessToken())
+            parameter("tail", tail)
+        }
+        if (res.status.value == 404) return null
+        return res.orThrow().body<RegistryReply>().record
+    }
+
+    override suspend fun enroll(id: String, tail: String, record: RegistryRecord?, manual: ManualDetails?): EnrolledAircraft =
+        post("/api/aircraft/enroll", enrollBody(id, tail, record, manual)).body<EnrollReply>().aircraft
+
+    override suspend fun saveMeters(aircraftId: String, tach: Double?, hobbs: Double?) {
+        post("/api/aircraft/$aircraftId/setup", metersBody(tach, hobbs))
+    }
+
+    override suspend fun saveItemDate(aircraftId: String, kind: String, date: String) {
+        post("/api/aircraft/$aircraftId/setup", itemDateBody(kind, date))
+    }
+
+    override suspend fun setReminders(on: Boolean) {
+        http.patch(url("/api/me/preferences")) {
+            bearerAuth(accessToken())
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject { put("notify_due", on) })
+        }.orThrow()
+    }
+
+    override suspend fun heardAbout(answer: String) {
+        post("/api/growth/heard-about", buildJsonObject { put("answer", answer) })
+    }
+
+    private suspend fun post(path: String, body: JsonObject): HttpResponse = http.post(url(path)) {
+        bearerAuth(accessToken())
+        contentType(ContentType.Application.Json)
+        setBody(body)
+    }.orThrow()
+
+    private suspend fun HttpResponse.orThrow(): HttpResponse =
+        if (status.isSuccess()) this else throw ApiHttpException(status.value, bodyAsText())
+}
+
+/**
+ * Hangar order (06 M-HANGAR-01) from what the phone knows without a snapshot per aircraft: the owner's own aircraft,
+ * then shared ones (editor before viewer), the demo last; ties by tail number.
+ */
+fun hangarOrder(list: List<AircraftAccess>): List<AircraftAccess> = list.sortedWith(
+    compareBy<AircraftAccess>({ if (it.aircraft.isDemo) 3 else it.role.ordinal }, { it.aircraft.tailNumber }),
+)
