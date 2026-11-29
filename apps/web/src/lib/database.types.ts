@@ -788,6 +788,33 @@ export type AdminSignupsBySource = {
   last_7d: number;
 }
 
+/** 0196 (GRO-04): weekly sign-up cohorts and how many reached Status ready within 1 h, 24 h and 7 days. */
+export type AdminActivationCohort = {
+  week: string;
+  signed_up: number;
+  ready_1h: number;
+  ready_24h: number;
+  ready_7d: number;
+  ready_ever: number;
+  estimated: number;
+}
+
+export type AdminSignupsByLanding = { landing: string; signed_up: number; ready_24h: number; ready_ever: number; last_7d: number }
+
+export type AdminRoomFunnel = {
+  rooms_created: number;
+  rooms_created_30d: number;
+  rooms_viewed: number;
+  rooms_viewed_30d: number;
+  room_visitors_30d: number;
+  room_signups: number;
+  room_signups_30d: number;
+  mechanic_link_signups: number;
+}
+
+/** 0197: per onboarding stage, sends and accounts that reached the stage's next milestone. */
+export type AdminOnboardingStageOutcome = { stage: string; sent: number; reached_next: number; next_milestone: string; last_sent_at: string | null }
+
 export type GrowthEvent = {
   user_id: string;
   event: "summary_shared" | "summary_exported";
@@ -1000,7 +1027,7 @@ export type OnboardingEmailCandidate = {
   email: string;
   full_name: string | null;
   unsubscribe_token: string;
-  stage: "aircraft" | "logbooks" | "extract" | "review" | "success";
+  stage: "aircraft" | "logbooks" | "extract" | "review" | "success" | "reminders_off" | "annual_handoff";
   is_catchup: boolean;
   aircraft_id: string | null;
   tail_number: string | null;
@@ -1161,6 +1188,10 @@ export type Database = {
       admin_user_stats: { Row: AdminUserStat; Relationships: [] };
       admin_growth_funnel: { Row: AdminGrowthFunnel; Relationships: [] };
       admin_signups_by_source: { Row: AdminSignupsBySource; Relationships: [] };
+      admin_activation_cohorts: { Row: AdminActivationCohort; Relationships: [] };
+      admin_signups_by_landing: { Row: AdminSignupsByLanding; Relationships: [] };
+      admin_room_funnel: { Row: AdminRoomFunnel; Relationships: [] };
+      admin_onboarding_stage_outcomes: { Row: AdminOnboardingStageOutcome; Relationships: [] };
       ad_catalog_model: { Row: AdCatalogModel; Relationships: [] };
       record_room_opens: { Row: RecordRoomOpen; Relationships: [] };
     };

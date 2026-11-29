@@ -2,8 +2,11 @@ import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import type { AdminGrowthFunnel, AdminSignupsBySource, AdminUserStat } from "@/lib/database.types";
+import type {
+  AdminActivationCohort, AdminGrowthFunnel, AdminOnboardingStageOutcome, AdminRoomFunnel, AdminSignupsByLanding, AdminSignupsBySource, AdminUserStat,
+} from "@/lib/database.types";
 import { endAnnouncement, publishAnnouncement, saveSharedAiProvider } from "./actions";
+import { ActivationFunnel } from "./Funnel";
 
 export const metadata = { title: "Admin — MyTailLog" };
 
@@ -35,6 +38,13 @@ export default async function AdminPage() {
   const { data: funnelData } = await svc.from("admin_growth_funnel").select("*").single();
   const { data: sourceData } = await svc.from("admin_signups_by_source").select("*").order("signed_up", { ascending: false }).limit(50);
   const sources = (sourceData ?? []) as AdminSignupsBySource[];
+  // GRO-04 (0196, 0197). A view that isn't there yet (migration not applied) reads as empty.
+  const [{ data: cohortData }, { data: landingData }, { data: roomData }, { data: stageData }] = await Promise.all([
+    svc.from("admin_activation_cohorts").select("*").order("week", { ascending: false }).limit(12),
+    svc.from("admin_signups_by_landing").select("*").order("signed_up", { ascending: false }).limit(30),
+    svc.from("admin_room_funnel").select("*").maybeSingle(),
+    svc.from("admin_onboarding_stage_outcomes").select("*").order("sent", { ascending: false }),
+  ]);
   const { data: announcements } = await svc.from("announcement").select("id,title,body,published_at,expires_at").order("published_at", { ascending: false }).limit(10);
   const funnel = funnelData as AdminGrowthFunnel | null;
   const sharedAiProvider = aiSetting?.value ?? "anthropic";
@@ -114,6 +124,13 @@ export default async function AdminPage() {
           </div>
         </section>
       )}
+
+      <ActivationFunnel
+        cohorts={(cohortData ?? []) as AdminActivationCohort[]}
+        landings={(landingData ?? []) as AdminSignupsByLanding[]}
+        rooms={(roomData ?? null) as AdminRoomFunnel | null}
+        stages={(stageData ?? []) as AdminOnboardingStageOutcome[]}
+      />
 
       {sources.length > 0 && (
         <section className="panel mb-8 p-4">

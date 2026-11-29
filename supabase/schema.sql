@@ -2645,6 +2645,48 @@ CREATE FUNCTION public.stamp_mfb_synced(p_user_id uuid) RETURNS void
 $$;
 
 --
+-- Name: stamp_status_ready(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stamp_status_ready(p_aircraft uuid) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  update aircraft a set status_ready_at = now()
+   where a.id = p_aircraft
+     and a.status_ready_at is null
+     and exists (select 1 from maintenance_item m where m.aircraft_id = a.id and m.kind = 'annual' and m.last_done_date is not null)
+     and (a.enrollment_tach is not null or a.enrollment_hobbs is not null
+          or exists (select 1 from hours_reading h where h.aircraft_id = a.id));
+$$;
+
+--
+-- Name: stamp_status_ready_aircraft_trigger(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stamp_status_ready_aircraft_trigger() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  perform stamp_status_ready(new.id);
+  return null;
+end $$;
+
+--
+-- Name: stamp_status_ready_trigger(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stamp_status_ready_trigger() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  perform stamp_status_ready(new.aircraft_id);
+  return null;
+end $$;
+
+--
 -- Name: start_backup_run(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2655,6 +2697,57 @@ CREATE FUNCTION public.start_backup_run(p_schedule_id uuid, p_user_id uuid, p_ai
   insert into public.backup_run (schedule_id, user_id, aircraft_id, status)
   values (p_schedule_id, p_user_id, p_aircraft_id, 'running')
   returning id;
+$$;
+
+--
+-- Name: aircraft; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.aircraft (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    owner_id uuid NOT NULL,
+    tail_number text NOT NULL,
+    make text,
+    model text,
+    serial_number text,
+    year integer,
+    engine_serials text[] DEFAULT '{}'::text[] NOT NULL,
+    prop_serials text[] DEFAULT '{}'::text[] NOT NULL,
+    home_base text,
+    enrollment_date date DEFAULT CURRENT_DATE NOT NULL,
+    enrollment_hobbs numeric(10,1),
+    enrollment_tach numeric(10,1),
+    notes text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    is_demo boolean DEFAULT false NOT NULL,
+    enrollment_airframe numeric(10,1),
+    icao24 text,
+    adsb_enabled boolean DEFAULT false NOT NULL,
+    expected_hours_per_week numeric(4,1),
+    situation_override text,
+    status_ready_at timestamp with time zone,
+    identity_sources jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT aircraft_expected_hours_per_week_check CHECK (((expected_hours_per_week >= (0)::numeric) AND (expected_hours_per_week <= (60)::numeric))),
+    CONSTRAINT aircraft_situation_override_check CHECK ((situation_override = ANY (ARRAY['preparing_sale'::text, 'in_shop'::text])))
+);
+
+--
+-- Name: status_ready_estimate(public.aircraft); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.status_ready_estimate(a public.aircraft) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce(a.status_ready_at, (
+    select greatest(
+      (select min(m.created_at) from maintenance_item m where m.aircraft_id = a.id and m.kind = 'annual' and m.last_done_date is not null),
+      case when a.enrollment_tach is not null or a.enrollment_hobbs is not null then a.created_at
+           else (select min(h.created_at) from hours_reading h where h.aircraft_id = a.id) end)
+    where exists (select 1 from maintenance_item m where m.aircraft_id = a.id and m.kind = 'annual' and m.last_done_date is not null)
+      and (a.enrollment_tach is not null or a.enrollment_hobbs is not null
+           or exists (select 1 from hours_reading h where h.aircraft_id = a.id))));
 $$;
 
 --
@@ -3084,50 +3177,6 @@ CREATE TABLE public.ad_reference (
 );
 
 --
--- Name: aircraft; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.aircraft (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    owner_id uuid NOT NULL,
-    tail_number text NOT NULL,
-    make text,
-    model text,
-    serial_number text,
-    year integer,
-    engine_serials text[] DEFAULT '{}'::text[] NOT NULL,
-    prop_serials text[] DEFAULT '{}'::text[] NOT NULL,
-    home_base text,
-    enrollment_date date DEFAULT CURRENT_DATE NOT NULL,
-    enrollment_hobbs numeric(10,1),
-    enrollment_tach numeric(10,1),
-    notes text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    is_demo boolean DEFAULT false NOT NULL,
-    enrollment_airframe numeric(10,1),
-    icao24 text,
-    adsb_enabled boolean DEFAULT false NOT NULL,
-    expected_hours_per_week numeric(4,1),
-    situation_override text,
-    status_ready_at timestamp with time zone,
-    identity_sources jsonb DEFAULT '{}'::jsonb NOT NULL,
-    CONSTRAINT aircraft_expected_hours_per_week_check CHECK (((expected_hours_per_week >= (0)::numeric) AND (expected_hours_per_week <= (60)::numeric))),
-    CONSTRAINT aircraft_situation_override_check CHECK ((situation_override = ANY (ARRAY['preparing_sale'::text, 'in_shop'::text])))
-);
-
---
--- Name: growth_event; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.growth_event (
-    user_id uuid NOT NULL,
-    event text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT growth_event_event_check CHECK ((event = ANY (ARRAY['summary_shared'::text, 'summary_exported'::text])))
-);
-
---
 -- Name: profile; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3147,6 +3196,49 @@ CREATE TABLE public.profile (
     time_zone text,
     CONSTRAINT profile_heard_about_check CHECK ((heard_about = ANY (ARRAY['reddit'::text, 'facebook_group'::text, 'forum'::text, 'type_club'::text, 'search'::text, 'app_store'::text, 'friend_or_mechanic'::text, 'myflightbook'::text, 'other'::text, 'dismissed'::text]))),
     CONSTRAINT profile_time_zone_check CHECK (((length(time_zone) >= 1) AND (length(time_zone) <= 64)))
+);
+
+--
+-- Name: admin_owner_activation; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_owner_activation AS
+ SELECT id AS user_id,
+    created_at AS signed_up_at,
+    signup_source,
+    ( SELECT min(public.status_ready_estimate(a.*)) AS min
+           FROM public.aircraft a
+          WHERE ((a.owner_id = p.id) AND (NOT a.is_demo))) AS status_ready_at,
+    (EXISTS ( SELECT 1
+           FROM public.aircraft a
+          WHERE ((a.owner_id = p.id) AND (NOT a.is_demo) AND (a.status_ready_at IS NULL) AND (public.status_ready_estimate(a.*) IS NOT NULL)))) AS estimated
+   FROM public.profile p
+  WHERE (NOT is_admin);
+
+--
+-- Name: admin_activation_cohorts; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_activation_cohorts AS
+ SELECT (date_trunc('week'::text, signed_up_at))::date AS week,
+    (count(*))::integer AS signed_up,
+    (count(*) FILTER (WHERE (status_ready_at <= (signed_up_at + '01:00:00'::interval))))::integer AS ready_1h,
+    (count(*) FILTER (WHERE (status_ready_at <= (signed_up_at + '24:00:00'::interval))))::integer AS ready_24h,
+    (count(*) FILTER (WHERE (status_ready_at <= (signed_up_at + '7 days'::interval))))::integer AS ready_7d,
+    (count(*) FILTER (WHERE (status_ready_at IS NOT NULL)))::integer AS ready_ever,
+    (count(*) FILTER (WHERE estimated))::integer AS estimated
+   FROM public.admin_owner_activation
+  GROUP BY ((date_trunc('week'::text, signed_up_at))::date);
+
+--
+-- Name: growth_event; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.growth_event (
+    user_id uuid NOT NULL,
+    event text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT growth_event_event_check CHECK ((event = ANY (ARRAY['summary_shared'::text, 'summary_exported'::text])))
 );
 
 --
@@ -3170,6 +3262,106 @@ CREATE VIEW public.admin_growth_funnel AS
     ( SELECT count(*) AS count
            FROM public.profile p
           WHERE public.owner_status_ready(p.id)) AS status_ready;
+
+--
+-- Name: record_room; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.record_room (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    aircraft_id uuid NOT NULL,
+    created_by uuid NOT NULL,
+    label text NOT NULL,
+    token_hash text NOT NULL,
+    token_enc text NOT NULL,
+    include_summary boolean DEFAULT true NOT NULL,
+    logbook_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    include_scans boolean DEFAULT true NOT NULL,
+    document_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    audience text DEFAULT 'other'::text NOT NULL,
+    cover text DEFAULT 'map'::text NOT NULL,
+    map_window text DEFAULT 'whole_life'::text NOT NULL,
+    include_dossier boolean DEFAULT false NOT NULL,
+    include_squawks boolean DEFAULT false NOT NULL,
+    include_reporters boolean DEFAULT false NOT NULL,
+    include_gaps_note boolean DEFAULT true NOT NULL,
+    CONSTRAINT record_room_audience_check CHECK ((audience = ANY (ARRAY['ia'::text, 'buyer'::text, 'insurer'::text, 'other'::text]))),
+    CONSTRAINT record_room_check CHECK ((expires_at <= (created_at + '181 days'::interval))),
+    CONSTRAINT record_room_cover_check CHECK ((cover = ANY (ARRAY['map'::text, 'summary'::text]))),
+    CONSTRAINT record_room_label_check CHECK (((length(label) >= 1) AND (length(label) <= 80))),
+    CONSTRAINT record_room_map_window_check CHECK ((map_window = ANY (ARRAY['whole_life'::text, 'line_ahead'::text, 'last_5_years'::text])))
+);
+
+--
+-- Name: record_room_view; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.record_room_view (
+    id bigint NOT NULL,
+    room_id uuid NOT NULL,
+    path text NOT NULL,
+    ip_hash text,
+    user_agent text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    session_key text,
+    section text
+);
+
+--
+-- Name: admin_room_funnel; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_room_funnel AS
+ SELECT (( SELECT count(*) AS count
+           FROM public.record_room))::integer AS rooms_created,
+    (( SELECT count(*) AS count
+           FROM public.record_room
+          WHERE (record_room.created_at > (now() - '30 days'::interval))))::integer AS rooms_created_30d,
+    (( SELECT count(DISTINCT record_room_view.room_id) AS count
+           FROM public.record_room_view))::integer AS rooms_viewed,
+    (( SELECT count(DISTINCT record_room_view.room_id) AS count
+           FROM public.record_room_view
+          WHERE (record_room_view.created_at > (now() - '30 days'::interval))))::integer AS rooms_viewed_30d,
+    (( SELECT count(DISTINCT COALESCE(record_room_view.session_key, record_room_view.ip_hash, (record_room_view.id)::text)) AS count
+           FROM public.record_room_view
+          WHERE (record_room_view.created_at > (now() - '30 days'::interval))))::integer AS room_visitors_30d,
+    (( SELECT count(*) AS count
+           FROM public.profile
+          WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) ~~ 'record-room%'::text))))::integer AS room_signups,
+    (( SELECT count(*) AS count
+           FROM public.profile
+          WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) ~~ 'record-room%'::text) AND (profile.created_at > (now() - '30 days'::interval)))))::integer AS room_signups_30d,
+    (( SELECT count(*) AS count
+           FROM public.profile
+          WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) = 'mechanic-link'::text))))::integer AS mechanic_link_signups;
+
+--
+-- Name: admin_signups_by_landing; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_signups_by_landing AS
+ SELECT COALESCE(
+        CASE
+            WHEN (((signup_source ->> 'landing'::text) IS NULL) OR ((signup_source ->> 'landing'::text) = ''::text)) THEN NULL::text
+            WHEN ((signup_source ->> 'landing'::text) = '/'::text) THEN '/'::text
+            WHEN ((signup_source ->> 'landing'::text) ~ '^/[^/]+/.'::text) THEN (('/'::text || split_part((signup_source ->> 'landing'::text), '/'::text, 2)) || '/*'::text)
+            ELSE ('/'::text || split_part((signup_source ->> 'landing'::text), '/'::text, 2))
+        END, 'unknown'::text) AS landing,
+    (count(*))::integer AS signed_up,
+    (count(*) FILTER (WHERE (status_ready_at <= (signed_up_at + '24:00:00'::interval))))::integer AS ready_24h,
+    (count(*) FILTER (WHERE (status_ready_at IS NOT NULL)))::integer AS ready_ever,
+    (count(*) FILTER (WHERE (signed_up_at > (now() - '7 days'::interval))))::integer AS last_7d
+   FROM public.admin_owner_activation
+  GROUP BY COALESCE(
+        CASE
+            WHEN (((signup_source ->> 'landing'::text) IS NULL) OR ((signup_source ->> 'landing'::text) = ''::text)) THEN NULL::text
+            WHEN ((signup_source ->> 'landing'::text) = '/'::text) THEN '/'::text
+            WHEN ((signup_source ->> 'landing'::text) ~ '^/[^/]+/.'::text) THEN (('/'::text || split_part((signup_source ->> 'landing'::text), '/'::text, 2)) || '/*'::text)
+            ELSE ('/'::text || split_part((signup_source ->> 'landing'::text), '/'::text, 2))
+        END, 'unknown'::text);
 
 --
 -- Name: admin_signups_by_source; Type: VIEW; Schema: public; Owner: -
@@ -4016,53 +4208,6 @@ CREATE TABLE public.planned_visit_item (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT planned_visit_item_item_key_check CHECK ((item_key ~ '^(mx|ad|squawk):[0-9a-f-]{36}$'::text))
-);
-
---
--- Name: record_room; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.record_room (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    aircraft_id uuid NOT NULL,
-    created_by uuid NOT NULL,
-    label text NOT NULL,
-    token_hash text NOT NULL,
-    token_enc text NOT NULL,
-    include_summary boolean DEFAULT true NOT NULL,
-    logbook_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
-    include_scans boolean DEFAULT true NOT NULL,
-    document_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
-    expires_at timestamp with time zone NOT NULL,
-    revoked_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    audience text DEFAULT 'other'::text NOT NULL,
-    cover text DEFAULT 'map'::text NOT NULL,
-    map_window text DEFAULT 'whole_life'::text NOT NULL,
-    include_dossier boolean DEFAULT false NOT NULL,
-    include_squawks boolean DEFAULT false NOT NULL,
-    include_reporters boolean DEFAULT false NOT NULL,
-    include_gaps_note boolean DEFAULT true NOT NULL,
-    CONSTRAINT record_room_audience_check CHECK ((audience = ANY (ARRAY['ia'::text, 'buyer'::text, 'insurer'::text, 'other'::text]))),
-    CONSTRAINT record_room_check CHECK ((expires_at <= (created_at + '181 days'::interval))),
-    CONSTRAINT record_room_cover_check CHECK ((cover = ANY (ARRAY['map'::text, 'summary'::text]))),
-    CONSTRAINT record_room_label_check CHECK (((length(label) >= 1) AND (length(label) <= 80))),
-    CONSTRAINT record_room_map_window_check CHECK ((map_window = ANY (ARRAY['whole_life'::text, 'line_ahead'::text, 'last_5_years'::text])))
-);
-
---
--- Name: record_room_view; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.record_room_view (
-    id bigint NOT NULL,
-    room_id uuid NOT NULL,
-    path text NOT NULL,
-    ip_hash text,
-    user_agent text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    session_key text,
-    section text
 );
 
 --
@@ -5815,6 +5960,12 @@ CREATE TRIGGER ad_reference_updated_at BEFORE UPDATE ON public.ad_reference FOR 
 CREATE TRIGGER adsb_flight_updated_at BEFORE UPDATE ON public.adsb_flight FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 --
+-- Name: aircraft aircraft_enrollment_stamps_status_ready; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_enrollment_stamps_status_ready AFTER UPDATE OF enrollment_tach, enrollment_hobbs ON public.aircraft FOR EACH ROW WHEN (((new.status_ready_at IS NULL) AND ((new.enrollment_tach IS NOT NULL) OR (new.enrollment_hobbs IS NOT NULL)))) EXECUTE FUNCTION public.stamp_status_ready_aircraft_trigger();
+
+--
 -- Name: aircraft_expense aircraft_expense_updated; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6041,6 +6192,12 @@ CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, log_
 --
 
 CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, source_page_id ON public.weight_balance FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('source_page_id', 'page');
+
+--
+-- Name: hours_reading hours_reading_stamps_status_ready; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hours_reading_stamps_status_ready AFTER INSERT ON public.hours_reading FOR EACH ROW EXECUTE FUNCTION public.stamp_status_ready_trigger();
 
 --
 -- Name: hours_reading hours_reading_updated_at; Type: TRIGGER; Schema: public; Owner: -
@@ -6413,6 +6570,12 @@ CREATE TRIGGER logbook_gap_updated_at BEFORE UPDATE ON public.logbook_gap FOR EA
 --
 
 CREATE TRIGGER logbook_updated_at BEFORE UPDATE ON public.logbook FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+--
+-- Name: maintenance_item maintenance_item_stamps_status_ready; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER maintenance_item_stamps_status_ready AFTER INSERT OR UPDATE OF last_done_date, kind ON public.maintenance_item FOR EACH ROW WHEN (((new.kind = 'annual'::text) AND (new.last_done_date IS NOT NULL))) EXECUTE FUNCTION public.stamp_status_ready_trigger();
 
 --
 -- Name: maintenance_item maintenance_item_updated_at; Type: TRIGGER; Schema: public; Owner: -
@@ -9640,11 +9803,47 @@ REVOKE ALL ON FUNCTION public.stamp_mfb_synced(p_user_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.stamp_mfb_synced(p_user_id uuid) TO service_role;
 
 --
+-- Name: FUNCTION stamp_status_ready(p_aircraft uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stamp_status_ready(p_aircraft uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.stamp_status_ready(p_aircraft uuid) TO service_role;
+
+--
+-- Name: FUNCTION stamp_status_ready_aircraft_trigger(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stamp_status_ready_aircraft_trigger() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.stamp_status_ready_aircraft_trigger() TO service_role;
+
+--
+-- Name: FUNCTION stamp_status_ready_trigger(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stamp_status_ready_trigger() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.stamp_status_ready_trigger() TO service_role;
+
+--
 -- Name: FUNCTION start_backup_run(p_schedule_id uuid, p_user_id uuid, p_aircraft_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.start_backup_run(p_schedule_id uuid, p_user_id uuid, p_aircraft_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.start_backup_run(p_schedule_id uuid, p_user_id uuid, p_aircraft_id uuid) TO service_role;
+
+--
+-- Name: TABLE aircraft; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.aircraft TO anon;
+GRANT ALL ON TABLE public.aircraft TO authenticated;
+GRANT ALL ON TABLE public.aircraft TO service_role;
+
+--
+-- Name: FUNCTION status_ready_estimate(a public.aircraft); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.status_ready_estimate(a public.aircraft) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.status_ready_estimate(a public.aircraft) TO service_role;
 
 --
 -- Name: FUNCTION storage_object_aircraft(object_name text); Type: ACL; Schema: public; Owner: -
@@ -9800,20 +9999,6 @@ GRANT ALL ON TABLE public.ad_reference TO service_role;
 GRANT SELECT ON TABLE public.ad_reference TO authenticated;
 
 --
--- Name: TABLE aircraft; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.aircraft TO anon;
-GRANT ALL ON TABLE public.aircraft TO authenticated;
-GRANT ALL ON TABLE public.aircraft TO service_role;
-
---
--- Name: TABLE growth_event; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.growth_event TO service_role;
-
---
 -- Name: TABLE profile; Type: ACL; Schema: public; Owner: -
 --
 
@@ -9858,10 +10043,54 @@ GRANT UPDATE(heard_about) ON TABLE public.profile TO authenticated;
 GRANT UPDATE(time_zone) ON TABLE public.profile TO authenticated;
 
 --
+-- Name: TABLE admin_owner_activation; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_owner_activation TO service_role;
+
+--
+-- Name: TABLE admin_activation_cohorts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_activation_cohorts TO service_role;
+
+--
+-- Name: TABLE growth_event; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.growth_event TO service_role;
+
+--
 -- Name: TABLE admin_growth_funnel; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT ALL ON TABLE public.admin_growth_funnel TO service_role;
+
+--
+-- Name: TABLE record_room; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.record_room TO service_role;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.record_room TO authenticated;
+
+--
+-- Name: TABLE record_room_view; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.record_room_view TO service_role;
+GRANT SELECT ON TABLE public.record_room_view TO authenticated;
+
+--
+-- Name: TABLE admin_room_funnel; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_room_funnel TO service_role;
+
+--
+-- Name: TABLE admin_signups_by_landing; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_signups_by_landing TO service_role;
 
 --
 -- Name: TABLE admin_signups_by_source; Type: ACL; Schema: public; Owner: -
@@ -10410,20 +10639,6 @@ GRANT ALL ON TABLE public.planned_visit TO service_role;
 GRANT ALL ON TABLE public.planned_visit_item TO anon;
 GRANT ALL ON TABLE public.planned_visit_item TO authenticated;
 GRANT ALL ON TABLE public.planned_visit_item TO service_role;
-
---
--- Name: TABLE record_room; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.record_room TO service_role;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.record_room TO authenticated;
-
---
--- Name: TABLE record_room_view; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.record_room_view TO service_role;
-GRANT SELECT ON TABLE public.record_room_view TO authenticated;
 
 --
 -- Name: TABLE record_room_opens; Type: ACL; Schema: public; Owner: -
