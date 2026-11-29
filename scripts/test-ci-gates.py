@@ -123,6 +123,16 @@ class ReleaseBuildGates(unittest.TestCase):
         self.assertIn("scripts/verify-release.py app/build/outputs/bundle/release/app-release.aab", job)
         self.assertIn("CN=MyTailLog CI throwaway", job)
 
+    def test_ios_root_flows_run_the_real_app_against_a_debug_only_stub(self):
+        flows = (ROOT / "apps/ios/MyTailLogUITests/RootFlowUITests.swift").read_text(encoding="utf-8")
+        self.assertIn('launchEnvironment["MTL_UI_TEST_ROOT"]', flows)
+        backend = (ROOT / "apps/ios/MyTailLog/App/HermeticBackend.swift").read_text(encoding="utf-8")
+        self.assertTrue(backend.startswith("#if DEBUG") and backend.rstrip().endswith("#endif"), "Release never compiles the stub")
+        app = (ROOT / "apps/ios/MyTailLog/App/MyTailLogApp.swift").read_text(encoding="utf-8")
+        self.assertLess(app.index("HermeticRoot.install"), app.index("SessionStore.shared"), "install before the Keychain is read")
+        core = (ROOT / "apps/core/framework/src/iosMain/kotlin/com/mytaillog/core/OfflineCore.kt").read_text(encoding="utf-8")
+        self.assertIn("createStubbedHttpClient(protocolClasses)", core, "the core's sync session uses the same stub")
+
     def test_apple_job_uses_the_release_xcode_an_ipad_and_archives_unsigned(self):
         job = jobs("ci.yml")["apple"]
         self.assertIn("apps/ios/scripts/xcode-version.sh --select", job)
