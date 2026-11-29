@@ -7,6 +7,8 @@ import { todayIn } from "@/lib/mapModel";
 import { failMessage, type WriteCtx } from "@/lib/writes/entries";
 import * as maintenance from "@/lib/writes/maintenance";
 import * as visits from "@/lib/writes/visits";
+import * as aircraftWrites from "@/lib/writes/aircraft";
+import { parseOverride } from "@/lib/v2/situation";
 import { createLink } from "@/lib/mechanicLink";
 import type { Meter } from "@/lib/hobbsTach";
 import type { VisitStatus } from "@/lib/database.types";
@@ -126,4 +128,17 @@ export async function sendVisit(aircraftId: string, visitId: string, _prev: Visi
   });
   if ("error" in r) return { error: r.error };
   return { url: r.url, mailto: r.mailto, expiresAt: r.expiresAt };
+}
+
+// --- Situation overrides (W-STATUS-02, 14 D4): the board-head More menu, owner only ---------------
+
+/** "It's in the shop" / "I'm selling {tail}" / "Not any more": sets or clears aircraft.situation_override. */
+export async function setSituationOverride(aircraftId: string, form: FormData) {
+  const { supabase, user, ctx } = await session(aircraftId);
+  if (!user) redirect(statusHref(aircraftId));
+  const situation = parseOverride(form.get("situation"));
+  if (situation === undefined) redirect(statusHref(aircraftId, "?err=Unknown%20situation."));
+  const r = await aircraftWrites.setSituation(supabase, ctx, { situation });
+  revalidatePath(statusHref(aircraftId));
+  redirect(statusHref(aircraftId, r.status === "ok" ? "" : `?err=${encodeURIComponent(failMessage(r))}`));
 }

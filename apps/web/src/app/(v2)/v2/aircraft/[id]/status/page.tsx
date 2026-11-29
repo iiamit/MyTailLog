@@ -17,6 +17,8 @@ import { Notice } from "@/ui/Form";
 import { pagesIn, usesSetupLayout, whatWeKnow } from "@/lib/v2/setupStatus";
 import { moveVisitTo, seedStandardFromStatus, setVisitStatus } from "./actions";
 import { VisitPanel, type VisitContext } from "./VisitPanel";
+import { SituationLeaf, SituationMenu } from "./Situation";
+import { situationMenu, situationPanel } from "@/lib/v2/situation";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -24,7 +26,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 /**
- * W-STATUS-01 What's due (and the W-STATUS-02 situations, which share its anatomy until their panels land). A new
+ * W-STATUS-01 What's due, and the W-STATUS-02 situations: the same anatomy with the situation's right leaf
+ * (Situation.tsx) and the owner's More menu for "in the shop" and "selling" (14 D4). A new
  * aircraft with nothing confirmed yet gets W-SETUP-02's layout: the same verdict, line and table, with "What we know"
  * and the routes into the logbooks on the right (lib/v2/setupStatus).
  */
@@ -95,6 +98,13 @@ export default async function StatusPage({
         <Button variant="on-board" href={`${a}/hours?panel=reading`}>
           Log a flight
         </Button>
+      )}
+      {context.isOwner && (
+        <SituationMenu
+          aircraftId={id}
+          override={loaded.input.aircraft.situation_override ?? null}
+          items={situationMenu(loaded.input.aircraft.situation_override ?? null, snap.situation, context.reg)}
+        />
       )}
     </>
   );
@@ -264,7 +274,16 @@ export default async function StatusPage({
         head={verdict}
         caps={caps}
         selectedCap={open ? visitParam(open) : null}
-        right={open ? <VisitPanel visit={open} c={vc} panel={sp.panel} booked={sp.booked === "1"} err={sp.err} /> : setupNext || undefined}
+        right={
+          open ? (
+            <VisitPanel visit={open} c={vc} panel={sp.panel} booked={sp.booked === "1"} err={sp.err} />
+          ) : (
+            setupNext ||
+            (situationPanel(snap.situation) ? (
+              <SituationLeaf s={{ snap, input: loaded.input }} a={a} aircraftId={id} canEdit={context.canEdit} isOwner={context.isOwner} />
+            ) : undefined)
+          )
+        }
         rowNotes={visitRowNotes(snap.visits.planned)}
         foot={
           <>
