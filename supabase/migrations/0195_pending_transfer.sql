@@ -18,6 +18,7 @@
 --   * Only the signed-in account whose email is the buyer's email can claim.
 --   * If the aircraft changed hands after the link was made, the claim fails.
 --   * The owner can cancel while it is pending.
+--   * At most 20 links a day per aircraft and 5 a day per owner (each link sends an email).
 --   * Only sha256(token) is stored; the token is made by the app and mailed to
 --     the buyer, never shown to the owner and never stored.
 --
@@ -87,6 +88,10 @@ begin
   -- The same creation cap as record rooms and calendar links (09 §4.14): 20 a day per aircraft.
   if (select count(*) from pending_transfer where aircraft_id = p_aircraft and created_at > now() - interval '1 day') >= 20 then
     raise exception 'That''s 20 transfer links today for this aircraft. Try again tomorrow.' using errcode = 'PT429';
+  end if;
+  -- And 5 a day per owner across every aircraft, so one account can't send the buyer email to many addresses.
+  if (select count(*) from pending_transfer where from_owner = auth.uid() and created_at > now() - interval '1 day') >= 5 then
+    raise exception 'That''s 5 transfer links today. Try again tomorrow.' using errcode = 'PT429';
   end if;
   insert into pending_transfer (aircraft_id, from_owner, buyer_email, token_hash, keep_access_as)
     values (p_aircraft, auth.uid(), v_email, p_token_hash, p_keep_access) returning * into made;

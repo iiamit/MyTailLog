@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  cancelPendingTransfer, claimPendingTransfer, claimPreview, createPendingTransfer, hashTransferToken, isTransferToken, maskEmail,
-  newTransferToken, transferEmail, transferOrLeavePending,
+  cancelPendingTransfer, claimPendingTransfer, claimPreview, createPendingTransfer, emailTail, hashTransferToken, isTransferToken, maskEmail,
+  newTransferToken, transferEmail, transferOrLeavePending, wantsPendingFallback,
 } from "../src/lib/pendingTransfer";
 
 // Owner decision 3 (0195): a buyer with no account gets a pending transfer they claim after signing up. These cover
@@ -161,4 +161,31 @@ test("the buyer's email names the aircraft, the address to use and the date, and
   assert.ok(m.html.includes("b@example.test") && m.html.includes("Dec 13, 2026"));
   assert.ok(m.text.includes("https://mytaillog.com/transfer/abc"));
   assert.equal(maskEmail("jane@example.com"), "j•••@example.com");
+});
+
+test("the email's subject and heading carry only a registration-shaped tail, whatever the owner typed", () => {
+  assert.equal(emailTail("n734dm"), "N734DM");
+  assert.equal(emailTail("C-GABC"), "C-GABC");
+  assert.equal(emailTail("FREE CASH click http://x.example"), "FREECASHCL");
+  assert.equal(emailTail("<>!!"), "an aircraft");
+  const m = transferEmail({ tail: "Win $$$ now: visit evil.example", fromEmail: null, buyerEmail: "b@example.test", url: "https://mytaillog.com/transfer/abc", expiresAt: "2026-12-13T00:00:00Z" });
+  assert.equal(m.subject, "WINNOWVISI is being transferred to you on MyTailLog");
+  assert.ok(!m.html.includes("evil.example") && !m.text.includes("evil.example"));
+  assert.equal(transferEmail({ tail: "!!", fromEmail: null, buyerEmail: "b@example.test", url: "u", expiresAt: "2026-12-13T00:00:00Z" }).subject,
+    "An aircraft is being transferred to you on MyTailLog");
+});
+
+test("the per-owner daily cap reaches the owner as 429", async () => {
+  sent.length = 0;
+  const { db } = fakeDb({ rpc: () => ({ error: { message: "That's 5 transfer links today. Try again tomorrow." } }) });
+  const r = await createPendingTransfer(db, OWNER, AC, { newOwnerEmail: "b@example.test", keepAccessAs: "none" }, send);
+  assert.equal("error" in r && r.status, 429);
+  assert.equal(sent.length, 0);
+});
+
+test("the direct transfer route leaves a pending transfer only when the client opts in", () => {
+  assert.equal(wantsPendingFallback({ newOwnerEmail: "b@example.test", keepAccessAs: "none", ifNoAccount: "pending" }), true);
+  assert.equal(wantsPendingFallback({ newOwnerEmail: "b@example.test", keepAccessAs: "none" }), false);
+  assert.equal(wantsPendingFallback({ ifNoAccount: true }), false);
+  assert.equal(wantsPendingFallback(null), false);
 });

@@ -3,7 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ShareRole } from "@/lib/database.types";
-import { addShare, removeShare, transferAircraft, deleteAircraft } from "./actions";
+import type { PendingView } from "@/lib/pendingTransfer";
+import { addShare, cancelTransfer, removeShare, transferAircraft, deleteAircraft } from "./actions";
+
+const fmtDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 export type ShareRow = { id: string; email: string; role: ShareRole };
 
@@ -26,11 +30,14 @@ export function ShareClient({
   tail,
   shares,
   ownerEmail,
+  pendingTransfer = null,
 }: {
   aircraftId: string;
   tail: string;
   shares: ShareRow[];
   ownerEmail: string;
+  /** A transfer waiting for a buyer with no account yet (0195). */
+  pendingTransfer?: PendingView | null;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState<ShareRow[]>(shares);
@@ -94,6 +101,7 @@ export function ShareClient({
   const [transferEmail, setTransferEmail] = useState("");
   const [transferring, setTransferring] = useState(false);
   const [transferErr, setTransferErr] = useState<string | null>(null);
+  const [transferNote, setTransferNote] = useState<string | null>(null);
   async function transfer(e: React.FormEvent) {
     e.preventDefault();
     if (
@@ -108,6 +116,14 @@ export function ShareClient({
     setTransferring(false);
     if (res.error) {
       setTransferErr(res.error);
+      return;
+    }
+    if (res.pending) {
+      setTransferNote(res.pending.emailSent
+        ? `${transferEmail.trim()} has no MyTailLog account yet. We emailed them a link to accept ${tail} after signing up. It stays yours until they do, and you can cancel it below.`
+        : `${transferEmail.trim()} has no MyTailLog account yet. The transfer is waiting for them, but the email didn't send. Cancel it below and try again.`);
+      setTransferEmail("");
+      router.refresh();
       return;
     }
     router.push("/dashboard");
@@ -193,8 +209,9 @@ export function ShareClient({
         <section className="panel flex flex-col gap-2.5 p-[18px]">
           <h2 className="text-[13.5px] font-semibold text-ink">Transfer at sale</h2>
           <p className="text-xs leading-relaxed text-dim">
-            Hands {tail} and all its records to another MyTailLog user in one step. They must
-            already have an account. This can&apos;t be undone by you afterward.
+            Hands {tail} and all its records to another MyTailLog user in one step. If they have no
+            account yet, they get an emailed link to accept it after signing up. This can&apos;t be undone
+            by you afterward.
           </p>
           <form onSubmit={transfer} className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -214,6 +231,28 @@ export function ShareClient({
             </button>
           </form>
           {transferErr && <p className="text-sm text-annun-red">{transferErr}</p>}
+          {transferNote && <p role="status" className="text-sm text-ink">{transferNote}</p>}
+          {pendingTransfer && (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-ink">
+              <span>
+                Waiting for {pendingTransfer.buyer_email} to accept {tail}, until {fmtDate(pendingTransfer.expires_at)}.
+              </span>
+              <button
+                type="button"
+                disabled={transferring}
+                onClick={async () => {
+                  setTransferring(true);
+                  const res = await cancelTransfer(aircraftId);
+                  setTransferring(false);
+                  if (res.error) setTransferErr(res.error);
+                  else { setTransferNote(null); router.refresh(); }
+                }}
+                className="min-h-11 rounded-md border border-line2 px-3 py-1.5 text-[13px] text-ink hover:border-accent disabled:opacity-60"
+              >
+                Cancel transfer
+              </button>
+            </div>
+          )}
         </section>
 
         <section

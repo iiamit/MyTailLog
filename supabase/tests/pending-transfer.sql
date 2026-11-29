@@ -198,6 +198,23 @@ do $$ begin
     'the unconfirmed account did not get N195PU';
 end $$;
 set local role authenticated;
+-- 5 links a day per owner across all aircraft: the seller made 01 and 07 today; with three more closed ones today,
+-- a sixth on a new aircraft is refused.
+reset role;
+insert into aircraft(id,owner_id,tail_number) values
+ ('01950000-0000-4000-b000-000000000003','01950000-0000-4000-a000-00000000000a','N195PV');
+insert into pending_transfer(aircraft_id,from_owner,buyer_email,token_hash,status,closed_at)
+select '01950000-0000-4000-b000-000000000003','01950000-0000-4000-a000-00000000000a','x'||g||'@example.test',
+       repeat(to_hex(160+g),32),'cancelled',now()
+  from generate_series(1,3) g;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"01950000-0000-4000-a000-00000000000a","email":"pt-seller@example.test"}';
+do $$ begin
+  perform create_pending_transfer('01950000-0000-4000-b000-000000000003','pt-other@example.test',repeat('09',32),'none');
+  raise exception 'a sixth transfer link in a day was accepted';
+exception when others then
+  if sqlerrm not like '%5 transfer links today%' then raise; end if;
+end $$;
 -- Anonymous callers cannot reach the functions at all.
 reset role;
 set local role anon;

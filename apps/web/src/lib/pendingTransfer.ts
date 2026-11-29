@@ -37,11 +37,21 @@ export function maskEmail(email: string): string {
   return `${local.slice(0, 1)}•••@${domain}`;
 }
 
+/**
+ * The tail as it may appear in an email to an address the owner typed. aircraft.tail_number is free text, so it is
+ * cut to registration characters (letters, digits, hyphen) and 10 of them; anything else reads "an aircraft".
+ */
+export function emailTail(tail: string | null | undefined): string {
+  const t = (tail ?? "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 10);
+  return /[A-Za-z0-9]/.test(t) ? t.toUpperCase() : "an aircraft";
+}
+
 /** The buyer's email: the claim link, what happens, and that the aircraft stays the owner's until they claim it. */
 export function transferEmail(opts: { tail: string; fromEmail: string | null; buyerEmail: string; url: string; expiresAt: string }) {
+  opts = { ...opts, tail: emailTail(opts.tail) };
   const from = opts.fromEmail || "The owner";
   const until = fmtDate(opts.expiresAt);
-  const subject = `${opts.tail} is being transferred to you on MyTailLog`;
+  const subject = `${opts.tail.charAt(0).toUpperCase()}${opts.tail.slice(1)} is being transferred to you on MyTailLog`;
   const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f4f1;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#15171b;">
     <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #d9dad5;border-collapse:collapse;">
       <tr><td style="background:#17191e;padding:18px 28px;color:#f2f1ec;font-size:18px;font-weight:600;">MyTailLog</td></tr>
@@ -91,7 +101,7 @@ export async function createPendingTransfer(
     if (/already pending/i.test(msg)) return fail(409, "pending_exists", "A transfer of this aircraft is already pending. Cancel it first.");
     if (/only the owner/i.test(msg)) return fail(403, "owner_only", "Only the owner can do this.");
     if (/already own/i.test(msg)) return fail(400, "invalid", "You already own this aircraft.");
-    if (/20 transfer links/i.test(msg)) return fail(429, "rate_limited", msg);
+    if (/transfer links today/i.test(msg)) return fail(429, "rate_limited", msg);
     return fail(500, "failed", msg || "The transfer wasn't saved.");
   }
   const emailSent = await send({
@@ -176,4 +186,13 @@ export async function transferOrLeavePending(
   const moved = await transferOwnedAircraft(db, service, user, aircraftId, body);
   if ("error" in moved && moved.code === "no_account") return createPendingTransfer(db, user, aircraftId, body, send);
   return moved;
+}
+
+/**
+ * POST /api/aircraft/{id}/transfer keeps its 09 §4.13 contract (404 no_account for an email with no account) unless
+ * the client opts in with `ifNoAccount: "pending"`, which leaves a pending transfer instead, so native clients can
+ * use one call.
+ */
+export function wantsPendingFallback(body: unknown): boolean {
+  return typeof body === "object" && body !== null && (body as { ifNoAccount?: unknown }).ifNoAccount === "pending";
 }
