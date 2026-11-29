@@ -127,3 +127,23 @@ export async function transferOwnedAircraft(
   }
   return { ok: true, revokedRooms, revokedLinks, partial };
 }
+
+/** A native request's JSON body, or null. JSON only: a cross-site form can't send it without a CORS preflight (the cookie fallback). */
+export async function jsonBody(req: Request): Promise<unknown> {
+  if (!req.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return null;
+  return req.json().catch(() => null);
+}
+
+type LifecycleUser = { id: string; email?: string | null };
+
+/** The DELETE and transfer routes: 401 without a session, then the owner-only call on the JSON body. */
+export async function lifecycleResponse<T extends object>(
+  req: Request,
+  user: LifecycleUser | null,
+  run: (user: LifecycleUser, body: unknown) => Promise<T | LifecycleFailure>,
+): Promise<Response> {
+  if (!user) return Response.json({ error: "Not signed in.", code: "unauthorized" }, { status: 401 });
+  const r = await run(user, await jsonBody(req));
+  if ("error" in r) return Response.json({ error: r.error, code: r.code }, { status: r.status });
+  return Response.json(r);
+}

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deleteOwnedAircraft, parseTransfer, transferOwnedAircraft } from "../src/lib/aircraftLifecycle";
+import { deleteOwnedAircraft, lifecycleResponse, parseTransfer, transferOwnedAircraft } from "../src/lib/aircraftLifecycle";
+import { revokeLink } from "../src/lib/mechanicLink";
 
 // DAT-07: DELETE /api/aircraft/{id} and POST /api/aircraft/{id}/transfer (09 §4.13) share these.
 const AC = "10000000-0000-4000-8000-000000000001";
@@ -124,4 +125,57 @@ test("owner transfer: a failed clean-up is reported as partial, never undone", a
   const { db } = fakeDb("owner");
   const r = await transferOwnedAircraft(db, () => { throw new Error("no service key"); }, userOf("owner"), AC, { newOwnerEmail: "new@example.test", keepAccessAs: "none" });
   assert.deepEqual(r, { ok: true, revokedRooms: 0, revokedLinks: 0, partial: true });
+});
+
+// The route layer shared by DELETE /api/aircraft/{id} and POST /api/aircraft/{id}/transfer.
+const req = (body: string, type = "application/json") =>
+  new Request(`https://mytaillog.test/api/aircraft/${AC}`, { method: "POST", headers: { "content-type": type }, body });
+
+test("route: no session is 401 and nothing runs", async () => {
+  let ran = false;
+  const res = await lifecycleResponse(req('{"confirmTail":"N734DM"}'), null, async () => ((ran = true), { ok: true as const }));
+  assert.equal(res.status, 401);
+  assert.deepEqual(await res.json(), { error: "Not signed in.", code: "unauthorized" });
+  assert.equal(ran, false);
+});
+
+test("route: a body that isn't JSON (or isn't parseable) is refused 400 and nothing is removed or moved", async () => {
+  for (const r of [req('{"confirmTail":"N734DM"}', "text/plain"), req("confirmTail=N734DM", "application/x-www-form-urlencoded"), req("{not json")]) {
+    const { db, log, rpcs } = fakeDb("owner");
+    const { storage: s, removed } = storage();
+    const del = await lifecycleResponse(r.clone(), userOf("owner"), (u, body) => deleteOwnedAircraft(db, u.id, AC, body, s));
+    assert.equal(del.status, 400);
+    assert.equal((await del.json()).code, "confirm_mismatch");
+    const moved = await lifecycleResponse(r, userOf("owner"), (u, body) => transferOwnedAircraft(db, () => db, u, AC, body));
+    assert.equal(moved.status, 400);
+    assert.ok(!log.includes("delete aircraft"));
+    assert.deepEqual(rpcs, []);
+    assert.deepEqual(removed, []);
+  }
+});
+
+test("route: an owner's JSON delete returns 200 { ok }, an editor's 403", async () => {
+  const owner = fakeDb("owner");
+  const ok = await lifecycleResponse(req('{"confirmTail":"N734DM"}'), userOf("owner"), (u, body) => deleteOwnedAircraft(owner.db, u.id, AC, body, storage().storage));
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { ok: true });
+  const editor = fakeDb("editor");
+  const no = await lifecycleResponse(req('{"confirmTail":"N734DM"}'), userOf("editor"), (u, body) => deleteOwnedAircraft(editor.db, u.id, AC, body, storage().storage));
+  assert.equal(no.status, 403);
+  assert.equal((await no.json()).code, "owner_only");
+});
+
+// PATCH /api/aircraft/{id}/mechanic-links/{linkId} (0133's revoke_mechanic_link).
+const LINK = "20000000-0000-4000-8000-000000000001";
+const linkDb = (answer: { data: unknown; error: { code?: string; message: string } | null }) =>
+  ({ rpc: async () => answer }) as unknown as Parameters<typeof revokeLink>[0];
+
+test("link revoke: edit access lost before the RPC is 403 viewer_read_only, not a retryable 500", async () => {
+  assert.deepEqual(await revokeLink(linkDb({ data: null, error: { code: "42501", message: "You don't have edit access" } }), AC, LINK),
+    { error: "You don't have edit access to this aircraft.", code: "viewer_read_only", status: 403 });
+  assert.equal(((await revokeLink(linkDb({ data: null, error: { code: "XX000", message: "boom" } }), AC, LINK)) as { status: number }).status, 500);
+  assert.equal(((await revokeLink(linkDb({ data: null, error: null }), AC, LINK)) as { status: number }).status, 404);
+  assert.equal(((await revokeLink(linkDb({ data: null, error: null }), AC, "nope")) as { status: number }).status, 404);
+  assert.deepEqual(await revokeLink(linkDb({ data: { id: LINK, revokedAt: "2026-11-28T00:00:00Z", alreadyRevoked: true }, error: null }), AC, LINK),
+    { id: LINK, revokedAt: "2026-11-28T00:00:00Z", alreadyRevoked: true });
 });
