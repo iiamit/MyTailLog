@@ -96,15 +96,9 @@ export async function revokeMechanicLink(aircraftId: string, linkId: string): Pr
   if (!user) return { error: "Not signed in." };
   const { data: canEdit } = await supabase.rpc("can_edit_aircraft", { target_aircraft: aircraftId });
   if (canEdit !== true) return { error: "You don't have edit access to this aircraft." };
-  const { data, error } = await supabase
-    .from("mechanic_link")
-    .update({ revoked_at: new Date().toISOString() })
-    .eq("id", linkId)
-    .eq("aircraft_id", aircraftId)
-    .is("revoked_at", null)
-    .select("id");
+  const { data, error } = await supabase.rpc("revoke_mechanic_link", { p_aircraft: aircraftId, p_link: linkId });
   if (error) return { error: error.message };
-  if (!data?.length) return { error: "That link has already ended." };
+  if (!data || data.alreadyRevoked) return { error: "That link has already ended." };
   revalidatePath(`/aircraft/${aircraftId}/maintenance/squawks`);
   return { ok: true };
 }
