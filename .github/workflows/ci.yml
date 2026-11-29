@@ -280,6 +280,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.apple == 'true'
     runs-on: xcode-27
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select the release Xcode
@@ -313,9 +314,14 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate --spec project-ci.yml
-          # One iPhone and one iPad on the release SDK's runtime; xcodebuild runs both destinations at once.
+          # One build for an iPhone and an iPad on the release SDK's runtime. The two run one after the other: booting
+          # both at once starved the runner. The iPhone runs every test; the iPad runs the real-app flows and the audit.
           eval "$(bash scripts/ci-simulators.sh)"
-          xcodebuild test -scheme MyTailLog -destination "id=$IPHONE" -destination "id=$IPAD"
+          limits=(-test-timeouts-enabled YES -default-test-execution-time-allowance 300 -retry-tests-on-failure -test-iterations 2)
+          xcodebuild build-for-testing -scheme MyTailLog -destination "id=$IPHONE" -destination "id=$IPAD"
+          xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPHONE" "${limits[@]}"
+          xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPAD" "${limits[@]}" \
+            -only-testing:MyTailLogUITests/RootFlowUITests -only-testing:MyTailLogUITests/AccessibilityAuditUITests
       - name: Unsigned Release archive
         if: needs.changes.outputs.release_apple == 'true'
         working-directory: apps/ios

@@ -83,7 +83,7 @@ class CopyAndAccessibilityGates(unittest.TestCase):
     def test_ios_ui_tests_run_the_accessibility_audit(self):
         audit = (ROOT / "apps/ios/MyTailLogUITests/AccessibilityAuditUITests.swift").read_text(encoding="utf-8")
         self.assertIn("performAccessibilityAudit(for: .all)", audit)
-        self.assertIn("xcodebuild test -scheme MyTailLog", jobs("ci.yml")["apple"])
+        self.assertIn("xcodebuild test-without-building -scheme MyTailLog", jobs("ci.yml")["apple"])
 
 
 class AndroidGates(unittest.TestCase):
@@ -136,7 +136,10 @@ class ReleaseBuildGates(unittest.TestCase):
     def test_apple_job_uses_the_release_xcode_an_ipad_and_archives_unsigned(self):
         job = jobs("ci.yml")["apple"]
         self.assertIn("apps/ios/scripts/xcode-version.sh --select", job)
-        self.assertIn('-destination "id=$IPHONE" -destination "id=$IPAD"', job)
+        self.assertIn('build-for-testing -scheme MyTailLog -destination "id=$IPHONE" -destination "id=$IPAD"', job)
+        self.assertIn('test-without-building -scheme MyTailLog -destination "id=$IPAD"', job)
+        self.assertIn("-only-testing:MyTailLogUITests/RootFlowUITests", job)
+        self.assertIn("timeout-minutes:", job)
         self.assertIn("needs.changes.outputs.release_apple == 'true'", job)
         self.assertIn("xcodebuild archive", job)
         self.assertIn("CODE_SIGNING_ALLOWED=NO", job)
