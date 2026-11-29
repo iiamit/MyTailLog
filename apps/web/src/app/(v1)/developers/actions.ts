@@ -5,12 +5,17 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { encryptSecret } from "@/lib/crypto";
 import { DATA_SCOPES } from "@/lib/oauth/scopes";
-import { impersonatesUs, invalidRedirect } from "@/lib/oauth/clientRules";
+import { impersonatesUs, invalidClientName, invalidRedirect } from "@/lib/oauth/clientRules";
 
 // Opaque client secret for confidential (server-to-server) clients.
 function generateSecret(): string {
   return randomBytes(32).toString("base64url");
 }
+
+// An app registered before the 0226 rules whose name or redirect URIs no longer
+// pass can't be updated in place (Postgres checks every update).
+const RULES_CHANGED =
+  "This app's name or redirect URIs no longer meet the rules (https or a loopback http redirect, an ASCII name that doesn't include MyTailLog). Register it again and delete this one.";
 
 function parseForm(formData: FormData): { name: string; uris: string[]; scopes: string[]; error?: string } {
   const name = String(formData.get("name") ?? "").trim();
@@ -23,6 +28,8 @@ function parseForm(formData: FormData): { name: string; uris: string[]; scopes: 
 
   if (!name) return { name, uris, scopes, error: "Give the app a name." };
   if (name.length > 80) return { name, uris, scopes, error: "Keep the app name to 80 characters." };
+  if (invalidClientName(name))
+    return { name, uris, scopes, error: "Use English letters, digits, spaces and basic punctuation in the app name." };
   if (impersonatesUs(name)) return { name, uris, scopes, error: "The app name can't include MyTailLog." };
   if (uris.length > 10) return { name, uris, scopes, error: "Use at most 10 redirect URIs." };
   if (uris.length === 0) return { name, uris, scopes, error: "Add at least one redirect URI." };
@@ -79,7 +86,7 @@ export async function rotateOAuthSecret(clientId: string): Promise<{ error?: str
     .from("oauth_client")
     .update({ client_secret_cipher: encryptSecret(secret), is_confidential: true, updated_at: new Date().toISOString() })
     .eq("client_id", clientId);
-  if (error) return { error: "Couldn't rotate the secret. Try again." };
+  if (error) return { error: error.code === "23514" ? RULES_CHANGED : "Couldn't rotate the secret. Try again." };
   revalidatePath("/developers");
   return { secret };
 }
@@ -105,7 +112,7 @@ export async function updateOAuthAppScopes(clientId: string, formData: FormData)
     .from("oauth_client")
     .update({ scopes, updated_at: new Date().toISOString() })
     .eq("client_id", clientId);
-  if (error) return { error: "Couldn't update the scopes. Try again." };
+  if (error) return { error: error.code === "23514" ? RULES_CHANGED : "Couldn't update the scopes. Try again." };
   revalidatePath("/developers");
   return {};
 }

@@ -102,7 +102,8 @@ exception when check_violation then null; end $$;
 do $$
 declare bad text;
 begin
-  foreach bad in array array['MyTailLog Official Export', 'my tail log backup', 'My-Tai1-Log', 'MYTAILL0G', '', '   ', E'Sync\u0007'] loop
+  foreach bad in array array['MyTailLog Official Export', 'my tail log backup', 'My-Tai1-Log', 'MYTAILL0G', '', '   ', E'Sync\u0007',
+                             E'MyTаilLog', E'MyTaılLog', E'ＭyTailLog', E'Café Sync'] loop
     begin
       insert into oauth_client (owner_id, name, redirect_uris, scopes)
       values ('02250000-0000-4000-a000-00000000000c', bad, array['https://ok.example/cb'], array['openid']);

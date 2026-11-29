@@ -10,14 +10,19 @@
 --                  No fragment, no user:password@ in the authority, no
 --                  whitespace or control characters. So javascript:, data:,
 --                  custom schemes and plain http to a real host are refused.
---   name           1 to 80 characters with no control characters, and nothing
+--   name           1 to 80 printable ASCII characters (so a Cyrillic or other
+--                  look-alike letter can't spell MyTailLog), and nothing
 --                  that reads as "MyTailLog" once case, spacing, punctuation and
 --                  the usual i/l/1/0 swaps are ignored: a third-party app can't
 --                  pose as ours on the consent screen.
 --
 -- NOT VALID: rows written before this migration are not re-checked (so the
 -- migration can't fail on an existing client), but every new insert and every
--- update must pass. VALIDATE CONSTRAINT once existing clients are reviewed.
+-- update must pass, including a secret rotation or scope change on an older
+-- client that breaks a rule (the portal says so: SQLSTATE 23514). Count those
+-- before applying, and VALIDATE CONSTRAINT once existing clients are reviewed:
+--   select count(*) from oauth_client
+--    where not oauth_redirect_uris_ok(redirect_uris) or not oauth_client_name_ok(name);
 -- ===========================================================================
 
 create or replace function oauth_redirect_uri_ok(uri text)
@@ -56,7 +61,7 @@ set search_path = pg_catalog
 as $$
   select name is not null
     and length(btrim(name)) between 1 and 80
-    and name !~ '[[:cntrl:]]'
+    and name ~ '^[ -~]+$'
     and translate(regexp_replace(lower(name), '[^a-z0-9|!]', '', 'g'), 'i1|!0', 'llllo') !~ 'mytalllog';
 $$;
 

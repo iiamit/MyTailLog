@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { developerDomain, grantNoticeEmail, redirectHost, registeredAgo, wantsAccountWide } from "../src/lib/oauth/consent";
-import { impersonatesUs, invalidRedirect } from "../src/lib/oauth/clientRules";
+import { impersonatesUs, invalidClientName, invalidRedirect } from "../src/lib/oauth/clientRules";
 
 test("consent: the redirect host is shown, including a port, and nothing for a bad value", () => {
   assert.equal(redirectHost("https://hangar.example:8443/cb?x=1"), "hangar.example:8443");
@@ -44,6 +44,9 @@ test("developer portal: redirect rules match the database CHECK", () => {
   for (const bad of [
     "javascript:alert(1)", "data:text/html,hi", "com.evil.app:/cb", "http://evil.example/cb",
     "https://mytaillog.com@evil.example/cb", "https://evil.example/cb#x", "https://evil.example/c b", "https://evil.example/cb\n",
+    // The database refuses these too, so the portal must say so up front.
+    "https://under_score.example/cb", "https://[::1]/cb", "https://bücher.example/cb", "https://evil.example\\@good.example/",
+    "https://evil.example/cb\u0000",
   ])
     assert.equal(invalidRedirect(bad), true, bad);
   for (const ok of ["https://hangar.example:8443/oauth/cb?x=1", "http://localhost:3000/cb", "http://127.0.0.1/cb", "http://[::1]:8080/"])
@@ -53,6 +56,14 @@ test("developer portal: redirect rules match the database CHECK", () => {
 test("developer portal: names that read as MyTailLog are refused", () => {
   for (const bad of ["MyTailLog Official Export", "my tail log backup", "My-Tai1-Log", "MYTAILL0G"]) assert.equal(impersonatesUs(bad), true, bad);
   for (const ok of ["Hangar Sync", "MyFlightBook", "Tail Tracker"]) assert.equal(impersonatesUs(ok), false, ok);
+});
+
+test("developer portal: look-alike letters are refused, so a homoglyph can't spell MyTailLog", () => {
+  // Cyrillic а (U+0430), dotless ı (U+0131), fullwidth Ｍ: each slips past impersonatesUs's fold.
+  for (const bad of ["MyTаilLog", "MyTaılLog", "ＭyTailLog", "Sync​", "Café Sync", "Sync\u0007"]) {
+    assert.equal(invalidClientName(bad), true, JSON.stringify(bad));
+  }
+  for (const ok of ["Hangar Sync", "Tail-Tracker (beta)", "A&P Notes #2"]) assert.equal(invalidClientName(ok), false, ok);
 });
 
 test("grant notice email: names the app, the aircraft, the host and how to revoke; escapes the developer's text", () => {
