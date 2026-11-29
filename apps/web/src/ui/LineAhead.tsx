@@ -191,6 +191,7 @@ export function LineAhead({
               />
               {r.labelX != null && r.labelY != null && (
                 <text
+                  data-la-ring-label
                   x={r.labelX}
                   y={r.labelY}
                   textAnchor={r.anchor}

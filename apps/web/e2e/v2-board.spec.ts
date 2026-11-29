@@ -68,6 +68,7 @@ for (const width of [1024, 1280, 1440]) {
       const k = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
       return {
         labels: f.dataset.laLabels,
+        ringLabels: [...f.querySelectorAll("text[data-la-ring-label]")].map((t) => parseFloat(getComputedStyle(t).fontSize) * k),
         text: [...f.querySelectorAll("text")].map((t) => parseFloat(getComputedStyle(t).fontSize) * k),
         hits: [...f.querySelectorAll("[data-hit]")].map((h) => {
           const r = h.getBoundingClientRect();
@@ -75,6 +76,12 @@ for (const width of [1024, 1280, 1440]) {
         }),
       };
     });
+    // 04 sizes the left leaf at about 667px from 1280 up, so ring labels must be drawn there; only 1024 may drop them.
+    if (width >= 1280) expect(sizes.labels, "ring labels drawn at this width").toBe("on");
+    if (sizes.labels === "on") {
+      expect(sizes.ringLabels.length, "at least one ring label measured").toBeGreaterThan(0);
+      for (const px of sizes.ringLabels) expect(px, "rendered ring label size").toBeGreaterThanOrEqual(12);
+    }
     for (const px of sizes.text) expect(px, "rendered label size").toBeGreaterThanOrEqual(12);
     expect(sizes.hits.length).toBeGreaterThan(0);
     for (const px of sizes.hits) expect(px, "hit target").toBeGreaterThanOrEqual(23.5);
