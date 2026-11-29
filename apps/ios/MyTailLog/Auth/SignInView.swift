@@ -153,7 +153,6 @@ struct SignInView: View {
             rule
         }
         .padding(.vertical, Tokens.Space.s5)
-        .accessibilityElement(children: .combine)
 
         emailField(submit: sendLink)
         errorLine
@@ -313,7 +312,7 @@ struct SignInView: View {
         Button(title, action: action).buttonStyle(.quiet).disabled(busy)
     }
 
-    private var rule: some View { Rectangle().fill(Tokens.Colors.rule).frame(height: 1) }
+    private var rule: some View { Rectangle().fill(Tokens.Colors.rule).frame(height: 1).accessibilityHidden(true) }
 
     @ViewBuilder private var errorLine: some View {
         if let error {
