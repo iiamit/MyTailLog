@@ -8,6 +8,7 @@ import { DOC_LABEL, DOCUMENT_TYPES, TRACKS_BY_DEFAULT } from "@/lib/v2/docs";
 import { buttonClass } from "@/ui/Button";
 import { Field, FormLeaf, Notice, fieldClass } from "@/ui/Form";
 import { saveDocument, type DocFormState } from "./actions";
+import { shrinkFormPhoto } from "@/lib/capture/shrinkPhoto";
 
 const MAX_BYTES = 25 * 1024 * 1024;
 
@@ -52,8 +53,10 @@ export function DocForm({
     if (edit) return edit(prev, form);
     const file = form.get("file");
     if (!(file instanceof File) || file.size === 0) return { error: "Choose a PDF or image to add." };
-    if (file.size > MAX_BYTES) return { error: "That file is over 25 MB." };
     if (!String(form.get("title") ?? "").trim()) form.set("title", file.name.replace(/\.[^.]+$/, ""));
+    // Photos are shrunk to the server's 40 MP / 25 MB caps first; a PDF is sent as chosen.
+    await shrinkFormPhoto(form, "file", { maxBytes: MAX_BYTES });
+    if ((form.get("file") as File).size > MAX_BYTES) return { error: "That file is over 25 MB." };
     try {
       const res = await fetch(`/api/aircraft/${aircraftId}/documents`, { method: "POST", body: form });
       const body = (await res.json().catch(() => ({}))) as { error?: string; document?: { id: string } };
