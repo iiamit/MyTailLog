@@ -17,6 +17,8 @@
 // the caller wraps it so a failure never blocks anything else.
 // ===========================================================================
 
+import { lastAiModel } from "./aiContext";
+import { aiProvenance } from "./promptSafety";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import {
@@ -229,6 +231,7 @@ export async function applyMaintenanceFromEntries(
       meter: c.meter,
       source: "extraction",
       created_by: userId ?? null,
+      ...aiProvenance(lastAiModel(), "maintenance"),
     });
     if (!error) recorded++;
   }

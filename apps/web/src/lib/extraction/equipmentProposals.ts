@@ -13,6 +13,8 @@
 // failure never blocks the primary action.
 // ===========================================================================
 
+import { lastAiModel } from "./aiContext";
+import { aiProvenance } from "./promptSafety";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { safeIsoDate } from "./date";
@@ -83,6 +85,7 @@ export async function proposeEquipmentForEntries(
       action: p.action,
       confidence: p.confidence,
       source: p.source,
+      ...aiProvenance(lastAiModel(), "equipment"),
     }));
 
   if (rows.length === 0) return 0;

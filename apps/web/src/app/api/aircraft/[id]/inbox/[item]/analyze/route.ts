@@ -9,7 +9,9 @@ import {
   runWithAiContext,
   logAiUsage,
   aiBudgetMessage,
+  lastAiModel,
 } from "@/lib/extraction/aiContext";
+import { aiProvenance } from "@/lib/extraction/promptSafety";
 export const runtime = "nodejs";
 export const maxDuration = 120;
 export async function POST(
@@ -60,7 +62,10 @@ export async function POST(
         apiKey: gate.apiKey,
         onUsage: (u) => logAiUsage(a.user.id, "inbox", u, gate.ownKey),
       },
-      () => analyzeInbox(blob.data, source.mime_type),
+      async () => {
+        const read = await analyzeInbox(blob.data, source.mime_type);
+        return { ...read, provenance: aiProvenance(lastAiModel(), read.kind === "oil_report" ? "oil" : "inbox") };
+      },
     );
     const { data, error } = await a.supabase.rpc("complete_inbox_analysis", {
       p_aircraft: id,
@@ -68,6 +73,8 @@ export async function POST(
       p_base: claimed.updated_at,
       p_kind: result.kind,
       p_proposal: result.proposal,
+      p_ai_model: result.provenance.ai_model,
+      p_ai_prompt_version: result.provenance.ai_prompt_version,
     });
     if (error) throw dbError(error);
     if (!data)

@@ -701,10 +701,10 @@ end;
 $$;
 
 --
--- Name: complete_inbox_analysis(uuid, uuid, timestamp with time zone, text, jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: complete_inbox_analysis(uuid, uuid, timestamp with time zone, text, jsonb, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text DEFAULT NULL::text) RETURNS jsonb
+CREATE FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text DEFAULT NULL::text, p_ai_model text DEFAULT NULL::text, p_ai_prompt_version text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -713,7 +713,8 @@ begin
  select * into item from aircraft_inbox where id=p_id and aircraft_id=p_aircraft and can_edit_aircraft(p_aircraft) and (created_by=auth.uid() or exists(select 1 from aircraft where id=p_aircraft and owner_id=auth.uid())) for update;
  if item.id is null then raise exception 'Inbox item not found' using errcode='42501'; end if;
  if item.state='approved' or item.updated_at<>p_base then raise exception 'Upload changed during analysis' using errcode='40001'; end if;
- update aircraft_inbox set kind=p_kind,proposal=p_proposal,state=case when p_error is null then 'review' else 'failed' end,error=p_error,processing_until=null where id=p_id returning * into item;
+ update aircraft_inbox set kind=p_kind,proposal=p_proposal,state=case when p_error is null then 'review' else 'failed' end,error=p_error,processing_until=null,
+   ai_model=left(p_ai_model,120),ai_prompt_version=left(p_ai_prompt_version,40) where id=p_id returning * into item;
  return to_jsonb(item);
 end $$;
 
@@ -2007,10 +2008,10 @@ begin
   for item in select value from jsonb_array_elements(p_entries) loop
     insert into log_entry(id,page_id,logbook_id,aircraft_id,entry_index,continues_next,is_continuation,
       entry_date,hobbs,tach,description,work_performed,parts,signature_name,mechanic_cert_number,
-      ad_refs,sb_refs,confidence,field_confidence,field_boxes,extraction_schema_version,extraction_model,owner_confirmed)
+      ad_refs,sb_refs,confidence,field_confidence,field_boxes,extraction_schema_version,extraction_model,ai_prompt_version,owner_confirmed)
     select gen_random_uuid(),p.id,p.logbook_id,p.aircraft_id,r.entry_index,r.continues_next,r.is_continuation,
       r.entry_date,r.hobbs,r.tach,r.description,r.work_performed,r.parts,r.signature_name,r.mechanic_cert_number,
-      r.ad_refs,r.sb_refs,r.confidence,r.field_confidence,r.field_boxes,r.extraction_schema_version,r.extraction_model,false
+      r.ad_refs,r.sb_refs,r.confidence,r.field_confidence,r.field_boxes,r.extraction_schema_version,r.extraction_model,r.ai_prompt_version,false
     from jsonb_populate_record(null::log_entry,item) r;
   end loop;
   insert into signed_entry_scan(page_id,entry_id,aircraft_id)
@@ -2477,6 +2478,7 @@ END) STORED,
     replaced_by_entry_id uuid,
     stated_times jsonb,
     entry_kind text,
+    ai_prompt_version text,
     CONSTRAINT authored_complete CHECK (((authored_signed_at IS NULL) OR ((authored_by IS NOT NULL) AND (authored_cert_kind IS NOT NULL) AND (authored_template_id IS NOT NULL) AND (authored_template_version IS NOT NULL) AND (authored_payload IS NOT NULL) AND (authored_digest IS NOT NULL) AND (signature_name IS NOT NULL) AND (mechanic_cert_number IS NOT NULL))))
 );
 
@@ -3832,6 +3834,8 @@ CREATE TABLE public.aircraft_inbox (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     processing_until timestamp with time zone,
+    ai_model text,
+    ai_prompt_version text,
     CONSTRAINT aircraft_inbox_check CHECK ((storage_path ~~ ((((aircraft_id)::text || '/inbox/'::text) || (id)::text) || '/%'::text))),
     CONSTRAINT aircraft_inbox_file_name_check CHECK (((length(file_name) >= 1) AND (length(file_name) <= 255))),
     CONSTRAINT aircraft_inbox_kind_check CHECK ((kind = ANY (ARRAY['unclassified'::text, 'logbook'::text, 'invoice'::text, 'oil_report'::text]))),
@@ -4105,7 +4109,9 @@ CREATE TABLE public.equipment_proposal (
     confidence numeric(4,3),
     source text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    ai_model text,
+    ai_prompt_version text
 );
 
 --
@@ -4153,6 +4159,8 @@ CREATE TABLE public.item_completion (
     created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    ai_model text,
+    ai_prompt_version text,
     CONSTRAINT item_completion_check CHECK (((maintenance_item_id IS NULL) <> (ad_compliance_id IS NULL))),
     CONSTRAINT item_completion_meter_check CHECK ((meter = ANY (ARRAY['tach'::text, 'hobbs'::text, 'airframe'::text]))),
     CONSTRAINT item_completion_source_check CHECK ((source = ANY (ARRAY['mark_done'::text, 'extraction'::text, 'owner_link'::text, 'import'::text, 'vor_check'::text, 'visit'::text])))
@@ -4429,7 +4437,9 @@ CREATE TABLE public.oil_analysis_sample (
     source_page_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    source_inbox_id uuid
+    source_inbox_id uuid,
+    ai_model text,
+    ai_prompt_version text
 );
 
 --
@@ -4604,6 +4614,8 @@ CREATE TABLE public.scanned_document (
     confidence numeric(4,3),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    ai_model text,
+    ai_prompt_version text,
     CONSTRAINT scanned_document_doc_type_check CHECK ((doc_type = ANY (ARRAY['weight_balance'::text, 'ad_report'::text, 'other'::text])))
 );
 
@@ -9615,12 +9627,12 @@ REVOKE ALL ON FUNCTION public.complete_backup_schedule(p_schedule_id uuid, p_nex
 GRANT ALL ON FUNCTION public.complete_backup_schedule(p_schedule_id uuid, p_next_run_at timestamp with time zone, p_failed boolean) TO service_role;
 
 --
--- Name: FUNCTION complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text, p_ai_model text, p_ai_prompt_version text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text) TO authenticated;
-GRANT ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text) TO service_role;
+REVOKE ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text, p_ai_model text, p_ai_prompt_version text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text, p_ai_model text, p_ai_prompt_version text) TO authenticated;
+GRANT ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text, p_ai_model text, p_ai_prompt_version text) TO service_role;
 
 --
 -- Name: FUNCTION complete_reading_batch(p_batch_id uuid); Type: ACL; Schema: public; Owner: -

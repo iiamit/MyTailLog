@@ -131,4 +131,20 @@ do $$ begin
     'the refused update left the client as it was';
 end $$;
 
+-- ---------------------------------------------------------------- PEN-11: AI provenance columns (0227)
+do $$
+declare t text;
+begin
+  foreach t in array array['item_completion','equipment_proposal','scanned_document','oil_analysis_sample','aircraft_inbox'] loop
+    assert (select count(*) from information_schema.columns where table_schema = 'public' and table_name = t
+            and column_name in ('ai_model','ai_prompt_version')) = 2, format('%s records model and prompt version', t);
+  end loop;
+  assert exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'log_entry' and column_name = 'ai_prompt_version'),
+    'log_entry records the prompt version next to extraction_model';
+  assert pg_get_functiondef('public.replace_page_extraction(uuid,timestamptz,jsonb,jsonb,uuid[])'::regprocedure) like '%r.ai_prompt_version%',
+    'the page reader stores each entry''s prompt version';
+  assert (select count(*) from pg_proc where proname = 'complete_inbox_analysis' and pronamespace = 'public'::regnamespace) = 1,
+    'one complete_inbox_analysis, so a five-argument call is not ambiguous';
+end $$;
+
 rollback;
