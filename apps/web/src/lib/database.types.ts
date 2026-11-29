@@ -362,6 +362,19 @@ export type AdCatalog = {
   citation: string | null;
   source: string;
   updated_at: string;
+  /** 0151: when the catalog first stored this AD (not bumped by the weekly upsert). */
+  first_seen_at: string;
+}
+
+/** 0150: a private calendar feed (M12.1). token_hash is service-role only. */
+export type CalendarFeed = {
+  id: string;
+  aircraft_id: string;
+  created_by: string;
+  token_hash: string;
+  created_at: string;
+  revoked_at: string | null;
+  last_fetched_at: string | null;
 }
 
 export type AdCatalogModel = {
@@ -1114,6 +1127,7 @@ export type Database = {
       logbook_gap: { Row: LogbookGap; Insert: Partial<LogbookGap> & Pick<LogbookGap, "aircraft_id" | "logbook_id" | "from_date" | "to_date">; Update: Partial<LogbookGap>; Relationships: [] };
       squawk_photo: { Row: SquawkPhoto; Insert: Partial<SquawkPhoto> & Pick<SquawkPhoto, "aircraft_id" | "squawk_id" | "storage_path">; Update: Partial<SquawkPhoto>; Relationships: [] };
       mechanic_link: { Row: MechanicLink; Insert: Partial<MechanicLink> & Pick<MechanicLink, "aircraft_id" | "kind" | "recipient_label" | "token_hash" | "token_enc" | "expires_at" | "created_by">; Update: Partial<MechanicLink>; Relationships: [] };
+      calendar_feed: { Row: CalendarFeed; Insert: Partial<CalendarFeed> & Pick<CalendarFeed, "aircraft_id" | "created_by" | "token_hash">; Update: Partial<CalendarFeed>; Relationships: [] };
       mechanic_link_view: { Row: MechanicLinkView; Insert: Partial<MechanicLinkView> & Pick<MechanicLinkView, "link_id">; Update: never; Relationships: [] };
       scan_batch: { Row: ScanBatch; Insert: Partial<ScanBatch> & Pick<ScanBatch, "aircraft_id" | "logbook_id" | "source" | "expected_pages">; Update: Partial<ScanBatch>; Relationships: [] };
       reminder_snooze: { Row: ReminderSnooze; Insert: Partial<ReminderSnooze> & Pick<ReminderSnooze, "user_id" | "aircraft_id" | "item_key" | "due_signature">; Update: Partial<ReminderSnooze>; Relationships: [] };
@@ -1198,6 +1212,9 @@ export type Database = {
         Args: { target_aircraft: string; new_owner_email: string };
         Returns: undefined;
       };
+      // 0150: owner-only calendar feed management (M12.1).
+      rotate_calendar_feed: { Args: { p_aircraft: string }; Returns: { id: string; created_at: string; token: string } };
+      revoke_calendar_feed: { Args: { p_aircraft: string }; Returns: number };
       // 0059: SECURITY DEFINER, because a phone signed into a second account has
       // to be able to move its APNs or FCM token off the first.
       register_device_token: {

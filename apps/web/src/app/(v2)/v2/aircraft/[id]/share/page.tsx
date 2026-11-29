@@ -19,6 +19,7 @@ import { ConfirmSubmit, FormLeaf, Notice, fieldClass } from "@/ui/Form";
 import { Qr } from "@/ui/Qr";
 import { changeRoom, invite, removePerson, removeRoom, setRole } from "./actions";
 import { CopyLink, CreateRoomForm, type Audience, type Choice } from "./ShareForms";
+import { CalendarFeed } from "./CalendarFeed";
 import { shareTabs } from "./tabs";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -48,13 +49,16 @@ export default async function ShareHub({
   const a = `/aircraft/${id}`;
   if (!context.isOwner) redirect(`${a}/share/dossier`);
 
-  const [{ data: rooms }, { data: books }, { data: docs }, { data: shares }, { data: profile }, due] = await Promise.all([
+  const [{ data: rooms }, { data: books }, { data: docs }, { data: shares }, { data: profile }, due, { data: feed }] = await Promise.all([
     supabase.from("record_room").select(ROOM_LIST_COLS).eq("aircraft_id", id).order("created_at", { ascending: false }),
     supabase.from("logbook").select("id, type, title").eq("aircraft_id", id).order("created_at"),
     supabase.from("document").select("id, type, title, file_name, document_date").eq("aircraft_id", id).not("storage_path", "is", null).order("created_at"),
     supabase.from("aircraft_share").select("id, invited_email, role").eq("aircraft_id", id).order("created_at"),
     supabase.from("profile").select("full_name, time_zone").eq("id", auth.user.id).maybeSingle(),
     dueSnapshot(id, auth.user.id).catch(() => null),
+    // M12.1: the live calendar feed, if any. A missing table (migration not applied yet) reads as none.
+    Promise.resolve(supabase.from("calendar_feed").select("created_at, last_fetched_at").eq("aircraft_id", id).is("revoked_at", null).maybeSingle())
+      .catch(() => ({ data: null })),
   ]);
   const roomIds = (rooms ?? []).map((r) => r.id);
   const [{ data: views }, confirmed] = await Promise.all([
@@ -265,6 +269,16 @@ export default async function ShareHub({
                   <button type="submit" className={buttonClass("secondary")}>Invite</button>
                   <p className="w-full text-small text-ink-3">We email them an invitation. They get access when they sign in with this email.</p>
                 </form>
+              </HungSection>
+            </div>
+
+            <div id="calendar" className="scroll-mt-4">
+              <HungSection title="Calendar feed">
+                <CalendarFeed
+                  aircraftId={id}
+                  tail={context.reg}
+                  live={feed ? { createdAt: feed.created_at, lastFetchedAt: feed.last_fetched_at } : null}
+                />
               </HungSection>
             </div>
           </div>

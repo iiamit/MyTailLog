@@ -373,6 +373,15 @@ export function RemindersSection({ notifyDue, onboardingOn, alerts }: { notifyDu
         </fieldset>
       </div>
       <label className="flex items-start gap-3 text-body">
+        <input type="checkbox" defaultChecked={alerts.new_ads} onChange={(e) => alert("new_ads", e.target.checked)} className={box} />
+        <span>
+          New ADs that name my aircraft, engine or propeller model
+          <span className="block text-small text-ink-3">
+            One line in the inbox, and in the daily email when reminder emails are on. A lead to check with your mechanic, not an applicability check.
+          </span>
+        </span>
+      </label>
+      <label className="flex items-start gap-3 text-body">
         <input
           type="checkbox"
           defaultChecked={onboardingOn}

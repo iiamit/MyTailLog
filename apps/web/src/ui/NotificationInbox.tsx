@@ -43,6 +43,7 @@ export function appLinkToWeb(link: string | null | undefined): string {
   if (rest === "/books/review") return q.get("batch") ? `${a}/logbooks/review?batch=${encodeURIComponent(q.get("batch")!)}` : `${a}/logbooks/review`;
   if ((r = /^\/books\/entry\/([^/]+)$/.exec(rest))) return `${a}/logbooks/entries/${r[1]}`;
   if ((r = /^\/maint\/squawk\/([^/]+)$/.exec(rest))) return `${a}/maintenance/squawks?squawk=${r[1]}`;
+  if (rest === "/maint/ads") return `${a}/maintenance/ads`;
   return `${a}/status`;
 }
 

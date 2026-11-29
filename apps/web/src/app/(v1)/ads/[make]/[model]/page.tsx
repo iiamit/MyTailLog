@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { MarketingSection, MarketingShell } from "@/components/MarketingShell";
 import type { AdCatalog } from "@/lib/database.types";
-import { getModelAds } from "@/lib/adCatalogData";
-import { displayModel, displayTitle, makeBySlug, normalizeModel } from "@/lib/faa/adCatalog";
+import { loadModelPage } from "@/lib/adCatalogData";
+import { displayTitle } from "@/lib/faa/adCatalog";
+import { adModelMetadata } from "@/lib/og";
 import { AdListDisclaimer, TrackCta } from "../../AdCatalogParts";
 
 // The root layout reads the auth cookie. Keep the route dynamic; the catalog
@@ -15,27 +16,13 @@ export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ make: string; model: string }> };
 
 /** Resolve the route to a make + model with ≥1 AD naming it, or null. Deduped per request. */
-const load = cache(async (makeSlug: string, modelSlug: string) => {
-  const make = makeBySlug(makeSlug);
-  const key = normalizeModel(modelSlug);
-  if (!make || !key || modelSlug !== key.toLowerCase()) return null;
-  const ads = await getModelAds(make.slug, key);
-  if (ads.exact.length === 0) return null;
-  const first = ads.exact[0];
-  return { make, key, model: displayModel(key, first.title, first.abstract), ads };
-});
+const load = cache(loadModelPage);
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { make, model } = await params;
   const data = await load(make, model);
   if (!data) return {};
-  const name = `${data.make.name} ${data.model}`;
-  const n = data.ads.exact.length;
-  return {
-    title: `Airworthiness directives for the ${name}`,
-    description: `${n} FAA airworthiness directive${n === 1 ? "" : "s"} naming the ${name}, newest first, with links to the official Federal Register text.`,
-    alternates: { canonical: `/ads/${data.make.slug}/${data.key.toLowerCase()}` },
-  };
+  return adModelMetadata({ makeSlug: data.make.slug, modelKey: data.key, name: `${data.make.name} ${data.model}`, count: data.ads.exact.length });
 }
 
 const fmtDate = (d: string | null) =>

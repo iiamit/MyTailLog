@@ -145,7 +145,7 @@ function SummaryDoc({ m, packet }: { m: SummaryModel; packet?: AnnualPacket }) {
         </Section>
         <P.Text style={[s.faint, { marginTop: 10 }]}>{PAGE_KEY}</P.Text>
         <P.Text style={[s.faint, { marginTop: 4 }]}>{m.footer}</P.Text>
-        <Footer left={`${m.title} · ${m.generatedOn}`} />
+        <Footer left={`${m.title} · ${m.generatedOn} · mytaillog.com`} />
       </P.Page>
     </P.Document>
   );
