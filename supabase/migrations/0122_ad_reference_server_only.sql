@@ -6,7 +6,7 @@
 -- browser-supplied Federal Register payload. Sign-up is open, so anyone could
 -- rewrite the "official" title, abstract or links every owner tracking that AD
 -- sees (0060 narrowed only who receives the row). From here:
---   - authenticated and anon keep SELECT only; no insert/update/delete grant
+--   - authenticated keeps SELECT only and anon gets nothing; no write grant
 --     and no write policy, so RLS refuses a write even where a grant lingers;
 --   - the web server verifies the AD (ad_catalog, the Federal Register or DRS,
 --     fetched server-side) and writes with the service role, which bypasses RLS.
@@ -21,8 +21,9 @@ drop policy if exists ad_reference_insert on ad_reference;
 drop policy if exists ad_reference_update on ad_reference;
 drop policy if exists ad_reference_delete on ad_reference;
 
-revoke insert, update, delete, truncate on ad_reference from anon, authenticated;
-revoke all on ad_reference from public;
+-- Revoke everything (REFERENCES and TRIGGER included), then grant back only
+-- SELECT to authenticated. anon has no read policy (0008 is `to authenticated`).
+revoke all on ad_reference from public, anon, authenticated;
 grant select on ad_reference to authenticated;
 grant all on ad_reference to service_role;
 

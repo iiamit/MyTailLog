@@ -1,4 +1,4 @@
--- Security and correctness regressions for migrations 0122-0126, run after every
+-- Security and correctness regressions for migrations 0122-0127, run after every
 -- migration has applied (test-owner-workspace.py and run-migrations.sh). Rolls
 -- back; each block raises on failure.
 begin;
@@ -11,6 +11,12 @@ do $$ begin
   assert not has_table_privilege('authenticated', 'ad_reference', 'INSERT'), 'authenticated may insert ad_reference';
   assert not has_table_privilege('authenticated', 'ad_reference', 'UPDATE'), 'authenticated may update ad_reference';
   assert has_table_privilege('authenticated', 'ad_reference', 'SELECT'), 'authenticated lost ad_reference reads';
+  assert not has_table_privilege('authenticated', 'ad_reference', 'DELETE'), 'authenticated may delete ad_reference';
+  assert not has_table_privilege('authenticated', 'ad_reference', 'TRUNCATE'), 'authenticated may truncate ad_reference';
+  assert not has_table_privilege('authenticated', 'ad_reference', 'REFERENCES'), 'authenticated keeps REFERENCES on ad_reference';
+  assert not has_table_privilege('authenticated', 'ad_reference', 'TRIGGER'), 'authenticated keeps TRIGGER on ad_reference';
+  assert not has_table_privilege('anon', 'ad_reference', 'INSERT'), 'anon may insert ad_reference';
+  assert not has_table_privilege('anon', 'ad_reference', 'TRIGGER'), 'anon keeps TRIGGER on ad_reference';
 end $$;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000a","email":"owner@example.test"}';
@@ -50,6 +56,15 @@ do $$ begin
   values ('10000000-0000-0000-0000-000000000001', '2026-07-10', 4100, 'api', 'client-a', 'client-b:123456');
   raise exception 'api reading under another client''s ref accepted';
 exception when check_violation then null; end $$;
+do $$ begin
+  insert into hours_reading (aircraft_id, reading_date, tach, source, oauth_client_id, external_ref)
+  values ('10000000-0000-0000-0000-000000000001', '2026-07-10', 4100, 'api', 'client-a', null);
+  raise exception 'api reading without an external_ref accepted';
+exception when check_violation then null; end $$;
+do $$ begin
+  assert (select convalidated from pg_constraint where conname = 'hours_reading_api_client_chk'),
+    'hours_reading_api_client_chk was left NOT VALID';
+end $$;
 insert into hours_reading (aircraft_id, reading_date, tach, source, external_ref)
 values ('10000000-0000-0000-0000-000000000001', '2026-07-10', 4100, 'myflightbook', '123456');
 insert into hours_reading (aircraft_id, reading_date, tach, source, oauth_client_id, external_ref)
