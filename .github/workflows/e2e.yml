@@ -91,7 +91,10 @@ jobs:
   # the job summary lists them.
   e2e-v2:
     name: e2e-v2 (UI_V2_DEFAULT=on, nightly)
-    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.leg != 'v1') }}
+    # After the v1 leg, never beside it: both legs share the TEST project and the TEST user, and
+    # running them together produced statement timeouts unrelated to either design.
+    needs: e2e
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.leg != 'v1')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:

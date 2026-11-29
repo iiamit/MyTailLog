@@ -43,6 +43,8 @@ class E2eLegs(unittest.TestCase):
         v2 = jobs("e2e.yml")["e2e-v2"]
         self.assertIn('UI_V2_DEFAULT: "on"', v2)
         self.assertIn("github.event_name == 'schedule'", v2)
+        self.assertIn("needs: e2e", v2, "the legs share the TEST project; run them one after the other")
+        self.assertIn("!cancelled()", v2, "a failing or skipped v1 leg must not skip the v2 report")
         self.assertNotIn("pull_request", v2)
         self.assertIn("scripts/e2e-failure-report.mjs e2e-results/results.json", v2)
         self.assertIn("GITHUB_STEP_SUMMARY", v2)
