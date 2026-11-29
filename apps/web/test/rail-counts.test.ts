@@ -24,8 +24,11 @@ function fakeClient(rows: Rows) {
         in: (k: string, vs: unknown[]) => ((list = list.filter((r) => vs.includes(r[k]))), q),
         is: (k: string, v: unknown) => ((list = list.filter((r) => (r[k] ?? null) === v)), q),
         gt: (k: string, v: string) => ((list = list.filter((r) => String(r[k]) > v)), q),
+        order: () => q,
+        // Supabase's 1000-row cap: a select without range still stops at 1000 rows.
+        range: (a: number, b: number) => ((list = list.slice(a, b + 1)), q),
         then: (ok: (r: unknown) => unknown, bad?: (e: unknown) => unknown) =>
-          Promise.resolve(head ? { count: list.length, error: null } : { data: list, error: null }).then(ok, bad),
+          Promise.resolve(head ? { count: list.length, error: null } : { data: list.slice(0, 1000), error: null }).then(ok, bad),
       };
       return q;
     },
@@ -101,4 +104,16 @@ test("WEB-19: the review flag carries its count for the tablet badge, and the ra
   for (const cls of ["md:max-lg:w-[72px]", "lg:max-xl:w-[184px]", "xl:w-[216px]", "md:max-lg:h-14", "md:max-lg:text-[12px]"]) {
     assert.ok(rail.includes(cls), cls);
   }
+});
+
+test("row-based counts page past Supabase's 1000-row cap", async () => {
+  const many: Rows = {
+    page: Array.from({ length: 2500 }, (_, i) => ({ aircraft_id: A, logbook_id: `b${i % 3}` })),
+    log_entry: Array.from({ length: 1800 }, (_, i) => ({ aircraft_id: A, owner_confirmed: false, page_id: `p${i}` })),
+  };
+  const { client } = fakeClient(many);
+  const c = await loadRailSectionCounts(client, A, { isOwner: true, canEdit: true });
+  assert.equal(c.pages, 2500);
+  assert.equal(c.booksWithPages, 3);
+  assert.equal(c.suggestionsWaiting, 1800);
 });

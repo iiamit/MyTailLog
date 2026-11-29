@@ -60,9 +60,23 @@ export async function loadRailSectionCounts(
 ): Promise<RailSectionCounts> {
   const count = (q: PromiseLike<{ count: number | null; error: unknown }>) =>
     Promise.resolve(q).then((r) => (r.error ? null : (r.count ?? 0)));
+  // Supabase caps a select at 1000 rows, so the two row reads page through in id order (long histories pass 1000).
+  type Paged<T> = { data: T[] | null; error: unknown };
+  const allRows = async <T,>(
+    query: () => { order: (c: string) => { range: (a: number, b: number) => PromiseLike<{ data: unknown; error: unknown }> } },
+  ): Promise<Paged<T>> => {
+    const out: T[] = [];
+    for (let start = 0; ; start += 1000) {
+      const { data, error } = await query().order("id").range(start, start + 999);
+      if (error) return { data: null, error };
+      const got = (data ?? []) as T[];
+      out.push(...got);
+      if (got.length < 1000) return { data: out, error: null };
+    }
+  };
   const nowIso = new Date().toISOString();
   const [pageRows, confirmedEntries, items, ads, documents, liveLinks, people, proposals, unconfirmed] = await Promise.all([
-    supabase.from("page").select("logbook_id").eq("aircraft_id", id),
+    allRows<{ logbook_id: string }>(() => supabase.from("page").select("logbook_id").eq("aircraft_id", id)),
     count(supabase.from("log_entry").select("id", { count: "exact", head: true }).eq("aircraft_id", id).eq("owner_confirmed", true)),
     count(supabase.from("maintenance_item").select("id", { count: "exact", head: true }).eq("aircraft_id", id)),
     count(
@@ -90,7 +104,7 @@ export async function loadRailSectionCounts(
       ? count(supabase.from("equipment_proposal").select("id", { count: "exact", head: true }).eq("aircraft_id", id))
       : Promise.resolve(0),
     role.canEdit
-      ? Promise.resolve(supabase.from("log_entry").select("page_id").eq("aircraft_id", id).eq("owner_confirmed", false))
+      ? allRows<{ page_id: string | null }>(() => supabase.from("log_entry").select("page_id").eq("aircraft_id", id).eq("owner_confirmed", false))
       : Promise.resolve(null),
   ]);
   const pages = pageRows.error ? null : (pageRows.data ?? []);
