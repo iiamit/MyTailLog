@@ -256,8 +256,9 @@ struct AccountButton<Label: View>: View {
         return [c > 0 ? SyncBars.plural(c, "change") : nil, p > 0 ? SyncBars.plural(p, "page") : nil].compactMap { $0 }.joined(separator: " and ")
     }
 
-    /// Notifications and Reminders (06 M-SYS-05), then Sign out.
+    /// Settings (06 M-SYS-02), Notifications and Reminders (M-SYS-05), then Sign out.
     @ViewBuilder private var accountItems: some View {
+        Button("Settings") { tabs.sheet = .settings }
         Button("Notifications") { tabs.sheet = .inbox }
         Button("Reminders") { tabs.sheet = .reminders }
         Button("Sign out") { confirming = true }
@@ -280,10 +281,10 @@ struct AccountButton<Label: View>: View {
                     Divider()
                     accountItems
                 } label: { label }
-                .accessibilityHint("Switch aircraft, notifications, reminders or sign out")
+                .accessibilityHint("Switch aircraft, settings, notifications, reminders or sign out")
             } else {
                 Menu { accountItems } label: { label }
-                    .accessibilityHint("Notifications, reminders or sign out")
+                    .accessibilityHint("Settings, notifications, reminders or sign out")
             }
         }
         .buttonStyle(.plain)

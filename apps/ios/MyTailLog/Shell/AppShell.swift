@@ -28,6 +28,8 @@ struct RootView: View {
     @State private var offline: OfflineStore?
     /// The open aircraft's records (phase 4): Maintenance, Aircraft, Documents.
     @State private var recs: Recs?
+    /// "Keep working offline" on the update gate, for this launch.
+    @State private var keepWorkingOffline = false
 
     var body: some View {
         GeometryReader { window in
@@ -54,10 +56,16 @@ struct RootView: View {
             }
             .background { if store.session != nil && !store.needsSignIn { KeyCommands(tablet: layout == .binder || layout == .duo) } }
             .onChange(of: layout, initial: true) { _, newValue in windowLayout = newValue }
+            // The minAppVersion gate (05 §6.8): blocking until "Keep working offline", which holds until the next launch.
+            .fullScreenCover(isPresented: Binding(
+                get: { store.session != nil && !store.needsSignIn && offline?.updateRequired != nil && !keepWorkingOffline },
+                set: { if !$0 { keepWorkingOffline = true } })) {
+                UpdateGateView { keepWorkingOffline = true }
+            }
         }
-        // Notifications and Reminders (06 M-SYS-05) over either shell.
+        // Settings (06 M-SYS-02), Notifications and Reminders (M-SYS-05) over either shell.
         .sheet(item: Bindable(tabs).sheet) { s in
-            AccountSheetView(sheet: s, api: notifyAPI, tails: tails) { LinkInbox.shared.pending = $0 }
+            AccountSheetView(sheet: s, api: notifyAPI, tails: tails, settings: settingsLinks) { LinkInbox.shared.pending = $0 }
         }
         // Log a flight and Report a squawk asked for by a link, an intent or ⇧⌘F.
         .fullScreenCover(item: Bindable(tabs).addRequest) { a in
@@ -152,6 +160,17 @@ struct RootView: View {
     }
 
     private var links: LinkInbox { LinkInbox.shared }
+
+    /// Settings for the signed-in user: deletion through the app API, the wipe through SessionStore (05 §8.6).
+    private var settingsLinks: SettingsLinks {
+        let store = store
+        return SettingsLinks(
+            email: store.session?.email, offline: offline,
+            account: AccountAPI(apiURL: statusAPI.apiURL, token: { try await store.currentSession().accessToken }),
+            signInMethods: { await store.signInMethods() },
+            onDeleted: { await store.accountDeleted() },
+            onSignOut: { await store.signOut() })
+    }
 
     private var notifyAPI: NotifyAPI {
         let store = store

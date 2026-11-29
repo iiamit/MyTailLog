@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The Notifications and Reminders screens, presented over the shell from the account menu or a link (06 M-SYS-05).
+/// Settings (06 M-SYS-02) and the Notifications and Reminders screens (M-SYS-05), presented over the shell from the
+/// account menu, the rail or a link.
 enum AccountSheet: String, Identifiable {
-    case inbox, reminders
+    case inbox, reminders, settings
     var id: Self { self }
 }
 
@@ -42,12 +43,13 @@ func landing(_ link: AppLink, tablet: Bool) -> Landing {
     case .doc: return Landing(section: docs, then: .push(RecRoute.doc(link.arg ?? "")))
     case .share: return Landing(section: .share)
     case .sync: return Landing(section: nil, then: .push(SyncRoute.waiting))
-    case .settings, .reminders: return Landing(section: nil, then: .sheet(.reminders))
+    case .settings: return Landing(section: nil, then: .sheet(.settings))
+    case .reminders: return Landing(section: nil, then: .sheet(.reminders))
     case .inbox: return Landing(section: nil, then: .sheet(.inbox))
     }
 }
 
-/// Hardware keyboard commands at the shell (06 M-SYS-08): ⌘1…⌘6 sections, ⇧⌘F log a flight, ⌘R sync, ⌘, reminders.
+/// Hardware keyboard commands at the shell (06 M-SYS-08): ⌘1…⌘6 sections, ⇧⌘F log a flight, ⌘R sync, ⌘, Settings.
 /// ⌘N (Add) lives on the AddButton and the rail. The system lists them all when ⌘ is held.
 struct KeyCommands: View {
     let tablet: Bool
@@ -63,7 +65,7 @@ struct KeyCommands: View {
             Button("Log a flight") { tabs.go(landing(AppLink(aircraftId: nil, target: .flight), tablet: tablet)) }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
             Button("Sync now") { Task { await offline?.sync() } }.keyboardShortcut("r", modifiers: .command)
-            Button("Reminders") { tabs.sheet = .reminders }.keyboardShortcut(",", modifiers: .command)
+            Button("Settings") { tabs.sheet = .settings }.keyboardShortcut(",", modifiers: .command)
         }
         .opacity(0)
         .frame(width: 0, height: 0)

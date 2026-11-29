@@ -212,6 +212,20 @@ final class SessionStore {
         if let old { await auth.signOut(old) }
     }
 
+    /// The account was deleted on the server (POST /api/account/delete answered 2xx): its sessions are already gone,
+    /// so nothing is revoked. Forgetting the session runs the same wipe as sign-out (RootView, 05 §8.6).
+    func accountDeleted() async {
+        await Push.shared.stop()
+        forget()
+        notice = "Your account was deleted."
+    }
+
+    /// The account's sign-in methods for Settings; empty when they can't be read.
+    func signInMethods() async -> [String] {
+        guard let session = try? await currentSession() else { return [] }
+        return (try? await auth.signInMethods(session)) ?? []
+    }
+
     private func forget() {
         generation += 1
         refreshing?.cancel()
