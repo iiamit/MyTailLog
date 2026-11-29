@@ -92,8 +92,9 @@ fun Shell(
         if (capture != null && records != null && aircraft != null) Recs(capture.store, records, aircraft, snapshot, capture::kick, context::getString) else null
     }
     // Empty Status's seed button (NAT-14): the same queued mx.seedStandard as Maintenance's empty list.
-    val statusHost = remember(status, recs) {
-        status?.withSeed(recs?.takeIf { it.canEdit }?.let { r -> { r.change("mx.seedStandard", "maintenance_item", newId(), context.getString(R.string.maint_seed), kotlinx.serialization.json.JsonObject(emptyMap())); Unit } })
+    val seedLabel = stringResource(R.string.maint_seed)
+    val statusHost = remember(status, recs, seedLabel) {
+        status?.withSeed(recs?.takeIf { it.canEdit }?.let { r -> { r.change("mx.seedStandard", "maintenance_item", newId(), seedLabel, kotlinx.serialization.json.JsonObject(emptyMap())); Unit } })
     }
     // A link (notification, widget, shortcut, App Action) or a keyboard command becomes a landing (05 §5.5).
     var go by remember { mutableStateOf(initialLanding) }

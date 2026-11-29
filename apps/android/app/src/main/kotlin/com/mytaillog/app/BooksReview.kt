@@ -237,7 +237,7 @@ fun ReviewScreen(vm: BooksViewModel, startPageId: String?, nav: BooksNav, wide: 
         val drawer: @Composable ColumnScope.() -> Unit = {
             if (needsWebsiteReview(b, page)) {
                 Column(Modifier.padding(Tokens.Space.s4), verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
-                    Text("Review this document on the website before applying it to aircraft records. Sign in there if asked.", color = c.ink, style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.review_document_on_web), color = c.ink, style = MaterialTheme.typography.bodyLarge)
                     DButton("Review document on website", { browser.openUri("${BuildConfig.API_URL.trimEnd('/')}/v2/aircraft/$aircraftId/logbooks/review/${page.id}") })
                 }
             } else Drawer(b, ui.canEdit, entries, entry, field, outcomes, ready && page.identitySuggestions.none { it.status == "pending" } && !vm.detailsPending(page.id), busy, wide, page.unreadRotated, page.ocrText, editKey,
@@ -352,7 +352,7 @@ private fun ColumnScope.Drawer(
     Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Tokens.Space.s4)) {
         if (field == null) identity()
         if (entry == null) {
-            Text("No maintenance entries on this page. Review its details, then mark it reviewed.", color = c.ink, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = Tokens.Space.s3))
+            Text(stringResource(R.string.review_page_no_entries), color = c.ink, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = Tokens.Space.s3))
             return@Column
         }
         val ix = entries.indexOf(entry)

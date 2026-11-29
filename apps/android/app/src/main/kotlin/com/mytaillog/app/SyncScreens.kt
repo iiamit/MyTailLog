@@ -240,12 +240,13 @@ fun waitingState(status: String, nextTryAt: Long?, online: Boolean, now: Long = 
 private fun DiffRow(d: FieldDiff) {
     val c = MyTailLogTheme.colors
     val different = d.clash || (d.changedByThem && d.changedByMe)
+    val differentLabel = stringResource(R.string.sync_diff_different_a11y, d.field, show(d.mine), show(d.theirs))
     Row(Modifier.fillMaxWidth().padding(top = Tokens.Space.s2).background(if (different) c.alarmBg else c.leaf)) {
         if (different) Box(Modifier.width(3.dp).heightIn(min = 60.dp).background(c.alarm))
-        Column(Modifier.padding(Tokens.Space.s2).semantics(mergeDescendants = true) { if (different) contentDescription = "Different. ${d.field}: yours ${show(d.mine)}, theirs ${show(d.theirs)}" }) {
+        Column(Modifier.padding(Tokens.Space.s2).semantics(mergeDescendants = true) { if (different) contentDescription = differentLabel }) {
             Text(d.field.replace('_', ' ').replaceFirstChar { it.uppercase() }, color = if (different) c.onAlarmBg else c.ink, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight(700)))
-            Text("Yours: ${show(d.mine)}", color = if (different) c.onAlarmBg else c.ink, style = MaterialTheme.typography.bodyMedium)
-            Text("Theirs: ${show(d.theirs)}", color = if (different) c.onAlarmBg else c.ink, style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.sync_diff_yours, show(d.mine)), color = if (different) c.onAlarmBg else c.ink, style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.sync_diff_theirs, show(d.theirs)), color = if (different) c.onAlarmBg else c.ink, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
