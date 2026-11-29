@@ -1,8 +1,11 @@
 import { EnrollForm } from "./EnrollForm";
 import { Disclaimer } from "@/components/Disclaimer";
 import { AccountShell } from "@/components/shell/AccountShell";
+import { aircraftPrefill } from "@/lib/adLeads";
 
-export default function EnrollPage() {
+export default async function EnrollPage({ searchParams }: { searchParams: Promise<{ make?: string | string[]; model?: string | string[] }> }) {
+  // An AD page's make and model, carried through sign-up (GRO-05).
+  const prefill = aircraftPrefill(await searchParams);
   return (
     <AccountShell>
       <main className="mx-auto max-w-2xl px-6 py-8">
@@ -15,7 +18,7 @@ export default function EnrollPage() {
           </p>
         </header>
 
-        <EnrollForm />
+        <EnrollForm prefill={prefill} />
 
         <div className="mt-6">
           <Disclaimer variant="inline" />

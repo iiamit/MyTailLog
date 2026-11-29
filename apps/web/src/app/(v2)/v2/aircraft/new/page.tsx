@@ -3,6 +3,7 @@ import { Board, BoardHead, Leaf, Leaves } from "@/ui/Board";
 import { Button } from "@/ui/Button";
 import { StatusMark } from "@/ui/Marks";
 import { HangarShell, loadHangarUser } from "@/ui/HangarShell";
+import { addAircraftHref, aircraftPrefill } from "@/lib/adLeads";
 import { AddAircraftForm } from "./AddAircraftForm";
 
 export const metadata: Metadata = { title: "Add an aircraft" };
@@ -22,15 +23,17 @@ const INSPECTIONS: [string, string][] = [
 ];
 
 /** W-HANGAR-02 Add an aircraft. No meter readings here; setup asks for them once. */
-export default async function NewAircraftPage() {
-  const { user, profile, fleet } = await loadHangarUser("/aircraft/new");
+export default async function NewAircraftPage({ searchParams }: { searchParams: Promise<{ make?: string | string[]; model?: string | string[] }> }) {
+  // An AD page's "Track these for your aircraft" carries its make and model here (GRO-05), through sign-in too.
+  const prefill = aircraftPrefill(await searchParams);
+  const { user, profile, fleet } = await loadHangarUser(prefill ? addAircraftHref(prefill.make, prefill.model) : "/aircraft/new");
   return (
     <HangarShell user={user} profile={profile} fleet={fleet} hangarOpen>
       <Board section="setup">
         <BoardHead title="Add an aircraft" spine={false} actions={<Button variant="on-board" href="/hangar">Cancel</Button>} />
         <Leaves split="1.45fr 1fr">
           <Leaf label="The aircraft">
-            <AddAircraftForm />
+            <AddAircraftForm prefill={prefill} />
           </Leaf>
           <Leaf label="What it starts with">
             <h2 className="text-heading">Every aircraft gets five logbooks</h2>

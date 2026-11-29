@@ -16,6 +16,7 @@ import { maintTabs } from "@/lib/v2/tabs";
 import { BOOK, itemSummary, lanesFor, leftText, ringLabel, rowAction } from "@/lib/v2/status";
 import { annualPlan } from "@/lib/v2/annual";
 import { capLabel, findVisit, monD, visitLines, visitParam, visitTitle } from "@/lib/v2/visits";
+import { AdLeads } from "@/ui/AdLeads";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { Notice } from "@/ui/Form";
@@ -297,6 +298,9 @@ export default async function AnnualPrepPage({
               <p className="text-body text-ink-2">No recurring ADs are tracked.</p>
             )}
           </HungSection>
+
+          {/* GRO-05: catalog ADs naming the airframe, engine and propeller, as leads for the IA. */}
+          <AdLeads aircraftId={id} canEdit={context.canEdit} />
 
           <HungSection title="For the shop" count={plural(squawks.length, "open squawk")}>
             {squawks.length ? (

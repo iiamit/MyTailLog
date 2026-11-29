@@ -231,6 +231,8 @@ const AIRCRAFT_MOVES: Record<string, string> = {
 /** Where a v1 URL lives in the new design (308), or null when it is unchanged or not covered yet. */
 export function v1ToV2(pathname: string, search: URLSearchParams): string | null {
   const path = pathname.replace(/\/$/, "") || "/";
+  // Add an aircraft keeps its query: an AD page's make and model ride along (GRO-05).
+  if (path === "/aircraft/enroll" && search.toString()) return `/aircraft/new?${search}`;
   if (ACCOUNT_MOVES[path]) return ACCOUNT_MOVES[path];
   const m = /^\/aircraft\/([^/]+)\/(.+)$/.exec(path);
   if (!m || m[1] === "enroll" || m[1] === "new") return null;
@@ -253,7 +255,7 @@ export function v1ToV2(pathname: string, search: URLSearchParams): string | null
 export function v2ToV1(pathname: string, search: URLSearchParams): string | null {
   const path = pathname.replace(/\/$/, "") || "/";
   if (path === "/hangar") return "/dashboard";
-  if (path === "/aircraft/new") return "/aircraft/enroll";
+  if (path === "/aircraft/new") return search.toString() ? `/aircraft/enroll?${search}` : "/aircraft/enroll";
   if (path === "/account" || path === "/account/settings") return "/profile";
   if (path === "/account/data") {
     const id = search.get("aircraft");

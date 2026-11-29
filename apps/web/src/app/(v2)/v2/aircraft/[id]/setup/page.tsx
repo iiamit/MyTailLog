@@ -10,6 +10,7 @@ import { fmtDate } from "@/lib/due/engine";
 import { DEFAULT_SEED_KINDS } from "@/lib/maintenance";
 import { aircraftTail } from "@/lib/v2/landing";
 import { SOURCE_WORD } from "@/lib/v2/hours";
+import { AdLeads } from "@/ui/AdLeads";
 import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { StatusMark } from "@/ui/Marks";
@@ -124,6 +125,8 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
               <p className="text-body text-ink-2">Status could not be worked out yet. Your answers are saved; open Status to check.</p>
             )}
           </HungSection>
+          {/* GRO-05: catalog ADs naming the airframe, engine and propeller, worded as leads. */}
+          <AdLeads aircraftId={id} canEdit={context.canEdit} />
           <div className="flex flex-wrap items-center gap-3 border-t-2 border-ink pt-4">
             <Link href={`${a}/status`} className={buttonClass("primary", "l")}>Done, show my status</Link>
           </div>

@@ -163,7 +163,8 @@ export function adModelMetadata(o: { makeSlug: string; modelKey: string; name: s
   return {
     title,
     description,
-    alternates: { canonical },
+    // The model's RSS feed (GRO-05), discoverable by feed readers from the page.
+    alternates: { canonical, types: { "application/rss+xml": [{ url: `${canonical}/rss.xml`, title: `New ADs naming the ${o.name}` }] } },
     ...previewMetadata({ title, description, path: canonical, image: adModelImagePath(o.makeSlug, o.modelKey), alt: `${title}: ${o.count} AD${o.count === 1 ? "" : "s"}` }),
   };
 }
