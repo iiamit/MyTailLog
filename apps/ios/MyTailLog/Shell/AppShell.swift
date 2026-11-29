@@ -611,6 +611,9 @@ struct Rail: View {
 enum DeviceCopy {
     /// The widgets, Spotlight and the Live Activity forget the user, and so does the HTTP cache: page images are served
     /// `private, max-age=604800` and URLSession keeps them, with other GET responses, in Library/Caches.
+    /// Only the shared cache is cleared: neither the app nor the KMP Darwin engine sets its own
+    /// `URLSessionConfiguration.urlCache` today. Any session given its own cache must be emptied here too.
+    /// This also runs on a launch that starts signed out, which is harmless.
     @MainActor static func forgetShared(httpCache: URLCache = .shared) async {
         SharedSnapshots.clear()
         WidgetCenter.shared.reloadAllTimelines()

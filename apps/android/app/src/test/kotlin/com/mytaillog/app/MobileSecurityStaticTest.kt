@@ -65,7 +65,8 @@ class MobileSecurityStaticTest {
     }
 
     @Test
-    fun widgetReceiversTakeOnlyTheSystemsUpdateBroadcast() {
+    fun widgetReceiverFiltersDeclareOnlyTheSystemsUpdateBroadcast() {
+        // Exported receivers still take explicit broadcasts with any action; Glance's onReceive only re-renders the widget.
         for (r in application.children("receiver")) {
             val actions = r.children("action").map { it.attr("name") }
             assertEquals(r.attr("name"), listOf("android.appwidget.action.APPWIDGET_UPDATE"), actions)
@@ -121,5 +122,15 @@ class MobileSecurityStaticTest {
         val offenders = sources.filter { logCall.containsMatchIn(it.readText()) }.map { it.name }
         assertEquals(emptyList<String>(), offenders)
         assertFalse(sources.isEmpty())
+    }
+
+    @Test
+    fun releaseBuildsRefuseNonHttpsBackends() {
+        // preReleaseBuild is not run by debug CI, so keep its TLS check from being dropped (05 §26).
+        val gradle = File("build.gradle.kts").readText()
+        val task = gradle.substringAfter("tasks.matching { it.name == \"preReleaseBuild\" }", "")
+        assertTrue("preReleaseBuild check exists", task.isNotEmpty())
+        assertTrue(Regex("""url\.get\(\)\.startsWith\("https://"\)""").containsMatchIn(task))
+        assertTrue(Regex("""api\.get\(\)\.startsWith\("https://"\)""").containsMatchIn(task))
     }
 }
