@@ -1890,21 +1890,28 @@ begin
 end $$;
 
 --
--- Name: register_device_token(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: register_device_token(text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.register_device_token(p_token text, p_platform text) RETURNS void
+CREATE FUNCTION public.register_device_token(p_token text, p_platform text, p_app_version text DEFAULT NULL::text, p_locale text DEFAULT NULL::text, p_time_zone text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
-    AS $$
+    AS $
 begin
   if auth.uid() is null then
     raise exception 'Not signed in';
   end if;
   delete from device_token where token = p_token;
-  insert into device_token (token, user_id, platform) values (p_token, auth.uid(), p_platform);
+  insert into device_token (token, user_id, platform, app_version, locale, time_zone)
+  values (
+    p_token, auth.uid(), p_platform,
+    -- Out-of-range details are dropped, not refused: a phone that can't register gets no reminders at all.
+    case when length(p_app_version) between 1 and 32 then p_app_version end,
+    case when length(p_locale) between 2 and 35 then p_locale end,
+    case when length(p_time_zone) between 1 and 64 then p_time_zone end
+  );
 end;
-$$;
+$;
 
 --
 -- Name: release_background_job(text, uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -3942,7 +3949,14 @@ CREATE TABLE public.device_token (
     user_id uuid NOT NULL,
     platform text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT device_token_platform_check CHECK ((platform = ANY (ARRAY['ios'::text, 'android'::text])))
+    app_version text,
+    locale text,
+    time_zone text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT device_token_app_version_check CHECK (((app_version IS NULL) OR ((length(app_version) >= 1) AND (length(app_version) <= 32)))),
+    CONSTRAINT device_token_locale_check CHECK (((locale IS NULL) OR ((length(locale) >= 2) AND (length(locale) <= 35)))),
+    CONSTRAINT device_token_platform_check CHECK ((platform = ANY (ARRAY['ios'::text, 'android'::text]))),
+    CONSTRAINT device_token_time_zone_check CHECK (((time_zone IS NULL) OR ((length(time_zone) >= 1) AND (length(time_zone) <= 64))))
 );
 
 --
@@ -9835,12 +9849,12 @@ GRANT ALL ON FUNCTION public.record_sync_result(p_mutation jsonb, p_result jsonb
 GRANT ALL ON FUNCTION public.record_sync_result(p_mutation jsonb, p_result jsonb, p_resolution text) TO service_role;
 
 --
--- Name: FUNCTION register_device_token(p_token text, p_platform text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION register_device_token(p_token text, p_platform text, p_app_version text, p_locale text, p_time_zone text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.register_device_token(p_token text, p_platform text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text) TO authenticated;
-GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text) TO service_role;
+REVOKE ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_app_version text, p_locale text, p_time_zone text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_app_version text, p_locale text, p_time_zone text) TO authenticated;
+GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_app_version text, p_locale text, p_time_zone text) TO service_role;
 
 --
 -- Name: FUNCTION release_background_job(p_key text, p_token uuid); Type: ACL; Schema: public; Owner: -

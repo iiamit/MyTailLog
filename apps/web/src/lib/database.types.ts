@@ -1081,6 +1081,11 @@ export type DeviceToken = {
   user_id: string;
   platform: string;
   created_at: string;
+  /** 0210: the device record a phone registers with (05 §10.1). */
+  app_version: string | null;
+  locale: string | null;
+  time_zone: string | null;
+  updated_at: string;
 };
 
 export type BackupRun = {
@@ -1298,7 +1303,7 @@ export type Database = {
       // 0059: SECURITY DEFINER, because a phone signed into a second account has
       // to be able to move its APNs or FCM token off the first.
       register_device_token: {
-        Args: { p_token: string; p_platform: string };
+        Args: { p_token: string; p_platform: string; p_app_version?: string | null; p_locale?: string | null; p_time_zone?: string | null };
         Returns: undefined;
       };
       search_log_entries: {

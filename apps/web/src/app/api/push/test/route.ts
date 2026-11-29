@@ -39,6 +39,7 @@ export async function POST(req: Request) {
   }
 
   const result = await sendToDevices(devices, {
+    kind: "test",
     title: "MyTailLog",
     body: "Test notification — push is working on this device.",
   });

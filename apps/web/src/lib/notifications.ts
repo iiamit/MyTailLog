@@ -9,8 +9,10 @@
 
 import { fmtAbout, fmtDate, type DueItem } from "./due/engine";
 import type { Reminder } from "./reminders";
+import { fleetPush, reminderPush, type PushMessage } from "./pushPayload";
 
 export type Composed = {
+  aircraftId: string;
   kind: string;
   title: string;
   body: string;
@@ -149,7 +151,7 @@ export function composeAircraft(
     const r = reminders[0];
     const { title, body } = single(r, today, plannedWeek);
     const deepLink = r.visit ? `${status}/visit/${r.visit.id}` : `${status}/item/${r.itemKey}`;
-    return { kind: r.kind, title: `${a.tail}: ${title}`, body, deepLink, actions, payload };
+    return { aircraftId: a.id, kind: r.kind, title: `${a.tail}: ${title}`, body, deepLink, actions, payload };
   }
 
   const lapsed = reminders.filter((r) => r.kind === "lapse" || r.kind === "weekly").length;
@@ -160,16 +162,17 @@ export function composeAircraft(
   const shown = reminders.slice(0, 3).map((r) => phrase(r, today)).join(", ");
   const body = `${shown}${n > 3 ? ` and ${n - 3} more` : ""}.`;
   const kind = lapsed ? "lapse" : reminders[0].kind;
-  return { kind, title, body, deepLink: visitId ? `${status}/visit/${visitId}` : status, actions, payload };
+  return { aircraftId: a.id, kind, title, body, deepLink: visitId ? `${status}/visit/${visitId}` : status, actions, payload };
 }
 
 /** The one push of the day: one aircraft's notification as is, several aircraft summed up. */
-export function composePush(groups: Composed[]): { title: string; body: string; data: Record<string, string> } | null {
+export function composePush(groups: Composed[]): PushMessage | null {
   if (groups.length === 0) return null;
-  if (groups.length === 1) return { title: groups[0].title, body: groups[0].body, data: { deepLink: groups[0].deepLink } };
-  return {
-    title: `Reminders for ${groups.length} aircraft`,
-    body: groups.map((g) => g.title).join(" · "),
-    data: { deepLink: groups[0].deepLink },
-  };
+  if (groups.length === 1) {
+    const g = groups[0];
+    const items = Array.isArray(g.payload.items) ? (g.payload.items as { itemKey: string; dueSignature: string }[]) : [];
+    const visitId = typeof g.payload.visitId === "string" ? g.payload.visitId : null;
+    return reminderPush({ aircraftId: g.aircraftId, title: g.title, body: g.body, deepLink: g.deepLink, kind: g.kind, items, visitId });
+  }
+  return fleetPush(`Reminders for ${groups.length} aircraft`, groups.map((g) => g.title).join(" · "), groups[0].deepLink);
 }

@@ -25,7 +25,7 @@ export async function POST(req: Request) {
 
   let devices = 0;
   if (tokens?.length) {
-    const r = await sendToDevices(tokens, { title: "MyTailLog", body: "Test reminder. Notifications reach this device." });
+    const r = await sendToDevices(tokens, { kind: "test", title: "MyTailLog", body: "Test reminder. Notifications reach this device." });
     if (r.dead.length) await db.from("device_token").delete().in("token", r.dead);
     devices = r.sent;
   }

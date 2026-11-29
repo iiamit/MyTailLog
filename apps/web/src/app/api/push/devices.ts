@@ -1,4 +1,5 @@
-import { sendPush, type PushMessage, type PushOutcome } from "./apns";
+import { sendPush, type PushOutcome } from "./apns";
+import { sendsToIos, type PushMessage } from "../../../lib/pushPayload";
 import { sendFcm } from "./fcm";
 
 export type Device = { token: string; platform: string };
@@ -12,7 +13,8 @@ export function tokensByPlatform(devices: Device[]): { ios: string[]; android: s
 
 export async function sendToDevices(devices: Device[], msg: PushMessage): Promise<PushOutcome> {
   const { ios, android } = tokensByPlatform(devices);
-  const [apple, google] = await Promise.all([sendPush(ios, msg), sendFcm(android, msg)]);
+  // Reading progress is Android-only (lib/pushPayload.ts); iOS shows it in the Live Activity.
+  const [apple, google] = await Promise.all([sendPush(sendsToIos(msg.kind) ? ios : [], msg), sendFcm(android, msg)]);
   return {
     sent: apple.sent + google.sent,
     dead: [...apple.dead, ...google.dead],
