@@ -411,7 +411,7 @@ function InboxReview({
           {item.kind === "oil_report" && (
             <a
               className="block underline"
-              href={`/aircraft/${item.aircraft_id}/engine-history`}
+              href={`/aircraft/${item.aircraft_id}/hours/engine`}
             >
               View engine history
             </a>

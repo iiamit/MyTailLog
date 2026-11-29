@@ -6,7 +6,7 @@ import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { fmtDate, type MeterName } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
 import { aircraftTail } from "@/lib/v2/landing";
-import { aircraftTabs } from "@/lib/v2/tabs";
+import { aircraftTabs, hoursViews } from "@/lib/v2/tabs";
 import { BOOK, fmtMeter, leftText, ratePhrase } from "@/lib/v2/status";
 import { dateX, engineVerdict, meterProvenance, storedSourceWord } from "@/lib/v2/hours";
 import { engineTrends } from "@/lib/engineTrends";
@@ -15,7 +15,8 @@ import { computeTimeChecks, type TimeCheckInput } from "@/lib/timeCheck";
 import { reconcileAdsb } from "@/lib/adsb/reconcile";
 import { getLatestRecordedReading, getMeterResets } from "@/lib/aircraftHours";
 import { OWNER_SOURCES } from "@/lib/writes/meters";
-import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine, ViewSwitch } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { CiteLink } from "@/ui/SourceView";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Field, FormLeaf, Notice, fieldClass } from "@/ui/Form";
@@ -61,8 +62,8 @@ export default async function HoursPage({
   const due = await dueSnapshot(id, auth.user.id).catch(() => undefined);
   const head = (actions?: React.ReactNode, spine?: React.ReactNode) => (
     <>
-      <BoardHead title="Aircraft" subTabs={aircraftTabs(id, "hours")} actions={actions} />
-      {spine ?? <Spine tail={context.reg} context="since overhaul" href={`${a}/logbooks/map`} />}
+      <BoardHead title="Aircraft" subTabs={aircraftTabs(id, "hours", { isOwner: context.isOwner })} actions={<>{actions}<ViewSwitch label="Hours and engine views" views={hoursViews(id, "meters")} /></>} />
+      {spine ?? <SpineFor aircraftId={id} tail={context.reg} context="since overhaul" href={`${a}/logbooks/map`} />}
     </>
   );
   if (!due) {
@@ -411,7 +412,7 @@ export default async function HoursPage({
                     ))}
                   </tbody>
                 </table>
-                <Link href={`${a}/engine-history`} className="mt-3 block text-small font-semibold underline">Oil service intervals by engine and service period</Link>
+                <Link href={`${a}/hours/engine`} className="mt-3 block text-small font-semibold underline">Oil service intervals by engine and service period</Link>
 
               </>
             )}

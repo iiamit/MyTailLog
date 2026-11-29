@@ -1631,7 +1631,7 @@
       "expected": {
         "situation": "attention",
         "verdict": {
-          "text": "3 items are overdue.",
+          "text": "3 items are overdue. The oldest: ELT inspection, lapsed 49 days ago.",
           "emphasis": [
             [
               0,
@@ -1682,7 +1682,7 @@
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
-          "text": "3 items are overdue.",
+          "text": "3 items are overdue. The oldest: ELT inspection, lapsed 49 days ago.",
           "emphasis": [
             [
               0,

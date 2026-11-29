@@ -868,6 +868,23 @@ private fun computeVisits(input: DueInput, items: List<DueItem>, rate: Rate, tod
 private fun mid(label: String): String =
     if (label.length > 1 && label[1].isLowerCase()) label[0].lowercaseChar() + label.substring(1) else label
 private fun plural(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
+
+/**
+ * The overdue item that lapsed longest ago (14 C11): calendar lapses first, by days; then hours lapses, by hours
+ * over. Ties keep the due list's order. Mirrors oldestOverdue in apps/web/src/lib/due/engine.ts.
+ */
+internal fun oldestOverdue(overdue: List<DueItem>): DueItem {
+    fun days(i: DueItem): Int? = i.calendar?.let { c -> if (c.daysLeft < 0) -c.daysLeft else null }
+    var best = overdue[0]
+    for (i in overdue.drop(1)) {
+        val a = days(i)
+        val b = days(best)
+        val better = if (a != null) b == null || a > b
+            else b == null && -(i.hours?.remaining ?: 0.0) > -(best.hours?.remaining ?: 0.0)
+        if (better) best = i
+    }
+    return best
+}
 private fun list(xs: List<String>): String =
     if (xs.size <= 1) xs.joinToString("") else "${xs.dropLast(1).joinToString(", ")} and ${xs.last()}"
 
@@ -891,14 +908,16 @@ private fun composeVerdict(
     fun fallback() {
         val overdue = items.filter { it.status == "overdue" }
         val soon = items.filter { it.status == "due_soon" }
+        fun ago(i: DueItem) = if (i.calendar != null && i.calendar.daysLeft < 0) "${plural(-i.calendar.daysLeft, "day", "days")} ago"
+            else "${fmt1(-i.hours!!.remaining)} hours ago"
         if (overdue.size == 1) {
             val i = overdue[0]
-            val ago = if (i.calendar != null && i.calendar.daysLeft < 0) "${plural(-i.calendar.daysLeft, "day", "days")} ago"
-                else "${fmt1(-i.hours!!.remaining)} hours ago"
-            if (i.ifrOnly) { bold = "1 item has lapsed"; text = "$bold: ${i.label}, $ago (IFR only)." }
-            else { bold = "1 item is overdue"; text = "$bold: ${i.label} lapsed $ago." }
+            if (i.ifrOnly) { bold = "1 item has lapsed"; text = "$bold: ${i.label}, ${ago(i)} (IFR only)." }
+            else { bold = "1 item is overdue"; text = "$bold: ${i.label} lapsed ${ago(i)}." }
         } else if (overdue.size > 1) {
-            bold = "${overdue.size} items are overdue"; text = "$bold."
+            // 12 §4 verdict.overdue.many, 14 C11: the oldest lapse is named.
+            val i = oldestOverdue(overdue)
+            bold = "${overdue.size} items are overdue"; text = "$bold. The oldest: ${mid(i.label)}, lapsed ${ago(i)}."
         } else if (soon.isNotEmpty()) {
             bold = "Nothing tracked is overdue"; text = "$bold. ${nextSentence(next(soon)!!, true)}"
         } else {

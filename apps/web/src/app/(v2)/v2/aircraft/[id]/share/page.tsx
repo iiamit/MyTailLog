@@ -158,7 +158,6 @@ export default async function ShareHub({
         context="whole record"
         href={`${a}/logbooks/map`}
         model={due ? due.model() : null}
-        statusHref={`${a}/status`}
       />
       <Leaves split="1.5fr 1fr">
         <Leaf label="Links and people">

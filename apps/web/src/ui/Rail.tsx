@@ -176,8 +176,9 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
                   {l}
                 </span>
               ))}
+              {/* WEB-21: the review count is work waiting, not an alarm, so it is ink; vermilion is for overdue and errors. */}
               {t.flag && (
-                <span className={`absolute top-2.5 rounded-leaf bg-alarm px-1.5 py-px text-[12px] font-bold text-on-alarm md:max-lg:hidden ${isOpen ? "right-3" : "right-[22px]"}`}>
+                <span data-review-flag className={`absolute top-2.5 rounded-leaf bg-ink px-1.5 py-px text-[12px] font-bold text-leaf md:max-lg:hidden ${isOpen ? "right-3" : "right-[22px]"}`}>
                   {t.flag}
                 </span>
               )}

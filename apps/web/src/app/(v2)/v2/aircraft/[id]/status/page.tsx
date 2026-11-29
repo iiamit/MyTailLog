@@ -13,9 +13,12 @@ import { StatusSpread } from "@/ui/StatusSpread";
 import { Verdict } from "@/ui/Verdict";
 import { capLabel, findVisit, monD, visitLines, visitNotices, visitParam, visitRowNotes, visitTitle } from "@/lib/v2/visits";
 import { Notice } from "@/ui/Form";
+import { entryBox, type Box } from "@/lib/v2/books";
 import { pagesIn, usesSetupLayout, whatWeKnow } from "@/lib/v2/setupStatus";
 import { moveVisitTo, seedStandardFromStatus, setVisitStatus } from "./actions";
 import { VisitPanel, type VisitContext } from "./VisitPanel";
+import { SituationLeaf, SituationMenu } from "./Situation";
+import { situationMenu, situationPanel } from "@/lib/v2/situation";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -23,7 +26,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 }
 
 /**
- * W-STATUS-01 What's due (and the W-STATUS-02 situations, which share its anatomy until their panels land). A new
+ * W-STATUS-01 What's due, and the W-STATUS-02 situations: the same anatomy with the situation's right leaf
+ * (Situation.tsx) and the owner's More menu for "in the shop" and "selling" (14 D4). A new
  * aircraft with nothing confirmed yet gets W-SETUP-02's layout: the same verdict, line and table, with "What we know"
  * and the routes into the logbooks on the right (lib/v2/setupStatus).
  */
@@ -60,7 +64,6 @@ export default async function StatusPage({
         href={`${a}/logbooks/map`}
         model={due ? due.model() : null}
         window={due ? { from: due.snap.today, to: due.snap.lineAhead.to } : null}
-        statusHref={`${a}/status`}
         windowDescription="the next twelve months bracketed"
       />
     </>
@@ -96,6 +99,11 @@ export default async function StatusPage({
           Log a flight
         </Button>
       )}
+      <SituationMenu
+        aircraftId={id}
+        override={loaded.input.aircraft.situation_override ?? null}
+        items={situationMenu(loaded.input.aircraft.situation_override ?? null, snap.situation, context.reg, { isOwner: context.isOwner })}
+      />
     </>
   );
 
@@ -135,7 +143,7 @@ export default async function StatusPage({
     </div>
   );
 
-  // Visits (C-PLAN-02, C-PLAN-03): caps on the line ahead, notices above the verdict, the VisitPanel on the right.
+  // Visits (C-PLAN-02, C-PLAN-03): caps on the line ahead, notices below the verdict, the VisitPanel on the right.
   const byKey = new Map(snap.items.map((i) => [i.key, i]));
   const allVisits = [...snap.visits.planned, ...snap.visits.suggested];
   const caps = allVisits.map((v) => {
@@ -195,11 +203,23 @@ export default async function StatusPage({
   });
   const errNote = sp.err && !open ? <Notice tone="alarm">{sp.err}</Notice> : null;
 
+  // WEB-18: the entry behind each item's last completion is lit on its page in the mat.
+  const entryIds = [...new Set(snap.items.map((i) => i.lastDone?.entryId).filter((x): x is string => !!x))];
+  const { data: boxRows } = entryIds.length
+    ? await supabase.from("log_entry").select("id, field_boxes").eq("aircraft_id", id).in("id", entryIds)
+    : { data: [] as { id: string; field_boxes: unknown }[] };
+  const boxes = Object.fromEntries(
+    (boxRows ?? []).map((e) => [e.id, entryBox({ field_boxes: (e.field_boxes ?? null) as Record<string, Box | null> | null }) ?? null]),
+  );
+
   const setupLayout = usesSetupLayout(snap.situation, snap.items, loaded.input.log_entry ?? []);
   const verdict = (
     <>
-      {(notices.length > 0 || errNote) && <div className="mb-4 flex flex-col gap-2">{errNote}{notices}</div>}
-      <Verdict verdict={snap.verdict} overdue={snap.counts.overdue > 0} />
+      <Verdict
+        verdict={snap.verdict}
+        overdue={snap.counts.overdue > 0}
+        notices={notices.length > 0 || errNote ? <>{errNote}{notices}</> : null}
+      />
       {snap.situation === "setup" && context.canEdit && (
         <div className="mt-3">
           <Button variant="primary" href={`${a}/setup`}>Finish setup</Button>
@@ -261,7 +281,19 @@ export default async function StatusPage({
         head={verdict}
         caps={caps}
         selectedCap={open ? visitParam(open) : null}
-        right={open ? <VisitPanel visit={open} c={vc} panel={sp.panel} booked={sp.booked === "1"} err={sp.err} /> : setupNext || undefined}
+        right={
+          open ? (
+            <VisitPanel visit={open} c={vc} panel={sp.panel} booked={sp.booked === "1"} err={sp.err} />
+          ) : (
+            setupNext || undefined
+          )
+        }
+        aside={
+          situationPanel(snap.situation) ? (
+            <SituationLeaf s={{ snap, input: loaded.input }} a={a} aircraftId={id} canEdit={context.canEdit} isOwner={context.isOwner} />
+          ) : undefined
+        }
+        boxes={boxes}
         rowNotes={visitRowNotes(snap.visits.planned)}
         foot={
           <>

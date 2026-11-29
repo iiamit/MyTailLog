@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { addDays, addMonths, daysBetween, type StatusBody } from "@/lib/due/engine";
 import { planDate } from "@/lib/due/plan";
 import { cannotText, clampPlanDate, defaultPlanDate, defaultRate, lapseLimit, parseRate, planAnswer, planHelper, planRings, scrubberText, stillInDateText } from "@/lib/v2/plan";
-import { LA, itemSummary, leftText, ringLabel } from "@/lib/v2/status";
+import { dateForX, itemSummary, laGeo, leftText, ringLabel } from "@/lib/v2/status";
 import { monD } from "@/lib/v2/visits";
 import { Leaf, Leaves } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
@@ -110,9 +110,10 @@ export function PlanClient({
     const svg = drawing.current?.querySelector("svg");
     if (!svg) return null;
     const box = svg.getBoundingClientRect();
-    const ux = ((clientX - box.left) / box.width) * LA.width;
-    const span = daysBetween(today, to);
-    return addDays(today, Math.round(((ux - LA.todayX) / (LA.horizonX - LA.todayX)) * span));
+    // The drawing is laid out at its measured width (WEB-04), so its own viewBox gives the geometry.
+    const g = laGeo(svg.viewBox.baseVal?.width || box.width);
+    const ux = ((clientX - box.left) / box.width) * g.width;
+    return dateForX(ux, today, to, g);
   }
   const onPointerDown = (e: React.PointerEvent) => {
     const t = e.target as Element;

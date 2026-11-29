@@ -17,6 +17,7 @@ import { annualPlan } from "@/lib/v2/annual";
 import { capLabel, findVisit, monD, visitLines, visitParam, visitTitle } from "@/lib/v2/visits";
 import { AdLeads } from "@/ui/AdLeads";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { Button, buttonClass } from "@/ui/Button";
 import { Notice } from "@/ui/Form";
 import { StatusMark } from "@/ui/Marks";
@@ -58,7 +59,7 @@ export default async function AnnualPrepPage({
     return (
       <Board section="maint">
         {head()}
-        <Spine tail={context.reg} context="To the annual" href={`${a}/logbooks/map`} />
+        <SpineFor aircraftId={id} tail={context.reg} context="To the annual" href={`${a}/logbooks/map`} />
         <Leaves split="2fr 1fr">
           <Leaf label="Annual prep">
             <p className="mb-3 text-lede text-ink-2">Annual prep could not be loaded.</p>
@@ -220,7 +221,6 @@ export default async function AnnualPrepPage({
         href={`${a}/logbooks/map`}
         model={due.model()}
         window={{ from: today, to: plan.horizon }}
-        statusHref={`${a}/status`}
         windowDescription="today to the annual bracketed"
       />
       <Leaves split="2fr 1fr">

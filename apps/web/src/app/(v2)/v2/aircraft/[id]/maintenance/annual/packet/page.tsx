@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loadAnnualPacket } from "@/lib/annualPacketLoad";
 import { maintTabs } from "@/lib/v2/tabs";
-import { Board, BoardHead, Spine } from "@/ui/Board";
+import { Board, BoardHead } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { PacketClient } from "./PacketClient";
 
 export const metadata: Metadata = { title: "Annual packet" };
@@ -23,7 +24,8 @@ export default async function AnnualPacketPage({
   return (
     <Board section="maint">
       <BoardHead title="Maintenance" subTabs={maintTabs(id, "annual")} />
-      <Spine
+      <SpineFor
+        aircraftId={id}
         tail={loaded.packet.tail}
         context="annual packet"
         href={`/aircraft/${id}/logbooks/map`}

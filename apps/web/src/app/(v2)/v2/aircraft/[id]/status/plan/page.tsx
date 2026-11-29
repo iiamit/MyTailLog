@@ -11,6 +11,7 @@ import { clampPlanDate, parseRate } from "@/lib/v2/plan";
 import { fmtMeter, lanesFor } from "@/lib/v2/status";
 import { capLabel, earlyText, findVisit, monD, visitLines, visitParam } from "@/lib/v2/visits";
 import { Board, BoardHead, Leaf, Leaves, Spine } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { Button, buttonClass } from "@/ui/Button";
 import { dismissVisitSuggestion } from "../actions";
 import { VisitPanel, type VisitContext } from "../VisitPanel";
@@ -49,7 +50,7 @@ export default async function PlanPage({
     return (
       <Board section="status">
         <BoardHead title="Status" subTabs={subTabs} />
-        <Spine tail={context.reg} context="The next 24 months" href={`${a}/logbooks/map`} />
+        <SpineFor aircraftId={id} tail={context.reg} context="The next 24 months" href={`${a}/logbooks/map`} />
         <Leaves split="2.05fr 1fr">
           <Leaf label="Plan ahead">
             <p className="mb-3 text-lede text-ink-2">The plan could not be worked out.</p>
@@ -148,7 +149,6 @@ export default async function PlanPage({
         href={`${a}/logbooks/map`}
         model={due.model()}
         window={{ from: today, to }}
-        statusHref={`${a}/status/plan`}
         windowDescription="the next 24 months bracketed"
       />
       <PlanClient

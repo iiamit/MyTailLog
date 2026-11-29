@@ -178,7 +178,7 @@ export default async function EquipmentPage({ params, searchParams }: { params: 
     <Board section="aircraft">
       <BoardHead
         title="Aircraft"
-        subTabs={aircraftTabs(id, "equipment")}
+        subTabs={aircraftTabs(id, "equipment", { isOwner: context.isOwner })}
         actions={edit && <Button variant="on-board" href={`${self}?panel=new`}>Add equipment</Button>}
       />
       <Spine tail={context.reg} context={part ? part.name : "The whole life"} href={`${a}/logbooks/map`} model={model} window={win} />

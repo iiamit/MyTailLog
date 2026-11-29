@@ -82,8 +82,33 @@ export function BoardHead({
 }
 
 /**
- * The spine (02 §4.2, 10 §8.1): the whole life under the board head with the window this screen covers. Without a
- * model it draws its loading form (four lines, no marks).
+ * Two or three views of one sub-tab as links (14 D21: Hours and engine › Meters, Engine history). Each is a page of
+ * its own, so the current one carries aria-current rather than tab semantics. Targets are 44px tall.
+ */
+export function ViewSwitch({ label, views }: { label: string; views: SubTab[] }) {
+  return (
+    <nav aria-label={label} className="inline-flex rounded-control border border-on-board-2 p-0.5">
+      {views.map((v) => (
+        <Link
+          key={v.href}
+          href={v.href}
+          aria-current={v.current ? "page" : undefined}
+          className={`state-layer inline-flex min-h-11 items-center rounded-[calc(var(--radius-control)-2px)] px-3 text-[14px] font-semibold ${
+            v.current ? "bg-leaf text-ink" : "text-on-board"
+          }`}
+        >
+          {v.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * The spine (02 §4.2, 10 §8.1): the whole life under the board head with the window this screen covers. The strip is
+ * one keyboard group (03 §7.2) named after the life and the window. `loading` draws its loading form (four lines, no
+ * marks) and is for loading.tsx only: a loaded screen without a model says so in words instead of a permanent
+ * placeholder (WEB-10).
  */
 export function Spine({
   tail,
@@ -92,8 +117,9 @@ export function Spine({
   model,
   window,
   linkLabel = "Open the map",
-  statusHref,
   windowDescription,
+  squawks = false,
+  loading = false,
 }: {
   tail: string;
   context: string;
@@ -101,11 +127,14 @@ export function Spine({
   model?: MapModel | null;
   window?: { from: string; to: string } | null;
   linkLabel?: string;
-  statusHref?: string;
   windowDescription?: string;
+  /** Draw open and resolved squawks (Maintenance › Squawks only, 03 §7.1). */
+  squawks?: boolean;
+  loading?: boolean;
 }) {
   const lines = [8, 16, 24, 32];
   const life = model ? `${model.range.from.slice(0, 4)} to ${model.range.to.slice(0, 4)}` : null;
+  const name = life ? `Life of ${tail}, ${life}.${windowDescription ? ` This screen shows ${windowDescription}.` : ""}` : "";
   return (
     <div className="spine mb-2.5 grid grid-cols-[auto_1fr_auto] items-center gap-3.5 rounded-leaf bg-leaf px-3.5 pt-1.5 pb-1 text-ink shadow-leaf md:max-lg:grid-cols-[1fr_auto]">
       {/* 768 to 1023: the label column hides and the tail moves into the board head (BoardTail, 03 §15). */}
@@ -114,18 +143,20 @@ export function Spine({
         <div className="font-medium text-ink-3">{context}</div>
       </div>
       {model ? (
-        <SpineStrip model={model} window={window} mapHref={href.split("?")[0]} statusHref={statusHref ?? href} />
-      ) : (
-        <svg aria-hidden viewBox="0 0 100 40" preserveAspectRatio="none" className="h-10 w-full">
+        <SpineStrip model={model} window={window} href={href} name={name} squawks={squawks} />
+      ) : loading ? (
+        <svg aria-hidden data-spine-loading viewBox="0 0 100 40" preserveAspectRatio="none" className="h-10 w-full">
           {lines.map((y) => (
             <line key={y} x1="0" x2="100" y1={y} y2={y} stroke="var(--color-rule)" strokeWidth="3" vectorEffect="non-scaling-stroke" />
           ))}
         </svg>
+      ) : (
+        <p data-spine-missing className="text-[13px] leading-[1.2] text-ink-3">The line could not be drawn just now.</p>
       )}
       <Link
         href={href}
         aria-label={life ? `${linkLabel}. The whole life of ${tail}, ${life}${windowDescription ? `, with ${windowDescription}` : ""}.` : undefined}
-        className="flex items-center gap-1.5 text-[13px] leading-[1.2] font-semibold text-board-ink"
+        className="flex min-h-11 items-center gap-1.5 text-[13px] leading-[1.2] font-semibold text-board-ink"
       >
         <Route aria-hidden size={16} /> {linkLabel}
       </Link>

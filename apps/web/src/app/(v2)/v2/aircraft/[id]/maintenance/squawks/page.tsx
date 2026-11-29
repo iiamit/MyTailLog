@@ -102,7 +102,7 @@ export default async function SquawksPage({
         context={squawks.length ? "squawks marked" : "The whole life"}
         href={`${a}/logbooks/map`}
         model={due ? due.model() : null}
-        statusHref={`${a}/status`}
+        squawks
       />
     </>
   );

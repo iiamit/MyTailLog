@@ -290,7 +290,7 @@ const SECTIONS: Section[] = [
     id: "engine-history",
     title: "Engine history and compression readings",
     body: <>
-      <p>Open <strong>Aircraft → Engine history</strong> and choose the engine and service period. Compression readings, oil services, lab samples and oil additions are grouped around documented installations, removals, overhauls, cylinder changes and meter resets. Measurements retain their written test pressure; a missing reference pressure is never assumed to be 80 psi. These are observations to discuss with your mechanic, not a diagnosis.</p>
+      <p>Open <strong>Aircraft → Hours and engine → Engine history</strong> and choose the engine and service period. Compression readings, oil services, lab samples and oil additions are grouped around documented installations, removals, overhauls, cylinder changes and meter resets. Measurements retain their written test pressure; a missing reference pressure is never assumed to be 80 psi. These are observations to discuss with your mechanic, not a diagnosis.</p>
       <ol>
         <li>In <strong>Aircraft → Equipment</strong>, check that <strong>This record represents</strong> identifies a complete engine, with the right serial number. Pumps, magnetos and other accessories can have the Engine category without being complete engines.</li>
         <li>Record the installation date and, when known, its source entry. A cover or equipment list identifies an engine but does not prove when it was installed. Set its removal date when applicable; do not invent dates to fill a chart.</li>
@@ -305,7 +305,7 @@ const SECTIONS: Section[] = [
     id: "ownership-costs",
     title: "Ownership costs and cost per hour",
     body: <>
-      <p>The aircraft owner can open <strong>Aircraft → Costs</strong> to record expenses, link an entry or document, select a reporting period, and import or export CSV. Maintenance viewers and editors cannot access the ledger. Totals remain separate by currency, with no exchange-rate conversion.</p>
+      <p>Costs is visible to the aircraft owner only. The owner can open <strong>Aircraft → Costs</strong> to record expenses, link an entry or document, select a reporting period, and import or export CSV. Maintenance viewers and editors cannot access the ledger. Totals remain separate by currency, with no exchange-rate conversion.</p>
       <p><strong>Actual</strong> means spending; <strong>reserve</strong> means an allowance for future work. Reserves are total amounts you enter, not hourly rates that MyTailLog multiplies automatically. Fixed and variable classify whether a cost depends on flying. See the <L href="#expense-csv">expense CSV column guide and template</L> for accepted values, currency units and examples.</p>
       <p>Cost per hour uses the widest valid interval between verified readings inside your selected dates, including confirmed logbook entries and manually recorded or reviewed meter readings. It uses only actual expenses within those measured dates. The result shows the actual dates, meter and hours used; full-period spending totals still cover your entire selection.</p>
       <p>For example, selecting Jan 1–Dec 31 with verified readings on Jan 13 and Dec 8 uses Jan 13–Dec 8 for the hourly estimate. Readings must increase on the same meter without a replacement or reset. ADS-B estimates and meter-face differences across replacements are excluded. If there is no valid interval, spending totals remain available but cost per hour is withheld; no hours are extrapolated to the selected endpoints.</p>

@@ -16,7 +16,7 @@ import { aircraftTail } from "@/lib/v2/landing";
 import { maintTabs } from "@/lib/v2/tabs";
 import { fmtMeter } from "@/lib/v2/status";
 import { deletePageQuestion, gapTitle, readingReason, settledWord, splitGaps } from "@/lib/v2/records";
-import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice, fieldClass } from "@/ui/Form";
 import { deleteDuplicateEntry, deleteDuplicatePage, fixReading, reopenGap } from "./actions";
@@ -67,8 +67,8 @@ export default async function RecordsCheckPage({ params, searchParams }: { param
         title="Maintenance"
         subTabs={maintTabs(id, "records-check", { squawks: squawks.count, findings })}
         actions={<span>Checked after every review</span>}
+        spine={false}
       />
-      <Spine tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />
     </>
   );
   if (failed) {

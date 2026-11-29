@@ -48,7 +48,6 @@ export async function PrintPreview({ aircraftId, kind }: { aircraftId: string; k
         context="whole record"
         href={`${a}/logbooks/map`}
         model={due ? due.model() : null}
-        statusHref={`${a}/status`}
       />
       <Leaves split="1fr" mapFirst>
         <Leaf label={`${title}, print preview`} flush className="bg-leaf-2">

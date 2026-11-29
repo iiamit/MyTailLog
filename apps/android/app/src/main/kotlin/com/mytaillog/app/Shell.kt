@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mytaillog.design.AddButton
+import com.mytaillog.design.BadgeTone
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -237,9 +238,12 @@ fun PhoneShell(
         bottomBar = {
             if (!cover && !compactHeight) PhoneTabBar(
                 items = PhoneTabs.map { tab ->
-                    // 06 §1.3: Status carries an alarm badge with the overdue count.
-                    val overdue = if (tab == Destination.Status) status?.ui?.snapshot?.body?.counts?.overdue ?: 0 else 0
-                    TabItem(tab.section, stringResource(tab.tabLabel), tab.icon, overdue, pluralStringResource(R.plurals.status_tab_overdue, overdue, overdue))
+                    // 06 §1.3: Status carries an alarm badge with the overdue count; Logbooks an ink one with pages to review.
+                    val ui = status?.ui
+                    val badge = phoneTabBadge(tab, ui?.snapshot?.body?.counts, ui?.current)
+                    val n = badge?.count ?: 0
+                    val spoken = if (tab == Destination.Logbooks) R.plurals.books_tab_review else R.plurals.status_tab_overdue
+                    TabItem(tab.section, stringResource(tab.tabLabel), tab.icon, n, pluralStringResource(spoken, n, n), badge?.tone ?: BadgeTone.Alarm)
                 },
                 selected = current,
                 onSelect = { i -> nav.selectTab(PhoneTabs[i], reselect = i == current) },

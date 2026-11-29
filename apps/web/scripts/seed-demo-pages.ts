@@ -6,6 +6,8 @@
 //   node --import tsx scripts/seed-demo-pages.ts --copy-only   # only reset the QA copy from the demo
 //   node --import tsx scripts/seed-demo-pages.ts --qa-email <email>  # copy owner (default redesign-qa@example.com)
 //   node --import tsx scripts/seed-demo-pages.ts --out <dir>   # render JPEGs to <dir> only
+//   node --import tsx scripts/seed-demo-pages.ts --today <YYYY-MM-DD>  # the day seed-demo.sql ran (default: read
+//                                                                       # back from the seeded rows)
 //
 // Run from apps/web with the Supabase CLI logged in. Needs seed-demo.sql applied first.
 //
@@ -48,6 +50,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { detectGaps, reconcileGaps, type StoredGap } from "../src/lib/gaps";
 import { decodeImage } from "../src/lib/images/guard";
+import { DEMO_REFERENCE, demoDay, demoKey, demoTimestamp, seededToday } from "../src/lib/demoDates";
 import type { MapEntryRow } from "../src/lib/mapModel";
 
 const TEST_REF = "arpirbajxbrjbkldteaz";
@@ -137,6 +140,24 @@ const GAPS: { book: Book; from: string; to: string; status: string; note?: strin
 ];
 
 const SCANNED = { initial: "2026-01-10T17:20:00Z", recent: "2026-11-12T15:05:00Z" };
+
+// M7: the story above is written as of 2026-11-18; seeded later, its recent dates move forward exactly as
+// seed-demo.sql moved them (lib/demoDates), so existing entries still match and the demo never reads as lapsed.
+// `today` is the day the SQL ran, read back from the database (seededToday), not this machine's clock: the two
+// scripts may run on different UTC days. Called once from main before anything is drawn or written.
+function shiftStory(today: string) {
+  for (const p of PLAN) {
+    p.existing = p.existing?.map((d) => demoDay(d, today));
+    for (const e of p.fresh ?? []) e.date = demoDay(e.date, today);
+  }
+  for (const c of COMPLETIONS) c[1] = demoKey(c[1], today);
+  for (const g of GAPS) {
+    g.from = demoDay(g.from, today);
+    g.to = demoDay(g.to, today);
+  }
+  SCANNED.initial = demoTimestamp(SCANNED.initial, today);
+  SCANNED.recent = demoTimestamp(SCANNED.recent, today);
+}
 
 // --- Helpers ----------------------------------------------------------------
 function fail(message: string): never {
@@ -379,6 +400,14 @@ async function main() {
   if (acErr) fail(acErr.message);
   if (acs?.length !== 1) fail(`expected exactly one is_demo N734DM aircraft, found ${acs?.length ?? 0}`);
   const ac = acs[0] as Ac;
+  // The shift seed-demo.sql applied, from its reference entry; --today YYYY-MM-DD overrides (and must match it).
+  const todayIdx = process.argv.indexOf("--today");
+  const todayArg = todayIdx > 0 ? process.argv[todayIdx + 1] : null;
+  if (todayIdx > 0 && !/^\d{4}-\d{2}-\d{2}$/.test(todayArg ?? "")) fail("--today needs a YYYY-MM-DD date");
+  const { data: ref } = await db.from("log_entry").select("entry_date").eq("aircraft_id", ac.id)
+    .eq("tach", DEMO_REFERENCE.tach).eq("description", DEMO_REFERENCE.description).limit(1).maybeSingle();
+  if (!ref && !todayArg) fail("no reference annual on N734DM; run seed-demo.sql first (or pass --today)");
+  shiftStory(todayArg ?? seededToday((ref as { entry_date: string }).entry_date));
   if (!copyOnly || outDir) await seedDemo(db, ac, outDir);
   if (!demoOnly && !outDir) await resetCopy(db, ac, qaEmail);
 }

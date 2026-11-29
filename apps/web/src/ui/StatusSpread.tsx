@@ -13,6 +13,7 @@ import { Leaf, Leaves, SourceMat } from "@/ui/Board";
 import { PageCite } from "@/ui/SourceView";
 import { buttonClass } from "@/ui/Button";
 import { LineAhead, type CapInput } from "@/ui/LineAhead";
+import { ScanViewer, type Box } from "@/ui/ScanViewer";
 import { FirstBadge, StatusMark, TrustMark, YourNote } from "@/ui/Marks";
 
 const LATER_KEY = "mtl_status_later";
@@ -60,10 +61,15 @@ export type SpreadProps = {
   right?: React.ReactNode;
   /** itemKey to "In the Dec 7 visit". */
   rowNotes?: Record<string, string>;
+  /** The situation's right leaf (W-STATUS-02), shown until a row is chosen; then that row's page. */
+  aside?: React.ReactNode;
+  /** The entry box behind each item's last completion, by entry id, lit on its page (WEB-18). */
+  boxes?: Record<string, Box | null>;
 };
 
 /** W-STATUS-01's spread: line ahead, legend chips and due table on the left, the selected row's page on the right. */
-export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filter, canEdit, head, foot, caps, selectedCap, right, rowNotes }: SpreadProps) {
+export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filter, canEdit, head, foot, caps, selectedCap, right, rowNotes, aside, boxes }: SpreadProps) {
+  const [chosen, setChosen] = useState(false);
   const router = useRouter();
   const groups = useMemo(() => groupItems(items, today, filter), [items, today, filter]);
   const ordered = useMemo(() => groups.flatMap((g) => g.items), [groups]);
@@ -80,11 +86,17 @@ export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filte
         router.replace(`/aircraft/${aircraftId}/status`, { scroll: false });
         return;
       }
+      // Esc puts the situation's panel back once a row has replaced it (W-STATUS-02).
+      if (e.key === "Escape" && aside && chosen) {
+        setChosen(false);
+        return;
+      }
       const at = ordered.findIndex((i) => i.key === selected);
       if (e.key === "j" || e.key === "k") {
         const next = ordered[Math.min(Math.max(at + (e.key === "j" ? 1 : -1), 0), ordered.length - 1)];
         if (next) {
           setSelected(next.key);
+          setChosen(true);
           document.getElementById(`row-${next.key}`)?.scrollIntoView({ block: "nearest" });
         }
       } else if (e.key === "m" && canEdit && at >= 0) {
@@ -94,7 +106,7 @@ export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filte
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [ordered, selected, canEdit, aircraftId, router, selectedCap]);
+  }, [ordered, selected, canEdit, aircraftId, router, selectedCap, aside, chosen]);
 
   const byKey = new Map(items.map((i) => [i.key, i]));
   const counts = filterCounts(items);
@@ -109,6 +121,7 @@ export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filte
   const showLater = laterOpen || filter !== "all";
   const select = (key: string) => {
     setSelected(key);
+    setChosen(true);
     document.getElementById(`row-${key}`)?.scrollIntoView({ block: "nearest" });
   };
   const sel = selected ? byKey.get(selected) ?? null : null;
@@ -198,7 +211,10 @@ export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filte
                             canEdit={canEdit}
                             selected={item.key === selected}
                             visitNote={rowNotes?.[item.key]}
-                            onSelect={() => setSelected(item.key)}
+                            onSelect={() => {
+                              setSelected(item.key);
+                              setChosen(true);
+                            }}
                           />
                         ))}
                       </>
@@ -211,7 +227,7 @@ export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filte
         )}
         {foot}
       </Leaf>
-      {right ?? <ItemMat item={sel} aircraftId={aircraftId} />}
+      {right ?? (aside && !chosen ? aside : <ItemMat item={sel} aircraftId={aircraftId} lit={sel?.lastDone?.entryId ? boxes?.[sel.lastDone.entryId] ?? null : null} />)}
     </Leaves>
   );
 }
@@ -356,7 +372,7 @@ function Cite({ item, onSelect, selected }: { item: DueItem; onSelect: () => voi
 }
 
 /** The right leaf: the selected row's last page, or why there is none (W-STATUS-01 "Row without a page"). */
-export function ItemMat({ item, aircraftId }: { item: DueItem | null; aircraftId: string }) {
+export function ItemMat({ item, aircraftId, lit }: { item: DueItem | null; aircraftId: string; lit?: Box | null }) {
   if (!item) return <SourceMat />;
   const ld = item.lastDone;
   const page = splitPageLabel(ld?.pageLabel ?? null);
@@ -368,13 +384,8 @@ export function ItemMat({ item, aircraftId }: { item: DueItem | null; aircraftId
           {ld.date && <span>{fmtDate(ld.date)} ·</span>}
           {ld.trust && <TrustMark level={ld.trust} onMat />}
         </p>
-        {/* eslint-disable-next-line @next/next/no-img-element -- signed, per-user page image; next/image would cache it across users */}
-        <img src={src} alt={`${page ? `${page.book} logbook, page ${page.page}` : "Logbook page"}, behind ${item.label}`} className="h-auto w-full rounded-[var(--radius-s)]" />
-        <div>
-          <a href={src} target="_blank" rel="noopener" className={buttonClass("on-mat", "s")}>
-            Zoom
-          </a>
-        </div>
+        {/* WEB-18: the same viewer as the books, with the entry lit, pinch and wheel zoom to 6×, drag-pan and Enhance. */}
+        <ScanViewer key={ld.pageId} src={src} alt={`${page ? `${page.book} logbook, page ${page.page}` : "Logbook page"}, behind ${item.label}`} lit={lit ?? null} />
       </SourceMat>
     );
   }

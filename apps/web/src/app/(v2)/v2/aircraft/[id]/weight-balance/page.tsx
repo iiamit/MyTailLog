@@ -109,7 +109,7 @@ export default async function WeightBalancePage({ params, searchParams }: { para
     <Board section="aircraft">
       <BoardHead
         title="Aircraft"
-        subTabs={aircraftTabs(id, "weight-balance")}
+        subTabs={aircraftTabs(id, "weight-balance", { isOwner: context.isOwner })}
         actions={edit && <Button variant="on-board" href={`${self}?panel=new`}>Add a revision</Button>}
       />
       <Spine

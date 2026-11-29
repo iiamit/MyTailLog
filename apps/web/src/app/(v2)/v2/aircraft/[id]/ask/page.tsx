@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { aircraftTail } from "@/lib/v2/landing";
-import { Board, BoardHead, Spine } from "@/ui/Board";
+import { Board, BoardHead } from "@/ui/Board";
 import { AskDesk } from "./AskDesk";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -22,8 +22,7 @@ export default async function AskPage({ params, searchParams }: {
   if (!context) notFound();
   return (
     <Board section="books">
-      <BoardHead title="Search or ask" />
-      <Spine tail={context.reg} context="confirmed entries" href={`/aircraft/${id}/logbooks/map`} />
+      <BoardHead title="Search or ask" spine={false} />
       <AskDesk aircraftId={id} initialQuestion={q ?? ""} />
     </Board>
   );
