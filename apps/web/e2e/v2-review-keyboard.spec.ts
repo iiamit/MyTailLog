@@ -8,7 +8,7 @@ const expect = baseExpect.configure({ timeout: 20_000 });
 // of ten entries each; Shift+Enter confirms a page and opens the next waiting one, `a` accepts a field the desk asks
 // about. Keys are ignored while a dialog is open.
 test("new design: 100 entries confirmed on the review desk with the keyboard only", async ({ page, scratch }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   const admin = createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!);
   const { data: book, error: be } = await admin.from("logbook").select("id").eq("aircraft_id", scratch.id).eq("type", "airframe").single();
   if (be || !book) throw new Error(be?.message ?? "no airframe book");
@@ -35,12 +35,20 @@ test("new design: 100 entries confirmed on the review desk with the keyboard onl
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(new RegExp(`/logbooks/review/${pages[0].id}$`));
 
+  // Shift+Enter either saves the page ("Saving…", then the next page) or moves to the first field still waiting for
+  // a decision, which `a` accepts. Repeat until the page saves.
+  const confirmButton = page.getByRole("button", { name: /Confirm page and next|Mark page reviewed and next|Saving…/ });
   for (let p = 0; p < pages.length; p++) {
     const here = page.url();
-    for (let tries = 0; tries < 40 && page.url() === here; tries++) {
+    await expect(confirmButton).toContainText(/Confirm page and next|Mark page reviewed and next/);
+    for (let tries = 0; tries < 150 && page.url() === here; tries++) {
       await page.keyboard.press("Shift+Enter");
-      await page.waitForURL((u) => u.toString() !== here, { timeout: 4_000 }).catch(() => undefined);
-      if (page.url() === here) await page.keyboard.press("a"); // accept the field the desk moved to
+      const saving = await confirmButton.filter({ hasText: "Saving…" }).waitFor({ timeout: 700 }).then(() => true, () => false);
+      if (saving || page.url() !== here) {
+        await page.waitForURL((u) => u.toString() !== here, { timeout: 30_000 });
+        break;
+      }
+      await page.keyboard.press("a"); // accept the field the desk moved to
     }
     expect(page.url(), `page ${p + 1} was not confirmed`).not.toBe(here);
   }

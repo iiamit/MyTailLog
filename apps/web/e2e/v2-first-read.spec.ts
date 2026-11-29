@@ -13,7 +13,7 @@ test("new design: after the first book is read, First read renders the summary",
   if (be || !book) throw new Error(be?.message ?? "no airframe book");
   const pages = Array.from({ length: 10 }, (_, i) => ({
     aircraft_id: scratch.id, logbook_id: book.id, storage_path: `${scratch.id}/e2e/first-read-${i + 1}.jpg`,
-    page_sequence: i + 1, extraction_status: "extracted", review_status: "reviewed",
+    page_sequence: i + 1, extraction_status: "extracted", review_status: "confirmed",
   }));
   const { data: rows, error: pe } = await admin.from("page").insert(pages).select("id, page_sequence");
   if (pe || !rows) throw new Error(pe?.message ?? "pages");

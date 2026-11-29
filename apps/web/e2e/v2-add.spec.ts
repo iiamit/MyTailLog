@@ -23,13 +23,13 @@ test("new design: every Add action opens its actual editor", async ({ page, scra
   await expect(page.locator("aside.rail").getByRole("button", { name: /Add/ })).toBeVisible();
 
   await page.locator("aside.rail").getByRole("button", { name: /Add/ }).click();
-  await expect(page.getByRole("menu", { name: `Add to ${scratch.tail}` }).getByRole("menuitem")).toHaveText(actions.map((a) => new RegExp(a.name)));
+  await expect(page.getByRole("menu", { name: `Add to ${scratch.tail}` }).getByRole("menuitem")).toHaveText(actions.map((a) => new RegExp(`^${a.name}`)));
   await page.keyboard.press("Escape");
 
   for (const action of actions) {
     await page.goto(status);
     await page.locator("aside.rail").getByRole("button", { name: /Add/ }).click();
-    await page.getByRole("menuitem", { name: new RegExp(action.name, "i") }).click();
+    await page.getByRole("menuitem", { name: new RegExp(`^${action.name}`, "i") }).click();
     if ("dialog" in action) {
       const dialog = page.getByRole("dialog", { name: action.dialog });
       await expect(dialog).toBeVisible();
@@ -71,28 +71,28 @@ test("new design: logging a flight moves Status without a reload", async ({ page
   if (re) throw new Error(re.message);
   const { error: me } = await admin.from("maintenance_item").insert({
     aircraft_id: scratch.id, kind: "oil_change", label: "Oil change", regulatory: false,
-    interval_hours: 50, interval_months: null, last_done_date: yesterday, last_done_hours: 990, next_due_hours: 1040,
+    interval_hours: 50, interval_months: null, last_done_date: yesterday, last_done_hours: 958, next_due_hours: 1008,
   });
   if (me) throw new Error(me.message);
 
   const status = `${scratch.path}/status`;
   await chooseDesign(page, "v2", status);
   const row = page.locator("tr", { hasText: "Oil change" }).first();
-  await expect(row).toContainText("40.0 h");
+  await expect(row).toContainText("8.0 h");
 
   await page.locator("aside.rail").getByRole("button", { name: /Add/ }).click();
-  await page.getByRole("menuitem", { name: /Log a flight/ }).click();
+  await page.getByRole("menuitem", { name: /^Log a flight/ }).click();
   const dialog = page.getByRole("dialog", { name: "Log a flight" });
   await expect(dialog.getByText(/^Last 1000.0/)).toBeVisible();
-  await dialog.getByLabel("Tach", { exact: true }).fill("1010");
-  await expect(dialog.getByText("Oil change: 40.0 h away, now 30.0 h away")).toBeVisible();
+  await dialog.getByLabel("Tach", { exact: true }).fill("1005");
+  await expect(dialog.getByText("Oil change: 8.0 h away, now 3.0 h away")).toBeVisible();
   // A lower reading needs "Save anyway".
   await dialog.getByLabel("Tach", { exact: true }).fill("990");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog.getByRole("alert")).toContainText("lower than the last reading");
-  await dialog.getByLabel("Tach", { exact: true }).fill("1010");
+  await dialog.getByLabel("Tach", { exact: true }).fill("1005");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("status").filter({ hasText: "Saved. Oil change now 30.0 h away." })).toBeVisible();
-  await expect(row).toContainText("30.0 h");
+  await expect(page.getByRole("status").filter({ hasText: "Saved. Oil change now 3.0 h away." })).toBeVisible();
+  await expect(row).toContainText("3.0 h");
 });
