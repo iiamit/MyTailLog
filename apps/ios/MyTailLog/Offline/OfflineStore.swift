@@ -399,7 +399,8 @@ final class OfflineStore {
             core.accessToken = try await token()
             try Task.checkCancellation()
             // An older build than the server's minimum uploads nothing (05 §6.8); core.sync() then only asks again.
-            if core.updateRequired() == nil { await uploader?.drain() }
+            let gated = core.updateRequired() != nil
+            if !gated { await uploader?.drain() }
             guard !closed, !Task.isCancelled else { return false }
             let before = core.cursor()
             var report = try await core.sync()
@@ -410,6 +411,15 @@ final class OfflineStore {
             if report.updateRequired != nil {
                 if core.cursor() != before { revision += 1 }
                 return false
+            }
+            // The server lowered its minimum (or this is a newer build): a whole sync now, files first.
+            if gated, !report.offline {
+                await uploader?.drain()
+                guard !closed, !Task.isCancelled else { return false }
+                report = try await core.sync()
+                guard !closed, !Task.isCancelled else { return false }
+                reload()
+                noteLostAccess(report)
             }
             // Aircraft that left or joined the mirror (09 access changes) move no cursor, so screens are told here.
             var accessChanged = !report.lostAccess.isEmpty || report.gainedAccess > 0

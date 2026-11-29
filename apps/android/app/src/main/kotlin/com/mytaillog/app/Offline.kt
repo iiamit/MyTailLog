@@ -177,9 +177,16 @@ class OfflineStore(
         var retry = false
         try {
             // An older build than the server's minimum uploads nothing (05 §6.8); the sync below only asks again.
-            if (engine.updateRequired() == null) retry = uploadPages()
+            val gated = engine.updateRequired() != null
+            if (!gated) retry = uploadPages()
             var r = engine.sync()
             noteLostAccess(r.lostAccess)
+            // The server lowered its minimum (or this is a newer build): a whole sync now, pages first.
+            if (gated && r.updateRequired == null && !r.offline) {
+                retry = uploadPages()
+                r = engine.sync()
+                noteLostAccess(r.lostAccess)
+            }
             // A squawk photo needs its squawk on the server, so files go after the first push; their rows after them.
             if (!r.offline && r.updateRequired == null) uploadRecordFiles().let { (sent, left) -> retry = retry || left; if (sent) { r = engine.sync(); noteLostAccess(r.lostAccess) } }
             retry = (retry || r.offline) && r.updateRequired == null
