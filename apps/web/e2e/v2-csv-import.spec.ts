@@ -16,7 +16,10 @@ test("new design: /import moves to Account › Import, and the wizard maps, prev
 
   const moved = await page.request.get(`${scratch.path}/import`, { maxRedirects: 0 });
   expect(moved.status(), "/import").toBe(308);
-  expect(moved.headers().location).toMatch(new RegExp(`/account/data\\?aircraft=${scratch.id}#import$`));
+  const destination = new URL(moved.headers().location, page.url());
+  expect(destination.pathname).toBe("/account/data");
+  expect(destination.searchParams.get("aircraft")).toBe(scratch.id);
+  expect(destination.hash).toBe("#import");
 
   const wizard = `/account/data?aircraft=${scratch.id}`;
   const runOnce = async () => {

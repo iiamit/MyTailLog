@@ -22,7 +22,7 @@ test("F01: setup reaches status ready without scanning, and /start moves to setu
   // The old guided start is retired for the new design: a permanent move to setup.
   const start = await page.request.get(`${scratch.path}/start`, { maxRedirects: 0 });
   expect(start.status(), "/start").toBe(308);
-  expect(start.headers().location).toMatch(new RegExp(`${scratch.path}/setup$`));
+  expect(new URL(start.headers().location, page.url()).pathname).toBe(`${scratch.path}/setup`);
 
   await page.goto(`${scratch.path}/setup`);
   await expect(page.getByText("Three answers and your status is ready.")).toBeVisible();

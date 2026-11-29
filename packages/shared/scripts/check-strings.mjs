@@ -161,6 +161,8 @@ export function loadAllowlist(path) {
   for (const e of entries) {
     if (!e.file || !e.text || !e.reason) throw new Error(`Allowlist entry needs file, text and reason: ${JSON.stringify(e)}`);
   }
+  // Reviewed repository patterns, never application or user input.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   return entries.map((e) => ({ ...e, re: new RegExp(e.text, "i"), used: 0 }));
 }
 
@@ -168,6 +170,8 @@ const fileMatches = (pattern, file) => (pattern.endsWith("/") ? file.startsWith(
 
 /** { violations, allowed, stale } for the tree under `root`. Paths are repo-relative with "/". */
 export function checkStrings({ root = SCRIPT_ROOT, allowlist = DEFAULT_ALLOWLIST, files } = {}) {
+  // Same repository-owned allowlist, supplied directly by the gate tests.
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp
   const allow = Array.isArray(allowlist) ? allowlist.map((e) => ({ ...e, re: new RegExp(e.text, "i"), used: 0 })) : loadAllowlist(allowlist);
   const violations = [];
   const allowed = [];

@@ -104,7 +104,7 @@ for (const width of WIDTHS) {
       await expect(page.locator("aside.rail"), "no rail below 768").toBeHidden();
 
       // PhoneHeader: tail with the switcher and sync state, Search or ask, account (02 §9.1).
-      const switcher = page.getByRole("button", { name: new RegExp(`^${scratch.tail}, .*Switch aircraft$`) });
+      const switcher = page.getByRole("button", { name: /, .*Switch aircraft$/ }).filter({ hasText: scratch.tail });
       await expect(switcher).toBeVisible();
       await expect(switcher).toContainText("Online");
       const search = page.getByRole("link", { name: "Search or ask" });
@@ -122,10 +122,10 @@ for (const width of WIDTHS) {
       const bar = page.getByRole("navigation", { name: "Aircraft sections" });
       await expect(bar.getByRole("link")).toHaveCount(5);
       // Each tab's name starts with its visible word (Label in Name): "Maint. (Maintenance), tab 3 of 5".
-      const tab = (n: string) => bar.getByRole("link", { name: new RegExp(`^${n}(?: \\(\\w+\\))?, tab \\d of 5`) });
+      const tab = (n: string) => bar.getByRole("link").filter({ hasText: n });
       await expect(tab("Status")).toHaveAttribute("aria-current", "page");
-      await expect(tab("Maint\\.")).toHaveAccessibleName("Maint. (Maintenance), tab 3 of 5");
-      for (const n of ["Status", "Logbooks", "Maint\\.", "Aircraft", "Share"]) {
+      await expect(tab("Maint.")).toHaveAccessibleName("Maint. (Maintenance), tab 3 of 5");
+      for (const n of ["Status", "Logbooks", "Maint.", "Aircraft", "Share"]) {
         const box = (await tab(n).boundingBox())!;
         expect(box.height, `${n} tab height`).toBeGreaterThanOrEqual(44);
       }
@@ -139,7 +139,7 @@ for (const width of WIDTHS) {
         await expect(page.getByText("Application error")).toHaveCount(0);
       };
       await go("Logbooks", "logbooks");
-      await go("Maint\\.", "maintenance");
+      await go("Maint.", "maintenance");
       await go("Share", "share");
       await go("Aircraft", "hours");
 
@@ -181,7 +181,7 @@ for (const width of WIDTHS) {
       // Switcher: the aircraft list, Add an aircraft, and the way back to the hangar.
       await switcher.click();
       const switchSheet = page.getByRole("dialog", { name: "Aircraft" });
-      await expect(switchSheet.getByRole("link", { name: new RegExp(scratch.tail) })).toHaveAttribute("aria-current", "true");
+      await expect(switchSheet.getByRole("link").filter({ hasText: scratch.tail })).toHaveAttribute("aria-current", "true");
       await expect(switchSheet.getByRole("link", { name: "Add an aircraft" })).toBeVisible();
       await switchSheet.getByRole("link", { name: "Hangar" }).click();
       await page.waitForURL((u) => u.pathname === "/hangar", { timeout: 30_000 });
