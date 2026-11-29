@@ -16,6 +16,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!user) return NextResponse.json({ error: "Not signed in.", code: "unauthorized" }, { status: 401 });
   const { data: aircraft } = await supabase.from("aircraft").select("id").eq("id", id).maybeSingle();
   if (!aircraft) return NextResponse.json({ error: "Aircraft not found.", code: "not_found" }, { status: 404 });
+  // A viewer can read the aircraft but never set it up (the writes would no-op under RLS; say so instead).
+  const { data: canEdit } = await supabase.rpc("can_edit_aircraft", { target_aircraft: id });
+  if (!canEdit) return NextResponse.json({ error: "You don't have edit access to this aircraft.", code: "forbidden" }, { status: 403 });
 
   const picked = pickSetupRequest(await req.json().catch(() => null));
   if ("error" in picked) return NextResponse.json({ error: picked.error, code: "bad_request" }, { status: 400 });
