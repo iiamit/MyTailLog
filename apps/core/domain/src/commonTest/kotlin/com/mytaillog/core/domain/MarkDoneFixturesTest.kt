@@ -84,4 +84,20 @@ class MarkDoneFixturesTest {
         assertNull(unsigned.payload)
         assertNotEquals(null, unsigned.problem)
     }
+
+    @Test
+    fun aLinkedEntryIsThePageThatSaysSoUnlessTheVorLogWritesItsOwn() {
+        val file = Json.parseToJsonElement(JsonDiff.read("mark-done.json")).jsonObject
+        val cases = file["cases"]!!.jsonArray.map { it.jsonObject }
+        val linked = cases.single { it["name"]!!.jsonPrimitive.content.startsWith("annual linked to the entry") }
+        val req = json.decodeFromJsonElement(MarkDoneRequest.serializer(), linked["request"]!!)
+        val input = json.decodeFromJsonElement(DueInput.serializer(), linked["input"]!!)
+        val entry = req.linkEntryId!!
+        assertEquals(entry, buildMarkDone("m1", req, "2026-11-18").payload!!["linkEntryId"]!!.jsonPrimitive.content)
+        val after = MarkDone.preview(input, "m1", req, "2026-11-18")!!
+        assertEquals(entry, after.lastDone?.entryId)
+        assertEquals("pg-af-13", after.lastDone?.pageId)
+        val vor = req.copy(itemId = "mx-vor", vor = VorLog("KBED VOT", "+2°", "lb-av", "Pat Owner"))
+        assertEquals(JsonNull, buildMarkDone("m1", vor, "2026-11-18").payload!!["linkEntryId"])
+    }
 }

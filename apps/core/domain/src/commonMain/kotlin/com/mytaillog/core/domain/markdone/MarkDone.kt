@@ -37,6 +37,8 @@ data class MarkDoneRequest(
     /** tach, hobbs or airframe: the dial the hours came from. */
     val meter: String,
     val vor: VorLog? = null,
+    /** An entry already on the aircraft that records the work ("Link the logbook entry"); a VOR log writes its own. */
+    val linkEntryId: String? = null,
 )
 
 object MarkDone {
@@ -88,6 +90,7 @@ object MarkDone {
             put("description", v?.let(::vorDescription))
             put("workPerformed", v?.let(::vorWorkPerformed))
             put("signature", v?.signature?.trim())
+            put("linkEntryId", if (v != null) null else req.linkEntryId)
             put("tach", on(req, "tach"))
             put("hobbs", on(req, "hobbs"))
         }
@@ -111,7 +114,7 @@ object MarkDone {
             ),
             itemCompletion = input.itemCompletion + ItemCompletionRow(
                 id = mutationId, maintenanceItemId = req.itemId, adComplianceId = null,
-                logEntryId = if (v != null) mutationId else null, doneDate = req.date, doneHours = req.hours,
+                logEntryId = if (v != null) mutationId else req.linkEntryId, doneDate = req.date, doneHours = req.hours,
             ),
         )
     }
