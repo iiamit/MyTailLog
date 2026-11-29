@@ -34,6 +34,7 @@
     <string name="markdone_failed">That didn\'t save on this phone. Try again.</string>
     <string name="markdone_saved">%1$s marked done %2$s.</string>
     <string name="markdone_saved_vor">A log entry was saved with the place, the bearing error and your name, as 91.171(d) requires.</string>
+    <string name="markdone_saved_vor_phone">The log entry with the place, the bearing error and your name is saved on this phone. It becomes your 91.171(d) record once it reaches the server.</string>
     <string name="markdone_sending">Sending now. Status moves once it lands.</string>
     <string name="markdone_waiting">On this phone. It uploads when you have signal, then Status moves.</string>
     <string name="markdone_landed">On the server. Status is up to date.</string>

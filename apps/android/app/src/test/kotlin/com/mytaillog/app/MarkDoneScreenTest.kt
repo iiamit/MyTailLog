@@ -88,12 +88,15 @@ class MarkDoneScreenTest {
         row("logbook", "id" to "lb-av", "type" to "avionics")
     }
 
+    /** Status refreshes asked for: Mark done asks once its change has landed on the server. */
+    private var refreshes = 0
+
     private fun show(snap: StatusSnapshot = base, who: AircraftAccess = owner, books: BooksViewModel? = null) {
         val app = RuntimeEnvironment.getApplication()
         val http = HttpClient(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
         val capture = CaptureHost(store, CaptureApi(http, "https://x") { "" }, app)
         val records = RecordsApi(http, "https://x", "https://s", "k") { "" }
-        val status = StatusHost(StatusUi(listOf(who), id, snap, loading = false), refresh = {}, select = {})
+        val status = StatusHost(StatusUi(listOf(who), id, snap, loading = false), refresh = { refreshes++ }, select = {})
         compose.setContent { MyTailLogTheme(dark = false) { Shell(status = status, books = books, capture = capture, records = records) } }
     }
 
@@ -121,6 +124,7 @@ class MarkDoneScreenTest {
         compose.onNodeWithText("Undo").performClick()
         compose.waitForIdle()
         assertTrue("Undo leaves nothing to send", store.queued().isEmpty())
+        assertEquals("an Undo isn't a landing, so Status doesn't refresh", 0, refreshes)
     }
 
     @Test
@@ -159,7 +163,9 @@ class MarkDoneScreenTest {
         assertEquals("lb-av", p["logbookId"]!!.jsonPrimitive.content)
         assertEquals("Pat Owner", p["signature"]!!.jsonPrimitive.content)
         assertEquals("VOR accuracy check — KBED VOT, bearing error +2", p["description"]!!.jsonPrimitive.content)
-        compose.onNodeWithText("A log entry was saved with the place, the bearing error and your name, as 91.171(d) requires.").assertExists()
+        // Offline, the record is on this phone only: the screen says so rather than claiming the 91.171(d) record exists.
+        compose.onNodeWithText("The log entry with the place, the bearing error and your name is saved on this phone. It becomes your 91.171(d) record once it reaches the server.").assertExists()
+        compose.onNodeWithText("A log entry was saved with the place, the bearing error and your name, as 91.171(d) requires.").assertDoesNotExist()
     }
 
     @Test

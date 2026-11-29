@@ -168,12 +168,21 @@ fun MarkDoneForm(recs: Recs, item: DueItem, logbooks: List<LogbookChoice>, onClo
 @Composable
 private fun MarkDoneSaved(recs: Recs, item: DueItem, mutationId: String, vor: Boolean, date: String, onClose: () -> Unit, onLanded: () -> Unit) {
     val waiting = recs.watch(mutationId) { recs.store.queued().firstOrNull { it.id == mutationId } }
-    LaunchedEffect(waiting == null) { if (waiting == null) onLanded() }
+    // Gone from the outbox means landed, unless Undo took it out here: that isn't a landing and Status needn't refresh.
+    var undoneHere by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting == null) { if (waiting == null && !undoneHere) onLanded() }
     val undone = stringResource(R.string.markdone_undone)
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s2), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
         Title(stringResource(R.string.markdone_saved, item.label, longDate(date)))
-        if (vor) Lede(stringResource(R.string.markdone_saved_vor))
+        // The 91.171(d) record exists once the entry is on the server; until then it is on this phone, and a refusal has none.
+        if (vor && !undoneHere) {
+            when {
+                waiting == null -> Lede(stringResource(R.string.markdone_saved_vor))
+                waiting.status != "refused" -> Lede(stringResource(R.string.markdone_saved_vor_phone))
+            }
+        }
         when {
+            undoneHere -> Note(undone)
             waiting == null -> Note(stringResource(R.string.markdone_landed))
             waiting.status == "refused" -> Note(waiting.error ?: stringResource(R.string.markdone_refused), alarm = true)
             recs.online -> Note(stringResource(R.string.markdone_sending))
@@ -182,6 +191,7 @@ private fun MarkDoneSaved(recs: Recs, item: DueItem, mutationId: String, vor: Bo
         Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2), modifier = Modifier.padding(top = Tokens.Space.s4)) {
             if (waiting != null && waiting.status != SyncEngine.SENDING) {
                 DButton(stringResource(R.string.markdone_undo), {
+                    undoneHere = true
                     recs.store.discard(mutationId)
                     recs.toast = Toast(undone)
                     onClose()

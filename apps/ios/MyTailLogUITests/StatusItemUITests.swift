@@ -67,7 +67,9 @@ final class StatusItemUITests: XCTestCase {
         }
         if !save.isHittable { app.swipeUp() }
         save.tap()
-        XCTAssertTrue(text(app, containing: "A log entry was saved").waitForExistence(timeout: 5))
+        // Offline, the record is on this phone only, and the screen says so rather than claiming it is filed.
+        XCTAssertTrue(text(app, containing: "saved on this phone. It becomes your 91.171(d) record").waitForExistence(timeout: 5))
+        XCTAssertFalse(text(app, containing: "A log entry was saved").exists)
         app.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Waiting changes: 1"].waitForExistence(timeout: 5))
     }

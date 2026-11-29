@@ -131,7 +131,9 @@ struct MarkDoneSheet: View {
         TextBox(label: "Notes", text: $notes, lines: 2)
     }
 
-    /// The new due as Status will show it once this syncs (the core's preview over this phone's copy).
+    /// The new due as Status will show it once this syncs (the core's preview over this phone's copy). The core reads the
+    /// mirror once per sheet (keyed by the mutation id) and re-runs the engine only when the date, meter, link, logbook or
+    /// typed name changes, so this stays cheap on every render.
     @ViewBuilder private var preview: some View {
         if let after = recs.offline.markDonePreview(aircraftId: recs.id, id: mutationId, request: request.json, today: localTodayISO()) {
             GroupHeader(title: "After this")
@@ -178,8 +180,18 @@ private struct MarkDoneSaved: View {
     let vor: Bool
     let date: String
     let done: () -> Void
+    /// Undo took the change out of the outbox here: gone, but not landed, so Status needn't refresh.
+    @State private var undoneHere = false
 
     private var waiting: OutboxItem? { recs.offline.items.first { $0.id == mutationId } }
+
+    /// The 91.171(d) record exists once the entry is on the server; until then it is on this phone; a refusal has none.
+    private var vorLine: String? {
+        guard vor, !undoneHere else { return nil }
+        guard let w = waiting else { return "A log entry was saved with the place, the bearing error and your name, as 91.171(d) requires." }
+        return w.status == "refused" ? nil
+            : "The log entry with the place, the bearing error and your name is saved on this phone. It becomes your 91.171(d) record once it reaches the server."
+    }
 
     var body: some View {
         NavigationStack {
@@ -188,8 +200,10 @@ private struct MarkDoneSaved: View {
                     Icon("circle-check", size: 28).foregroundStyle(Tokens.Colors.ink).accessibilityHidden(true)
                     Text("\(item.label) marked done \(longDate(date)).").dFont(.lede).foregroundStyle(Tokens.Colors.ink)
                         .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                    if vor { Lede("A log entry was saved with the place, the bearing error and your name, as 91.171(d) requires.") }
-                    if let w = waiting {
+                    if let vorLine { Lede(vorLine) }
+                    if undoneHere {
+                        Note("Mark done taken back.")
+                    } else if let w = waiting {
                         Note(w.status == "refused" ? (w.error ?? "Refused by the server.") : recs.online
                              ? "Sending now. Status moves once it lands." : "On this phone. It uploads when you have signal, then Status moves.",
                              alarm: w.status == "refused")
@@ -214,10 +228,11 @@ private struct MarkDoneSaved: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationBackground(Tokens.Colors.leaf)
-        .onChange(of: waiting == nil) { _, landed in if landed { recs.refreshStatus() } }
+        .onChange(of: waiting == nil) { _, gone in if gone && !undoneHere { recs.refreshStatus() } }
     }
 
     private func undo() {
+        undoneHere = true
         recs.offline.discard(mutationId)
         recs.say("Mark done taken back.")
         done()
