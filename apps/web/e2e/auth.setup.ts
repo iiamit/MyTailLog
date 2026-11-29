@@ -1,4 +1,5 @@
 import { test as setup, expect } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
 import fs from "node:fs";
 
 // Logs in once via the real UI and saves the session (cookies) for reuse by
@@ -32,6 +33,22 @@ setup("authenticate", async ({ page }) => {
     if (isToken(request.url()))
       tokenDiagnostic = `Password-token transport failed: ${request.failure()?.errorText ?? "unknown network error"}.`;
   });
+
+  // The design choice is saved in the profile (WEB-08) and survives between runs on the shared TEST project.
+  // Start every run from the server default; the session saved below caches that, so a spec that chooses v2
+  // for this account (e2e/design.ts) does not move the other specs' browsers.
+  const url = process.env.TEST_SUPABASE_URL;
+  const key = process.env.TEST_SUPABASE_SECRET_KEY;
+  if (url && key) {
+    const admin = createClient(url, key, { auth: { persistSession: false } });
+    const { data: profile } = await admin.from("profile").select("id, preferences").eq("email", email).maybeSingle();
+    if (profile) {
+      const prefs = { ...((profile.preferences ?? {}) as Record<string, unknown>) };
+      delete prefs.ui_design;
+      delete prefs.ui_theme;
+      await admin.from("profile").update({ preferences: prefs }).eq("id", profile.id);
+    }
+  }
 
   await page.goto("/login?next=%2Fprofile");
   // Default mode is magic-link; switch to password.
@@ -68,6 +85,10 @@ setup("authenticate", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: /^(?:Your profile|Settings)$/ }),
   ).toBeVisible();
+  expect(
+    (await page.context().cookies()).some((c) => c.name === "mtl_design"),
+    "the session caches the design default (mtl_design)",
+  ).toBe(true);
   fs.mkdirSync("e2e/.auth", { recursive: true });
   await page.context().storageState({ path: authFile });
 });

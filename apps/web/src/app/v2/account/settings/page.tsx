@@ -35,7 +35,7 @@ export default async function SettingsPage() {
   ]);
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   const email = user.email ?? "";
-  const back = encodeURIComponent("/account/settings#accessibility");
+  const back = "/account/settings#accessibility";
 
   return (
     <HangarShell user={user} profile={shellProfile} fleet={fleet}>
@@ -72,14 +72,17 @@ export default async function SettingsPage() {
                   <p id="appearance-label" className="text-body font-semibold">Appearance</p>
                   <div className="mt-2 inline-flex rounded-control border border-control-border p-0.5">
                     {(["system", "light", "dark"] as const).map((t) => (
-                      <a
-                        key={t}
-                        href={`/api/ui?theme=${t}&next=${back}`}
-                        aria-current={theme === t ? "true" : undefined}
-                        className={`state-layer flex h-[34px] items-center rounded-[calc(var(--radius-control)-2px)] px-3 text-button-s ${theme === t ? "bg-ink text-leaf" : "text-ink"}`}
-                      >
-                        {t === "system" ? "Match system" : t === "light" ? "Light" : "Dark"}
-                      </a>
+                      <form key={t} method="post" action="/api/ui" className="contents">
+                        <input type="hidden" name="theme" value={t} />
+                        <input type="hidden" name="next" value={back} />
+                        <button
+                          type="submit"
+                          aria-pressed={theme === t}
+                          className={`state-layer flex h-[34px] items-center rounded-[calc(var(--radius-control)-2px)] px-3 text-button-s ${theme === t ? "bg-ink text-leaf" : "text-ink"}`}
+                        >
+                          {t === "system" ? "Match system" : t === "light" ? "Light" : "Dark"}
+                        </button>
+                      </form>
                     ))}
                   </div>
                   <p className="mt-1.5 text-small text-ink-3">Reduced motion and larger text follow your device settings.</p>
@@ -87,9 +90,13 @@ export default async function SettingsPage() {
                 <div>
                   <p className="text-body font-semibold">Design</p>
                   <p className="mt-0.5 mb-2 text-small text-ink-3">You&apos;re on the new design. The current one stays available for a while.</p>
-                  <a href={`/api/ui?design=v1&next=${encodeURIComponent("/hangar")}`} className={buttonClass("secondary", "s")}>
-                    Switch back to the current design
-                  </a>
+                  <form method="post" action="/api/ui">
+                    <input type="hidden" name="design" value="v1" />
+                    <input type="hidden" name="next" value="/dashboard" />
+                    <button type="submit" className={buttonClass("secondary", "s")}>
+                      Switch back to the current design
+                    </button>
+                  </form>
                 </div>
               </div>
             </Anchor>

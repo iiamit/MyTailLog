@@ -116,6 +116,15 @@ export default async function Dashboard() {
         <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-dim">
           Choose an aircraft to review its records, check upcoming maintenance or add logbook pages.
         </p>
+        {/* The opt-in (WEB-08): saved to the profile, so it follows the owner to other browsers and devices. */}
+        <form method="post" action="/api/ui" className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+          <input type="hidden" name="design" value="v2" />
+          <input type="hidden" name="next" value="/hangar" />
+          <button type="submit" className="min-h-11 rounded-md border border-line2 px-3 font-semibold text-accent hover:border-accent">
+            Try the new design
+          </button>
+          <span className="text-faint">You can switch back from Settings at any time.</span>
+        </form>
       </header>
 
       {askHeardAbout && <HeardAbout />}

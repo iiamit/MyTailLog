@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { test as plainTest } from "@playwright/test";
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
 
 // ad_reference is shared AD text every tracking owner sees. Signed-in users may
 // read it but never write it (migration 0122); the server writes verified data
@@ -52,7 +53,7 @@ plainTest("Find ADs still tracks an AD with ad_reference writes revoked", async 
   const id = randomUUID();
   expect((await admin.from("aircraft").insert({ id, owner_id: profile!.id, tail_number: `NAD${id.slice(0, 4).toUpperCase()}`, make: "Cessna", model: "172", engine_serials: [], prop_serials: [] })).error).toBeNull();
   try {
-    await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`/aircraft/${id}/maintenance/ads/find`)}`);
+    await chooseDesign(page, "v2", `/aircraft/${id}/maintenance/ads/find`);
     const results = page.locator("table tbody tr button");
     const unreachable = page.getByText("Couldn't reach the Federal Register or FAA DRS");
     await expect(results.first().or(unreachable)).toBeVisible({ timeout: 90_000 });

@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { NextRequest } from "next/server";
+import { handleUiChoice } from "../src/lib/uiChoice";
 import { v2Rewrite, sectionFor, safeNext, parseTheme, wantsV2, UI_V2_DEFAULT, v1ToV2, v2ToV1 } from "../src/lib/uiV2";
 
 test("v2 rewrites only the routes the new design covers", () => {
@@ -129,21 +131,63 @@ test("rail zero and role cases", () => {
   assert.deepEqual(railTabs("a1", { ...counts, overdue: null }, true)[0].lines, [], "a failed count drops the line");
 });
 
-test("opt-in redirect uses the public site URL, not the container address", async () => {
+test("GET /api/ui changes nothing (WEB-08)", async () => {
   const { GET } = await import("../src/app/api/ui/route");
-  const { NextRequest } = await import("next/server");
+  const res = await GET();
+  assert.equal(res.status, 405);
+  assert.equal(res.headers.get("allow"), "POST");
+  assert.equal(res.headers.get("set-cookie"), null, "a link elsewhere must not flip anyone's design");
+});
+
+const USER = "3f2a9c1b-0d4e-4c5f-9a8b-112233445566";
+
+function uiPost(fields: Record<string, string>, headers: Record<string, string> = { "sec-fetch-site": "same-origin" }) {
+  return new NextRequest("http://0.0.0.0:8080/api/ui", { method: "POST", body: new URLSearchParams(fields), headers });
+}
+
+test("POST /api/ui saves the choice to the profile and caches it for this user (WEB-08)", async () => {
   const prev = process.env.NEXT_PUBLIC_SITE_URL;
   process.env.NEXT_PUBLIC_SITE_URL = "https://mfb-test.mytaillog.com";
   try {
-    const res = await GET(new NextRequest("http://0.0.0.0:8080/api/ui?design=v2&next=/dashboard"));
-    assert.equal(res.headers.get("location"), "https://mfb-test.mytaillog.com/dashboard");
-    assert.match(res.headers.get("set-cookie") ?? "", /mtl_ui=v2/);
-    const back = await GET(new NextRequest("http://0.0.0.0:8080/api/ui?design=v1&next=/dashboard"));
-    assert.match(back.headers.get("set-cookie") ?? "", /mtl_ui=v1;/, "Switch back pins v1; no cookie now means v2");
+    const saves: unknown[] = [];
+    const deps = { user: async () => ({ id: USER }), savePrefs: async (_id: string, patch: unknown) => (saves.push(patch), true) };
+    const res = await handleUiChoice(uiPost({ design: "v2", next: "/hangar" }), deps);
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get("location"), "https://mfb-test.mytaillog.com/hangar", "the public site URL, not the container address");
+    assert.deepEqual(saves, [{ ui_design: "v2" }]);
+    const cookies = res.headers.get("set-cookie") ?? "";
+    assert.match(cookies, /mtl_design=v2\.3f2a9c1b0d4e/);
+    assert.match(cookies, /mtl_ui=;/, "the legacy per-browser cookie is dropped once the profile holds the choice");
+
+    const back = await handleUiChoice(uiPost({ design: "v1", next: "//evil.example" }), deps);
+    assert.equal(back.headers.get("location"), "https://mfb-test.mytaillog.com/dashboard");
+    assert.deepEqual(saves[1], { ui_design: "v1" }, "Switch back is saved as an explicit v1");
+
+    const theme = await handleUiChoice(uiPost({ theme: "dark", next: "/account/settings#accessibility" }), deps);
+    assert.deepEqual(saves[2], { ui_theme: "dark" });
+    assert.match(theme.headers.get("set-cookie") ?? "", /mtl_theme=dark/);
+    assert.doesNotMatch(theme.headers.get("set-cookie") ?? "", /mtl_design/, "a theme change leaves the design alone");
   } finally {
     if (prev === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
     else process.env.NEXT_PUBLIC_SITE_URL = prev;
   }
+});
+
+test("POST /api/ui signed out keeps the choice in the browser until sign-in", async () => {
+  let saved = false;
+  const res = await handleUiChoice(uiPost({ design: "v1" }), { user: async () => null, savePrefs: async () => (saved = true) });
+  assert.equal(saved, false);
+  assert.match(res.headers.get("set-cookie") ?? "", /mtl_ui=v1;/, "an explicit v1, not a deleted cookie");
+  // A failed profile write falls back to the browser the same way.
+  const failed = await handleUiChoice(uiPost({ design: "v2" }), { user: async () => ({ id: USER }), savePrefs: async () => false });
+  assert.match(failed.headers.get("set-cookie") ?? "", /mtl_ui=v2;/);
+});
+
+test("POST /api/ui refuses cross-site forms and empty choices", async () => {
+  const deps = { user: async () => ({ id: USER }), savePrefs: async () => true };
+  assert.equal((await handleUiChoice(uiPost({ design: "v2" }, { "sec-fetch-site": "cross-site" }), deps)).status, 403);
+  assert.equal((await handleUiChoice(uiPost({ design: "v2" }, { origin: "https://evil.example" }), deps)).status, 403);
+  assert.equal((await handleUiChoice(uiPost({ design: "v3" }), deps)).status, 400);
 });
 
 test("notification deep links open the matching web route (03 §10.3)", async () => {

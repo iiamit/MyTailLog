@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
 
 test("new design: a completed item opens its linked logbook scan", async ({ page, scratch }) => {
   test.setTimeout(60_000);
@@ -40,7 +41,7 @@ test("new design: a completed item opens its linked logbook scan", async ({ page
     });
     expect(readingError).toBeNull();
 
-    await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/status`)}`);
+    await chooseDesign(page, "v2", `${scratch.path}/status`);
     const oil = page.getByRole("link", { name: "Oil change", exact: true }).first();
     if (!(await oil.isVisible())) await page.getByRole("button", { name: /Later ·/ }).click();
     await oil.click();

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
 
 const suggestion = (subject = "aircraft") => ({ id: "a".repeat(24), subject, name: subject === "aircraft" ? "Aircraft identification" : "Original engine", fields: { serial_number: "000123" }, quote: "Serial number: 000123", confidence: 0.9, status: "pending" });
 async function seed(id: string, subject = "aircraft") {
@@ -14,7 +15,7 @@ async function seed(id: string, subject = "aircraft") {
 
 test("reference-page identity review fills setup without creating maintenance", async ({ page, scratch }, testInfo) => {
   const { admin, pageId } = await seed(scratch.id);
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/setup`)}`);
+  await chooseDesign(page, "v2", `${scratch.path}/setup`);
   await expect(page.getByText("Start with your logbooks", { exact: false })).toBeVisible();
   await expect(page.getByRole("link", { name: /Review extracted information.*1 details/ })).toBeVisible();
   await page.route(`**/api/page/${pageId}/image`, (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100"><rect width="800" height="1100" fill="white"/><text x="65" y="130" font-size="32">AIRCRAFT LOGBOOK</text><text x="65" y="230" font-size="26">Aircraft identification</text><text x="65" y="340" font-size="26">Serial number: 000123</text><text x="65" y="440" font-size="22">Synthetic test page</text></svg>' }));
@@ -43,7 +44,7 @@ test("reference-page identity review fills setup without creating maintenance", 
 
 test("original equipment remains historical until current installation is explicitly checked", async ({ page, scratch }) => {
   const { admin, pageId } = await seed(scratch.id, "engine");
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/logbooks/review/${pageId}`)}`);
+  await chooseDesign(page, "v2", `${scratch.path}/logbooks/review/${pageId}`);
   await expect(page.getByRole("checkbox", { name: /I have checked that this equipment is installed today/ })).not.toBeChecked();
   await page.getByRole("button", { name: "Accept details", exact: true }).click();
   await expect.poll(async () => (await admin.from("component").select("serial_number").eq("aircraft_id", scratch.id)).data?.length).toBe(1);
@@ -53,7 +54,7 @@ test("original equipment remains historical until current installation is explic
 
 test("identity review never overwrites a destination changed after rendering", async ({ page, scratch }) => {
   const { admin, pageId } = await seed(scratch.id);
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/logbooks/review/${pageId}`)}`);
+  await chooseDesign(page, "v2", `${scratch.path}/logbooks/review/${pageId}`);
   await expect(page.getByRole("button", { name: "Accept details", exact: true })).toBeVisible();
   await admin.from("aircraft").update({ serial_number: "CHANGED-ELSEWHERE" }).eq("id", scratch.id);
   await page.getByRole("button", { name: "Accept details", exact: true }).click();
