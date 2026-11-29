@@ -235,8 +235,8 @@ class OfflineCore(dir: String, baseUrl: String) {
 
     /**
      * What the old app left, from its rows (`actionsJson` and `capturesJson`: arrays of column maps read with
-     * [LegacyCapacitor]'s SQL; `documentsJson`: the readable `uploads/*.json` objects; `documentBodyIdsJson`: the ids of
-     * every `uploads/*.b64`) as {changes, pages, documents, notice, welcome, unreadableLine, batches: [{batchId, aircraftId,
+     * [LegacyCapacitor]'s SQL; `documentsJson`: the readable `uploads/<id>.json` objects; `documentBodyIdsJson`: the ids of
+     * every `uploads/<id>.b64`) as {changes, pages, documents, notice, welcome, unreadableLine, batches: [{batchId, aircraftId,
      * logbookId, handwritten, pages: [{id, capturedAt}]}], documentList: [{id, aircraftId, type, title, fileName, mimeType}]}.
      * Batch ids are the same on every call for the same pages.
      */
