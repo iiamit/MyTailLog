@@ -13,7 +13,13 @@ const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOStrin
 const admin = () => createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!);
 const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==", "base64");
 
+/** A meter reading, so the aircraft is past setup (09 §3.6 needs an annual and a meter) and Status uses its normal layout. */
+async function seedMeter(scratch: ScratchAircraft) {
+  expect((await admin().from("aircraft").update({ enrollment_tach: 4000 }).eq("id", scratch.id)).error).toBeNull();
+}
+
 async function seedItems(scratch: ScratchAircraft) {
+  await seedMeter(scratch);
   const item = (kind: string, label: string, months: number, lastDone: string) => ({
     aircraft_id: scratch.id, kind, label, regulatory: true, interval_months: months, last_done_date: lastDone,
   });
@@ -28,6 +34,7 @@ async function seedItems(scratch: ScratchAircraft) {
 
 /** An item whose last completion is an entry with a field box on a stored page, so the mat lights it. */
 async function seedLitItem(scratch: ScratchAircraft) {
+  await seedMeter(scratch);
   const db = admin();
   const { data: book } = await db.from("logbook").select("id").eq("aircraft_id", scratch.id).eq("type", "airframe").single();
   const pageId = randomUUID();
@@ -132,6 +139,11 @@ test("the Status mat lights the entry and zooms to 600% (WEB-18)", async ({ page
   const { cleanup } = await seedLitItem(scratch);
   try {
     await chooseDesign(page, "v2", `${scratch.path}/status`);
+    // A lone annual done 100 days ago is all clear, whose panel holds the right leaf until a row is chosen.
+    await expect(page.locator('[data-situation-panel="all_clear"]')).toBeVisible();
+    // j chooses a row (W-STATUS-01 Interactions); with one row it stays on the annual.
+    await page.locator("body").press("j");
+    await expect(page.locator('[data-situation-panel="all_clear"]')).toHaveCount(0);
     const mat = page.locator("#source-mat");
     await expect(mat.locator('[data-lit="entry"]')).toBeVisible();
     const zoomIn = mat.getByRole("button", { name: "Zoom in" });
