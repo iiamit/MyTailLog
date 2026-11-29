@@ -127,6 +127,18 @@ Bearer-enabled routes: `/api/sync/pull`, `/api/sync/push`, `/api/page/[id]/image
 `/api/aircraft/[id]/backup/run`, `/api/pages/[id]/extract`, the two scan routes,
 `/api/registry`, `/api/aircraft/enroll` and `/api/push`.
 
+Two of them have extra rules the apps rely on:
+
+- `POST /api/push` takes `{ token, platform, installation_id? }`. `installation_id`
+  is a UUID the app generates once per install and keeps in the Keychain or
+  Keystore (the same across accounts on that phone). A token bound to an
+  installation moves only to a caller sending the same id; anyone else gets 409
+  `token_in_use`. Older apps that send no id keep working, and their tokens are
+  bound the first time an id is sent.
+- `POST /api/account/delete` needs a sign-in within the last 10 minutes on that
+  session. Otherwise it answers 401 `reauth_required`; the apps already show a
+  401 here as "Sign in again, then delete your account. Nothing was deleted."
+
 The session itself lives in the **iOS Keychain**
 (`@aparajita/capacitor-secure-storage` as supabase-js's `auth.storage`), so it
 survives a force-quit, a new TestFlight build, and a launch with no signal.
