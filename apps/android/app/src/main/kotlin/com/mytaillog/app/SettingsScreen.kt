@@ -42,6 +42,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mytaillog.core.api.AccountApi
 import com.mytaillog.core.api.DeletionOutcome
+import com.mytaillog.core.api.SUPPORT_EMAIL
 import com.mytaillog.design.ButtonKind
 import com.mytaillog.design.DButton
 import com.mytaillog.design.GroupHeader
@@ -162,10 +163,14 @@ fun SettingsContent(host: SettingsHost, unsent: Long) {
             DButton(stringResource(R.string.keys_sync), host.syncNow, kind = ButtonKind.Secondary, enabled = sync.online && !sync.syncing, modifier = Modifier.padding(top = Tokens.Space.s2))
             DButton(
                 stringResource(R.string.settings_rebuild), { askRebuild = true }, kind = ButtonKind.Secondary,
-                enabled = sync.online && !rebuilding, busyText = if (rebuilding) stringResource(R.string.settings_rebuilding) else null,
+                enabled = sync.online && !rebuilding && sync.updateRequired == null, busyText = if (rebuilding) stringResource(R.string.settings_rebuilding) else null,
                 modifier = Modifier.padding(top = Tokens.Space.s2),
             )
-            Note(stringResource(if (sync.online) R.string.settings_rebuild_hint else R.string.settings_rebuild_offline))
+            Note(stringResource(when {
+                sync.updateRequired != null -> R.string.settings_rebuild_gated
+                sync.online -> R.string.settings_rebuild_hint
+                else -> R.string.settings_rebuild_offline
+            }))
             syncNote?.let { Note(it) }
         }
 
@@ -205,7 +210,9 @@ fun SettingsContent(host: SettingsHost, unsent: Long) {
             scope.launch {
                 syncNote = try {
                     store.rebuild()
-                    context.getString(R.string.settings_rebuilt)
+                    // The server's first page can raise the gate: nothing on this phone was dropped.
+                    if (store.sync.value.updateRequired != null) context.getString(R.string.settings_rebuild_gated)
+                    else context.getString(R.string.settings_rebuilt)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -279,6 +286,7 @@ fun DeleteAccountSheet(host: SettingsHost, unsent: Long, online: Boolean, onDism
     var acceptLoss by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var needsSupport by remember { mutableStateOf(false) }
     val guarded = unsent > 0 && !acceptLoss
     Sheet(stringResource(R.string.delete_title), { if (!busy) onDismiss() }, full = true) {
         Lede(stringResource(R.string.delete_body))
@@ -290,11 +298,13 @@ fun DeleteAccountSheet(host: SettingsHost, unsent: Long, online: Boolean, onDism
         if (!online) Note(stringResource(R.string.delete_offline), Modifier.padding(top = Tokens.Space.s2), alarm = true)
         Field(stringResource(R.string.delete_type), typed, { typed = it; error = null })
         error?.let { Note(it, alarm = true) }
+        if (needsSupport) DButton(stringResource(R.string.delete_email_support), { emailSupport(context) }, kind = ButtonKind.Secondary)
         DButton(
             stringResource(R.string.delete_account),
             {
                 busy = true
                 error = null
+                needsSupport = false
                 scope.launch {
                     val outcome = host.deleteAccount()
                     busy = false
@@ -302,6 +312,7 @@ fun DeleteAccountSheet(host: SettingsHost, unsent: Long, online: Boolean, onDism
                         DeletionOutcome.Deleted -> { onDismiss(); host.onDeleted() }
                         DeletionOutcome.NoSignal -> error = context.getString(R.string.delete_failed_offline)
                         DeletionOutcome.SignedOut -> error = context.getString(R.string.delete_failed_signed_out)
+                        DeletionOutcome.NeedsSupport -> { error = context.getString(R.string.delete_needs_support); needsSupport = true }
                         DeletionOutcome.Refused, DeletionOutcome.ServerError -> error = context.getString(R.string.delete_failed)
                     }
                 }
@@ -331,6 +342,13 @@ fun UpdateGate(onUpdate: () -> Unit, onKeepOffline: () -> Unit) {
             }
         }
     }
+}
+
+/** A mail to support for an account the app can't delete (409 signed_entries). */
+private fun emailSupport(context: Context) {
+    val mail = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:$SUPPORT_EMAIL"))
+        .putExtra(android.content.Intent.EXTRA_SUBJECT, "Delete my MyTailLog account")
+    runCatching { context.startActivity(mail.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 /** The store page for this app, in the Play Store app when there is one. */

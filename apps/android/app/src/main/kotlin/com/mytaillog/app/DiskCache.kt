@@ -3,13 +3,18 @@ package com.mytaillog.app
 import java.io.File
 
 /**
- * What M-SYS-02 calls "cached" on this phone (06 › On this phone): copies the app can fetch again (status snapshots,
- * Logbooks lists, page thumbnails and page images), never the outbox, held uploads or document copies. [keep] protects
- * files that are still needed (a thumbnail whose page hasn't uploaded). The page-image cache (NAT-09) adds its folder
- * to [roots]; its own LRU may replace [trimTo].
+ * What M-SYS-02 calls "cached pages" on this phone (06 › On this phone: "pages 1.2 GB", Clear cached pages): page
+ * images and thumbnails the app can fetch again. Never the outbox, held uploads, document copies, or the last-known
+ * aircraft list, Status snapshots and Logbooks maps that offline Hangar and Status read (M1, M2). [keep] is asked once
+ * per call for a predicate protecting files still needed (a thumbnail whose page hasn't uploaded), so a sync's trim
+ * costs one lookup, not one per file. The page-image cache (NAT-09) adds its folder to [roots]; its own LRU may
+ * replace [trimTo].
  */
-class DiskCache(private val roots: List<File>, private val keep: (File) -> Boolean = { false }) {
-    private fun files(): List<File> = roots.flatMap { r -> r.walkTopDown().filter { it.isFile && !it.name.endsWith(".tmp") && !keep(it) }.toList() }
+class DiskCache(private val roots: List<File>, private val keep: () -> (File) -> Boolean = { { false } }) {
+    private fun files(): List<File> {
+        val kept = keep()
+        return roots.flatMap { r -> r.walkTopDown().filter { it.isFile && !it.name.endsWith(".tmp") && !kept(it) }.toList() }
+    }
 
     /** Bytes the cache holds now (protected files not counted). */
     fun bytes(): Long = files().sumOf { it.length() }

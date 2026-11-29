@@ -38,6 +38,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
@@ -67,9 +68,12 @@ class SettingsScreenTest {
     private var synced = 0
     private var signedOut = 0
     private var status = HttpStatusCode.OK
+    private var body = """{"ok":true}"""
+    /** The minimum the stub server's pull names; above "2.0.0" gates [store]. */
+    private var minAppVersion: String? = null
 
     private val server = object : SyncApi {
-        override suspend fun pull(cursor: Long, limit: Int) = PullPage(emptyList(), cursor, false)
+        override suspend fun pull(cursor: Long, limit: Int) = PullPage(emptyList(), cursor, false, minAppVersion = minAppVersion)
         override suspend fun push(mutations: List<Mutation>) = mutations.map { PushResult(it.id, PushResult.Status.Ok) }
         override suspend fun resolveConflict(mutationId: String, resolution: String) {}
     }
@@ -86,6 +90,7 @@ class SettingsScreenTest {
                 override suspend fun target(aircraftId: String, kind: String, pageId: String, logbookId: String, bytes: Long): UploadTarget? = null
                 override suspend fun put(target: UploadTarget, bytes: ByteArray) {}
             },
+            appVersion = "2.0.0",
         )
         settings = AppSettings(app.getSharedPreferences("settings-test-${System.nanoTime()}", 0))
     }
@@ -93,7 +98,7 @@ class SettingsScreenTest {
     private fun host(): SettingsHost {
         val api = AccountApi(createHttpClient(MockEngine { req ->
             synchronized(requests) { requests += req }
-            respond("""{"ok":true}""", status, headersOf(HttpHeaders.ContentType, "application/json"))
+            respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
         }), "https://api.test", { "token-1" })
         return SettingsHost(
             email = "dana@example.com", appVersion = "2.0.0 (106)", store = store, settings = settings,
@@ -146,12 +151,38 @@ class SettingsScreenTest {
 
     @Test
     fun clearingTheCacheFreesItsFilesAndSaysHowMuch() {
-        File(tmp.root, "cache/snapshots").apply { mkdirs() }.resolve("status-a1.json").writeBytes(ByteArray(250_000))
-        File(tmp.root, "cache/books").apply { mkdirs() }.resolve("a1.json").writeBytes(ByteArray(50_000))
+        File(tmp.root, "cache/pages").apply { mkdirs() }.resolve("p1.jpg").writeBytes(ByteArray(250_000))
+        File(tmp.root, "cache/thumbs").apply { mkdirs() }.resolve("p1.jpg").writeBytes(ByteArray(50_000))
+        val snapshot = File(tmp.root, "cache/snapshots").apply { mkdirs() }.resolve("status-a1.json").apply { writeBytes(ByteArray(90_000)) }
         show()
         row("Clear cached pages").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Cleared 300 KB. Pages download again when you open them.").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(0L, store.cache.bytes())
+        assertTrue("offline Status keeps its last snapshot", snapshot.exists())
+    }
+
+    @Test
+    fun rebuildWaitsForTheUpdateWhileGated() {
+        minAppVersion = "2.1.0"
+        runBlocking { store.syncNow() }
+        assertEquals("2.1.0", store.sync.value.updateRequired)
+        show()
+        row("Rebuild from the server").assertIsNotEnabled()
+        row("Update MyTailLog to rebuild this phone's copy. Everything on this phone is kept until then.").assertExists()
+    }
+
+    @Test
+    fun signedEntriesSendTheOwnerToSupport() {
+        status = HttpStatusCode.Conflict
+        body = """{"error":"This account has logbook entries signed in MyTailLog.","code":"signed_entries"}"""
+        show()
+        row("Delete my account").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("delete")
+        compose.onAllNodesWithText("Delete my account").let { it[it.fetchSemanticsNodes().size - 1] }.performScrollTo().performClick()
+        val copy = "Your account has logbook entries signed in MyTailLog, so it can't be deleted from the app. Email support@mytaillog.com and we'll remove it. Nothing was deleted."
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(copy).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Email support").performScrollTo().assertIsEnabled()
+        assertEquals(0, deleted)
     }
 
     @Test

@@ -63,18 +63,22 @@ class OfflineSettingsTest {
         val s = store(Server())
         val target = ScanTarget("a1", "N734DM", "b1", "Airframe", handwritten = true)
         val (_, heldPage) = s.addPage(target, s.newBatchId(), ByteArray(40_000), ByteArray(4_000), null)
-        file("cache/snapshots/status-a1.json", 120_000)
-        file("cache/books/a1.json", 30_000)
+        val status = file("cache/snapshots/status-a1.json", 120_000)
+        val aircraft = file("cache/snapshots/aircraft.json", 6_000)
+        val books = file("cache/books/a1.json", 30_000)
         file("cache/thumbs/uploaded-page.jpg", 8_000)
         file("cache/pages/p9.jpg", 500_000)
         file("docs/d1.pdf", 70_000)
         val (before, cached) = s.storage()
-        assertEquals(658_000L, cached)
+        assertEquals(508_000L, cached)
 
-        assertEquals(658_000L, s.cache.clear())
+        assertEquals(508_000L, s.cache.clear())
         val (after, left) = s.storage()
         assertEquals(0L, left)
-        assertEquals(658_000L, before - after)
+        assertEquals(508_000L, before - after)
+        assertTrue("offline Status reads its last snapshot", status.exists())
+        assertTrue("offline Hangar reads the last aircraft list", aircraft.exists())
+        assertTrue("offline Logbooks reads its map", books.exists())
         assertTrue("a held page's thumbnail uploads with it", File(s.thumbsDir, "$heldPage.jpg").exists())
         assertTrue("held page files are not cache", s.pageJobs().single().file.exists())
         assertTrue("document copies are not cache", File(tmp.root, "docs/d1.pdf").exists())
@@ -86,9 +90,11 @@ class OfflineSettingsTest {
         val old = file("cache/pages/old.jpg", 400).apply { setLastModified(1_000) }
         val mid = file("cache/pages/mid.jpg", 400).apply { setLastModified(2_000) }
         val new = file("cache/pages/new.jpg", 400).apply { setLastModified(3_000) }
+        val snapshot = file("cache/snapshots/status-a1.json", 400).apply { setLastModified(500) }
         assertEquals(400L, s.cache.trimTo(900))
         assertFalse(old.exists())
         assertTrue(mid.exists() && new.exists())
+        assertTrue("the oldest-first trim never reaches a Status snapshot", snapshot.exists())
     }
 
     @Test

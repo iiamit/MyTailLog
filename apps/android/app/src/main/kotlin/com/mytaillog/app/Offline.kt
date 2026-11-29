@@ -110,11 +110,14 @@ class OfflineStore(
     val thumbsDir = File(dir, "cache/thumbs").apply { mkdirs() }
 
     /**
-     * What Settings may clear (06 M-SYS-02 › On this phone): snapshot and Logbooks copies, thumbnails of pages already
-     * on the server, and the page-image cache. A thumbnail whose page is still held stays: it uploads with the page.
+     * What Settings may clear (06 M-SYS-02 › On this phone): thumbnails of pages already on the server and the
+     * page-image cache. A thumbnail whose page is still held stays: it uploads with the page. Status snapshots, the
+     * aircraft list and Logbooks maps (cache/snapshots, cache/books) are what offline Hangar and Status read, so they
+     * are never cleared or trimmed.
      */
-    val cache = DiskCache(listOf(File(dir, "cache/snapshots"), File(dir, "cache/books"), thumbsDir, File(dir, "cache/pages"))) { f ->
-        f.parentFile == thumbsDir && pageJobs().any { j -> !j.uploaded && j.pageId == f.nameWithoutExtension }
+    val cache = DiskCache(listOf(thumbsDir, File(dir, "cache/pages"))) {
+        val held = pageJobs().filter { !it.uploaded }.map { it.pageId }.toSet()
+        return@DiskCache { f: File -> f.parentFile == thumbsDir && f.nameWithoutExtension in held }
     }
 
     /** The page cache limit from Settings, applied after every sync; null is "No limit". */
