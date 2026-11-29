@@ -236,9 +236,7 @@ export default async function StatusPage({
       {context.canEdit ? (
         <div className="flex flex-wrap gap-2">
           <form action={seedStandardFromStatus.bind(null, id)}>
-            <button type="submit" className="state-layer inline-flex h-[42px] items-center rounded-control border border-ink bg-ink px-[18px] text-button text-leaf">
-              Add the standard Part 91 items
-            </button>
+            <Button type="submit" variant="primary">Add the standard Part 91 items</Button>
           </form>
           <Button href={`${a}/maintenance/items?panel=new`}>Track an item</Button>
         </div>
