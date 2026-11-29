@@ -1954,6 +1954,37 @@ begin
 end $$;
 
 --
+-- Name: revoke_calendar_feed(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.revoke_calendar_feed(p_aircraft uuid) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare n integer;
+begin
+  if auth.uid() is null or not exists (select 1 from aircraft where id = p_aircraft and owner_id = auth.uid()) then
+    raise exception 'Only the owner can turn off a calendar feed' using errcode = '42501';
+  end if;
+  update calendar_feed set revoked_at = now() where aircraft_id = p_aircraft and revoked_at is null;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+--
+-- Name: revoke_calendar_feeds_on_transfer(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.revoke_calendar_feeds_on_transfer() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  update calendar_feed set revoked_at = now() where aircraft_id = new.id and revoked_at is null;
+  return new;
+end $$;
+
+--
 -- Name: revoke_links_on_share_end(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2007,6 +2038,34 @@ begin
   update mechanic_link set revoked_at = now()
    where aircraft_id = new.id and revoked_at is null;
   return new;
+end $$;
+
+--
+-- Name: rotate_calendar_feed(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.rotate_calendar_feed(p_aircraft uuid) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  made calendar_feed%rowtype;
+  token text;
+begin
+  if auth.uid() is null or not exists (select 1 from aircraft where id = p_aircraft and owner_id = auth.uid()) then
+    raise exception 'Only the owner can make a calendar feed' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('calendar_feed:' || p_aircraft::text, 0));
+  -- Same creation cap as record rooms and mechanic links (09 §4.14): 20 a day per aircraft.
+  if (select count(*) from calendar_feed where aircraft_id = p_aircraft and created_at > now() - interval '1 day') >= 20 then
+    raise exception 'That''s 20 calendar links today for this aircraft. Try again tomorrow.' using errcode = 'PT429';
+  end if;
+  update calendar_feed set revoked_at = now() where aircraft_id = p_aircraft and revoked_at is null;
+  token := translate(rtrim(encode(sha256(decode(
+    replace(gen_random_uuid()::text || gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'hex')), 'base64'), '='), '+/', '-_');
+  insert into calendar_feed (aircraft_id, created_by, token_hash)
+    values (p_aircraft, auth.uid(), encode(sha256(convert_to(token, 'UTF8')), 'hex')) returning * into made;
+  return jsonb_build_object('id', made.id, 'created_at', made.created_at, 'token', token);
 end $$;
 
 --
@@ -2835,7 +2894,8 @@ CREATE TABLE public.ad_catalog (
     pdf_url text,
     citation text,
     source text DEFAULT 'federal_register'::text NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    first_seen_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 --
@@ -3283,6 +3343,21 @@ CREATE TABLE public.backup_schedule (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT backup_schedule_day_of_month_check CHECK (((day_of_month >= 1) AND (day_of_month <= 28))),
     CONSTRAINT backup_schedule_frequency_check CHECK ((frequency = ANY (ARRAY['off'::text, 'monthly'::text, 'quarterly'::text])))
+);
+
+--
+-- Name: calendar_feed; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.calendar_feed (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    aircraft_id uuid NOT NULL,
+    created_by uuid NOT NULL,
+    token_hash text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    revoked_at timestamp with time zone,
+    last_fetched_at timestamp with time zone,
+    CONSTRAINT calendar_feed_token_hash_check CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text))
 );
 
 --
@@ -3900,7 +3975,7 @@ CREATE TABLE public.reminder_log (
     visit_id uuid,
     nth smallint DEFAULT 1 NOT NULL,
     CONSTRAINT reminder_log_channel_check CHECK ((channel = ANY (ARRAY['email'::text, 'push'::text, 'in_app'::text]))),
-    CONSTRAINT reminder_log_kind_check CHECK ((kind = ANY (ARRAY['lead'::text, 'lapse'::text, 'weekly'::text, 'visit'::text, 'visit_risk'::text, 'document'::text, 'reading_done'::text, 'gap'::text]))),
+    CONSTRAINT reminder_log_kind_check CHECK ((kind = ANY (ARRAY['lead'::text, 'lapse'::text, 'weekly'::text, 'visit'::text, 'visit_risk'::text, 'document'::text, 'reading_done'::text, 'gap'::text, 'new_ad'::text]))),
     CONSTRAINT reminder_log_nth_check CHECK (((nth >= 1) AND (nth <= 8)))
 );
 
@@ -4336,6 +4411,20 @@ ALTER TABLE ONLY public.backup_schedule
     ADD CONSTRAINT backup_schedule_pkey PRIMARY KEY (id);
 
 --
+-- Name: calendar_feed calendar_feed_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_feed
+    ADD CONSTRAINT calendar_feed_pkey PRIMARY KEY (id);
+
+--
+-- Name: calendar_feed calendar_feed_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_feed
+    ADD CONSTRAINT calendar_feed_token_hash_key UNIQUE (token_hash);
+
+--
 -- Name: change_log change_log_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4748,6 +4837,12 @@ ALTER TABLE ONLY public.weight_balance
 CREATE INDEX ad_catalog_effective_idx ON public.ad_catalog USING btree (effective_date DESC);
 
 --
+-- Name: ad_catalog_first_seen_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ad_catalog_first_seen_idx ON public.ad_catalog USING btree (first_seen_at DESC);
+
+--
 -- Name: ad_catalog_makes_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4908,6 +5003,12 @@ CREATE INDEX backup_schedule_due_idx ON public.backup_schedule USING btree (next
 --
 
 CREATE UNIQUE INDEX backup_schedule_user_dest_all_idx ON public.backup_schedule USING btree (user_id, destination_id) WHERE (aircraft_id IS NULL);
+
+--
+-- Name: calendar_feed_live_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX calendar_feed_live_idx ON public.calendar_feed USING btree (aircraft_id) WHERE (revoked_at IS NULL);
 
 --
 -- Name: change_log_aircraft_seq_idx; Type: INDEX; Schema: public; Owner: -
@@ -5562,6 +5663,12 @@ CREATE TRIGGER aircraft_expense_updated BEFORE UPDATE ON public.aircraft_expense
 --
 
 CREATE TRIGGER aircraft_inbox_updated BEFORE UPDATE ON public.aircraft_inbox FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+--
+-- Name: aircraft aircraft_owner_change_revokes_calendar_feed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_owner_change_revokes_calendar_feed AFTER UPDATE OF owner_id ON public.aircraft FOR EACH ROW WHEN ((old.owner_id IS DISTINCT FROM new.owner_id)) EXECUTE FUNCTION public.revoke_calendar_feeds_on_transfer();
 
 --
 -- Name: aircraft aircraft_owner_change_revokes_rooms; Type: TRIGGER; Schema: public; Owner: -
@@ -6480,6 +6587,20 @@ ALTER TABLE ONLY public.backup_schedule
 
 ALTER TABLE ONLY public.backup_schedule
     ADD CONSTRAINT backup_schedule_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+--
+-- Name: calendar_feed calendar_feed_aircraft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_feed
+    ADD CONSTRAINT calendar_feed_aircraft_id_fkey FOREIGN KEY (aircraft_id) REFERENCES public.aircraft(id) ON DELETE CASCADE;
+
+--
+-- Name: calendar_feed calendar_feed_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.calendar_feed
+    ADD CONSTRAINT calendar_feed_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 --
 -- Name: component component_aircraft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -7476,6 +7597,20 @@ ALTER TABLE public.backup_schedule ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY backup_schedule_read ON public.backup_schedule FOR SELECT USING ((user_id = auth.uid()));
+
+--
+-- Name: calendar_feed; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.calendar_feed ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: calendar_feed calendar_feed_owner_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY calendar_feed_owner_read ON public.calendar_feed FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
+   FROM public.aircraft a
+  WHERE ((a.id = calendar_feed.aircraft_id) AND (a.owner_id = auth.uid())))));
 
 --
 -- Name: change_log; Type: ROW SECURITY; Schema: public; Owner: -
@@ -9098,6 +9233,21 @@ GRANT ALL ON FUNCTION public.review_page_details(p_aircraft uuid, p_page uuid, p
 GRANT ALL ON FUNCTION public.review_page_details(p_aircraft uuid, p_page uuid, p_base timestamp with time zone, p_decision jsonb) TO service_role;
 
 --
+-- Name: FUNCTION revoke_calendar_feed(p_aircraft uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.revoke_calendar_feed(p_aircraft uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.revoke_calendar_feed(p_aircraft uuid) TO authenticated;
+GRANT ALL ON FUNCTION public.revoke_calendar_feed(p_aircraft uuid) TO service_role;
+
+--
+-- Name: FUNCTION revoke_calendar_feeds_on_transfer(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.revoke_calendar_feeds_on_transfer() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.revoke_calendar_feeds_on_transfer() TO service_role;
+
+--
 -- Name: FUNCTION revoke_links_on_share_end(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -9119,6 +9269,14 @@ GRANT ALL ON FUNCTION public.revoke_mechanic_link(p_aircraft uuid, p_link uuid) 
 GRANT ALL ON FUNCTION public.revoke_rooms_on_transfer() TO anon;
 GRANT ALL ON FUNCTION public.revoke_rooms_on_transfer() TO authenticated;
 GRANT ALL ON FUNCTION public.revoke_rooms_on_transfer() TO service_role;
+
+--
+-- Name: FUNCTION rotate_calendar_feed(p_aircraft uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.rotate_calendar_feed(p_aircraft uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.rotate_calendar_feed(p_aircraft uuid) TO authenticated;
+GRANT ALL ON FUNCTION public.rotate_calendar_feed(p_aircraft uuid) TO service_role;
 
 --
 -- Name: FUNCTION save_planned_visit(p_aircraft uuid, p_visit uuid, p_base timestamp with time zone, p_patch jsonb, p_add text[], p_remove text[]); Type: ACL; Schema: public; Owner: -
@@ -9671,6 +9829,42 @@ GRANT ALL ON TABLE public.backup_run TO service_role;
 GRANT ALL ON TABLE public.backup_schedule TO anon;
 GRANT ALL ON TABLE public.backup_schedule TO authenticated;
 GRANT ALL ON TABLE public.backup_schedule TO service_role;
+
+--
+-- Name: TABLE calendar_feed; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.calendar_feed TO service_role;
+
+--
+-- Name: COLUMN calendar_feed.id; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(id) ON TABLE public.calendar_feed TO authenticated;
+
+--
+-- Name: COLUMN calendar_feed.aircraft_id; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(aircraft_id) ON TABLE public.calendar_feed TO authenticated;
+
+--
+-- Name: COLUMN calendar_feed.created_at; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(created_at) ON TABLE public.calendar_feed TO authenticated;
+
+--
+-- Name: COLUMN calendar_feed.revoked_at; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(revoked_at) ON TABLE public.calendar_feed TO authenticated;
+
+--
+-- Name: COLUMN calendar_feed.last_fetched_at; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(last_fetched_at) ON TABLE public.calendar_feed TO authenticated;
 
 --
 -- Name: TABLE change_log; Type: ACL; Schema: public; Owner: -
