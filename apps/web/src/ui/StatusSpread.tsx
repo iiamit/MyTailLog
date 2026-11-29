@@ -10,6 +10,7 @@ import {
   leftText, noPageReason, ringLabel, rowAction, splitPageLabel, type Filter,
 } from "@/lib/v2/status";
 import { Leaf, Leaves, SourceMat } from "@/ui/Board";
+import { PageCite } from "@/ui/SourceView";
 import { buttonClass } from "@/ui/Button";
 import { LineAhead, type CapInput } from "@/ui/LineAhead";
 import { FirstBadge, StatusMark, TrustMark, YourNote } from "@/ui/Marks";
@@ -149,7 +150,7 @@ export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filte
                 </Link>
               ))}
             </nav>
-            <table className="w-full border-collapse">
+            <table className="due-table w-full border-collapse">
               <thead>
                 <tr className="text-left text-label text-ink-3">
                   <th scope="col" className="w-[40%] border-b border-rule-2 pr-3 pb-2 font-bold">Item</th>
@@ -252,16 +253,21 @@ function DueRow({
   const href = `/aircraft/${aircraftId}/status/item/${item.key}`;
   const detail = [item.rule, item.ifrOnly ? "IFR only" : null].filter(Boolean).join(" · ");
   return (
-    <tr id={`row-${item.key}`} className="group cursor-pointer" onClick={(e) => !(e.target as HTMLElement).closest("a,button") && onSelect()}>
-      <td className={`${cell} ${selected ? "pl-3" : ""}`}>
+    <tr id={`row-${item.key}`} className="due-row group cursor-pointer" onClick={(e) => !(e.target as HTMLElement).closest("a,button") && onSelect()}>
+      <td className={`due-item ${cell} ${selected ? "pl-3" : ""}`}>
         <Link href={href} aria-current={selected ? "true" : undefined} className="text-body-strong hover:underline">
           {item.label}
         </Link>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 text-small text-ink-3">
           {item.line && <LineChip line={item.line} />}
           {detail && <span>· {detail}</span>}
-          <Cite item={item} onSelect={onSelect} />
+          <Cite item={item} onSelect={onSelect} selected={selected} />
         </div>
+        {(cal || hrs) && (
+          <div className="due-phone-limit mt-0.5 text-small text-ink-3">
+            {[first === "hours" ? hrs?.limit : cal?.limit ?? hrs?.limit, first === "hours" ? hrs?.note : cal?.note].filter(Boolean).join(", ")}
+          </div>
+        )}
         {visitNote && <div className="mt-0.5 text-small font-semibold text-ink-2">{visitNote}</div>}
         {item.waitingEntryId && (
           <div className="mt-0.5 text-small text-ink-3">
@@ -272,7 +278,7 @@ function DueRow({
           </div>
         )}
       </td>
-      <td className={`${cell} whitespace-nowrap`}>
+      <td className={`due-cal ${cell} whitespace-nowrap`}>
         {cal ? (
           <>
             <span className={first === "calendar" ? "font-semibold" : ""}>{cal.limit}</span>
@@ -291,7 +297,7 @@ function DueRow({
           <span className="text-ink-3">none</span>
         )}
       </td>
-      <td className={`${cell} whitespace-nowrap`}>
+      <td className={`due-hrs ${cell} whitespace-nowrap`}>
         {hrs ? (
           <>
             <span className={first === "hours" ? "font-semibold" : ""}>{hrs.limit}</span>
@@ -302,12 +308,12 @@ function DueRow({
           <span className="text-ink-3">none</span>
         )}
       </td>
-      <td className={`${cell} text-right font-bold whitespace-nowrap ${item.status === "overdue" ? "text-alarm-text" : ""}`}>{leftText(item)}</td>
-      <td className={cell}>
+      <td className={`due-left ${cell} text-right font-bold whitespace-nowrap ${item.status === "overdue" ? "text-alarm-text" : ""}`}>{leftText(item)}</td>
+      <td className={`due-state ${cell}`}>
         <StatusMark kind={item.advisory && item.status === "current" ? "advisory" : item.status} />
       </td>
       {canEdit && (
-        <td className={`${cell} pr-0 text-right`}>
+        <td className={`due-action ${cell} pr-0 text-right`}>
           {action && (
             <Link href={action.href} className={buttonClass("secondary", "s")}>
               {action.label}
@@ -330,8 +336,11 @@ function LineChip({ line }: { line: string }) {
   );
 }
 
-/** PageCite (02 §5.4): on this two-leaf screen it shows the page on the mat, never navigates. */
-function Cite({ item, onSelect }: { item: DueItem; onSelect: () => void }) {
+/**
+ * PageCite (02 §5.4): on the two-leaf spread it shows the page on the mat, never navigates; below 1280 it also opens
+ * the page (the Drawer, or the pushed page view on a phone).
+ */
+function Cite({ item, onSelect, selected }: { item: DueItem; onSelect: () => void; selected: boolean }) {
   const ld = item.lastDone;
   if (!ld) return null;
   const page = splitPageLabel(ld.pageLabel);
@@ -339,14 +348,7 @@ function Cite({ item, onSelect }: { item: DueItem; onSelect: () => void }) {
   return (
     <span>
       ·{" "}
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-label={`${page.book} logbook, page ${page.page}`}
-        className="text-caption text-board-ink underline decoration-dotted underline-offset-[3px] hover:decoration-solid"
-      >
-        {ld.pageLabel}
-      </button>
+      <PageCite label={ld.pageLabel ?? ""} name={`${page.book} logbook, page ${page.page}`} onSelect={onSelect} current={selected} />
     </span>
   );
 }

@@ -21,7 +21,10 @@ export function maintTabs(aircraftId: string, current: MaintTab, counts: { squaw
   ];
 }
 
-/** Aircraft sub-tabs (03 §4). */
+/**
+ * Aircraft sub-tabs (03 §4). Below 768 the strip ends with Documents, which has no tab of its own on the phone tab
+ * bar (03 §15).
+ */
 export function aircraftTabs(aircraftId: string, current: AircraftTab): SubTab[] {
   const a = `/aircraft/${aircraftId}`;
   const labels: [AircraftTab, string][] = [
@@ -33,5 +36,8 @@ export function aircraftTabs(aircraftId: string, current: AircraftTab): SubTab[]
     ["weight-balance", "W&B"],
     ["details", "Details"],
   ];
-  return labels.map(([key, label]) => ({ label, href: `${a}/${key}`, current: key === current }));
+  return [
+    ...labels.map(([key, label]) => ({ label, href: `${a}/${key}`, current: key === current })),
+    { label: "Documents", href: `${a}/documents`, phoneOnly: true },
+  ];
 }

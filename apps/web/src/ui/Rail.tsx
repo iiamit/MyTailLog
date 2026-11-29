@@ -37,7 +37,7 @@ type Props = {
   isAdmin?: boolean;
 };
 
-const ADD_ITEMS: { key: string; label: string; detail: string; section: Section; icon: typeof Plane; path: string }[] = [
+export const ADD_ITEMS: { key: string; label: string; detail: string; section: Section; icon: typeof Plane; path: string }[] = [
   { key: "F", label: "Log a flight", detail: "Photograph the tach, or type it", section: "aircraft", icon: PlaneLanding, path: "hours?panel=reading" },
   { key: "O", label: "Add oil", detail: "Quarts added at the aircraft", section: "aircraft", icon: Droplet, path: "oil?panel=oil" },
   { key: "S", label: "Report a squawk", detail: "A photo first, then a few words", section: "maint", icon: Flag, path: "maintenance/squawks?panel=new" },
@@ -230,35 +230,6 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
 }
 
 /**
- * Phone-width browsers (below 768, 03 §15): the tail on the cover and the six tabs as a scrolling strip.
- * shortcut: the full phone-browser layout (PhoneHeader with search and account, bottom tabs) lands in phase 6.
- */
-export function PhoneTabs({ tail, tabs }: { tail: string; tabs: RailTab[] }) {
-  const open = sectionFor(useSelectedLayoutSegments()[0]);
-  return (
-    <nav aria-label="Aircraft sections" className="bg-cover px-4 pt-3 text-on-cover md:hidden">
-      <p className="pb-2 text-[20px] font-extrabold tracking-[.02em]">{tail}</p>
-      <div className="-mx-4 flex gap-1 overflow-x-auto px-4">
-        {tabs.map((t) => (
-          <Link
-            key={t.section}
-            href={t.href}
-            data-section={t.section}
-            aria-current={open === t.section ? "page" : undefined}
-            className={`state-layer min-h-11 shrink-0 rounded-t-tab bg-board px-3 pt-2.5 text-[15px] font-bold text-on-board ${
-              open === t.section ? "" : "opacity-[.92]"
-            }`}
-          >
-            {t.label}
-            {t.flag && <span className="ml-1.5 rounded-leaf bg-alarm px-1 text-[12px] text-on-alarm">{t.flag.split(" ")[0]}</span>}
-          </Link>
-        ))}
-      </div>
-    </nav>
-  );
-}
-
-/**
  * The account button and its menu (03 §5.3), with the notification inbox one step in (§5.4). An ink dot (not the
  * alarm colour) marks unread notifications.
  */
@@ -303,7 +274,7 @@ export function AccountButton({
   );
 }
 
-function AccountMenu({
+export function AccountMenu({
   next,
   aircraftId,
   isAdmin,

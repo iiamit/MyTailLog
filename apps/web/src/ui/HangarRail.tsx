@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Plus, Upload, Warehouse } from "lucide-react";
-import { AccountButton, Popover } from "@/ui/Rail";
+import { CircleUserRound, Plus, Upload, Warehouse } from "lucide-react";
+import { AccountButton, AccountMenu, Popover } from "@/ui/Rail";
+import { NotificationInbox, useUnread } from "@/ui/NotificationInbox";
+import { Sheet } from "@/ui/PhoneShell";
 import type { RailAircraft } from "@/ui/Rail";
 
 /**
@@ -100,19 +102,50 @@ export function HangarRail({ userName, aircraft, isAdmin, hangarOpen }: { userNa
   );
 }
 
-/** Phone-width browsers (03 §15): the plate and the account links in one bar above the board. */
-export function HangarPhoneBar() {
+/**
+ * Phone-width browsers (03 §15): the plate, the Hangar link, Add an aircraft and the account menu (settings, Switch
+ * back, sign out) in one bar above the board.
+ */
+export function HangarPhoneBar({ userName, isAdmin }: { userName: string; isAdmin?: boolean }) {
   const path = usePathname().replace(/^\/v2/, "");
-  const link = (href: string, label: string) => (
-    <Link href={href} aria-current={path === href ? "page" : undefined} className="state-layer flex min-h-11 items-center rounded-tab px-3 text-[15px] font-semibold aria-[current=page]:bg-cover-2">
-      {label}
-    </Link>
-  );
+  const [account, setAccount] = useState(false);
+  const [inbox, setInbox] = useState(false);
+  const [unread, setUnread] = useUnread();
+  const close = () => {
+    setAccount(false);
+    setInbox(false);
+  };
   return (
-    <nav aria-label="Account" className="flex items-center gap-1 bg-cover px-4 py-2 text-on-cover md:hidden">
+    <nav aria-label="Hangar" className="flex items-center gap-1 bg-cover px-3 pt-[max(8px,env(safe-area-inset-top))] pb-2 text-on-cover md:hidden">
       <p className="mr-auto text-[20px] font-extrabold tracking-[.02em]">MyTailLog</p>
-      {link("/hangar", "Hangar")}
-      {link("/account/settings", "Settings")}
+      <Link
+        href="/hangar"
+        aria-current={path === "/hangar" ? "page" : undefined}
+        className="state-layer flex min-h-11 items-center rounded-tab px-3 text-[15px] font-semibold aria-[current=page]:bg-cover-2"
+      >
+        Hangar
+      </Link>
+      <Link href="/aircraft/new" aria-label="Add an aircraft" className="state-layer inline-flex size-11 items-center justify-center rounded-tab">
+        <Plus aria-hidden size={20} />
+      </Link>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={account}
+        aria-label={unread ? `Account, ${userName}, ${unread} unread notifications` : `Account, ${userName}`}
+        onClick={() => setAccount(true)}
+        className="state-layer relative inline-flex size-11 items-center justify-center rounded-tab"
+      >
+        <CircleUserRound aria-hidden size={22} />
+        {!!unread && <span aria-hidden className="absolute top-2 right-2 size-2 rounded-full bg-on-cover ring-2 ring-cover" />}
+      </button>
+      <Sheet open={account} onClose={close} label={userName}>
+        {inbox ? (
+          <NotificationInbox onRead={setUnread} />
+        ) : (
+          <AccountMenu next={path || "/hangar"} isAdmin={isAdmin} unread={unread} onInbox={() => setInbox(true)} />
+        )}
+      </Sheet>
     </nav>
   );
 }

@@ -383,7 +383,7 @@ export function ReviewDesk(p: {
   return (
     <Leaves split="1fr 1.08fr">
       {left}
-      <SourceMat title={p.title} meta={`${p.meta} · ${cur?.confirmed ? "confirmed by you" : "read by AI"}`}>
+      <SourceMat pinned title={p.title} meta={`${p.meta} · ${cur?.confirmed ? "confirmed by you" : "read by AI"}`}>
         <ScanViewer src={`/api/page/${p.pageId}/image`} alt={`${p.title}, scanned page`} lit={lit ?? quiet} quiet={lit ? quiet : null} zoomRef={zoomRef} />
         {closeUp && (
           <div className="grid grid-cols-[230px_1fr] items-center gap-4">

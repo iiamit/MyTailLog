@@ -89,6 +89,161 @@ html[data-ui="v2"] > body {
     transition-duration: 0.001ms !important;
     animation-duration: 0.001ms !important;
   }
+  /* The source Drawer and page view appear and leave at once (no slide, no delayed hide). */
+  [data-ui="v2"] .source-mat {
+    transition: none !important;
+  }
+}
+
+/* The board head is drawn first; the OfflineStrip, first in the source, sits under it (03 §16). */
+[data-ui="v2"] .board > .board-head {
+  order: -1;
+}
+
+/* Source page by band (03 §15, lib/v2/shell.ts). Desktop: inline mat. 768-1279: a Drawer with mat fill sliding over
+   the left leaf from the right, not modal, so selecting rows keeps updating it. Below 768: a pushed full-screen view.
+   The review desk pins its mat inline (the scan is the work). */
+[data-ui="v2"] .show-page,
+[data-ui="v2"] .source-mat-bar {
+  display: none;
+}
+@media (max-width: 1279px) {
+  [data-ui="v2"] .board:has(.source-mat:not([data-pinned])) .show-page {
+    display: inline-flex;
+  }
+  [data-ui="v2"] .source-mat:not([data-pinned]) .source-mat-bar {
+    display: flex;
+  }
+  [data-ui="v2"] .leaves:has(> .source-mat:not([data-pinned])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-ui="v2"] .source-mat:not([data-pinned]) {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    width: min(560px, 92vw);
+    border-radius: 0;
+    box-shadow: -1px 0 0 rgba(0, 0, 0, 0.3), -12px 0 32px -16px rgba(0, 0, 0, 0.5);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition:
+      transform var(--motion-duration-base, 240ms) var(--motion-ease-out, ease-out),
+      visibility 0s linear var(--motion-duration-base, 240ms);
+  }
+  [data-ui="v2"] .source-mat[data-drawer="open"]:not([data-pinned]) {
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  /* Capped at half the board (03 §15). */
+  [data-ui="v2"] .source-mat:not([data-pinned]) {
+    width: min(560px, 92vw, calc((100vw - 184px) / 2));
+  }
+}
+@media (max-width: 767px) {
+  [data-ui="v2"] .source-mat:not([data-pinned]) {
+    left: 0;
+    z-index: 60;
+    width: auto;
+    box-shadow: none;
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-bottom: max(18px, env(safe-area-inset-bottom));
+  }
+  [data-ui="v2"] .source-mat[data-drawer="open"]:not([data-pinned]) {
+    transform: translateX(100%);
+    visibility: hidden;
+  }
+  [data-ui="v2"] .source-mat[data-page="open"]:not([data-pinned]) {
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  /* Keyboard shortcuts are off at phone width (03 §15). */
+  [data-ui="v2"] .key-hint {
+    display: none;
+  }
+  /* Phone shell (03 §15): no spine; the board keeps clear of the AddButton so the last row is never under it. */
+  [data-ui="v2"] .board .spine {
+    display: none;
+  }
+  [data-ui="v2"] [data-phone-add] > .board {
+    padding-bottom: 88px;
+  }
+  [data-ui="v2"] .phone-header + * .board-head {
+    padding-top: 0;
+  }
+}
+
+/* Phone DueRow (02 §5.8, below 600px): two-line rows, title and detail on the left, what is left and the state on the
+   right, the action under them. The table keeps its semantics; only the boxes change. */
+@media (max-width: 599px) {
+  [data-ui="v2"] .due-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  [data-ui="v2"] .due-table,
+  [data-ui="v2"] .due-table tbody {
+    display: block;
+    width: 100%;
+  }
+  [data-ui="v2"] .due-table tr {
+    display: block;
+  }
+  [data-ui="v2"] .due-table tr.due-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    border-bottom: 1px solid var(--color-rule);
+  }
+  [data-ui="v2"] .due-table tr.due-row > td {
+    display: block;
+    border-bottom: 0;
+    padding-right: 0;
+  }
+  [data-ui="v2"] .due-table tr.due-row > .due-item {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  [data-ui="v2"] .due-table tr.due-row > .due-cal,
+  [data-ui="v2"] .due-table tr.due-row > .due-hrs {
+    display: none;
+  }
+  [data-ui="v2"] .due-table tr.due-row > .due-left {
+    grid-column: 2;
+    grid-row: 1;
+    padding-bottom: 0;
+  }
+  [data-ui="v2"] .due-table tr.due-row > .due-state {
+    grid-column: 2;
+    grid-row: 2;
+    padding-top: 2px;
+    text-align: right;
+  }
+  [data-ui="v2"] .due-table tr.due-row > .due-action {
+    grid-column: 1 / -1;
+    padding-top: 0;
+    text-align: left;
+  }
+  [data-ui="v2"] .due-table tr.due-row > .due-action:empty {
+    display: none;
+  }
+  [data-ui="v2"] .due-table th[scope="rowgroup"],
+  [data-ui="v2"] .due-table td[colspan] {
+    display: block;
+  }
+}
+@media (min-width: 600px) {
+  [data-ui="v2"] .due-phone-limit {
+    display: none;
+  }
 }
 
 @media (pointer: coarse) {
