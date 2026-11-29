@@ -91,8 +91,9 @@ function SkeletonLeaf({ rows = 5 }: { rows?: number }) {
 }
 
 /**
- * Loading (03 §16, 02 §8.3): the board head with its title, sub-tab and spine placeholders, and Skeleton leaves. It
- * appears after 300 ms (no flash on fast loads) and, after 3 s, says "Still loading {thing}." politely.
+ * Loading (03 §16, 02 §8.3). Not a <main> or <aside>: React can keep the fallback on screen a moment after the page
+ * has streamed in, and the page must stay the only main landmark and the only rail. It draws the board head with its
+ * title, sub-tab and spine placeholders, and Skeleton leaves. It appears after 300 ms (no flash on fast loads) and, after 3 s, says "Still loading {thing}." politely.
  */
 export function LoadingBoard({ section: given, title: givenTitle, withRail }: { section?: Section; title?: string; withRail?: boolean }) {
   const pathname = usePathname();
@@ -108,7 +109,7 @@ export function LoadingBoard({ section: given, title: givenTitle, withRail }: { 
     };
   }, []);
   const board = (
-    <main data-section={section} aria-busy="true" className="board flex h-full min-h-0 min-w-0 flex-1 flex-col bg-board px-[22px] pb-[22px] text-on-board max-lg:px-3 max-lg:pb-3">
+    <div data-section={section} aria-busy="true" data-loading="" className="board flex h-full min-h-0 min-w-0 flex-1 flex-col bg-board px-[22px] pb-[22px] text-on-board max-lg:px-3 max-lg:pb-3">
       <div className={stage ? "contents" : "invisible contents"}>
         <header className="board-head flex min-h-[70px] flex-wrap items-end gap-x-7 px-1 pt-4">
           <h1 className="mb-3.5 text-board-title max-lg:text-[24px]">{title}</h1>
@@ -137,15 +138,15 @@ export function LoadingBoard({ section: given, title: givenTitle, withRail }: { 
           Still loading {title}.
         </p>
       )}
-    </main>
+    </div>
   );
   if (!withRail) return board;
   return (
     <div className="flex h-dvh max-md:flex-col">
-      <aside aria-hidden className="rail flex h-dvh shrink-0 flex-col gap-3 bg-cover pt-[18px] pr-[14px] pb-4 pl-[14px] max-lg:w-[184px] max-md:hidden lg:w-[216px]">
+      <div aria-hidden className="flex h-dvh shrink-0 flex-col gap-3 bg-cover pt-[18px] pr-[14px] pb-4 pl-[14px] max-lg:w-[184px] max-md:hidden lg:w-[216px]">
         <Bar w="70%" h={26} tone="cover" />
         <Bar w="50%" h={13} tone="cover" />
-      </aside>
+      </div>
       <div aria-hidden className="h-[60px] bg-cover md:hidden" />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{board}</div>
     </div>

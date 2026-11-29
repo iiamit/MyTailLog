@@ -70,6 +70,11 @@ test("shell states: not-found in the new design and inside the binder, an error 
   }
   assert.match(read("(v2)/v2/not-found.tsx"), /NotFoundBoard/);
   assert.match(read("(v2)/v2/aircraft/[id]/loading.tsx"), /LoadingBoard/);
+  // React can keep a fallback up for a moment after the page streams in: the skeleton must not add a second main
+  // landmark or rail while it does.
+  const states = readFileSync(new URL("../src/ui/ShellStates.tsx", import.meta.url), "utf8");
+  const loading = states.slice(states.indexOf("export function LoadingBoard"));
+  assert.doesNotMatch(loading, /<main|<aside|className="rail/);
 });
 
 test("the OfflineStrip is mounted in the new design: the watcher in the root layout, the strip on every board", () => {
