@@ -100,4 +100,26 @@ class MarkDoneFixturesTest {
         val vor = req.copy(itemId = "mx-vor", vor = VorLog("KBED VOT", "+2°", "lb-av", "Pat Owner"))
         assertEquals(JsonNull, buildMarkDone("m1", vor, "2026-11-18").payload!!["linkEntryId"])
     }
+
+    /** The preview key drops only the VOR words that can't move the item, so the cached preview is the exact one. */
+    @Test
+    fun thePreviewKeyIgnoresTheVorWordsButNotWhatMovesTheItem() {
+        val input = DueInput(
+            aircraft = com.mytaillog.core.domain.due.AircraftRow(id = "a", tailNumber = "N1"),
+            maintenanceItem = listOf(
+                com.mytaillog.core.domain.due.MaintenanceItemRow(id = "vor", kind = "vor", label = "VOR", regulatory = true,
+                    intervalMonths = 1, lastDoneDate = "2026-09-01", ifrOnly = true),
+            ),
+            logbook = listOf(com.mytaillog.core.domain.due.LogbookRow("lb", "avionics")),
+        )
+        val req = MarkDoneRequest("vor", "VOR", "2026-11-17", null, "tach", VorLog("KBED VOT", "+2°", "lb", "Pat Owner", "Bench"))
+        val key = MarkDone.previewKey(req)
+        assertEquals(MarkDone.preview(input, "m1", req, "2026-11-18"), MarkDone.preview(input, "m1", key, "2026-11-18"))
+        assertEquals(key, MarkDone.previewKey(req.copy(vor = req.vor!!.copy(place = "KBOS 110 radial", bearingError = "-1°", notes = null))))
+        assertNotEquals(key, MarkDone.previewKey(req.copy(date = "2026-11-16")))
+        assertNotEquals(key, MarkDone.previewKey(req.copy(vor = req.vor!!.copy(signature = "Sam Owner"))))
+        assertNotEquals(key, MarkDone.previewKey(req.copy(hours = 2166.0)))
+        val plain = MarkDoneRequest("vor", "VOR", "2026-11-17", null, "tach", linkEntryId = "e1")
+        assertNotEquals(MarkDone.previewKey(plain), MarkDone.previewKey(plain.copy(linkEntryId = null)))
+    }
 }

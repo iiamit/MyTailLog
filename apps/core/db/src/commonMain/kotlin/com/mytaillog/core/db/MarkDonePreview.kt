@@ -49,3 +49,29 @@ fun MirrorStore.markDoneInput(aircraftId: String): DueInput? {
  */
 fun MirrorStore.markDonePreview(aircraftId: String, mutationId: String, req: MarkDoneRequest, today: String): DueItem? =
     markDoneInput(aircraftId)?.let { MarkDone.preview(it, mutationId, req, today) }
+
+/**
+ * Mark done's preview for one open sheet. The mirror is read and decoded once, when the sheet opens, and the due engine
+ * re-runs only when [MarkDone.previewKey] changes (the date, the meter, the link, the logbook or the typed name), so
+ * typing in the VOR fields doesn't re-read every row of the aircraft. [loads] counts the engine runs, for tests.
+ */
+class MarkDonePreviewer(private val input: DueInput?) {
+    private var lastKey: Pair<MarkDoneRequest, String>? = null
+    private var last: DueItem? = null
+    var loads = 0
+        private set
+
+    fun preview(mutationId: String, req: MarkDoneRequest, today: String): DueItem? {
+        val rows = input ?: return null
+        val key = MarkDone.previewKey(req) to "$mutationId|$today"
+        if (key != lastKey) {
+            last = MarkDone.preview(rows, mutationId, key.first, today)
+            lastKey = key
+            loads++
+        }
+        return last
+    }
+}
+
+/** A [MarkDonePreviewer] over this aircraft's mirrored rows as they are now. */
+fun MirrorStore.markDonePreviewer(aircraftId: String): MarkDonePreviewer = MarkDonePreviewer(markDoneInput(aircraftId))

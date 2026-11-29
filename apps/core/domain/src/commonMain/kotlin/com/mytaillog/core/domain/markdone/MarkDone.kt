@@ -123,6 +123,15 @@ object MarkDone {
         )
     }
 
+    /**
+     * The part of [req] the preview depends on. The VOR log's place, bearing error and notes only become the new entry's
+     * words, which never change the item's due, status or last done; the typed name does (it is the last done's signer).
+     * So `preview(input, id, previewKey(req))` equals `preview(input, id, req)`, and a screen re-runs the preview only
+     * when this key changes, not on every keystroke in those fields.
+     */
+    fun previewKey(req: MarkDoneRequest): MarkDoneRequest =
+        req.copy(vor = req.vor?.copy(place = "", bearingError = "", notes = null))
+
     /** The item as Status will show it once the change syncs; null when the item isn't among the rows. */
     fun preview(input: DueInput, mutationId: String, req: MarkDoneRequest, today: String): DueItem? =
         computeStatus(apply(input, mutationId, req), today).items.firstOrNull { it.key == "mx:${req.itemId}" }

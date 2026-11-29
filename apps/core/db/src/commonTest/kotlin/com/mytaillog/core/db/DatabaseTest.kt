@@ -155,6 +155,18 @@ class DatabaseTest {
         assertEquals("2027-11-30", after.calendar?.dueDate)
         assertEquals(2166.0, after.lastDone?.hours)
         assertNull(store.markDonePreview("a1", "m1", req.copy(itemId = "gone"), "2026-11-18"))
+
+        // One sheet reads the mirror once and re-runs the engine only when the preview key changes.
+        val previewer = store.markDonePreviewer("a1")
+        assertEquals(after, previewer.preview("m1", req, "2026-11-18"))
+        val vor = req.copy(vor = com.mytaillog.core.domain.markdone.VorLog("K", "+1", "lb", "Pat"))
+        previewer.preview("m1", vor, "2026-11-18")
+        previewer.preview("m1", vor.copy(vor = vor.vor!!.copy(place = "KBED VOT", bearingError = "+2")), "2026-11-18")
+        assertEquals(2, previewer.loads, "typing in the VOR place and error doesn't re-run the preview")
+        val earlier = previewer.preview("m1", req.copy(date = "2026-11-10"), "2026-11-18")!!
+        assertEquals(3, previewer.loads)
+        assertEquals("2027-11-30", earlier.calendar?.dueDate)
+        assertNull(store.markDonePreviewer("nope").preview("m1", req, "2026-11-18"), "no aircraft mirrored")
     }
 
 }

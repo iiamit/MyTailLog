@@ -21,7 +21,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import com.mytaillog.core.db.markDonePreview
+import com.mytaillog.core.db.markDonePreviewer
 import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.due.DueItem
 import com.mytaillog.core.domain.markdone.MarkDone
@@ -140,7 +140,9 @@ fun MarkDoneForm(recs: Recs, item: DueItem, logbooks: List<LogbookChoice>, onClo
             EntryChoice(recs, stringResource(R.string.markdone_link_entry), linkEntryId, allowNone = stringResource(R.string.markdone_link_none)) { linkEntryId = it }
             Note(stringResource(R.string.markdone_link_note))
         }
-        val after = remember(req, recs.id) { runCatching { recs.store.mirror.markDonePreview(recs.id, mutationId, req, today) }.getOrNull() }
+        // The mirror is read once for this sheet; the engine re-runs only when the date, meter, link, logbook or name changes.
+        val previewer = remember(recs.id, mutationId) { runCatching { recs.store.mirror.markDonePreviewer(recs.id) }.getOrNull() }
+        val after = runCatching { previewer?.preview(mutationId, req, today) }.getOrNull()
         if (after != null) {
             GroupHeader(stringResource(R.string.markdone_after))
             val calendar = calendarDue(after)

@@ -14,7 +14,8 @@ import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.due.DueItem
 import com.mytaillog.core.domain.markdone.MarkDoneRequest
 import com.mytaillog.core.domain.markdone.buildMarkDone
-import com.mytaillog.core.db.markDonePreview
+import com.mytaillog.core.db.MarkDonePreviewer
+import com.mytaillog.core.db.markDonePreviewer
 import com.mytaillog.core.sync.Conflicts
 import com.mytaillog.core.sync.FieldDiff
 import com.mytaillog.core.sync.PushReport
@@ -178,10 +179,19 @@ class OfflineCore(dir: String, baseUrl: String) {
         }.toString()
     }.getOrDefault("""{"payload":null,"label":null,"problem":"That didn't work. Try again."}""")
 
+    /** The open sheet's previewer, keyed by aircraft and mutation id: the mirror is read once per sheet, not per render. */
+    private var previewer: Pair<String, MarkDonePreviewer>? = null
+    private var previewJson: Pair<DueItem?, String>? = null
+
     /** The item as Status will show it once this change syncs (a DueItem as JSON), from the mirror; "" when unknown. */
     fun markDonePreviewJson(aircraftId: String, mutationId: String, requestJson: String, today: String): String = runCatching {
         val req = requests.decodeFromString(MarkDoneRequest.serializer(), requestJson)
-        mirror.markDonePreview(aircraftId, mutationId, req, today)?.let { Json.encodeToString(DueItem.serializer(), it) }.orEmpty()
+        val sheet = "$aircraftId|$mutationId"
+        val p = previewer?.takeIf { it.first == sheet }?.second
+            ?: mirror.markDonePreviewer(aircraftId).also { previewer = sheet to it; previewJson = null }
+        val item = p.preview(mutationId, req, today)
+        previewJson?.takeIf { it.first === item }?.second
+            ?: (item?.let { Json.encodeToString(DueItem.serializer(), it) }.orEmpty()).also { previewJson = item to it }
     }.getOrDefault("")
 
     // --- Mirror reads -----------------------------------------------------------------------
