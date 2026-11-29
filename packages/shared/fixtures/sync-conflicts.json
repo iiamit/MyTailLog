@@ -42,7 +42,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": true,
-            "clash": true
+            "clash": true,
+            "alwaysSent": false
           },
           {
             "field": "tach",
@@ -52,7 +53,8 @@
             "theirsKnown": true,
             "changedByMe": false,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": false
           }
         ],
         "canKeepBoth": false,
@@ -106,7 +108,8 @@
             "theirsKnown": true,
             "changedByMe": false,
             "changedByThem": true,
-            "clash": false
+            "clash": false,
+            "alwaysSent": false
           },
           {
             "field": "tach",
@@ -116,7 +119,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": false
           }
         ],
         "canKeepBoth": true,
@@ -179,7 +183,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": false
           },
           {
             "field": "tach",
@@ -189,7 +194,8 @@
             "theirsKnown": true,
             "changedByMe": false,
             "changedByThem": true,
-            "clash": false
+            "clash": false,
+            "alwaysSent": false
           }
         ],
         "canKeepBoth": true,
@@ -261,7 +267,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": true,
-            "clash": true
+            "clash": true,
+            "alwaysSent": true
           },
           {
             "field": "last_done_hours",
@@ -271,7 +278,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": true,
-            "clash": true
+            "clash": true,
+            "alwaysSent": true
           }
         ],
         "canKeepBoth": false,
@@ -334,7 +342,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": true
           },
           {
             "field": "last_done_hours",
@@ -344,7 +353,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": true
           }
         ],
         "canKeepBoth": true,
@@ -369,6 +379,240 @@
             "hours": 4100.2
           },
           "serverAccepts": true
+        }
+      }
+    },
+    {
+      "name": "mx.complete: my hours equal the base hours, they renamed the item; hours are still re-sent",
+      "input": {
+        "type": "mx.complete",
+        "payload": {
+          "itemId": "mx1",
+          "date": "2026-11-15",
+          "hours": 4100.2,
+          "description": "Annual inspection",
+          "signature": "J. Smith A&P 1234567",
+          "logbookId": "lb1"
+        },
+        "baseRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual inspection (91.409)",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2025-11-14",
+          "last_done_hours": 4100.2,
+          "meter": "tach",
+          "updated_at": "2025-11-14T20:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2025-11-14",
+          "last_done_hours": 4100.2,
+          "meter": "tach",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "last_done_date",
+            "base": "2025-11-14",
+            "mine": "2026-11-15",
+            "theirs": "2025-11-14",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          },
+          {
+            "field": "last_done_hours",
+            "base": 4100.2,
+            "mine": 4100.2,
+            "theirs": 4100.2,
+            "theirsKnown": true,
+            "changedByMe": false,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": true,
+        "keepBoth": {
+          "payload": {
+            "itemId": "mx1",
+            "date": "2026-11-15",
+            "hours": 4100.2,
+            "description": "Annual inspection",
+            "signature": "J. Smith A&P 1234567",
+            "logbookId": "lb1"
+          },
+          "baseFields": {
+            "date": "2025-11-14",
+            "hours": 4100.2
+          },
+          "serverAccepts": true
+        },
+        "naiveKeepBoth": {
+          "baseFields": {
+            "date": "2025-11-14",
+            "hours": 4100.2
+          },
+          "serverAccepts": true
+        }
+      }
+    },
+    {
+      "name": "mx.complete: my hours equal the base hours, they recorded other hours; Keep both is not offered",
+      "input": {
+        "type": "mx.complete",
+        "payload": {
+          "itemId": "mx1",
+          "date": "2026-11-15",
+          "hours": 4100.2,
+          "description": "Annual inspection",
+          "signature": "J. Smith A&P 1234567",
+          "logbookId": "lb1"
+        },
+        "baseRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual inspection (91.409)",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2025-11-14",
+          "last_done_hours": 4100.2,
+          "meter": "tach",
+          "updated_at": "2025-11-14T20:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual inspection (91.409)",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2025-11-14",
+          "last_done_hours": 4213.5,
+          "meter": "tach",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "last_done_date",
+            "base": "2025-11-14",
+            "mine": "2026-11-15",
+            "theirs": "2025-11-14",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          },
+          {
+            "field": "last_done_hours",
+            "base": 4100.2,
+            "mine": 4100.2,
+            "theirs": 4213.5,
+            "theirsKnown": true,
+            "changedByMe": false,
+            "changedByThem": true,
+            "clash": false,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": false,
+        "keepBoth": null,
+        "naiveKeepBoth": {
+          "baseFields": {
+            "date": "2025-11-14",
+            "hours": 4100.2
+          },
+          "serverAccepts": false
+        }
+      }
+    },
+    {
+      "name": "squawk.resolve: my notes equal the base notes, they changed the notes; Keep both is not offered",
+      "input": {
+        "type": "squawk.resolve",
+        "payload": {
+          "squawkId": "s1",
+          "resolvedAt": "2026-11-16T10:00:00.000Z",
+          "resolutionNotes": "Bled the brakes"
+        },
+        "baseRow": {
+          "id": "s1",
+          "aircraft_id": "ac-n734dm",
+          "description": "Left brake soft",
+          "severity": "minor",
+          "status": "open",
+          "reported_at": "2026-11-12T09:00:00.000Z",
+          "resolved_at": null,
+          "resolved_log_entry_id": null,
+          "resolution_notes": "Bled the brakes",
+          "updated_at": "2026-11-12T09:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "s1",
+          "aircraft_id": "ac-n734dm",
+          "description": "Left brake soft",
+          "severity": "minor",
+          "status": "open",
+          "reported_at": "2026-11-12T09:00:00.000Z",
+          "resolved_at": null,
+          "resolved_log_entry_id": null,
+          "resolution_notes": "Replaced brake pads",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "resolved_at",
+            "base": null,
+            "mine": "2026-11-16T10:00:00.000Z",
+            "theirs": null,
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          },
+          {
+            "field": "resolution_notes",
+            "base": "Bled the brakes",
+            "mine": "Bled the brakes",
+            "theirs": "Replaced brake pads",
+            "theirsKnown": true,
+            "changedByMe": false,
+            "changedByThem": true,
+            "clash": false,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": false,
+        "keepBoth": null,
+        "naiveKeepBoth": {
+          "baseFields": {
+            "resolvedAt": null,
+            "resolutionNotes": "Bled the brakes"
+          },
+          "serverAccepts": false
         }
       }
     },
@@ -409,7 +653,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": true,
-            "clash": true
+            "clash": true,
+            "alwaysSent": true
           }
         ],
         "canKeepBoth": false,
@@ -460,7 +705,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": true
           }
         ],
         "canKeepBoth": true,
@@ -528,7 +774,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": true,
-            "clash": true
+            "clash": true,
+            "alwaysSent": true
           },
           {
             "field": "resolution_notes",
@@ -538,7 +785,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": true,
-            "clash": true
+            "clash": true,
+            "alwaysSent": true
           }
         ],
         "canKeepBoth": false,
@@ -596,7 +844,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": true
           },
           {
             "field": "resolution_notes",
@@ -606,7 +855,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": true
           }
         ],
         "canKeepBoth": true,
@@ -674,7 +924,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": false
           }
         ],
         "canKeepBoth": true,
@@ -739,7 +990,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": true,
-            "clash": false
+            "clash": false,
+            "alwaysSent": false
           }
         ],
         "canKeepBoth": true,
@@ -807,7 +1059,8 @@
             "theirsKnown": true,
             "changedByMe": true,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": false
           },
           {
             "field": "tach",
@@ -817,7 +1070,8 @@
             "theirsKnown": true,
             "changedByMe": false,
             "changedByThem": true,
-            "clash": false
+            "clash": false,
+            "alwaysSent": false
           }
         ],
         "canKeepBoth": true,
@@ -886,7 +1140,8 @@
             "theirsKnown": true,
             "changedByMe": false,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": false
           },
           {
             "field": "nonesuch",
@@ -896,7 +1151,8 @@
             "theirsKnown": false,
             "changedByMe": true,
             "changedByThem": false,
-            "clash": false
+            "clash": false,
+            "alwaysSent": false
           }
         ],
         "canKeepBoth": false,

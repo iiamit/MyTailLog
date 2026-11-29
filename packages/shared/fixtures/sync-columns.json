@@ -1,5 +1,5 @@
 {
-  "rule": "09 §5.5 (lib/sync/mutations.ts COLUMN_ALIAS, mineFields)",
+  "rule": "09 §5.5 (lib/sync/mutations.ts COLUMN_ALIAS, ALWAYS_SEND, mineFields)",
   "algoVersion": 1,
   "idKey": "(^id$|Id$|Ids$|_id$)",
   "nested": [
@@ -30,5 +30,18 @@
     "squawk.resolve": {
       "resolvedAt": "resolved_at"
     }
+  },
+  "alwaysSend": {
+    "mx.complete": [
+      "date",
+      "hours"
+    ],
+    "component.remove": [
+      "date"
+    ],
+    "squawk.resolve": [
+      "resolvedAt",
+      "resolutionNotes"
+    ]
   }
 }

@@ -207,3 +207,31 @@ test("keep both: only the owner's changed fields go, with their base values, and
   // Missing base for a re-sent field: refused, not guessed.
   assert.equal(keepBothVerified("reading.update", merged, {}, theirs), false);
 });
+
+// COR-03 review: markDonePlan treats a missing `hours` as null and a missing `date` as today. Keep both used to drop
+// any key equal to the base, so completing an item again at the same hours (the aircraft hadn't flown) and tapping
+// Keep both after a co-owner renamed it cleared last_done_hours while saying both changes were kept.
+test("keep both: mx.complete re-sends date and hours even when they equal the base", () => {
+  const base = { id: "mx1", label: "Annual", last_done_date: "2025-11-14", last_done_hours: 4100.2, updated_at: "t0" };
+  const theirs = { ...base, label: "Annual inspection", updated_at: "t1" };
+  const payload = { itemId: "mx1", date: "2025-11-14", hours: 4100.2, description: "Annual", signature: "J. Smith" };
+  assert.equal(canKeepBoth(conflictDiff("mx.complete", payload, base, theirs)), true);
+  const merged = keepBothPayload("mx.complete", payload, base);
+  assert.deepEqual(merged, payload);
+  const baseFields = baseFieldsFor("mx.complete", merged, base);
+  assert.deepEqual(baseFields, { date: "2025-11-14", hours: 4100.2 });
+  assert.equal(keepBothVerified("mx.complete", merged, baseFields, theirs), true);
+});
+
+test("keep both: an always-sent field the other person moved is a clash even though mine equals the base", () => {
+  const base = { id: "mx1", last_done_date: "2025-11-14", last_done_hours: 4100.2, updated_at: "t0" };
+  const theirs = { ...base, last_done_hours: 4213.5, updated_at: "t1" };
+  const payload = { itemId: "mx1", date: "2026-11-15", hours: 4100.2 };
+  const diffs = conflictDiff("mx.complete", payload, base, theirs);
+  assert.equal(diffs.find((d) => d.field === "last_done_hours")?.alwaysSent, true);
+  assert.equal(canKeepBoth(diffs), false);
+  // squawk.resolve: notes equal to the base are still written (absent = null), so their new notes clash too.
+  const sq = { id: "s1", resolved_at: null, resolution_notes: "Bled the brakes", updated_at: "t0" };
+  const sqTheirs = { ...sq, resolution_notes: "Replaced pads", updated_at: "t1" };
+  assert.equal(canKeepBoth(conflictDiff("squawk.resolve", { squawkId: "s1", resolvedAt: "2026-11-16T10:00:00Z", resolutionNotes: "Bled the brakes" }, sq, sqTheirs)), false);
+});

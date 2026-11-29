@@ -117,6 +117,7 @@ class OfflineCore(dir: String, baseUrl: String) {
         for (d in diffs) add(buildJsonObject {
             put("field", d.field); put("base", d.base ?: JsonNull); put("mine", d.mine); put("theirs", d.theirs ?: JsonNull)
             put("theirsKnown", d.theirsKnown); put("clash", d.clash); put("changedByMe", d.changedByMe); put("changedByThem", d.changedByThem)
+            put("alwaysSent", d.alwaysSent)
         })
     }
 

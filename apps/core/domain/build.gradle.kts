@@ -53,6 +53,15 @@ val generateSyncColumns = tasks.register("generateSyncColumns") {
             val pairs = keys.entries.joinToString(", ") { (k, v) -> "${lit(k)} to ${v?.let(::lit) ?: "null"}" }
             lines += "        ${lit(type)} to mapOf<String, String?>($pairs),"
         }
+        @Suppress("UNCHECKED_CAST")
+        val always = (json["alwaysSend"] as Map<String, List<String>>?) ?: emptyMap()
+        lines += listOf(
+            "    )",
+            "",
+            "    /** Per type: payload keys Keep both always re-sends, because the server write defaults an absent one. */",
+            "    val ALWAYS_SEND: Map<String, List<String>> = mapOf(",
+        )
+        for ((type, keys) in always) lines += "        ${lit(type)} to listOf(${keys.joinToString(", ") { lit(it) }}),"
         lines += listOf("    )", "}", "")
         out.get().file("com/mytaillog/core/domain/SyncColumns.kt").asFile.apply {
             parentFile.mkdirs()

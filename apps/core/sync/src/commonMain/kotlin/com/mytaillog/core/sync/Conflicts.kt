@@ -8,12 +8,18 @@ import kotlinx.serialization.json.JsonObject
 /**
  * One field of a conflict: what the owner saw (base), what they set (mine), what the server holds (theirs).
  * [theirsKnown]: the server row has this column, so "changed by them" is known rather than guessed.
+ * [alwaysSent]: Keep both re-sends it even when it equals the base ([SyncColumns.ALWAYS_SEND]).
  */
-data class FieldDiff(val field: String, val base: JsonElement?, val mine: JsonElement, val theirs: JsonElement?, val theirsKnown: Boolean = theirs != null) {
+data class FieldDiff(
+    val field: String, val base: JsonElement?, val mine: JsonElement, val theirs: JsonElement?,
+    val theirsKnown: Boolean = theirs != null, val alwaysSent: Boolean = false,
+) {
     val changedByMe get() = !same(mine, base)
     val changedByThem get() = !same(theirs, base)
     /** Both changed it, to different values: "Keep both changes" is not offered. */
     val clash get() = changedByMe && changedByThem && !same(mine, theirs)
+    /** Keep both writes this field and the other person moved it to something else. */
+    internal val blocksKeepBoth get() = (changedByMe || alwaysSent) && (!theirsKnown || (changedByThem && !same(mine, theirs)))
 }
 
 private fun same(a: JsonElement?, b: JsonElement?) = (a ?: JsonNull) == (b ?: JsonNull)
@@ -46,20 +52,31 @@ object Conflicts {
         }
     }
 
-    fun diff(baseRow: JsonObject?, payload: JsonObject, serverRow: JsonObject?, type: String? = null): List<FieldDiff> =
-        mine(payload, type).map { (col, v) -> FieldDiff(col, baseRow?.get(col), v, serverRow?.get(col), serverRow?.containsKey(col) == true) }
+    private fun alwaysSent(type: String?) = type?.let { SyncColumns.ALWAYS_SEND[it] } ?: emptyList()
 
-    /** No field clashes, and every field the owner changed can be checked on the server row. */
-    fun canKeepBoth(diffs: List<FieldDiff>) = diffs.none { it.clash || (it.changedByMe && !it.theirsKnown) }
+    fun diff(baseRow: JsonObject?, payload: JsonObject, serverRow: JsonObject?, type: String? = null): List<FieldDiff> {
+        val always = alwaysSent(type).mapNotNull { column(it, type) }.toSet()
+        return mine(payload, type).map { (col, v) ->
+            FieldDiff(col, baseRow?.get(col), v, serverRow?.get(col), serverRow?.containsKey(col) == true, col in always)
+        }
+    }
+
+    /**
+     * Every field the Keep both push writes (the owner's changes, plus [SyncColumns.ALWAYS_SEND] fields) can be checked
+     * on the server row, and the other person didn't move any of them to a different value.
+     */
+    fun canKeepBoth(diffs: List<FieldDiff>) = diffs.none { it.blocksKeepBoth }
 
     /**
      * "Keep both changes": re-submit only the fields the owner actually changed, so the other person's edits to the
-     * rest survive. Identity keys, and keys that land on another row, stay.
+     * rest survive. Identity keys, keys that land on another row, and [SyncColumns.ALWAYS_SEND] keys (the server
+     * defaults an absent one, e.g. mx.complete hours to null) stay.
      */
     fun onlyMine(payload: JsonObject, baseRow: JsonObject?, type: String? = null): JsonObject {
         val nestedKey = NESTED.firstOrNull { payload[it] is JsonObject }
+        val always = alwaysSent(type)
         fun keep(src: JsonObject) = JsonObject(src.filter { (k, v) ->
-            if (ID_KEY.containsMatchIn(k)) return@filter true
+            if (ID_KEY.containsMatchIn(k) || k in always) return@filter true
             val col = column(k, type)
             col == null || !same(v, baseRow?.get(col))
         })

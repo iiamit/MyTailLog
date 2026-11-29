@@ -255,6 +255,19 @@ export const COLUMN_ALIAS: Partial<Record<MutationType, Record<string, string | 
   "squawk.resolve": { resolvedAt: "resolved_at" },
 };
 
+/**
+ * Payload keys a "Keep both" re-push always carries, even when the owner's value equals the base. The server write
+ * gives an ABSENT key a default instead of leaving the column alone (markDonePlan: no date = today, no hours =
+ * null; markRemoved: no date = today; squawks.resolve: no resolvedAt = now, no notes = null), so dropping one that
+ * merely equals the base would overwrite it. Since such a key is always written, the other person moving its column
+ * is a clash for Keep both even though the owner didn't change it. Add a row whenever a write defaults a missing key.
+ */
+export const ALWAYS_SEND: Partial<Record<MutationType, string[]>> = {
+  "mx.complete": ["date", "hours"],
+  "component.remove": ["date"],
+  "squawk.resolve": ["resolvedAt", "resolutionNotes"],
+};
+
 /** The row-shaped fields a payload sets, keyed by column name. Identifiers of
  *  the target row are not "mine" — they say which row, not what it holds.
  *  Pass `type` wherever it is known: it is what maps `date` onto the column
@@ -329,28 +342,51 @@ export type FieldDiff = {
   changedByThem: boolean;
   /** Both changed it, to different values. */
   clash: boolean;
+  /** Keep both re-sends this field even when it equals the base (ALWAYS_SEND). */
+  alwaysSent: boolean;
 };
+
+/** The columns a type's ALWAYS_SEND keys write. */
+function alwaysSentColumns(type?: MutationType): Set<string> {
+  const out = new Set<string>();
+  for (const k of (type && ALWAYS_SEND[type]) ?? []) {
+    const col = columnFor(k, type);
+    if (col !== null) out.add(col);
+  }
+  return out;
+}
 
 /** The three-way diff behind the yours/theirs screen: base (what the owner saw), mine, theirs. */
 export function conflictDiff(type: MutationType, payload: Record<string, unknown>, baseRow: Record<string, unknown> | null, serverRow: Record<string, unknown> | null): FieldDiff[] {
+  const always = alwaysSentColumns(type);
   return Object.entries(mineFields(payload, type)).map(([field, mine]) => {
     const base = baseRow?.[field] ?? null;
     const theirs = serverRow?.[field] ?? null;
     const changedByMe = !same(mine, base);
     const changedByThem = !same(theirs, base);
-    return { field, base, mine, theirs, theirsKnown: !!serverRow && field in serverRow, changedByMe, changedByThem, clash: changedByMe && changedByThem && !same(mine, theirs) };
+    return {
+      field, base, mine, theirs, theirsKnown: !!serverRow && field in serverRow, changedByMe, changedByThem,
+      clash: changedByMe && changedByThem && !same(mine, theirs), alwaysSent: always.has(field),
+    };
   });
 }
 
-/** Keep both is offered only when no field clashes and every field the owner changed can be checked on the server row. */
+/**
+ * Keep both is offered only when every field the re-push writes (the owner's changes, plus ALWAYS_SEND fields) can
+ * be checked on the server row and none of them was moved by the other person to a different value.
+ */
 export function canKeepBoth(diffs: FieldDiff[]): boolean {
-  return diffs.every((d) => !d.clash && (!d.changedByMe || d.theirsKnown));
+  return diffs.every((d) => {
+    const sent = d.changedByMe || d.alwaysSent;
+    return !sent || (d.theirsKnown && (!d.changedByThem || same(d.mine, d.theirs)));
+  });
 }
 
-/** The Keep both re-push: identities, fields for other rows, and only the row fields the owner changed. */
+/** The Keep both re-push: identities, fields for other rows, ALWAYS_SEND keys, and only the row fields the owner changed. */
 export function keepBothPayload(type: MutationType, payload: Record<string, unknown>, baseRow: Record<string, unknown> | null): Record<string, unknown> {
+  const always = ALWAYS_SEND[type] ?? [];
   const keep = (src: Record<string, unknown>) => Object.fromEntries(Object.entries(src).filter(([k, v]) => {
-    if (ID_KEY.test(k)) return true;
+    if (ID_KEY.test(k) || always.includes(k)) return true;
     const col = columnFor(k, type);
     return col === null || !same(v, baseRow?.[col]);
   }));

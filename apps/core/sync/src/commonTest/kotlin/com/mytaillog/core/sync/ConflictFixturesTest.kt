@@ -41,6 +41,8 @@ class ConflictFixturesTest {
             keys.jsonObject.mapValues { (_, v) -> if (v is JsonNull) null else v.jsonPrimitive.content }
         }
         assertEquals(alias, SyncColumns.COLUMN_ALIAS)
+        val always = columns["alwaysSend"]!!.jsonObject.mapValues { (_, keys) -> keys.jsonArray.map { it.jsonPrimitive.content } }
+        assertEquals(always, SyncColumns.ALWAYS_SEND)
         assertEquals(columns["nested"]!!.jsonArray.map { it.jsonPrimitive.content }, SyncColumns.NESTED)
         assertEquals(columns["idKey"]!!.jsonPrimitive.content, SyncColumns.ID_KEY.pattern)
     }
@@ -71,6 +73,7 @@ class ConflictFixturesTest {
                 assertEquals(w["changedByMe"]!!.jsonPrimitive.boolean, d.changedByMe, "$name: ${d.field} changedByMe")
                 assertEquals(w["changedByThem"]!!.jsonPrimitive.boolean, d.changedByThem, "$name: ${d.field} changedByThem")
                 assertEquals(w["clash"]!!.jsonPrimitive.boolean, d.clash, "$name: ${d.field} clash")
+                assertEquals(w["alwaysSent"]!!.jsonPrimitive.boolean, d.alwaysSent, "$name: ${d.field} alwaysSent")
             }
             assertEquals(expected["canKeepBoth"]!!.jsonPrimitive.boolean, Conflicts.canKeepBoth(diffs), "$name: canKeepBoth")
 

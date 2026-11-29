@@ -7,7 +7,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
-  COLUMN_ALIAS, ID_KEY, NESTED, baseFieldsFor, canKeepBoth, conflictDiff, keepBothPayload, keepBothVerified,
+  ALWAYS_SEND, COLUMN_ALIAS, ID_KEY, NESTED, baseFieldsFor, canKeepBoth, conflictDiff, keepBothPayload, keepBothVerified,
   type MutationType,
 } from "../../../apps/web/src/lib/sync/mutations";
 
@@ -78,6 +78,29 @@ const cases: Case[] = [
     serverRow: item({ label: "Annual", updated_at: later }),
   },
   {
+    // The server treats a missing `hours` as "no hours" and nulls last_done_hours, so Keep both must re-send it even
+    // though it equals the base (ALWAYS_SEND). Dropping it would clear the hours the owner recorded.
+    name: "mx.complete: my hours equal the base hours, they renamed the item; hours are still re-sent",
+    type: "mx.complete",
+    payload: { itemId: "mx1", date: "2026-11-15", hours: 4100.2, description: "Annual inspection", signature: "J. Smith A&P 1234567", logbookId: "lb1" },
+    baseRow: item(),
+    serverRow: item({ label: "Annual", updated_at: later }),
+  },
+  {
+    name: "mx.complete: my hours equal the base hours, they recorded other hours; Keep both is not offered",
+    type: "mx.complete",
+    payload: { itemId: "mx1", date: "2026-11-15", hours: 4100.2, description: "Annual inspection", signature: "J. Smith A&P 1234567", logbookId: "lb1" },
+    baseRow: item(),
+    serverRow: item({ last_done_hours: 4213.5, updated_at: later }),
+  },
+  {
+    name: "squawk.resolve: my notes equal the base notes, they changed the notes; Keep both is not offered",
+    type: "squawk.resolve",
+    payload: { squawkId: "s1", resolvedAt: "2026-11-16T10:00:00.000Z", resolutionNotes: "Bled the brakes" },
+    baseRow: squawk({ resolution_notes: "Bled the brakes" }),
+    serverRow: squawk({ resolution_notes: "Replaced brake pads", updated_at: later }),
+  },
+  {
     name: "component.remove: both set a different removal date",
     type: "component.remove",
     payload: { componentId: "c1", date: "2026-11-16" },
@@ -137,11 +160,12 @@ const cases: Case[] = [
 
 export function build(): Record<string, string> {
   const columns = {
-    rule: "09 §5.5 (lib/sync/mutations.ts COLUMN_ALIAS, mineFields)",
+    rule: "09 §5.5 (lib/sync/mutations.ts COLUMN_ALIAS, ALWAYS_SEND, mineFields)",
     algoVersion: ALGO_VERSION,
     idKey: ID_KEY.source,
     nested: NESTED,
     columnAlias: COLUMN_ALIAS,
+    alwaysSend: ALWAYS_SEND,
   };
   const names = new Set<string>();
   const conflicts = {

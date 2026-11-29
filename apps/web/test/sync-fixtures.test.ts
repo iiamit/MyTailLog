@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { build, stale } from "../../../packages/shared/scripts/build-sync-fixtures";
-import { COLUMN_ALIAS, ID_KEY, NESTED, type MutationType } from "../src/lib/sync/mutations";
+import { ALWAYS_SEND, COLUMN_ALIAS, ID_KEY, NESTED, type MutationType } from "../src/lib/sync/mutations";
 import { pushV2 } from "../src/lib/sync/v2";
 import type { Db } from "../src/lib/writes";
 
@@ -26,6 +26,7 @@ test("sync fixtures: committed files are current", () => {
 test("sync-columns.json is the server's column table", () => {
   const columns = fixture("sync-columns.json");
   assert.deepEqual(columns.columnAlias, COLUMN_ALIAS);
+  assert.deepEqual(columns.alwaysSend, ALWAYS_SEND);
   assert.deepEqual(columns.nested, NESTED);
   assert.equal(columns.idKey, ID_KEY.source);
 });
