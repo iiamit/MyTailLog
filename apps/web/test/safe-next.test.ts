@@ -35,3 +35,19 @@ test("/auth/callback: a hostile next never leaves the site, even before the code
   const res = await callback(new NextRequest(`${ORIGIN}/auth/callback?error=x&next=%2Fprofile`));
   assert.equal(new URL(res.headers.get("location") ?? "").pathname, "/profile");
 });
+
+test("POST /api/ui: a next of slash, tab, //host is sent home, not to another host", async () => {
+  const { handleUiChoice } = await import("../src/lib/uiChoice");
+  process.env.NEXT_PUBLIC_SITE_URL = ORIGIN;
+  const form = new URLSearchParams({ design: "v2", next: "/\t/evil.example" });
+  const res = await handleUiChoice(
+    new NextRequest(`${ORIGIN}/api/ui`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", "sec-fetch-site": "same-origin" },
+      body: form.toString(),
+    }),
+    { user: async () => null, savePrefs: async () => false },
+  );
+  assert.equal(res.status, 303);
+  assert.equal(new URL(res.headers.get("location") ?? "").origin, ORIGIN);
+});
