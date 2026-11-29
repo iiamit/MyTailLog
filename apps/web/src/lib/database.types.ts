@@ -1081,6 +1081,8 @@ export type DeviceToken = {
   user_id: string;
   platform: string;
   created_at: string;
+  /** The app installation the token is bound to (0225), or null for an older app. */
+  installation_id: string | null;
 };
 
 export type BackupRun = {
@@ -1298,7 +1300,7 @@ export type Database = {
       // 0059: SECURITY DEFINER, because a phone signed into a second account has
       // to be able to move its APNs or FCM token off the first.
       register_device_token: {
-        Args: { p_token: string; p_platform: string };
+        Args: { p_token: string; p_platform: string } | { p_token: string; p_platform: string; p_installation: string };
         Returns: undefined;
       };
       search_log_entries: {

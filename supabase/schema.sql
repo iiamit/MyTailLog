@@ -1894,15 +1894,38 @@ end $$;
 --
 
 CREATE FUNCTION public.register_device_token(p_token text, p_platform text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select register_device_token(p_token, p_platform, null::uuid);
+$$;
+
+--
+-- Name: register_device_token(text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.register_device_token(p_token text, p_platform text, p_installation uuid) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
+declare
+  me uuid := auth.uid();
+  bound uuid;
+  holder uuid;
 begin
-  if auth.uid() is null then
-    raise exception 'Not signed in';
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+  select installation_id, user_id into bound, holder from device_token where token = p_token for update;
+  if bound is not null and bound is distinct from p_installation and holder is distinct from me then
+    raise exception 'This device token is registered to another installation.' using errcode = '42501';
+  end if;
+  if p_installation is not null then
+    delete from device_token where installation_id = p_installation and token <> p_token;
   end if;
   delete from device_token where token = p_token;
-  insert into device_token (token, user_id, platform) values (p_token, auth.uid(), p_platform);
+  insert into device_token (token, user_id, platform, installation_id)
+  values (p_token, me, p_platform, coalesce(p_installation, case when holder = me then bound end));
 end;
 $$;
 
@@ -3942,6 +3965,7 @@ CREATE TABLE public.device_token (
     user_id uuid NOT NULL,
     platform text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    installation_id uuid,
     CONSTRAINT device_token_platform_check CHECK ((platform = ANY (ARRAY['ios'::text, 'android'::text])))
 );
 
@@ -5588,6 +5612,12 @@ CREATE INDEX component_install_entry_idx ON public.component USING btree (instal
 --
 
 CREATE INDEX component_removal_entry_idx ON public.component USING btree (removal_entry_id) WHERE (removal_entry_id IS NOT NULL);
+
+--
+-- Name: device_token_installation_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX device_token_installation_idx ON public.device_token USING btree (installation_id) WHERE (installation_id IS NOT NULL);
 
 --
 -- Name: device_token_user_idx; Type: INDEX; Schema: public; Owner: -
@@ -9841,6 +9871,14 @@ GRANT ALL ON FUNCTION public.record_sync_result(p_mutation jsonb, p_result jsonb
 REVOKE ALL ON FUNCTION public.register_device_token(p_token text, p_platform text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text) TO authenticated;
 GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text) TO service_role;
+
+--
+-- Name: FUNCTION register_device_token(p_token text, p_platform text, p_installation uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_installation uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_installation uuid) TO authenticated;
+GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_installation uuid) TO service_role;
 
 --
 -- Name: FUNCTION release_background_job(p_key text, p_token uuid); Type: ACL; Schema: public; Owner: -
