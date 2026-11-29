@@ -1,16 +1,15 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { AXE_TAGS, SCHEMES, describe, findingsFrom, gate, validateBaseline, type BaselineEntry, type Finding, type Scheme } from "./a11y-gate";
 import { accountRoutes, aircraftRoutes } from "./v2-route-list";
+import baselineFile from "./a11y-baseline.json";
 
 // TST-05 / 11 §13: axe on every new-design route in light, dark and forced colours. Serious and critical
 // violations fail unless a11y-baseline.json lists them. Every finding (gated or not) is written to
 // e2e-results/a11y/<scheme>.json, which e2e.yml uploads, so the baseline can be reviewed and shrunk.
-const baseline = validateBaseline(
-  (JSON.parse(readFileSync(new URL("./a11y-baseline.json", import.meta.url), "utf8")) as { entries: BaselineEntry[] }).entries,
-);
+const baseline = validateBaseline((baselineFile as { entries: BaselineEntry[] }).entries);
 
 const media: Record<Scheme, Parameters<Page["emulateMedia"]>[0]> = {
   light: { colorScheme: "light", forcedColors: "none" },
