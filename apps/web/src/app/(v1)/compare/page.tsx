@@ -234,8 +234,7 @@ export default function ComparePage() {
               entries cited. Engine history groups compression and oil records by documented engine service period.
               The Document inbox keeps originals while you review their destination, annual packets bundle selected
               evidence for your IA, and Costs separates actual spending from reserves in an owner-only ledger.
-              <Link href="/help#document-inbox"> Read the feature guides</Link>. These additions are live in the new web
-              design and included in native 2.0 testing; the redesigned public mobile rollout is still upcoming.
+              <Link href="/help#document-inbox"> Read the feature guides</Link>.
             </p>
             <p>
               Cost estimates show the dates supported by verified meter readings, even when those dates are inside

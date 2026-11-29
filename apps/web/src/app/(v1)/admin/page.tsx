@@ -2,7 +2,8 @@ import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import type { AdminGrowthFunnel, AdminSignupsBySource, AdminUserStat } from "@/lib/database.types";
+import type { AdminGrowthFunnel, AdminSignupsBySource, AdminHomeCta, AdminUserStat } from "@/lib/database.types";
+import { clicksPerView } from "@/lib/publicCount";
 import { endAnnouncement, publishAnnouncement, saveSharedAiProvider } from "./actions";
 
 export const metadata = { title: "Admin — MyTailLog" };
@@ -35,6 +36,9 @@ export default async function AdminPage() {
   const { data: funnelData } = await svc.from("admin_growth_funnel").select("*").single();
   const { data: sourceData } = await svc.from("admin_signups_by_source").select("*").order("signed_up", { ascending: false }).limit(50);
   const sources = (sourceData ?? []) as AdminSignupsBySource[];
+  // GRO-10: the last 14 days of home page views and create-account clicks (first-party daily totals, 0200).
+  const { data: ctaData } = await svc.from("admin_home_cta").select("*").order("day", { ascending: false }).limit(14);
+  const homeCta = (ctaData ?? []) as AdminHomeCta[];
   const { data: announcements } = await svc.from("announcement").select("id,title,body,published_at,expires_at").order("published_at", { ascending: false }).limit(10);
   const funnel = funnelData as AdminGrowthFunnel | null;
   const sharedAiProvider = aiSetting?.value ?? "anthropic";
@@ -111,6 +115,33 @@ export default async function AdminPage() {
                 <div className="text-xs text-faint">{label}</div>
               </div>
             ))}
+          </div>
+        </section>
+      )}
+
+      {homeCta.length > 0 && (
+        <section className="panel mb-8 p-4">
+          <h2 className="font-semibold">Home page to create account</h2>
+          <p className="mb-3 text-xs text-faint">
+            Daily totals counted on our server: signed-out home page views and clicks on its create-account buttons.
+            No identifiers are stored; prefetches and known robots are left out.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-faint">
+                <tr>{["Day (UTC)", "Views", "Clicks", "Clicks per view"].map((h) => <th key={h} className="py-1 pr-4 font-medium">{h}</th>)}</tr>
+              </thead>
+              <tbody className="readout">
+                {homeCta.map((r) => (
+                  <tr key={r.day} className="border-t border-line">
+                    <td className="py-1.5 pr-4">{r.day}</td>
+                    <td className="pr-4">{r.home_views}</td>
+                    <td className="pr-4">{r.create_clicks}</td>
+                    <td className="pr-4">{clicksPerView(r.home_views, r.create_clicks)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
       )}
