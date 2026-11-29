@@ -3317,6 +3317,7 @@ CREATE TABLE public.profile (
     heard_about text,
     time_zone text,
     CONSTRAINT profile_heard_about_check CHECK ((heard_about = ANY (ARRAY['reddit'::text, 'facebook_group'::text, 'forum'::text, 'type_club'::text, 'search'::text, 'app_store'::text, 'friend_or_mechanic'::text, 'myflightbook'::text, 'other'::text, 'dismissed'::text]))),
+    CONSTRAINT profile_notify_due_boolean CHECK ((((preferences -> 'notify_due'::text) IS NULL) OR (jsonb_typeof((preferences -> 'notify_due'::text)) = ANY (ARRAY['boolean'::text, 'null'::text])))),
     CONSTRAINT profile_time_zone_check CHECK (((length(time_zone) >= 1) AND (length(time_zone) <= 64)))
 );
 
