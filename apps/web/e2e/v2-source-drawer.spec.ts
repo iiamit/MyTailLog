@@ -1,0 +1,136 @@
+import { randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import { test, expect, type ScratchAircraft } from "./fixtures";
+
+// WEB-03: the source page is reachable at every width (03 §15). From 768 to 1279 a PageCite (or "Show page") opens the
+// SourceMat as a Drawer whose open state the browser remembers; below 768 it pushes a full-screen page view with
+// "Back to {screen}". e2e runs with UI_V2_DEFAULT=off, so each test opts in through /api/ui.
+
+const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==", "base64");
+
+/** An overdue oil change whose last completion cites a stored logbook page, so its Status row carries a PageCite. */
+async function seedCitedItem(scratch: ScratchAircraft) {
+  const admin = createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!);
+  const { data: book, error: bookError } = await admin.from("logbook").select("id").eq("aircraft_id", scratch.id).eq("type", "airframe").single();
+  expect(bookError).toBeNull();
+  const pageId = randomUUID();
+  const storagePath = `${scratch.id}/drawer-check.png`;
+  const { error: uploadError } = await admin.storage.from("logbook-pages").upload(storagePath, pixel, { contentType: "image/png" });
+  expect(uploadError).toBeNull();
+  const { error: pageError } = await admin.from("page").insert({
+    id: pageId, aircraft_id: scratch.id, logbook_id: book!.id, storage_path: storagePath, page_sequence: 1,
+    review_status: "confirmed", extraction_status: "extracted",
+  });
+  expect(pageError).toBeNull();
+  const { data: entry, error: entryError } = await admin.from("log_entry").insert({
+    aircraft_id: scratch.id, logbook_id: book!.id, page_id: pageId,
+    entry_date: "2026-06-01", description: "Oil and filter changed", owner_confirmed: true,
+  }).select("id").single();
+  expect(entryError).toBeNull();
+  const { data: item, error: itemError } = await admin.from("maintenance_item").insert({
+    aircraft_id: scratch.id, kind: "oil_change", label: "Oil change", regulatory: false,
+    interval_hours: 50, last_done_date: "2026-06-01", last_done_hours: 900, meter: "hobbs",
+  }).select("id").single();
+  expect(itemError).toBeNull();
+  const { error: completionError } = await admin.from("item_completion").insert({
+    aircraft_id: scratch.id, maintenance_item_id: item!.id, log_entry_id: entry!.id,
+    done_date: "2026-06-01", done_hours: 900, meter: "hobbs", source: "owner_link",
+  });
+  expect(completionError).toBeNull();
+  // 984.9 on the hobbs puts the 50-hour oil change overdue, so its row is in the first group on Status.
+  const { error: readingError } = await admin.from("hours_reading").insert({
+    aircraft_id: scratch.id, reading_date: "2026-09-29", hobbs: 984.9, tach: 4172.9, source: "manual",
+  });
+  expect(readingError).toBeNull();
+  return { pageId, cleanup: () => admin.storage.from("logbook-pages").remove([storagePath]) };
+}
+
+const openStatus = (page: import("@playwright/test").Page, scratch: ScratchAircraft) =>
+  page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/status`)}`);
+
+for (const width of [800, 1024]) {
+  test.describe(`new design at ${width}px`, () => {
+    test.use({ viewport: { width, height: 900 } });
+
+    test("a PageCite on Status opens the page in the Drawer, which the browser remembers", async ({ page, scratch }) => {
+      test.setTimeout(60_000);
+      const { pageId, cleanup } = await seedCitedItem(scratch);
+      try {
+        await openStatus(page, scratch);
+        const mat = page.locator("#source-mat");
+        const scan = mat.locator(`img[src="/api/page/${pageId}/image"]`);
+        await expect(page.locator("aside.rail")).toBeVisible();
+        await expect(mat, "closed by default below 1280").toBeHidden();
+
+        const cite = page.getByRole("button", { name: / logbook, page \S+$/ }).first();
+        await cite.click();
+        await expect(mat).toBeVisible();
+        await expect(mat).toHaveAttribute("data-drawer", "open");
+        await expect(scan).toBeVisible();
+        await expect.poll(() => scan.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+        const close = mat.getByRole("button", { name: "Close the page" });
+        await expect(close, "opening moves focus to Close").toBeFocused();
+        const box = (await mat.boundingBox())!;
+        expect(box.width).toBeLessThanOrEqual(Math.min(560, width * 0.92) + 1);
+        expect(box.x + box.width).toBeGreaterThanOrEqual(width - 1);
+
+        // Open state persists per browser (localStorage).
+        expect(await page.evaluate(() => localStorage.getItem("mtl_source_drawer"))).toBe("open");
+        await page.reload();
+        await expect(mat).toHaveAttribute("data-drawer", "open");
+        await expect(scan).toBeVisible();
+
+        // Escape closes and remembers that too; "Show page" opens it again.
+        await page.keyboard.press("Escape");
+        await expect(mat).toBeHidden();
+        expect(await page.evaluate(() => localStorage.getItem("mtl_source_drawer"))).toBe("closed");
+        const show = page.getByRole("button", { name: "Show page" });
+        await expect(show).toHaveAttribute("aria-expanded", "false");
+        await show.click();
+        await expect(scan).toBeVisible();
+        await expect(show).toHaveAttribute("aria-expanded", "true");
+        await close.click();
+        await expect(mat).toBeHidden();
+        await expect(show, "focus returns to what opened it").toBeFocused();
+      } finally {
+        await cleanup();
+      }
+    });
+  });
+}
+
+test.describe("new design at 390px", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a PageCite on Status pushes a full-screen page view with Back to the screen", async ({ page, scratch }) => {
+    test.setTimeout(60_000);
+    const { pageId, cleanup } = await seedCitedItem(scratch);
+    try {
+      await openStatus(page, scratch);
+      const mat = page.locator("#source-mat");
+      const scan = mat.locator(`img[src="/api/page/${pageId}/image"]`);
+      await expect(mat).toBeHidden();
+
+      const cite = page.getByRole("button", { name: / logbook, page \S+$/ }).first();
+      await cite.click();
+      const view = page.getByRole("dialog", { name: / logbook, page / });
+      await expect(view).toBeVisible();
+      await expect(scan).toBeVisible();
+      const box = (await view.boundingBox())!;
+      expect(box.x).toBeLessThanOrEqual(1);
+      expect(box.width).toBeGreaterThanOrEqual(389);
+      expect(box.height).toBeGreaterThanOrEqual(843);
+
+      const back = view.getByRole("button", { name: /^Back to / });
+      await expect(back).toBeFocused();
+      await back.click();
+      await expect(mat).toBeHidden();
+      await expect(cite, "focus returns to the PageCite").toBeFocused();
+      // The phone view is never remembered: a reload starts on the board.
+      await page.reload();
+      await expect(mat).toBeHidden();
+    } finally {
+      await cleanup();
+    }
+  });
+});

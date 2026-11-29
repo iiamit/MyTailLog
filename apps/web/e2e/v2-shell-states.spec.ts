@@ -1,0 +1,75 @@
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
+import { test, expect } from "./fixtures";
+
+// WEB-01: the new design has its own root layout. Its focus order starts at "Skip to the board", its 404 is drawn in
+// the new design, and it loads none of the current design's fonts. e2e runs with UI_V2_DEFAULT=off, so every test
+// opts in through /api/ui first.
+
+const optIn = (page: Page, next: string) => page.goto(`/api/ui?design=v2&next=${encodeURIComponent(next)}`);
+
+test("new design: the first Tab lands on Skip to the board, inside an aircraft and in the hangar", async ({ page, scratch }) => {
+  for (const path of [`${scratch.path}/status`, "/hangar"]) {
+    await test.step(path, async () => {
+      await optIn(page, path);
+      await expect(page.locator("main").first()).toBeVisible();
+      await page.locator("body").focus();
+      await page.keyboard.press("Tab");
+      await expect(page.locator(":focus")).toHaveText("Skip to the board");
+      // Nothing from the current design's chrome renders underneath.
+      await expect(page.locator(".app-header")).toHaveCount(0);
+    });
+  }
+});
+
+test("new design: a missing entry renders the new-design Not found inside the binder", async ({ page, scratch }) => {
+  await optIn(page, `${scratch.path}/status`);
+  const response = await page.goto(`${scratch.path}/logbooks/entries/${randomUUID()}`);
+  expect(response?.status()).toBe(404);
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "v2");
+  await expect(page.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
+  await expect(page.getByText("There is nothing at this address, or you don't have access to it.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to the hangar" })).toBeVisible();
+  await expect(page.getByRole("link", { name: `Go to ${scratch.tail}` })).toHaveAttribute("href", `${scratch.path}/status`);
+  await expect(page.locator("aside.rail"), "the rail stays usable").toBeVisible();
+  await expect(page.locator(".app-header")).toHaveCount(0);
+});
+
+test("new design: an aircraft this account can't open renders the new-design Not found", async ({ page }) => {
+  await optIn(page, "/hangar");
+  const response = await page.goto(`/aircraft/${randomUUID()}/status`);
+  expect(response?.status()).toBe(404);
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "v2");
+  await expect(page.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to the hangar" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Go to N/ })).toHaveCount(0);
+});
+
+/** Font files a page asks for: requests made while it loads, plus any <link rel=preload as=font>. */
+async function fontsOf(page: Page, open: () => Promise<unknown>): Promise<Set<string>> {
+  const seen = new Set<string>();
+  const onRequest = (r: { url(): string; resourceType(): string }) => {
+    if (r.resourceType() === "font" || /\.(woff2?|ttf|otf)(\?|$)/.test(r.url())) seen.add(new URL(r.url()).pathname);
+  };
+  page.on("request", onRequest);
+  await open();
+  await page.waitForLoadState("networkidle");
+  page.off("request", onRequest);
+  for (const href of await page.locator('link[rel="preload"][as="font"]').evaluateAll((ls) => ls.map((l) => (l as HTMLLinkElement).href))) {
+    seen.add(new URL(href).pathname);
+  }
+  return seen;
+}
+
+test("new design: no fonts of the current design load on a new-design page, and no dark class or cockpit theme-color", async ({ page, scratch }) => {
+  test.setTimeout(60_000);
+  const v1 = await fontsOf(page, () => page.goto(`/api/ui?design=v1&next=${encodeURIComponent("/dashboard")}`));
+  expect(v1.size, "the current design loads its own faces (the baseline)").toBeGreaterThan(0);
+
+  const v2 = await fontsOf(page, () => optIn(page, `${scratch.path}/status`));
+  await expect(page.locator("aside.rail")).toBeVisible();
+  expect([...v2].filter((f) => v1.has(f)), "current-design fonts requested on a new-design page").toEqual([]);
+
+  await expect(page.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
+  await expect(page.locator('meta[name="theme-color"]')).toHaveCount(0);
+});
