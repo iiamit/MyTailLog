@@ -4,6 +4,9 @@ import com.mytaillog.core.api.AircraftAccess
 import com.mytaillog.core.api.AircraftRole
 import com.mytaillog.core.api.AircraftSummary
 import com.mytaillog.core.api.ApiHttpException
+import com.mytaillog.core.api.HangarSummary
+import com.mytaillog.core.api.decodeHangarSummary
+import com.mytaillog.core.api.encodeHangarSummary
 import com.mytaillog.core.api.StatusSnapshot
 import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.due.StatusBody
@@ -34,6 +37,24 @@ suspend fun <T> lastKnown(file: File, fetch: suspend () -> T, encode: (T) -> Str
     throw e
 } catch (e: Exception) {
     file.takeIf { it.exists() }?.let { runCatching { decode(it.readText()) }.getOrNull() } ?: throw e
+}
+
+/**
+ * The Hangar's status summary (owner decision 8): the server's when it answers, kept on the phone; the kept copy marked
+ * stale when the server can't be reached (no signal, or an outage). A refusal (signed out, or a server without the
+ * endpoint) gives no summary, so the hangar falls back to its role order rather than showing an old answer as current.
+ */
+suspend fun keptHangarSummary(file: File, fetch: suspend () -> HangarSummary?): HangarSummary? {
+    fun kept() = file.takeIf { it.exists() }?.let { runCatching { decodeHangarSummary(it.readText()).copy(stale = true) }.getOrNull() }
+    return try {
+        fetch()?.also { v -> runCatching { file.parentFile?.mkdirs(); OfflineStore.writeAtomically(file, encodeHangarSummary(v).toByteArray()) } }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ApiHttpException) {
+        if (e.status >= 500) kept() else null
+    } catch (_: Exception) {
+        kept()
+    }
 }
 
 fun encodeStatus(s: StatusSnapshot) = buildJsonObject {
