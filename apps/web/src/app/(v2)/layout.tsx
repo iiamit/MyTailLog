@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * The browser chrome follows the binder's theme (web-gap §4.3): the leaf colour of the light or dark tokens, picked
+ * The browser chrome follows the binder's theme: the leaf colour of the light or dark tokens, picked
  * by the owner's theme cookie, or by the system scheme when the owner left it on "Match system".
  */
 export async function generateViewport(): Promise<Viewport> {

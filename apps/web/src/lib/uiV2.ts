@@ -327,7 +327,7 @@ export function parseTheme(value: string | undefined): Theme {
 
 /**
  * The leaf colour (color.leaf in tokens.json, light and com.mytaillog.dark) of each theme: the browser chrome matches
- * the binder's paper, not v1's fixed cockpit #0a0d13 (web-gap §4.3).
+ * the binder's paper, not v1's fixed cockpit #0a0d13.
  */
 export const LEAF_COLOR = { light: "#ffffff", dark: "#1c1e23" } as const;
 

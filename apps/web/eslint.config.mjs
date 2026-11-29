@@ -10,7 +10,7 @@ export default defineConfig([
   // Ported from .eslintrc.json: ban silent `catch {}` (the CSP-regression lesson —
   // a swallowed error hid the pdf-worker break; see secure-by-default).
   { rules: { "no-empty": ["error", { allowEmptyCatch: false }] } },
-  // The two designs' route trees never import each other (web-gap §5 P2): shared actions, loaders and components
+  // The two designs' route trees never import each other: shared actions, loaders and components
   // live in lib/ or components/, so either tree can be retired without breaking the other. test/v2-cross-imports
   // checks the same rule over every file.
   {

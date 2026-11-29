@@ -2,7 +2,7 @@
 // Maintenance updater: runs maintenance-event extraction over owner-confirmed
 // entries and advances the forecast's last-done data from the logs.
 //
-// M9 (decision memo §7): auto-populate stays, but the model only says WHICH
+// M9: auto-populate stays, but the model only says WHICH
 // item a cited entry completed. The date and hours always come from that
 // entry's stored, owner-confirmed values (entry_date, tach or hobbs), never
 // from what the model read or wrote; an event that cites no entry from the

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { LEAF_COLOR, themeColorFor } from "../src/lib/uiV2";
 import { roomDocumentTitle } from "../src/lib/share/roomView";
 
-// WEB-23: the small defects from web-gap §6 (B6, B7, B12, B13) and §4.3, each pinned so it cannot come back.
+// WEB-23: the small defects listed for WEB-23, each pinned so it cannot come back.
 
 const src = (p: string) => readFileSync(join(__dirname, "..", "src", p), "utf8");
 
@@ -59,7 +59,7 @@ test("the record room title names the tail and the owner (03 §16)", () => {
   assert.match(src("app/(v1)/r/[token]/page.tsx"), /generateMetadata[\s\S]*roomDocumentTitle/);
 });
 
-test("theme-color follows the binder's theme instead of v1's fixed cockpit colour (web-gap §4.3)", () => {
+test("theme-color follows the binder's theme instead of v1's fixed cockpit colour", () => {
   assert.equal(themeColorFor("light"), LEAF_COLOR.light);
   assert.equal(themeColorFor("dark"), LEAF_COLOR.dark);
   assert.deepEqual(themeColorFor("system"), [
