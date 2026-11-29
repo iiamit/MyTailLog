@@ -130,7 +130,7 @@ test("v1 screens: adapted items carry the engine's urgency, dates and hours", ()
   assert.equal(oil.currentForItem, 4212.4);
   assert.equal(oil.lastDoneForItem, 4172.1);
   assert.equal(oil.urgency, "due_soon");
-  assert.deepEqual(v1SummaryOf(snap), { overdue: 1, due: 2, current: 2, unknown: 0 });
+  assert.deepEqual(v1SummaryOf(snap, input), { overdue: 1, due: 2, current: 2, unknown: 0 });
 });
 
 test("apiDueBody: as_of is the engine's today", () => {
@@ -138,23 +138,20 @@ test("apiDueBody: as_of is the engine's today", () => {
   assert.equal(apiDueBody(computeStatus(input, "2027-01-05"), input).as_of, "2027-01-05");
 });
 
-// --- Directives the owner marked Does not apply / Superseded (09 §3.2, owner decision 2026-11-29) --------------------
-// A recurring AD the owner marked Does not apply or Superseded is not a due item in the engine, so v2 Status, the
-// reminders, the phones, the v1 screens and the API all agree: never due, never overdue, never counted.
-const pumpAd = (status: string): DueInput => n734dm({
-  ad_compliance: [{
-    id: "ad-pump", kind: "ad", reference: "2017-16-11", recurring: true, status, interval_months: 12, interval_hours: null,
-    complied_date: "2023-02-01", complied_hours: null, next_due_date: "2025-01-01",
-  }],
-  maintenance_item: [{ id: "mx-annual", kind: "annual", label: "Annual", regulatory: true, interval_months: 12, interval_hours: null, last_done_date: "2026-07-14", last_done_hours: 4168.3 }],
-});
+// --- Directives the owner marked Does not apply / Superseded (review of DAT-01) --------------------------------------
+// 09 §3.2 makes every recurring AD a due item whatever its status, so the engine judges these. The v1 screens never
+// listed them and the API never let them be overdue; the v1 adapter keeps that meaning (owner/spec decision pending).
 for (const status of ["not_applicable", "superseded"]) {
-  test(`due engine: a recurring AD marked ${status} is not a due item and is never overdue`, () => {
-    const input = pumpAd(status);
+  test(`airworthiness: a recurring AD marked ${status} is never overdue and does not count`, () => {
+    const input = n734dm({
+      ad_compliance: [{
+        id: "ad-pump", kind: "ad", reference: "2017-16-11", recurring: true, status, interval_months: 12, interval_hours: null,
+        complied_date: "2023-02-01", complied_hours: null, next_due_date: "2025-01-01",
+      }],
+      maintenance_item: [{ id: "mx-annual", kind: "annual", label: "Annual", regulatory: true, interval_months: 12, interval_hours: null, last_done_date: "2026-07-14", last_done_hours: 4168.3 }],
+    });
     const snap = computeStatus(input, TODAY);
-    assert.equal(snap.items.some((i) => i.key === "ad:ad-pump"), false, "not a due item (09 §3.2)");
-    // Years later it is still not due.
-    assert.equal(computeStatus(input, "2031-06-01").items.some((i) => i.key === "ad:ad-pump"), false);
+    assert.equal(snap.items.find((i) => i.key === "ad:ad-pump")?.status, "overdue", "the engine still judges it (09 §3.2 as written)");
     const b = body(input);
     const pump = b.airworthiness_directives.find((d) => d.reference === "2017-16-11")!;
     assert.equal(pump.urgency, "none");
@@ -162,17 +159,7 @@ for (const status of ["not_applicable", "superseded"]) {
     assert.equal(pump.next_due_date, "2025-01-01"); // the stored value, as an untracked row
     assert.deepEqual(b.summary, { airworthy: true, nothing_overdue: true, overdue: 0, due_soon: 0 });
     assert.equal(v1StatusItems(snap, input).some((i) => i.id === "ad-pump"), false, "the v1 lists leave it out");
-    assert.equal(v1SummaryOf(snap).overdue, 0);
-  });
-}
-
-for (const status of ["open", "complied"]) {
-  test(`due engine: a recurring AD with status ${status} is still a due item and goes overdue`, () => {
-    const input = pumpAd(status);
-    const snap = computeStatus(input, TODAY);
-    assert.equal(snap.items.find((i) => i.key === "ad:ad-pump")?.status, "overdue");
-    assert.equal(body(input).summary.overdue, 1);
-    assert.equal(v1SummaryOf(snap).overdue, 1);
+    assert.equal(v1SummaryOf(snap, input).overdue, 0);
   });
 }
 

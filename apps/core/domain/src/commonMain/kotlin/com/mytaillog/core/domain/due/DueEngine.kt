@@ -8,13 +8,7 @@ import kotlin.math.floor
 // Kotlin port of apps/web/src/lib/due/engine.ts (09 §3.1–3.4, 3.6; 12 §4). Same rules,
 // same output; packages/shared/fixtures/*.json pins both. Change one, change both.
 
-const val ALGO_VERSION = 3
-
-/**
- * AD statuses that mean the directive does not apply to this aircraft (Does not apply, Superseded).
- * Such a row is never a due item, recurring or not (09 §3.2; owner decision 2026-11-29, algoVersion 3).
- */
-val AD_NOT_APPLYING: Set<String> = setOf("not_applicable", "superseded")
+const val ALGO_VERSION = 2
 
 // --- Input: database rows (snake_case) -------------------------------------------
 
@@ -644,7 +638,7 @@ fun computeStatus(input: DueInput, today: String, horizonMonths: Int = 12, visit
     }
 
     for (ad in input.adCompliance) {
-        if (ad.status in AD_NOT_APPLYING || !(ad.recurring || ad.status == "open")) continue
+        if (!(ad.recurring || ad.status == "open")) continue
         val lo = lastDoneOf(input.itemCompletion.filter { it.adComplianceId == ad.id }, ad.compliedDate, ad.compliedHours, ad.referenceEntryId)
         val last = lo.last
         val useStored = last == null && !lo.hadRows

@@ -8,7 +8,7 @@ type Table = keyof typeof DUE_TABLE_COLUMNS;
 type ScopedRow = Record<string, unknown> & { aircraft_id: string };
 export type FleetStatus = {
   snap: ReturnType<typeof computeStatus>;
-  /** The rows the snapshot was computed from. */
+  /** The rows the snapshot was computed from (the v1 dashboard needs AD statuses, lib/due/v1.ts v1SummaryOf). */
   input: MapInput;
   waiting: number;
   confirmed: number;

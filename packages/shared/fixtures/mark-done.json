@@ -1,6 +1,6 @@
 {
   "rule": "06 M-STATUS-06/07 mark done: the mx.complete payload and the new-due preview (computeStatus after the server's write)",
-  "algoVersion": 3,
+  "algoVersion": 2,
   "mutationId": "0b1c7e2a-5d3f-4c1e-9a8b-6f2d4e3c1a90",
   "cases": [
     {

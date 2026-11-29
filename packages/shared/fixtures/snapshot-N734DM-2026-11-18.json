@@ -1,6 +1,6 @@
 {
   "rule": "09 §7 snapshot of N734DM on 2026-11-18, 09 §4.3 StatusSnapshot",
-  "algoVersion": 3,
+  "algoVersion": 2,
   "cases": [
     {
       "name": "N734DM on Nov 18, 2026: verdict, 11 items, 2 suggested visits",
@@ -239,7 +239,7 @@
       },
       "expected": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 3,
+        "algoVersion": 2,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
