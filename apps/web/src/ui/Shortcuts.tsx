@@ -119,6 +119,13 @@ export function Shortcuts() {
     let gAt = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = () => {
+      // Already on Search or ask: put the cursor in the field with its text selected, ready to type over (03 §8).
+      const field = document.getElementById("ask-field");
+      if (field instanceof HTMLInputElement) {
+        field.focus();
+        field.select();
+        return;
+      }
       const m = /^(?:\/v2)?\/aircraft\/([^/]+)/.exec(pathname);
       if (m && m[1] !== "new") router.push(`/aircraft/${m[1]}/ask`);
     };

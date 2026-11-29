@@ -7,6 +7,7 @@ import { Leaf, Leaves, SourceMat } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
 import { fieldClass } from "@/ui/Form";
 import { openSource } from "@/ui/SourceView";
+import { enterAction, pushRecent, readRecent, readsAsQuestion, submitQuery } from "@/lib/v2/ask";
 
 type Citation = { id: string; date: string | null; label: string; snippet: string; pageId: string | null };
 type Match = { id: string; entry_date: string | null; description: string | null; work_performed: string | null };
@@ -29,8 +30,29 @@ export function AskDesk({ aircraftId, initialQuestion }: { aircraftId: string; i
   const [matches, setMatches] = useState<Match[]>([]);
   const [searchError, setSearchError] = useState("");
   const [searching, setSearching] = useState(Boolean(initialQuestion.trim()));
+  const [recent, setRecent] = useState<string[]>([]);
   const opened = useRef(false);
+  const field = useRef<HTMLInputElement>(null);
   const a = `/aircraft/${aircraftId}`;
+  const mode = enterAction(question);
+
+  // The field is the page's subject: arriving here (from `/`, Ctrl+K or a link) puts the cursor in it, text selected.
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+    const timer = setTimeout(() => setRecent(readRecent(aircraftId)), 0);
+    return () => clearTimeout(timer);
+  }, [aircraftId]);
+
+  const runSearch = useCallback(async (q: string) => {
+    setSearching(true); setSearchError(""); setAnswer(""); setCitations([]); setSelected(null); setError(""); setAsked("");
+    setRecent(pushRecent(aircraftId, q));
+    const { data, error } = await createClient().rpc("search_log_entries", { target_aircraft: aircraftId, q })
+      .eq("owner_confirmed", true).limit(20);
+    setMatches((data ?? []) as Match[]);
+    setSearchError(error?.message ?? "");
+    setSearching(false);
+  }, [aircraftId]);
 
   useEffect(() => {
     const q = question.trim();
@@ -50,6 +72,7 @@ export function AskDesk({ aircraftId, initialQuestion }: { aircraftId: string; i
   const ask = useCallback(async (raw: string) => {
     const q = raw.trim();
     if (!q || busy) return;
+    setRecent(pushRecent(aircraftId, q));
     setQuestion(q); setAsked(q); setBusy(true); setError(""); setAnswer(""); setCitations([]); setSelected(null); setMatches([]); setSearchError(""); setSearching(true);
     try {
       const response = await fetch(`/api/aircraft/${aircraftId}/ask`, {
@@ -66,7 +89,7 @@ export function AskDesk({ aircraftId, initialQuestion }: { aircraftId: string; i
 
   useEffect(() => {
     if (opened.current || !initialQuestion.trim()) return;
-    if (/^(who|what|when|where|why|how|which|did|has|is|was|were|does)\b|\?$/i.test(initialQuestion.trim())) {
+    if (readsAsQuestion(initialQuestion)) {
       const timer = setTimeout(() => { opened.current = true; void ask(initialQuestion); }, 0);
       return () => clearTimeout(timer);
     }
@@ -74,16 +97,27 @@ export function AskDesk({ aircraftId, initialQuestion }: { aircraftId: string; i
 
   return <Leaves split="1.6fr 1fr">
     <Leaf label="Ask your logbook">
-      <form onSubmit={(e) => { e.preventDefault(); void ask(question); }} className="flex flex-wrap items-end gap-2">
+      <form onSubmit={(e) => { e.preventDefault(); if (!busy) void submitQuery(question, { search: runSearch, ask }); }} className="flex flex-wrap items-end gap-2">
         <label className="min-w-[220px] flex-1 text-label">Search the logbooks, or ask a question
-          <input className={fieldClass} type="search" maxLength={2000} value={question} onChange={(e) => { setQuestion(e.target.value); setMatches([]); setSearchError(""); setSearching(Boolean(e.target.value.trim())); }} placeholder="When was the last annual inspection?" />
+          <input ref={field} id="ask-field" className={fieldClass} type="search" maxLength={2000} value={question} aria-describedby="ask-keyhint" onChange={(e) => { setQuestion(e.target.value); setMatches([]); setSearchError(""); setSearching(Boolean(e.target.value.trim())); }} placeholder="When was the last annual inspection?" />
         </label>
-        <button className={buttonClass("primary")} type="submit" disabled={busy || !question.trim()}>{busy ? "Reading…" : "Ask"}</button>
+        <button className={buttonClass("primary")} type="submit" disabled={busy || !question.trim()}>{busy ? "Reading…" : mode === "ask" ? "Ask" : "Search"}</button>
+        {mode === "search" && <button className={buttonClass("secondary")} type="button" disabled={busy} onClick={() => void ask(question)}>Ask the reader</button>}
       </form>
-      <p className="mt-2 text-small text-ink-3">Answers come only from confirmed entries. Check the source page before relying on a date or hour.</p>
+      <p id="ask-keyhint" className="mt-2 text-small text-ink-3">
+        <kbd className="rounded-leaf border border-rule-2 px-1.5 py-0.5 font-[inherit] text-[13px] font-semibold">Enter</kbd>{" "}
+        {mode === "ask" ? "to ask the reader. A question uses your Ask allowance." : "to search confirmed entries. Searching is free; end with ? to ask the reader."}
+      </p>
+      <p className="mt-1 text-small text-ink-3">Answers come only from confirmed entries. Check the source page before relying on a date or hour.</p>
       <div className="mt-4 flex flex-wrap gap-2" aria-label="Suggested questions">
-        {SUGGESTIONS.map((q) => <button key={q} type="button" disabled={busy} onClick={() => void ask(q)} className="state-layer rounded-pill border border-control-border px-3 py-1.5 text-small text-ink-2 disabled:opacity-50">{q}</button>)}
+        {SUGGESTIONS.map((q) => <button key={q} type="button" disabled={busy} onClick={() => void ask(q)} className="state-layer min-h-11 rounded-pill border border-control-border px-3 py-1.5 text-small text-ink-2 disabled:opacity-50">{q}</button>)}
       </div>
+      {recent.length > 0 && <section aria-labelledby="ask-recent" className="mt-4">
+        <h2 id="ask-recent" className="text-section">Recent</h2>
+        <ul className="mt-1 flex flex-wrap gap-2">{recent.map((r) => <li key={r}>
+          <button type="button" disabled={busy} onClick={() => { setQuestion(r); void submitQuery(r, { search: runSearch, ask }); }} className="state-layer min-h-11 rounded-control border border-rule px-3 py-1.5 text-small text-ink-2 disabled:opacity-50">{r}</button>
+        </li>)}</ul>
+      </section>}
       {error && <p role="alert" className="mt-5 text-body text-alarm-text">{error} Search still works in the <Link className="underline" href={`${a}/logbooks/list`}>entries list</Link>.</p>}
       {busy && <p role="status" className="mt-6 text-body">Reading for “{asked}”…</p>}
       {answer && <section aria-label="Answer" className="mt-6 border-t-2 border-ink pt-4">
