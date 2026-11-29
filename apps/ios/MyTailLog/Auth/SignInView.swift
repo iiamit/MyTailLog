@@ -149,7 +149,7 @@ struct SignInView: View {
 
         HStack(spacing: Tokens.Space.s3) {
             rule
-            Text("or with your email").dFont(.caption).foregroundStyle(Tokens.Colors.ink3).fixedSize()
+            Text("or with your email").dFont(.caption).foregroundStyle(Tokens.Colors.ink2).fixedSize()
             rule
         }
         .padding(.vertical, Tokens.Space.s5)
