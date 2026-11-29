@@ -87,7 +87,7 @@ Scanned page images are never tinted or inverted in dark mode. The highlight ove
 | color.line.engine | #a8326b | #f08cbc | Engine |
 | color.line.propeller | #4a4f57 | #c3c7ce | Propeller |
 | color.line.avionics | #0f7fa6 | #5ccbe9 | Avionics |
-| color.line.other | #6f747c | #8a8f97 | Other (W&B sheets, 337s, misc) |
+| color.line.other | #6b7078 | #8a8f97 | Other (W&B sheets, 337s, misc) |
 All inks pass 4.5:1 on leaf in both themes, so they can be used for the line name labels. Twin-engine aircraft (future): engine 2 uses #c45f8f light / #f7b0d2 dark and the same dashed pattern rules.
 
 ## 5. Typography

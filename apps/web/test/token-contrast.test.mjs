@@ -46,3 +46,12 @@ test("the Other logbook ink passes 4.5:1 on the leaf in light without an excepti
   const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   assert.ok(contrastRatio([...rgb, 1], [255, 255, 255, 1]) >= 4.5, `${hex} on #ffffff`);
 });
+
+test("the Other logbook ink also passes 4.5:1 on the leaf well (leaf-2), where map labels can sit", async () => {
+  const { CONTRAST_EXCEPTIONS } = await import("../../../packages/shared/scripts/build-tokens.mjs");
+  assert.ok(contrastPairs(json).some((p) => p.theme === "light" && p.fg === "color.line.other" && p.bg === "color.leaf-2"), "the pair is checked");
+  assert.ok(!("light color.line.other on color.leaf-2" in CONTRAST_EXCEPTIONS));
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const other = json.color.line.other.$value;
+  assert.ok(contrastRatio([...rgb(other), 1], [...rgb(json.color["leaf-2"].$value), 1]) >= 4.5, `${other} on leaf-2`);
+});

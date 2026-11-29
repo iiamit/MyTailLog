@@ -355,7 +355,11 @@ export function contrastPairs(json) {
     add(`color.on-section-2.${s}`, `color.section.${s}`, 4.5, "secondary text on a section board");
     add(`color.section-ink.${s}`, "color.leaf", 4.5, "section ink on a leaf");
   }
-  for (const l of LINES) add(`color.line.${l}`, "color.leaf", 4.5, "logbook line ink and its name label");
+  for (const l of LINES) {
+    add(`color.line.${l}`, "color.leaf", 4.5, "logbook line ink and its name label");
+    // The RouteMap draws leaf-2 under the selected gap band and the visit caps, where line labels can sit.
+    add(`color.line.${l}`, "color.leaf-2", 4.5, "logbook line label on the leaf well");
+  }
   return pairs;
 }
 
@@ -366,6 +370,10 @@ export function contrastPairs(json) {
 export const CONTRAST_EXCEPTIONS = {
   "light color.line.engine-2 on color.leaf":
     "3.90:1. The second engine line is for twin-engine aircraft, which are not supported yet (01 §4 'future'); fix the hex before twin support ships.",
+  "light color.line.engine-2 on color.leaf-2":
+    "3.54:1. Same as engine-2 on the leaf: twin-engine aircraft are not supported yet (01 §4 'future'); fix the hex before twin support ships.",
+  "light color.line.avionics on color.leaf-2":
+    "4.14:1 (4.5:1+ on the leaf). Only the selected gap band and visit caps on the RouteMap are leaf-2; a darker avionics ink is a design call (WEB-24 follow-up).",
 };
 
 export function checkContrast(json, exceptions = CONTRAST_EXCEPTIONS) {
