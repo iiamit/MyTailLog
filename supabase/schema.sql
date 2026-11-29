@@ -1291,6 +1291,22 @@ CREATE FUNCTION public.is_complete_engine(c public.component) RETURNS boolean
 $$;
 
 --
+-- Name: keep_updated_at_on_status_stamp(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.keep_updated_at_on_status_stamp() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+begin
+  if old.status_ready_at is null and new.status_ready_at is not null
+     and (to_jsonb(old) - 'status_ready_at' - 'updated_at') = (to_jsonb(new) - 'status_ready_at' - 'updated_at') then
+    new.updated_at := old.updated_at;
+  end if;
+  return new;
+end $$;
+
+--
 -- Name: lock_change_publication(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2253,6 +2269,18 @@ begin
 end $$;
 
 --
+-- Name: sample_room_aircraft(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sample_room_aircraft() RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+  select value::uuid from app_setting
+   where key = 'sample_room_aircraft' and value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+$_$;
+
+--
 -- Name: save_planned_visit(uuid, uuid, timestamp with time zone, jsonb, text[], text[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2741,8 +2769,10 @@ CREATE FUNCTION public.stamp_status_ready_aircraft_trigger() RETURNS trigger
     SET search_path TO 'public'
     AS $$
 begin
-  perform stamp_status_ready(new.id);
-  return null;
+  if exists (select 1 from maintenance_item m where m.aircraft_id = new.id and m.kind = 'annual' and m.last_done_date is not null) then
+    new.status_ready_at := now();
+  end if;
+  return new;
 end $$;
 
 --
@@ -3453,18 +3483,26 @@ CREATE TABLE public.record_room_view (
 
 CREATE VIEW public.admin_room_funnel AS
  SELECT (( SELECT count(*) AS count
-           FROM public.record_room))::integer AS rooms_created,
+           FROM public.record_room r
+          WHERE (r.aircraft_id IS DISTINCT FROM public.sample_room_aircraft())))::integer AS rooms_created,
     (( SELECT count(*) AS count
-           FROM public.record_room
-          WHERE (record_room.created_at > (now() - '30 days'::interval))))::integer AS rooms_created_30d,
-    (( SELECT count(DISTINCT record_room_view.room_id) AS count
-           FROM public.record_room_view))::integer AS rooms_viewed,
-    (( SELECT count(DISTINCT record_room_view.room_id) AS count
-           FROM public.record_room_view
-          WHERE (record_room_view.created_at > (now() - '30 days'::interval))))::integer AS rooms_viewed_30d,
-    (( SELECT count(DISTINCT COALESCE(record_room_view.session_key, record_room_view.ip_hash, (record_room_view.id)::text)) AS count
-           FROM public.record_room_view
-          WHERE (record_room_view.created_at > (now() - '30 days'::interval))))::integer AS room_visitors_30d,
+           FROM public.record_room r
+          WHERE ((r.aircraft_id IS DISTINCT FROM public.sample_room_aircraft()) AND (r.created_at > (now() - '30 days'::interval)))))::integer AS rooms_created_30d,
+    (( SELECT count(DISTINCT v.room_id) AS count
+           FROM public.record_room_view v
+          WHERE (v.room_id IN ( SELECT r.id
+                   FROM public.record_room r
+                  WHERE (r.aircraft_id IS DISTINCT FROM public.sample_room_aircraft())))))::integer AS rooms_viewed,
+    (( SELECT count(DISTINCT v.room_id) AS count
+           FROM public.record_room_view v
+          WHERE ((v.room_id IN ( SELECT r.id
+                   FROM public.record_room r
+                  WHERE (r.aircraft_id IS DISTINCT FROM public.sample_room_aircraft()))) AND (v.created_at > (now() - '30 days'::interval)))))::integer AS rooms_viewed_30d,
+    (( SELECT count(DISTINCT COALESCE(v.session_key, v.ip_hash, (v.id)::text)) AS count
+           FROM public.record_room_view v
+          WHERE ((v.room_id IN ( SELECT r.id
+                   FROM public.record_room r
+                  WHERE (r.aircraft_id IS DISTINCT FROM public.sample_room_aircraft()))) AND (v.created_at > (now() - '30 days'::interval)))))::integer AS room_visitors_30d,
     (( SELECT count(*) AS count
            FROM public.profile
           WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) ~~ 'record-room%'::text))))::integer AS room_signups,
@@ -3473,7 +3511,15 @@ CREATE VIEW public.admin_room_funnel AS
           WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) ~~ 'record-room%'::text) AND (profile.created_at > (now() - '30 days'::interval)))))::integer AS room_signups_30d,
     (( SELECT count(*) AS count
            FROM public.profile
-          WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) = 'mechanic-link'::text))))::integer AS mechanic_link_signups;
+          WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) = 'mechanic-link'::text))))::integer AS mechanic_link_signups,
+    (( SELECT count(DISTINCT COALESCE(v.session_key, v.ip_hash, (v.id)::text)) AS count
+           FROM public.record_room_view v
+          WHERE ((v.room_id IN ( SELECT r.id
+                   FROM public.record_room r
+                  WHERE (r.aircraft_id = public.sample_room_aircraft()))) AND (v.created_at > (now() - '30 days'::interval)))))::integer AS sample_visitors_30d,
+    (( SELECT count(*) AS count
+           FROM public.profile
+          WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) = 'sample-room'::text))))::integer AS sample_signups;
 
 --
 -- Name: admin_signups_by_landing; Type: VIEW; Schema: public; Owner: -
@@ -6115,7 +6161,7 @@ CREATE TRIGGER adsb_flight_updated_at BEFORE UPDATE ON public.adsb_flight FOR EA
 -- Name: aircraft aircraft_enrollment_stamps_status_ready; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER aircraft_enrollment_stamps_status_ready AFTER UPDATE OF enrollment_tach, enrollment_hobbs ON public.aircraft FOR EACH ROW WHEN (((new.status_ready_at IS NULL) AND ((new.enrollment_tach IS NOT NULL) OR (new.enrollment_hobbs IS NOT NULL)))) EXECUTE FUNCTION public.stamp_status_ready_aircraft_trigger();
+CREATE TRIGGER aircraft_enrollment_stamps_status_ready BEFORE UPDATE OF enrollment_tach, enrollment_hobbs ON public.aircraft FOR EACH ROW WHEN (((new.status_ready_at IS NULL) AND ((new.enrollment_tach IS NOT NULL) OR (new.enrollment_hobbs IS NOT NULL)))) EXECUTE FUNCTION public.stamp_status_ready_aircraft_trigger();
 
 --
 -- Name: aircraft_expense aircraft_expense_updated; Type: TRIGGER; Schema: public; Owner: -
@@ -6158,6 +6204,12 @@ CREATE TRIGGER aircraft_status_snapshot_updated_at BEFORE UPDATE ON public.aircr
 --
 
 CREATE TRIGGER aircraft_updated_at BEFORE UPDATE ON public.aircraft FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+--
+-- Name: aircraft aircraft_zz_status_stamp_keeps_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_zz_status_stamp_keeps_updated_at BEFORE UPDATE OF status_ready_at ON public.aircraft FOR EACH ROW EXECUTE FUNCTION public.keep_updated_at_on_status_stamp();
 
 --
 -- Name: change_log change_log_publication; Type: TRIGGER; Schema: public; Owner: -
@@ -9575,6 +9627,13 @@ GRANT ALL ON FUNCTION public.is_complete_engine(c public.component) TO authentic
 GRANT ALL ON FUNCTION public.is_complete_engine(c public.component) TO service_role;
 
 --
+-- Name: FUNCTION keep_updated_at_on_status_stamp(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.keep_updated_at_on_status_stamp() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.keep_updated_at_on_status_stamp() TO service_role;
+
+--
 -- Name: FUNCTION lock_change_publication(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -9826,6 +9885,13 @@ GRANT ALL ON FUNCTION public.revoke_rooms_on_transfer() TO service_role;
 REVOKE ALL ON FUNCTION public.rotate_calendar_feed(p_aircraft uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.rotate_calendar_feed(p_aircraft uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.rotate_calendar_feed(p_aircraft uuid) TO service_role;
+
+--
+-- Name: FUNCTION sample_room_aircraft(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.sample_room_aircraft() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sample_room_aircraft() TO service_role;
 
 --
 -- Name: FUNCTION save_planned_visit(p_aircraft uuid, p_visit uuid, p_base timestamp with time zone, p_patch jsonb, p_add text[], p_remove text[]); Type: ACL; Schema: public; Owner: -

@@ -11,7 +11,7 @@ import { ActivationFunnel, CapNotice, share } from "../src/app/(v1)/admin/Funnel
 const props = {
   cohorts: [{ week: "2026-11-23", signed_up: 10, ready_1h: 2, ready_24h: 5, ready_7d: 7, ready_ever: 8, estimated: 0 }],
   landings: [{ landing: "/ads/*", signed_up: 4, ready_24h: 2, ready_ever: 3, last_7d: 1 }],
-  rooms: { rooms_created: 12, rooms_created_30d: 5, rooms_viewed: 9, rooms_viewed_30d: 4, room_visitors_30d: 11, room_signups: 3, room_signups_30d: 2, mechanic_link_signups: 1 },
+  rooms: { rooms_created: 12, rooms_created_30d: 5, rooms_viewed: 9, rooms_viewed_30d: 4, room_visitors_30d: 11, room_signups: 3, room_signups_30d: 2, mechanic_link_signups: 1, sample_visitors_30d: 40, sample_signups: 6 },
   stages: [{ stage: "annual_handoff", sent: 4, reached_next: 1, next_milestone: "made a record room within 14 days", last_sent_at: "2026-11-28T10:00:00Z" }],
 };
 
@@ -36,6 +36,7 @@ test("landing pages, record rooms and onboarding stages each get their section",
   assert.match(html, /Record rooms/);
   assert.match(html, /Rooms created · 5 in 30 d/);
   assert.match(html, /Room sign-ups · 2 in 30 d/);
+  assert.match(html, /Public sample room: 40 visitors in the last 30 days, 6 sign-ups/);
   assert.match(html, /Annual within 60 days/);
   assert.match(html, /1 \(25%\)/);
   assert.match(html, /made a record room within 14 days/);

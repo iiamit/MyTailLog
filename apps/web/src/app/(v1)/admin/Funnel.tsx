@@ -87,7 +87,7 @@ export function ActivationFunnel({
       {rooms && (
         <section className="panel mb-8 p-4" aria-labelledby="rooms">
           <h2 id="rooms" className="font-semibold">Record rooms</h2>
-          <p className="mb-3 text-xs text-faint">Rooms owners made, rooms someone opened, and accounts that signed up from a room link (<code>ref=record-room*</code>).</p>
+          <p className="mb-3 text-xs text-faint">Rooms owners made, rooms someone opened, and accounts that signed up from a room link (<code>ref=record-room*</code>). The public sample room is counted on its own.</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {([
               ["Rooms created", rooms.rooms_created, rooms.rooms_created_30d],
@@ -102,6 +102,7 @@ export function ActivationFunnel({
             ))}
           </div>
           <p className="mt-2 text-xs text-faint">{rooms.room_visitors_30d} room visitors in the last 30 days (one per browser session).</p>
+          <p className="mt-1 text-xs text-faint">Public sample room: {rooms.sample_visitors_30d} visitors in the last 30 days, {rooms.sample_signups} sign-ups (<code>ref=sample-room</code>).</p>
         </section>
       )}
 

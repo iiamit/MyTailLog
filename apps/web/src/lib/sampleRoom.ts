@@ -108,3 +108,10 @@ export async function sampleRoomPath(svc: Db, now = new Date()): Promise<string 
   }
   return null;
 }
+
+/** Whether `room` is the public sample room: its label and the configured sample aircraft (a label alone is typeable). */
+export async function isSampleRoom(svc: Db, room: { label: string; aircraft_id: string }): Promise<boolean> {
+  if (room.label !== SAMPLE_LABEL) return false;
+  const { data } = await svc.from("app_setting").select("value").eq("key", SAMPLE_SETTING).maybeSingle();
+  return data?.value?.trim() === room.aircraft_id;
+}

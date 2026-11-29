@@ -13,6 +13,7 @@ import { StatusMark } from "@/ui/Marks";
 import { buttonClass } from "@/ui/Button";
 import { SummaryArticle } from "@/ui/share/Articles";
 import { RoomLoop } from "@/ui/share/RecipientLoop";
+import { isSampleRoom } from "@/lib/sampleRoom";
 
 export const metadata = { title: "Shared aircraft records — MyTailLog", robots: { index: false, follow: false } };
 
@@ -41,6 +42,7 @@ export default async function RecordRoomPage({
   if (!room) return <Inactive />;
 
   const svc = createServiceClient();
+  const sample = await isSampleRoom(svc, room);
   const none = ["00000000-0000-0000-0000-000000000000"];
   const [{ data: aircraft }, { data: books }, { data: docs }] = await Promise.all([
     svc.from("aircraft").select("tail_number, year, make, model, serial_number, owner_id").eq("id", room.aircraft_id).single(),
@@ -114,7 +116,7 @@ export default async function RecordRoomPage({
         </header>
 
         <div className="px-7 py-6 max-sm:px-4">
-          {tab === "map" && share && <MapTab room={room} tail={aircraft.tail_number} share={share} summary={summary} base={base} stop={sp.stop} totalEntries={totalEntries} hasDocs={!!docs?.length} />}
+          {tab === "map" && share && <MapTab room={room} sample={sample} tail={aircraft.tail_number} share={share} summary={summary} base={base} stop={sp.stop} totalEntries={totalEntries} hasDocs={!!docs?.length} />}
           {tab === "map" && !share && <p className="text-body text-ink-2">The map could not be loaded. Reload the page to try again.</p>}
           {tab === "summary" && (summary ? <SummaryArticle m={summary} pdf={`${base}/summary`} /> : <p className="text-body text-ink-2">The summary could not be loaded.</p>)}
           {tab === "logbooks" && book && (
@@ -138,7 +140,7 @@ export default async function RecordRoomPage({
         </div>
       </main>
       {/* On the map the line sits in "In this room" (GRO-02); every other tab keeps it under the leaf. */}
-      {!(tab === "map" && share) && <Footer room={room} tail={aircraft.tail_number} />}
+      {!(tab === "map" && share) && <Footer room={room} sample={sample} tail={aircraft.tail_number} />}
     </div>
   );
 }
@@ -148,8 +150,8 @@ export default async function RecordRoomPage({
  * shows from each owner choice is decided in lib/share/roomView.ts (the room's books only; Missing only with the gaps
  * note; Overhauls only with the dossier).
  */
-async function MapTab({ room, tail, share, summary, base, stop, totalEntries, hasDocs }: {
-  room: Room; tail: string; share: ShareInput; summary: SummaryModel | null; base: string; stop?: string; totalEntries: number; hasDocs: boolean;
+async function MapTab({ room, sample, tail, share, summary, base, stop, totalEntries, hasDocs }: {
+  room: Room; sample: boolean; tail: string; share: ShareInput; summary: SummaryModel | null; base: string; stop?: string; totalEntries: number; hasDocs: boolean;
 }) {
   const { model, missing, overhauls, scanLinks } = roomMapView(share, room);
   const sel = stop ? model.stops.find((s) => s.id === stop) ?? null : null;
@@ -226,7 +228,7 @@ async function MapTab({ room, tail, share, summary, base, stop, totalEntries, ha
           </ul>
           <Link href={`${base}?tab=logbooks`} className={`${buttonClass("primary")} mt-4`}>Search all {totalEntries} entries</Link>
           <div className="mt-5 border-t border-rule pt-3">
-            <RoomLoop room={room} tail={tail} place="aside" />
+            <RoomLoop room={room} sample={sample} tail={tail} place="aside" />
           </div>
         </section>
       </aside>
@@ -308,10 +310,10 @@ function Inactive({ title = "This link is no longer active.", line = "Ask the ow
   );
 }
 
-function Footer({ room = null, tail }: { room?: Room | null; tail?: string }) {
+function Footer({ room = null, sample = false, tail }: { room?: Room | null; sample?: boolean; tail?: string }) {
   return (
     <footer className="mx-auto mt-6 max-w-[1280px] px-1 max-sm:px-4 max-sm:pb-6">
-      <RoomLoop room={room} tail={tail} place="footer" />
+      <RoomLoop room={room} sample={sample} tail={tail} place="footer" />
     </footer>
   );
 }

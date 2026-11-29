@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { FakeSupabase } from "./helpers/fake-supabase";
 import { createServiceClient } from "../src/lib/supabase/service";
 import { decryptSecret } from "../src/lib/crypto";
-import { ensureSampleRoom, sampleRoomPath, RENEW_BEFORE_DAYS, SAMPLE_LABEL, SAMPLE_SETTING } from "../src/lib/sampleRoom";
+import { ensureSampleRoom, isSampleRoom, sampleRoomPath, RENEW_BEFORE_DAYS, SAMPLE_LABEL, SAMPLE_SETTING } from "../src/lib/sampleRoom";
 import { GET as sampleRoute } from "../src/app/(v1)/sample-room/route";
 
 // GRO-06: the public sample record room for N734DM. The daily cron keeps one live buyer's room on the configured
@@ -97,4 +97,12 @@ test("an expired room is replaced, and a missing aircraft is reported rather tha
   assert.equal((await ensureSampleRoom(svc, gone)).status, "created");
   fake.tables.aircraft = [];
   assert.deepEqual(await ensureSampleRoom(svc, gone), { status: "missing_aircraft", aircraftId: AC });
+});
+
+test("only a room with the sample label on the configured aircraft is the sample room", async () => {
+  const svc = createServiceClient();
+  assert.equal(await isSampleRoom(svc, { label: SAMPLE_LABEL, aircraft_id: AC }), true);
+  assert.equal(await isSampleRoom(svc, { label: SAMPLE_LABEL, aircraft_id: "b0000000-0000-4000-8000-000000000001" }), false,
+    "an owner who types the label on their own aircraft does not get the sample treatment");
+  assert.equal(await isSampleRoom(svc, { label: "Buyer", aircraft_id: AC }), false);
 });

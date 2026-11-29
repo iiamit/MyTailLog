@@ -821,6 +821,9 @@ export type AdminRoomFunnel = {
   room_signups: number;
   room_signups_30d: number;
   mechanic_link_signups: number;
+  /** The public sample room (GRO-06), kept out of the owner columns above. */
+  sample_visitors_30d: number;
+  sample_signups: number;
 }
 
 /** 0197: per onboarding stage, sends and accounts that reached the stage's next milestone. */

@@ -1,5 +1,5 @@
 -- aircraft.status_ready_at (0196, GRO-04): stamped once, by whichever write completes Status ready (an annual's
--- last-done date plus a meter), never moved or cleared afterwards; and the admin funnel views read it, service role
+-- last-done date plus a meter), never moved or cleared afterwards, never bumping updated_at on its own; and the admin funnel views read it, service role
 -- only. Rolls back.
 begin;
 insert into auth.users(id,email,created_at) values
@@ -16,10 +16,10 @@ update profile set created_at = now() - interval '40 minutes', is_admin = false,
  where id = '01960000-0000-4000-a000-00000000000a';
 update profile set created_at = now() - interval '10 days', is_admin = false, signup_source = '{"landing":"/","at":"2026-11-01T00:00:00Z"}'
  where id = '01960000-0000-4000-a000-00000000000b';
-insert into aircraft(id,owner_id,tail_number) values
- ('01960000-0000-4000-b000-000000000001','01960000-0000-4000-a000-00000000000a','N196SR'),
- ('01960000-0000-4000-b000-000000000002','01960000-0000-4000-a000-00000000000a','N196SS'),
- ('01960000-0000-4000-b000-000000000003','01960000-0000-4000-a000-00000000000b','N196ST');
+insert into aircraft(id,owner_id,tail_number,updated_at) values
+ ('01960000-0000-4000-b000-000000000001','01960000-0000-4000-a000-00000000000a','N196SR',now()),
+ ('01960000-0000-4000-b000-000000000002','01960000-0000-4000-a000-00000000000a','N196SS',now() - interval '1 day'),
+ ('01960000-0000-4000-b000-000000000003','01960000-0000-4000-a000-00000000000b','N196ST',now());
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"01960000-0000-4000-a000-00000000000a","email":"sr-owner@example.test"}';
@@ -61,17 +61,48 @@ insert into hours_reading(aircraft_id,tach,reading_date,source) values ('0196000
 reset role;
 do $$ begin
   assert (select status_ready_at from aircraft where id='01960000-0000-4000-b000-000000000002') is not null, 'a reading did not complete Status ready';
+  -- The stamp is bookkeeping: the aircraft's updated_at (a client's sync base) does not move.
+  assert (select updated_at from aircraft where id='01960000-0000-4000-b000-000000000002') = now() - interval '1 day',
+    'stamping status_ready_at bumped the aircraft''s updated_at';
 end $$;
 
 -- Annual first, then the enrollment hobbs: the aircraft update completes it.
 insert into maintenance_item(aircraft_id,kind,label,last_done_date) values ('01960000-0000-4000-b000-000000000003','annual','Annual','2026-05-01');
-update aircraft set enrollment_hobbs = 512.3 where id = '01960000-0000-4000-b000-000000000003';
-do $$ begin
-  assert (select status_ready_at from aircraft where id='01960000-0000-4000-b000-000000000003') is not null, 'an enrollment hobbs did not complete Status ready';
+do $$ declare r record; begin
+  -- The client's own update returns the stamped row: the stamp is in the same row version as its edit.
+  update aircraft set enrollment_hobbs = 512.3 where id = '01960000-0000-4000-b000-000000000003'
+    returning status_ready_at, updated_at into r;
+  assert r.status_ready_at is not null, 'an enrollment hobbs did not complete Status ready in the same row version';
+  assert (select updated_at from aircraft where id='01960000-0000-4000-b000-000000000003') = r.updated_at,
+    'the aircraft was updated again after the client''s edit';
 end $$;
 -- The late owner became ready 10 days after sign-up, outside every window.
 update aircraft set status_ready_at = (select created_at from profile where id='01960000-0000-4000-a000-00000000000b') + interval '9 days'
  where id = '01960000-0000-4000-b000-000000000003';
+
+-- The public sample room (GRO-06) is counted on its own, not as a room an owner sent: its rooms, views and
+-- sign-ups (ref=sample-room) leave the owner columns as they were.
+create temp table room_before on commit drop as select * from admin_room_funnel;
+insert into app_setting(key,value) values ('sample_room_aircraft','01960000-0000-4000-b000-000000000003')
+  on conflict (key) do update set value = excluded.value;
+insert into record_room(id,aircraft_id,created_by,label,token_hash,token_enc,expires_at) values
+ ('01960000-0000-4000-c000-000000000001','01960000-0000-4000-b000-000000000003','01960000-0000-4000-a000-00000000000b',
+  'Public sample',repeat('cd',32),'enc',now() + interval '30 days');
+insert into record_room_view(room_id,path,session_key) values
+ ('01960000-0000-4000-c000-000000000001','/','sample-visitor-1'),
+ ('01960000-0000-4000-c000-000000000001','/','sample-visitor-2');
+update profile set signup_source = '{"landing":"/","ref":"sample-room","at":"2026-11-01T00:00:00Z"}'
+ where id = '01960000-0000-4000-a000-00000000000b';
+do $$
+declare b record; a record;
+begin
+  select * into b from room_before;
+  select * into a from admin_room_funnel;
+  assert a.rooms_created = b.rooms_created and a.rooms_viewed = b.rooms_viewed and a.room_visitors_30d = b.room_visitors_30d,
+    format('the sample room was counted as an owner''s room: %s', row_to_json(a));
+  assert a.sample_visitors_30d = b.sample_visitors_30d + 2, 'the sample room''s visitors are counted on their own';
+  assert a.sample_signups = b.sample_signups + 1 and a.room_signups = b.room_signups, 'sample-room sign-ups are their own row';
+end $$;
 
 -- The views, as the service role.
 set local role service_role;
