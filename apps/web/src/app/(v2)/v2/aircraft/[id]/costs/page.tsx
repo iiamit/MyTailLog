@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { Board, BoardHead } from "@/ui/Board";
-import { aircraftTabs } from "@/lib/v2/tabs";
+import { aircraftTabs, canSeeCosts } from "@/lib/v2/tabs";
 import { CostsClient } from "./CostsClient";
 
 /**
@@ -14,7 +14,7 @@ export default async function CostsPage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const db = await createClient();
   const context = await getAircraftShellContext(db, id);
-  if (!context || !context.isOwner) notFound();
+  if (!canSeeCosts(context)) notFound();
   return (
     <Board section="aircraft">
       <BoardHead title="Aircraft" subTabs={aircraftTabs(id, "costs", { isOwner: true })} spine={false} />

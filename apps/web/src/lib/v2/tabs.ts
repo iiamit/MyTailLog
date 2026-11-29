@@ -43,6 +43,14 @@ export function aircraftTabs(aircraftId: string, current: AircraftTab, { isOwner
   ];
 }
 
+/**
+ * Whether this viewer may see the Costs ledger (14 D22): the aircraft owner only. Editors, viewers and anyone without
+ * access get the tab hidden and the route answers Not found.
+ */
+export function canSeeCosts(context: { isOwner: boolean } | null | undefined): boolean {
+  return context?.isOwner === true;
+}
+
 /** The two views of Hours and engine (14 D21): the meters, and each engine's history at `/hours/engine`. */
 export function hoursViews(aircraftId: string, current: "meters" | "engine"): SubTab[] {
   const a = `/aircraft/${aircraftId}/hours`;
