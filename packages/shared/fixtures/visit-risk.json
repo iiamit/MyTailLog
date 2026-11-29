@@ -133,20 +133,22 @@
         ]
       },
       "expected": {
-        "planned": [
-          {
-            "id": "v-r",
-            "status": "planned",
-            "weekOf": "2027-01-04",
-            "clearsBeforeLapse": 1,
-            "atRisk": [
-              {
-                "itemKey": "mx:mx-oil_change",
-                "firstDate": "2026-12-12"
-              }
-            ]
-          }
-        ],
+        "visits": {
+          "planned": [
+            {
+              "id": "v-r",
+              "status": "planned",
+              "weekOf": "2027-01-04",
+              "clearsBeforeLapse": 1,
+              "atRisk": [
+                {
+                  "itemKey": "mx:mx-oil_change",
+                  "firstDate": "2026-12-12"
+                }
+              ]
+            }
+          ]
+        },
         "items": [
           {
             "key": "mx:mx-vor",
@@ -608,15 +610,17 @@
         ]
       },
       "expected": {
-        "planned": [
-          {
-            "id": "v-r",
-            "status": "planned",
-            "weekOf": "2026-12-07",
-            "clearsBeforeLapse": 1,
-            "atRisk": []
-          }
-        ],
+        "visits": {
+          "planned": [
+            {
+              "id": "v-r",
+              "status": "planned",
+              "weekOf": "2026-12-07",
+              "clearsBeforeLapse": 1,
+              "atRisk": []
+            }
+          ]
+        },
         "items": [
           {
             "key": "mx:mx-vor",
@@ -1083,20 +1087,22 @@
         ]
       },
       "expected": {
-        "planned": [
-          {
-            "id": "v-r",
-            "status": "planned",
-            "weekOf": "2026-12-07",
-            "clearsBeforeLapse": 1,
-            "atRisk": [
-              {
-                "itemKey": "mx:mx-oil_change",
-                "firstDate": "2026-11-25"
-              }
-            ]
-          }
-        ],
+        "visits": {
+          "planned": [
+            {
+              "id": "v-r",
+              "status": "planned",
+              "weekOf": "2026-12-07",
+              "clearsBeforeLapse": 1,
+              "atRisk": [
+                {
+                  "itemKey": "mx:mx-oil_change",
+                  "firstDate": "2026-11-25"
+                }
+              ]
+            }
+          ]
+        },
         "items": [
           {
             "key": "mx:mx-vor",
@@ -1572,15 +1578,17 @@
         ]
       },
       "expected": {
-        "planned": [
-          {
-            "id": "v-r",
-            "status": "planned",
-            "weekOf": "2026-12-07",
-            "clearsBeforeLapse": 1,
-            "atRisk": []
-          }
-        ],
+        "visits": {
+          "planned": [
+            {
+              "id": "v-r",
+              "status": "planned",
+              "weekOf": "2026-12-07",
+              "clearsBeforeLapse": 1,
+              "atRisk": []
+            }
+          ]
+        },
         "items": [
           {
             "key": "mx:mx-vor",
@@ -2041,20 +2049,22 @@
         ]
       },
       "expected": {
-        "planned": [
-          {
-            "id": "v-r",
-            "status": "planned",
-            "weekOf": "2027-01-04",
-            "clearsBeforeLapse": 1,
-            "atRisk": [
-              {
-                "itemKey": "mx:mx-transponder",
-                "firstDate": "2026-12-31"
-              }
-            ]
-          }
-        ],
+        "visits": {
+          "planned": [
+            {
+              "id": "v-r",
+              "status": "planned",
+              "weekOf": "2027-01-04",
+              "clearsBeforeLapse": 1,
+              "atRisk": [
+                {
+                  "itemKey": "mx:mx-transponder",
+                  "firstDate": "2026-12-31"
+                }
+              ]
+            }
+          ]
+        },
         "items": [
           {
             "key": "mx:mx-vor",
@@ -2521,15 +2531,17 @@
         ]
       },
       "expected": {
-        "planned": [
-          {
-            "id": "v-r",
-            "status": "planned",
-            "weekOf": "2026-11-23",
-            "clearsBeforeLapse": 1,
-            "atRisk": []
-          }
-        ],
+        "visits": {
+          "planned": [
+            {
+              "id": "v-r",
+              "status": "planned",
+              "weekOf": "2026-11-23",
+              "clearsBeforeLapse": 1,
+              "atRisk": []
+            }
+          ]
+        },
         "items": [
           {
             "key": "mx:mx-vor",
@@ -2971,20 +2983,22 @@
         ]
       },
       "expected": {
-        "planned": [
-          {
-            "id": "v-r",
-            "status": "planned",
-            "weekOf": "2027-01-04",
-            "clearsBeforeLapse": 1,
-            "atRisk": [
-              {
-                "itemKey": "mx:mx-oil_change",
-                "firstDate": "2026-12-12"
-              }
-            ]
-          }
-        ],
+        "visits": {
+          "planned": [
+            {
+              "id": "v-r",
+              "status": "planned",
+              "weekOf": "2027-01-04",
+              "clearsBeforeLapse": 1,
+              "atRisk": [
+                {
+                  "itemKey": "mx:mx-oil_change",
+                  "firstDate": "2026-12-12"
+                }
+              ]
+            }
+          ]
+        },
         "items": [
           {
             "key": "mx:mx-vor",
@@ -3460,20 +3474,22 @@
         ]
       },
       "expected": {
-        "planned": [
-          {
-            "id": "v-r",
-            "status": "in_shop",
-            "weekOf": "2026-11-30",
-            "clearsBeforeLapse": 1,
-            "atRisk": [
-              {
-                "itemKey": "mx:mx-oil_change",
-                "firstDate": "2026-11-25"
-              }
-            ]
-          }
-        ],
+        "visits": {
+          "planned": [
+            {
+              "id": "v-r",
+              "status": "in_shop",
+              "weekOf": "2026-11-30",
+              "clearsBeforeLapse": 1,
+              "atRisk": [
+                {
+                  "itemKey": "mx:mx-oil_change",
+                  "firstDate": "2026-11-25"
+                }
+              ]
+            }
+          ]
+        },
         "items": [
           {
             "key": "mx:mx-vor",
@@ -3935,7 +3951,9 @@
         ]
       },
       "expected": {
-        "planned": [],
+        "visits": {
+          "planned": []
+        },
         "items": [
           {
             "key": "mx:mx-vor",
@@ -4385,24 +4403,26 @@
         ]
       },
       "expected": {
-        "planned": [
-          {
-            "id": "v-r",
-            "status": "awaiting_records",
-            "weekOf": "2027-01-04",
-            "clearsBeforeLapse": 2,
-            "atRisk": [
-              {
-                "itemKey": "mx:mx-oil_change",
-                "firstDate": "2026-12-12"
-              },
-              {
-                "itemKey": "mx:mx-transponder",
-                "firstDate": "2026-12-31"
-              }
-            ]
-          }
-        ],
+        "visits": {
+          "planned": [
+            {
+              "id": "v-r",
+              "status": "awaiting_records",
+              "weekOf": "2027-01-04",
+              "clearsBeforeLapse": 2,
+              "atRisk": [
+                {
+                  "itemKey": "mx:mx-oil_change",
+                  "firstDate": "2026-12-12"
+                },
+                {
+                  "itemKey": "mx:mx-transponder",
+                  "firstDate": "2026-12-31"
+                }
+              ]
+            }
+          ]
+        },
         "items": [
           {
             "key": "mx:mx-vor",

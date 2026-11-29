@@ -127,7 +127,7 @@ const views: Record<string, { rule: string; view: View; whole?: true }> = {
   "visit-risk": {
     rule: "09 §3.12 item 6 visit at risk, §3.11 visit_risk, §3.1 unconfirmed gate",
     view: (b) => ({
-      planned: b.visits.planned.map((v) => ({ id: v.id, status: v.status, weekOf: v.weekOf, clearsBeforeLapse: v.clearsBeforeLapse, atRisk: v.atRisk })),
+      visits: { planned: b.visits.planned.map((v) => ({ id: v.id, status: v.status, weekOf: v.weekOf, clearsBeforeLapse: v.clearsBeforeLapse, atRisk: v.atRisk })) },
       items: b.items.map(pick(["key", "status", "firstDate", "visitId"])),
     }),
   },

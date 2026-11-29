@@ -63,12 +63,12 @@ test("snapshot-N734DM-2026-11-18: verdict, 11 items, 2 suggested visits (09 §7)
 
 test("visit-risk: a visit whose week is after a first date is at risk; overdue, done and unconfirmed are not", () => {
   const byName = (n: string) => files["visit-risk.json"].cases.find((c: { name: string }) => c.name.startsWith(n)).expected;
-  const risk = (n: string) => byName(n).planned.flatMap((v: { atRisk: { itemKey: string }[] }) => v.atRisk.map((r) => r.itemKey));
+  const risk = (n: string) => byName(n).visits.planned.flatMap((v: { atRisk: { itemKey: string }[] }) => v.atRisk.map((r) => r.itemKey));
   assert.deepEqual(risk("a planned visit after oil's projected date"), ["mx:mx-oil_change"]);
   assert.deepEqual(risk("a planned visit before every first date"), []);
   assert.deepEqual(risk("a logged flight moves oil ahead"), ["mx:mx-oil_change"]);
   assert.deepEqual(risk("unconfirmed: an AI-read hobbs entry"), []);
   assert.deepEqual(risk("an overdue item in a planned visit"), []);
   assert.deepEqual(risk("an item done at the visit"), ["mx:mx-oil_change"]);
-  assert.deepEqual(byName("done and cancelled visits").planned, []);
+  assert.deepEqual(byName("done and cancelled visits").visits.planned, []);
 });
