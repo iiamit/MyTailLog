@@ -1294,6 +1294,8 @@ export type Database = {
       cancel_pending_transfer: { Args: { p_aircraft: string }; Returns: boolean };
       // 0198: service role only; true for the first cap hit of the UTC day.
       record_ai_cap_hit: { Args: { p_kind: string; p_spent: number | null; p_ceiling: number | null }; Returns: boolean };
+      // 0220: service role only; 0 when allowed, else the seconds until the window resets.
+      public_rate_hit: { Args: { p_key: string; p_limit: number; p_window_seconds: number }; Returns: number };
       claim_pending_transfer: { Args: { p_token_hash: string }; Returns: { aircraft_id: string; tail: string } };
       // 0059: SECURITY DEFINER, because a phone signed into a second account has
       // to be able to move its APNs or FCM token off the first.

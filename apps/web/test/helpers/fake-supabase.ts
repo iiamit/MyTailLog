@@ -41,6 +41,7 @@ export class FakeSupabase {
   external: string[] = [];
   rpcCalls: { who: string; fn: string; args: Record<string, unknown> }[] = [];
   rpc: Record<string, RpcHandler> = {};
+  rateHits = new Map<string, number>();
   private realFetch = globalThis.fetch;
 
   constructor() {
@@ -59,6 +60,14 @@ export class FakeSupabase {
       has_aircraft_access: (args, { who }) => ({
         data: who.kind === "service" || (who.kind === "user" && !!this.role(who.user.id, String(args.target_aircraft))),
       }),
+      // 0220: service role only; one fixed window per key (the windows never roll over inside a test).
+      public_rate_hit: (args, { who }) => {
+        if (who.kind !== "service") return denied("permission denied for function public_rate_hit");
+        const key = String(args.p_key);
+        const n = (this.rateHits.get(key) ?? 0) + 1;
+        this.rateHits.set(key, n);
+        return { data: n > Number(args.p_limit) ? Number(args.p_window_seconds) : 0 };
+      },
       my_ai_key_metadata: () => ({ data: [] }),
       my_mfb_status: () => ({ data: [] }),
       my_backup_destinations: () => ({ data: [] }),

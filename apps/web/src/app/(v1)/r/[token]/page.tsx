@@ -23,7 +23,7 @@ import { isSampleRoom } from "@/lib/sampleRoom";
  */
 const gateRoom = cache(async (token: string) => {
   const visitor = visitorOf(await headers());
-  if (roomRateLimited(visitor)) return { visitor, limited: true as const, room: null };
+  if (await roomRateLimited(visitor)) return { visitor, limited: true as const, room: null };
   return { visitor, limited: false as const, room: await openRoom(token) };
 });
 

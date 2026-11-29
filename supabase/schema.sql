@@ -1802,6 +1802,39 @@ begin
 end $$;
 
 --
+-- Name: public_rate_hit(text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_window_seconds integer) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  ts timestamptz := clock_timestamp();
+  span interval;
+  r public_rate_counter;
+begin
+  if p_key is null or p_limit is null or p_limit < 1 or p_window_seconds is null
+     or p_window_seconds < 1 or p_window_seconds > 86400 then
+    raise exception 'public_rate_hit: bad arguments' using errcode = '22023';
+  end if;
+  span := make_interval(secs => p_window_seconds);
+  insert into public_rate_counter as c (key, window_start, hits) values (p_key, ts, 1)
+  on conflict (key) do update
+    set window_start = case when c.window_start + span <= ts then ts else c.window_start end,
+        hits = case when c.window_start + span <= ts then 1 else least(c.hits + 1, 1000000) end
+  returning * into r;
+  -- Keep the table small without a scheduled job: about one call in a hundred sweeps stale windows.
+  if random() < 0.01 then
+    delete from public_rate_counter where window_start < ts - interval '1 day';
+  end if;
+  if r.hits <= p_limit then
+    return 0;
+  end if;
+  return greatest(1, ceil(extract(epoch from (r.window_start + span - ts)))::integer);
+end $$;
+
+--
 -- Name: record_ad_compliance(uuid, uuid, timestamp with time zone, date, numeric, uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4438,6 +4471,18 @@ CREATE TABLE public.planned_visit_item (
 );
 
 --
+-- Name: public_rate_counter; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.public_rate_counter (
+    key text NOT NULL,
+    window_start timestamp with time zone NOT NULL,
+    hits integer NOT NULL,
+    CONSTRAINT public_rate_counter_hits_check CHECK ((hits > 0)),
+    CONSTRAINT public_rate_counter_key_check CHECK (((length(key) >= 1) AND (length(key) <= 200)))
+);
+
+--
 -- Name: record_room_opens; Type: VIEW; Schema: public; Owner: -
 --
 
@@ -5225,6 +5270,13 @@ ALTER TABLE ONLY public.profile
 
 ALTER TABLE ONLY public.public_page_count
     ADD CONSTRAINT public_page_count_pkey PRIMARY KEY (day, metric);
+
+--
+-- Name: public_rate_counter public_rate_counter_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.public_rate_counter
+    ADD CONSTRAINT public_rate_counter_pkey PRIMARY KEY (key);
 
 --
 -- Name: record_room record_room_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -8969,6 +9021,12 @@ CREATE POLICY profile_self_update ON public.profile FOR UPDATE USING ((id = auth
 ALTER TABLE public.public_page_count ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: public_rate_counter; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.public_rate_counter ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: record_room; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -9810,6 +9868,13 @@ GRANT ALL ON FUNCTION public.protect_signed_log_entry() TO service_role;
 
 REVOKE ALL ON FUNCTION public.prune_retention(p_now timestamp with time zone, p_batch integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.prune_retention(p_now timestamp with time zone, p_batch integer) TO service_role;
+
+--
+-- Name: FUNCTION public_rate_hit(p_key text, p_limit integer, p_window_seconds integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_window_seconds integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_window_seconds integer) TO service_role;
 
 --
 -- Name: FUNCTION record_ad_compliance(p_aircraft uuid, p_ad uuid, p_base timestamp with time zone, p_date date, p_hours numeric, p_entry uuid, p_method text); Type: ACL; Schema: public; Owner: -
@@ -10957,6 +11022,12 @@ GRANT ALL ON TABLE public.planned_visit TO service_role;
 GRANT ALL ON TABLE public.planned_visit_item TO anon;
 GRANT ALL ON TABLE public.planned_visit_item TO authenticated;
 GRANT ALL ON TABLE public.planned_visit_item TO service_role;
+
+--
+-- Name: TABLE public_rate_counter; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.public_rate_counter TO service_role;
 
 --
 -- Name: TABLE record_room_opens; Type: ACL; Schema: public; Owner: -
