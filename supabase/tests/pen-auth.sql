@@ -46,19 +46,61 @@ do $$ begin
   assert not exists (select 1 from device_token where token = 'tok-phone-1'), 'an installation keeps one token';
 end $$;
 
--- An older app (no installation id) claims an unbound token as before, then binds it when it updates.
+-- A token registered without an installation id is bound firmly when its holder sends one.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000a"}';
 select register_device_token('tok-legacy', 'android');
+select register_device_token('tok-legacy', 'android', '0225aaaa-0000-4000-a000-000000000003');
+reset role;
+do $$ begin
+  assert (select installation_id from device_token where token = 'tok-legacy') = '0225aaaa-0000-4000-a000-000000000003',
+    'the holder binds its own token';
+  assert not (select binding_provisional from device_token where token = 'tok-legacy'), 'and that binding is firm';
+end $$;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000c"}';
+do $$ begin
+  perform register_device_token('tok-legacy', 'android', '0225cccc-0000-4000-a000-000000000002');
+  raise exception 'a firmly bound token was claimed by another account';
+exception when insufficient_privilege then null; end $$;
+reset role;
+
+-- The holder re-registering with a new installation id (a reinstall that lost its Keychain / Keystore id) is allowed.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000a"}';
+select register_device_token('tok-legacy', 'android', '0225aaaa-0000-4000-a000-000000000005');
+reset role;
+do $$ begin
+  assert (select installation_id from device_token where token = 'tok-legacy') = '0225aaaa-0000-4000-a000-000000000005',
+    'the holder can rebind after losing its installation id';
+end $$;
+
+-- Claim then bind: another account that takes a token held without an installation id and binds it to its
+-- own installation gets only a provisional binding, so the phone that really holds the token, registering
+-- later with its own installation id, takes it back instead of getting token_in_use forever.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000a"}';
+select register_device_token('tok-legacy-2', 'android');
 reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000c"}';
-select register_device_token('tok-legacy', 'android');
-select register_device_token('tok-legacy', 'android', '0225cccc-0000-4000-a000-000000000002');
+select register_device_token('tok-legacy-2', 'android');
+select register_device_token('tok-legacy-2', 'android', '0225cccc-0000-4000-a000-000000000002');
 reset role;
 do $$ begin
-  assert (select installation_id from device_token where token = 'tok-legacy') = '0225cccc-0000-4000-a000-000000000002',
-    'an unbound token is bound on its next registration with an installation id';
+  assert (select installation_id from device_token where token = 'tok-legacy-2') = '0225cccc-0000-4000-a000-000000000002',
+    'the claimant''s installation is recorded';
+  assert (select binding_provisional from device_token where token = 'tok-legacy-2'), 'but only provisionally';
+end $$;
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000a"}';
+select register_device_token('tok-legacy-2', 'android', '0225aaaa-0000-4000-a000-000000000004');
+reset role;
+do $$ begin
+  assert (select user_id from device_token where token = 'tok-legacy-2') = '02250000-0000-4000-a000-00000000000a',
+    'the real phone takes its token back';
+  assert (select installation_id from device_token where token = 'tok-legacy-2') = '0225aaaa-0000-4000-a000-000000000004',
+    'bound to the real phone''s installation';
 end $$;
 
 -- Anonymous callers cannot register at all.
@@ -146,6 +188,30 @@ begin
     'the page reader stores each entry''s prompt version';
   assert (select count(*) from pg_proc where proname = 'complete_inbox_analysis' and pronamespace = 'public'::regnamespace) = 1,
     'one complete_inbox_analysis, so a five-argument call is not ambiguous';
+end $$;
+
+-- maintenance_item keeps the scan's provenance only while its dates are the scan's.
+insert into aircraft (id, owner_id, tail_number) values ('02270000-0000-4000-a000-000000000001', '02250000-0000-4000-a000-00000000000a', 'N227PA');
+insert into maintenance_item (id, aircraft_id, kind, label, last_done_date) values
+  ('02270000-0000-4000-a000-000000000002', '02270000-0000-4000-a000-000000000001', 'annual', 'Annual', '2025-01-01');
+-- The scan's write stamps provenance with a fresh ai_updated_at: kept.
+update maintenance_item set last_done_date = '2025-06-01', ai_model = 'm1', ai_prompt_version = 'maintenance@2',
+  ai_updated_at = '2026-11-29T10:00:00Z' where id = '02270000-0000-4000-a000-000000000002';
+do $$ begin
+  assert (select ai_model from maintenance_item where id = '02270000-0000-4000-a000-000000000002') = 'm1', 'the scan''s provenance is kept';
+end $$;
+-- A change that touches nothing about the dates keeps it too.
+update maintenance_item set notes = 'checked' where id = '02270000-0000-4000-a000-000000000002';
+do $$ begin
+  assert (select ai_prompt_version from maintenance_item where id = '02270000-0000-4000-a000-000000000002') = 'maintenance@2',
+    'an unrelated edit keeps provenance';
+end $$;
+-- A person's edit of the last-done date (no new ai_updated_at) clears it.
+update maintenance_item set last_done_date = '2025-07-01' where id = '02270000-0000-4000-a000-000000000002';
+do $$ begin
+  assert (select ai_model is null and ai_prompt_version is null and ai_updated_at is null
+            from maintenance_item where id = '02270000-0000-4000-a000-000000000002'),
+    'a later edit of the dates drops the scan''s provenance';
 end $$;
 
 rollback;

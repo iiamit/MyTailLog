@@ -108,6 +108,11 @@ test("writes stay on the scanned aircraft, even when the owner's other aircraft 
   assert.equal(item(ITEM.annualA).last_done_hours, 1200);
   assert.equal(item(ITEM.annualA).next_due_date, "2026-06-30", "annual due at the end of the 12th month");
   assert.equal(item(ITEM.annualB).last_done_date, "2020-01-01", "B's annual moved");
+  // The item records which model and prompt set its dates (0227 provenance).
+  assert.equal(item(ITEM.annualA).ai_model, "fake-model");
+  assert.equal(item(ITEM.annualA).ai_prompt_version, "maintenance@2");
+  assert.ok(item(ITEM.annualA).ai_updated_at, "stamped when the scan wrote it");
+  assert.equal(item(ITEM.annualB).ai_model, undefined, "the untouched item carries no provenance");
   for (const w of itemWrites()) for (const r of w.rows) assert.equal(r.aircraft_id, A, `${w.op} touched ${r.id} on ${r.aircraft_id}`);
 });
 
@@ -129,6 +134,7 @@ test("a first-seen standard item is created on the scanned aircraft only; an imp
   assert.equal(created.length, 1);
   assert.equal(created[0].aircraft_id, A);
   assert.equal(created[0].last_done_date, "2025-06-01");
+  assert.equal(created[0].ai_prompt_version, "maintenance@2", "a created item records its provenance");
   for (const m of db.tables.maintenance_item) if (m.last_done_date) assert.ok(!Number.isNaN(Date.parse(String(m.last_done_date))) && !/-02-3\d/.test(String(m.last_done_date)), `stored ${m.last_done_date}`);
 });
 

@@ -459,6 +459,10 @@ export type MaintenanceItem = {
   visit_window_hours: number | null;
   remind_lead_days: number | null;
   remind_lead_hours: number | null;
+  /** The model and prompt version that set last_done / next_due (0227); cleared when anyone else changes them. */
+  ai_model: string | null;
+  ai_prompt_version: string | null;
+  ai_updated_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -1097,6 +1101,8 @@ export type DeviceToken = {
   created_at: string;
   /** The app installation the token is bound to (0225), or null for an older app. */
   installation_id: string | null;
+  /** True when the row came from taking a token another account held without an installation id (0225): it doesn't lock. */
+  binding_provisional: boolean;
 };
 
 export type BackupRun = {

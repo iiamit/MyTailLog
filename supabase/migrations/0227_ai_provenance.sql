@@ -12,9 +12,17 @@
 --   scanned_document     classified A&P documents
 --   oil_analysis_sample  oil reports read from a lab PDF or photo
 --   aircraft_inbox       the proposal shown for review
+--   maintenance_item     the scan's write of last_done_* / next_due_* (with
+--                        ai_updated_at); cleared by a trigger when anyone else
+--                        later changes those dates or hours, so the columns
+--                        always describe the values the item shows now
 --
 -- Rows from before this migration, and rows people typed, keep null. Nothing
 -- here changes who can read or write these tables.
+--
+-- The values are supplied by the writer (the web app, or any editor calling
+-- complete_inbox_analysis): they trace what the app did, they are not an audit
+-- control and nothing is authorized from them.
 -- ===========================================================================
 
 alter table log_entry add column if not exists ai_prompt_version text;
@@ -23,6 +31,30 @@ alter table equipment_proposal add column if not exists ai_model text, add colum
 alter table scanned_document add column if not exists ai_model text, add column if not exists ai_prompt_version text;
 alter table oil_analysis_sample add column if not exists ai_model text, add column if not exists ai_prompt_version text;
 alter table aircraft_inbox add column if not exists ai_model text, add column if not exists ai_prompt_version text;
+alter table maintenance_item add column if not exists ai_model text, add column if not exists ai_prompt_version text,
+  add column if not exists ai_updated_at timestamptz;
+
+-- A change to the item's last-done or next-due values that doesn't come with a
+-- fresh ai_updated_at (a person's edit, a completion recorded by hand, another
+-- trigger) drops the scan's provenance: the values are no longer the model's.
+create or replace function public.maintenance_item_clear_ai_provenance() returns trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+begin
+  if (new.last_done_date, new.last_done_hours, new.next_due_date, new.next_due_hours)
+       is distinct from (old.last_done_date, old.last_done_hours, old.next_due_date, old.next_due_hours)
+     and new.ai_updated_at is not distinct from old.ai_updated_at then
+    new.ai_model := null;
+    new.ai_prompt_version := null;
+    new.ai_updated_at := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists maintenance_item_clear_ai_provenance on maintenance_item;
+create trigger maintenance_item_clear_ai_provenance before update on maintenance_item
+  for each row execute function public.maintenance_item_clear_ai_provenance();
+revoke all on function public.maintenance_item_clear_ai_provenance() from public, anon, authenticated;
 
 -- The page reader's entries carry their prompt version through (unchanged otherwise from 0120).
 create or replace function public.replace_page_extraction(p_page uuid, p_started_at timestamp with time zone, p_entries jsonb, p_state jsonb, p_stickers uuid[] DEFAULT '{}'::uuid[]) RETURNS void

@@ -1361,6 +1361,25 @@ end;
 $$;
 
 --
+-- Name: maintenance_item_clear_ai_provenance(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.maintenance_item_clear_ai_provenance() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+begin
+  if (new.last_done_date, new.last_done_hours, new.next_due_date, new.next_due_hours)
+       is distinct from (old.last_done_date, old.last_done_hours, old.next_due_date, old.next_due_hours)
+     and new.ai_updated_at is not distinct from old.ai_updated_at then
+    new.ai_model := null;
+    new.ai_prompt_version := null;
+    new.ai_updated_at := null;
+  end if;
+  return new;
+end $$;
+
+--
 -- Name: mark_maintenance_done(uuid, uuid, timestamp with time zone, jsonb, jsonb, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1553,12 +1572,12 @@ $$;
 CREATE FUNCTION public.oauth_client_name_ok(name text) RETURNS boolean
     LANGUAGE sql IMMUTABLE PARALLEL SAFE
     SET search_path TO 'pg_catalog'
-    AS $$
+    AS $_$
   select name is not null
     and length(btrim(name)) between 1 and 80
-    and name !~ '[[:cntrl:]]'
+    and name ~ '^[ -~]+$'
     and translate(regexp_replace(lower(name), '[^a-z0-9|!]', '', 'g'), 'i1|!0', 'llllo') !~ 'mytalllog';
-$$;
+$_$;
 
 --
 -- Name: oauth_redirect_uri_ok(text); Type: FUNCTION; Schema: public; Owner: -
@@ -1956,20 +1975,40 @@ declare
   me uuid := auth.uid();
   bound uuid;
   holder uuid;
+  provisional boolean;
+  existed boolean;
+  new_installation uuid;
+  new_provisional boolean;
 begin
   if me is null then
     raise exception 'Not signed in' using errcode = '42501';
   end if;
-  select installation_id, user_id into bound, holder from device_token where token = p_token for update;
-  if bound is not null and bound is distinct from p_installation and holder is distinct from me then
+  select installation_id, user_id, binding_provisional into bound, holder, provisional
+    from device_token where token = p_token for update;
+  existed := found;
+  if existed and bound is not null and not provisional
+     and bound is distinct from p_installation and holder is distinct from me then
     raise exception 'This device token is registered to another installation.' using errcode = '42501';
   end if;
+
+  new_installation := coalesce(p_installation, case when holder = me then bound end);
+  new_provisional := case
+    -- a token nobody held: the caller registering it owns it
+    when not existed then false
+    -- the holder keeps its binding as it was (firm stays firm, provisional stays provisional)
+    when holder = me then provisional
+    -- the hand-off on one phone: same installation, firmly bound
+    when bound is not null and not provisional and bound = p_installation then false
+    -- taken from another account's unbound or provisional row: not a lock
+    else true
+  end;
+
   if p_installation is not null then
     delete from device_token where installation_id = p_installation and token <> p_token;
   end if;
   delete from device_token where token = p_token;
-  insert into device_token (token, user_id, platform, installation_id)
-  values (p_token, me, p_platform, coalesce(p_installation, case when holder = me then bound end));
+  insert into device_token (token, user_id, platform, installation_id, binding_provisional)
+  values (p_token, me, p_platform, new_installation, new_provisional);
 end;
 $$;
 
@@ -4013,6 +4052,7 @@ CREATE TABLE public.device_token (
     platform text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     installation_id uuid,
+    binding_provisional boolean DEFAULT false NOT NULL,
     CONSTRAINT device_token_platform_check CHECK ((platform = ANY (ARRAY['ios'::text, 'android'::text])))
 );
 
@@ -4218,6 +4258,9 @@ CREATE TABLE public.maintenance_item (
     visit_window_hours numeric(6,1),
     remind_lead_days integer,
     remind_lead_hours numeric(6,1),
+    ai_model text,
+    ai_prompt_version text,
+    ai_updated_at timestamp with time zone,
     CONSTRAINT maintenance_item_meter_check CHECK (((meter IS NULL) OR (meter = ANY (ARRAY['hobbs'::text, 'tach'::text, 'airframe'::text])))),
     CONSTRAINT maintenance_item_shop_kind_check CHECK ((shop_kind = ANY (ARRAY['mechanic'::text, 'avionics_shop'::text, 'prop_shop'::text, 'engine_shop'::text, 'self'::text]))),
     CONSTRAINT maintenance_item_visit_window_days_check CHECK (((visit_window_days >= 0) AND (visit_window_days <= 180))),
@@ -6923,6 +6966,12 @@ CREATE TRIGGER logbook_gap_updated_at BEFORE UPDATE ON public.logbook_gap FOR EA
 --
 
 CREATE TRIGGER logbook_updated_at BEFORE UPDATE ON public.logbook FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+--
+-- Name: maintenance_item maintenance_item_clear_ai_provenance; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER maintenance_item_clear_ai_provenance BEFORE UPDATE ON public.maintenance_item FOR EACH ROW EXECUTE FUNCTION public.maintenance_item_clear_ai_provenance();
 
 --
 -- Name: maintenance_item maintenance_item_stamps_status_ready; Type: TRIGGER; Schema: public; Owner: -
@@ -9810,6 +9859,13 @@ GRANT ALL ON FUNCTION public.lock_change_publication() TO service_role;
 GRANT ALL ON FUNCTION public.log_change() TO anon;
 GRANT ALL ON FUNCTION public.log_change() TO authenticated;
 GRANT ALL ON FUNCTION public.log_change() TO service_role;
+
+--
+-- Name: FUNCTION maintenance_item_clear_ai_provenance(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.maintenance_item_clear_ai_provenance() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.maintenance_item_clear_ai_provenance() TO service_role;
 
 --
 -- Name: FUNCTION mark_maintenance_done(p_aircraft uuid, p_item uuid, p_base timestamp with time zone, p_patch jsonb, p_reading jsonb, p_entry jsonb, p_completion jsonb); Type: ACL; Schema: public; Owner: -
