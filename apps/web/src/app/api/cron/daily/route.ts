@@ -1,6 +1,7 @@
 import { editableAircraft, type Aircraft } from "@/lib/editableAircraft";
 import { withJobLease } from "@/lib/jobLease";
 import { advanceVisits } from "@/lib/writes/visits";
+import { runRetention } from "@/lib/retention";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createHash } from "node:crypto";
 import { syncUserHours } from "@/lib/mfbSync";
@@ -74,21 +75,16 @@ export async function POST(req: Request) {
     console.error(`[cron] visits failed: ${(error as Error).message}`);
   }
 
-  // View log trim (09 §6): weekly, Sundays UTC, drop record-room and mechanic-link views older than 2 years.
-  let viewsTrimmed = 0;
+  // Retention (09 §5.4, §6): view logs older than 2 years; change_log and push receipts once their flags are on.
+  const retention = await runRetention(supabase);
+  const viewsTrimmed = retention?.views ?? 0;
   if (new Date().getUTCDay() === 0) {
-    const before = new Date(Date.now() - 730 * 86_400_000).toISOString();
-    for (const table of ["record_room_view", "mechanic_link_view"] as const) {
-      const { count, error } = await supabase.from(table).delete({ count: "exact" }).lt("created_at", before);
-      if (error) console.error(`[cron] ${table} trim failed: ${error.message}`);
-      else viewsTrimmed += count ?? 0;
-    }
     // The inbox keeps 90 days (08 §3.17).
     const { error } = await supabase.from("notification").delete().lt("created_at", new Date(Date.now() - 90 * 86_400_000).toISOString());
     if (error) console.error(`[cron] notification trim failed: ${error.message}`);
   }
 
-  return json({ usersSynced, emailsSent, onboardingSent, visitsAwaitingRecords, viewsTrimmed });
+  return json({ usersSynced, emailsSent, onboardingSent, visitsAwaitingRecords, viewsTrimmed, retention });
 }
 
 // --- Sync pass -------------------------------------------------------------
