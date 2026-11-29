@@ -7,12 +7,12 @@
       "reason": "\"Magic link\" is the name of the email sign-in method, not a claim about the product."
     },
     {
-      "file": "apps/web/src/app/login/page.tsx",
+      "file": "apps/web/src/app/(v1)/login/page.tsx",
       "text": "^magic$",
       "reason": "The sign-in form's internal mode value for the magic-link method; never rendered as copy."
     },
     {
-      "file": "apps/web/src/app/help/page.tsx",
+      "file": "apps/web/src/app/(v1)/help/page.tsx",
       "text": "\\bMagic Keyboard\\b",
       "reason": "Apple's Magic Keyboard (proper noun); a product name, not a claim."
     },
@@ -22,12 +22,12 @@
       "reason": "An example question about the mechanic's 91.413 transponder certification, not a claim about anything the app produces."
     },
     {
-      "file": "apps/web/src/app/page.tsx",
+      "file": "apps/web/src/app/(v1)/page.tsx",
       "text": "found airworthy and return",
       "reason": "Paper voice (12 §2): a sample logbook entry quoted verbatim, shown as the mechanic's words."
     },
     {
-      "file": "apps/web/src/app/aircraft/[id]/",
+      "file": "apps/web/src/app/(v1)/aircraft/[id]/",
       "text": "^\\s*Airworthiness\\s*$",
       "reason": "Baseline: the v1 screens' section label (status, maintenance, compliance, audit). Those screens are removed at the v2 cut-over; v2 uses Status."
     },
@@ -35,6 +35,21 @@
       "file": "apps/web/src/lib/duplicates.ts",
       "text": "^annual inspection completed airworthy$",
       "reason": "Sample logbook text inside the module's own duplicate-detection self-check (paper voice, never rendered)."
+    },
+    {
+      "file": "apps/web/src/lib/extraction/anthropic.ts",
+      "text": "^Annual inspection completed IAW 14 CFR Part 43 Appendix D\\. Aircraft found airworthy\\.$",
+      "reason": "Paper voice (12 §2): the dev/test stub's canned logbook sign-off, the mechanic's words as the page read returns them (W-SETUP-01 e2e)."
+    },
+    {
+      "file": "apps/web/src/app/(v1)/developers/docs/page.tsx",
+      "text": "^airworthiness$",
+      "reason": "The section's anchor id (#airworthiness), named after the public endpoint GET /api/v1/aircraft/{id}/airworthiness; an id, never rendered as a label (the heading reads Maintenance status)."
+    },
+    {
+      "file": "apps/web/src/app/(v1)/developers/docs/page.tsx",
+      "text": "(^summary\\.airworthy$|\"airworthy\": (true|false),)",
+      "reason": "The API's deprecated summary.airworthy field, quoted as code in the developer docs (the response sample and its deprecation note); renaming it would break the documented contract."
     },
     {
       "file": "apps/web/src/lib/v2/docs.ts",
