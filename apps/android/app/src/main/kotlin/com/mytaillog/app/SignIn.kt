@@ -276,14 +276,15 @@ fun SignInScreen(account: Account, authReturn: String? = null, onReturnHandled: 
 
     BoxWithConstraints(Modifier.fillMaxSize().background(setup.board).imePadding()) {
         val screenHeight = maxHeight // read here: Column's scope blocks the implicit receiver
-        val boardHeight = screenHeight * 0.46f
+        val compactHeight = screenHeight < 480.dp
+        val boardHeight = if (compactHeight) 0.dp else screenHeight * 0.46f
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            Box(Modifier.fillMaxWidth().height(boardHeight)) {
-                Column(Modifier.padding(start = Tokens.Space.s6, top = 120.dp, end = 48.dp)) {
+            Box(Modifier.fillMaxWidth().heightIn(min = boardHeight)) {
+                Column(Modifier.padding(start = Tokens.Space.s6, top = if (compactHeight) Tokens.Space.s6 else 120.dp, end = 48.dp, bottom = Tokens.Space.s6)) {
                     Wordmark(setup.onBoard)
-                    Text(stringResource(R.string.auth_lede), color = setup.onBoard2, style = MaterialTheme.typography.titleLarge, maxLines = 3)
+                    Text(stringResource(R.string.auth_lede), color = setup.onBoard2, style = MaterialTheme.typography.titleLarge)
                 }
-                SectionStack(Modifier.align(Alignment.CenterEnd))
+                SectionStack(Modifier.align(Alignment.CenterEnd).height(if (compactHeight) 120.dp else 240.dp))
             }
             Column(
                 Modifier
@@ -522,7 +523,7 @@ private fun SectionStack(modifier: Modifier = Modifier) {
     val colors = MyTailLogTheme.colors
     Column(modifier.width(24.dp).clearAndSetSemantics {}) {
         listOf(Section.Status, Section.Books, Section.Maint, Section.Aircraft, Section.Docs, Section.Share).forEach {
-            Box(Modifier.fillMaxWidth().height(40.dp).background(colors.section(it).board))
+            Box(Modifier.fillMaxWidth().weight(1f).background(colors.section(it).board))
         }
     }
 }

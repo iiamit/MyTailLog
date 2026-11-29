@@ -54,3 +54,9 @@ test("a green run says so; run-level errors are listed", () => {
   assert.match(md, /### Run errors\n\n- Error: Timed out waiting 240000ms/);
   assert.doesNotMatch(md, /No failing specs/);
 });
+
+test("a backslash before a pipe cannot escape the table delimiter protection", () => {
+  const tricky = structuredClone(report);
+  tricky.suites[0].specs[0].title = String.raw`path\| value`;
+  assert.ok(failureReport(tricky).includes(String.raw`path\\\| value`));
+});

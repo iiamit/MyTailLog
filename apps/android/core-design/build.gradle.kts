@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.mytaillog.design"
     compileSdk = 37
+    compileSdkMinor = 1
     defaultConfig { minSdk = 29 }
 }
 

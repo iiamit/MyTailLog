@@ -32,6 +32,15 @@ def triggers(workflow):
 
 
 class E2eLegs(unittest.TestCase):
+    def test_all_browser_runs_queue_for_the_shared_test_database(self):
+        groups = []
+        for job in ("e2e", "e2e-v2"):
+            block = jobs("e2e.yml")[job]
+            groups.append(re.search(r"^      group: (.+)$", block, re.M).group(1))
+            self.assertIn("      queue: max", block, "retain every pending PR gate")
+            self.assertNotIn("      cancel-in-progress: true", block)
+        self.assertEqual(groups[0], groups[1], "both designs use the same database")
+
     def test_required_pr_check_keeps_its_name_and_the_old_design(self):
         e2e = jobs("e2e.yml")["e2e"]
         self.assertNotRegex(e2e, r"^    name:", "renaming the job breaks branch protection's 'e2e' check")

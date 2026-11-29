@@ -39,7 +39,7 @@ function firstLine(message) {
   return line.length > 200 ? `${line.slice(0, 197)}...` : line;
 }
 
-const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+const cell = (s) => String(s).replace(/[\\|]/g, "\\$&").replace(/\r?\n/g, " ");
 
 /** The Markdown report. `heading` names the leg, e.g. "E2E with UI_V2_DEFAULT=on". */
 export function failureReport(report, heading = "E2E failure report") {

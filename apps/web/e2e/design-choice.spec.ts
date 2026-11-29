@@ -51,7 +51,8 @@ test("the design choice follows the owner to a second browser", async ({ browser
     const b = await second.newPage();
     await signIn(b, email, password);
     await b.waitForURL("**/hangar");
-    await expect(b.locator("[data-ui=v2]")).toBeVisible();
+    await expect(b.locator("html")).toHaveAttribute("data-ui", "v2");
+    await expect(b.getByRole("heading", { level: 1 })).toBeVisible();
 
     // Switch back there, and the third browser opens the current design.
     await b.goto("/account/settings");

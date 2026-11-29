@@ -242,7 +242,7 @@ export default async function StatusPage({
       </dl>
     </section>
   );
-  const setupNext = setupLayout && (
+  const setupNext = setupLayout && !snap.items.some((item) => item.lastDone?.pageId) && (
     <SetupNext
       a={a}
       canEdit={context.canEdit}
