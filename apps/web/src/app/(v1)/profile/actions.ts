@@ -6,6 +6,8 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { encryptSecret } from "@/lib/crypto";
 import { dayOfMonthFor, nextRunAt } from "@/lib/backup/schedule";
 import { isBackupProviderId } from "@/lib/backup/providers";
+import { checkAiKey, type KeyCheck } from "@/lib/extraction/byok";
+import { hit } from "@/lib/rateLimit";
 
 /** Update the signed-in user's profile details. Notification preferences are
  *  owned by updateNotifications so this never clobbers the alerts bag. */
@@ -161,6 +163,21 @@ export async function saveAiKey(formData: FormData): Promise<{ error?: string }>
   if (error) return { error: "Couldn't save the key." };
   revalidatePath("/profile");
   return {};
+}
+
+/**
+ * The guided own-key flow's "Check key" (GRO-13): asks the provider whether it accepts the pasted key, before or
+ * without saving it. Nothing is stored. Ten checks per 10 minutes per account, so this can't be used to test keys.
+ */
+export async function checkAiKeyAction(formData: FormData): Promise<KeyCheck | { ok: false; reason: "limited" | "auth"; message: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, reason: "auth", message: "Not signed in." };
+  if (hit(`ai-key-check:${user.id}`, 10, 10 * 60_000)) return { ok: false, reason: "limited", message: "That's a lot of checks. Try again in a few minutes." };
+  const provider = formData.get("provider") === "openai" ? "openai" : "anthropic";
+  return checkAiKey(provider, String(formData.get("api_key") ?? ""));
 }
 
 /** Revoke a connected OAuth app: delete the caller's per-aircraft grants for it.

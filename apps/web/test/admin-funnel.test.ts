@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ActivationFunnel, share } from "../src/app/(v1)/admin/Funnel";
+import { ActivationFunnel, CapNotice, share } from "../src/app/(v1)/admin/Funnel";
 
 // GRO-04: the admin activation funnel renders the cohort table, the landing column, the room funnel and the
 // onboarding stage outcomes from first-party views, and the admin page loads no tracking script.
@@ -52,4 +52,22 @@ test("first-party only: the admin page and funnel load no script or tracking pix
     const src = readFileSync(new URL(f, import.meta.url), "utf8");
     assert.doesNotMatch(src, /<script|next\/script|gtag|googletagmanager|plausible|segment\.com|posthog/i, f);
   }
+});
+
+test("GRO-13: the admin notice says when today's shared AI budget was reached, and lists recent days", () => {
+  const events = [
+    { day: "2026-12-03", kind: "shared_daily_usd", first_at: "2026-12-03T15:04:00Z", last_at: "2026-12-03T18:30:00Z", hits: 42, spent_usd: 20.4, ceiling_usd: 20 },
+    { day: "2026-12-01", kind: "shared_daily_usd", first_at: "2026-12-01T21:00:00Z", last_at: "2026-12-01T21:10:00Z", hits: 3, spent_usd: 20.1, ceiling_usd: 20 },
+    { day: "2026-12-03", kind: "user_daily_calls", first_at: "2026-12-03T10:00:00Z", last_at: "2026-12-03T10:00:00Z", hits: 1, spent_usd: null, ceiling_usd: null },
+  ];
+  const today = renderToStaticMarkup(createElement(CapNotice, { ceiling: 150, launch: true, events, today: "2026-12-03" }));
+  assert.match(today, /role="alert"/);
+  assert.match(today, /reached today at 15:04 UTC/);
+  assert.match(today, /42 requests refused, last at 18:30 UTC/);
+  assert.match(today, /launch ceiling in force/);
+  assert.match(today, /\$20\.40 \/ \$20\.00/);
+  assert.ok(!today.includes("10:00 UTC"), "per-user caps are not the shared budget");
+  const calm = renderToStaticMarkup(createElement(CapNotice, { ceiling: 20, launch: false, events: [], today: "2026-12-03" }));
+  assert.doesNotMatch(calm, /role="alert"/);
+  assert.match(calm, /hasn&#x27;t been reached in the last 14 days/);
 });

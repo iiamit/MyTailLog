@@ -6,7 +6,8 @@ import type {
   AdminActivationCohort, AdminGrowthFunnel, AdminOnboardingStageOutcome, AdminRoomFunnel, AdminSignupsByLanding, AdminSignupsBySource, AdminUserStat,
 } from "@/lib/database.types";
 import { endAnnouncement, publishAnnouncement, saveSharedAiProvider } from "./actions";
-import { ActivationFunnel } from "./Funnel";
+import { ActivationFunnel, CapNotice } from "./Funnel";
+import { sharedDailyUsd } from "@/lib/extraction/aiBudget";
 
 export const metadata = { title: "Admin — MyTailLog" };
 
@@ -50,6 +51,11 @@ export default async function AdminPage() {
   const sharedAiProvider = aiSetting?.value ?? "anthropic";
   // eslint-disable-next-line react-hooks/purity -- server component: one timestamp for this request
   const now = Date.now();
+  // GRO-13: the days the shared AI budget ran out (0198), and the ceiling in force. A missing table reads as none.
+  const today = new Date(now).toISOString().slice(0, 10);
+  const { data: capData } = await svc.from("ai_cap_event").select("*").gte("day", new Date(now - 14 * 86_400_000).toISOString().slice(0, 10)).order("day", { ascending: false });
+  const ceilingToday = sharedDailyUsd();
+  const launchCeiling = ceilingToday !== sharedDailyUsd({ ...process.env, AI_LAUNCH_DAILY_USD: undefined });
 
   const totals = rows.reduce(
     (t, r) => ({
@@ -185,6 +191,7 @@ export default async function AdminPage() {
         <p className="mb-3 text-xs text-faint">
           Choose which subsidized platform key serves users without their own key. Keys remain deployment secrets.
         </p>
+        <CapNotice ceiling={ceilingToday} launch={launchCeiling} events={capData ?? []} today={today} />
         <form action={saveSharedAiProvider} className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span>Provider</span>

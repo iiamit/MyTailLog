@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { AlertSettings } from "@/lib/reminders";
 import type { SigningCredential } from "@/lib/database.types";
 import {
+  checkAiKeyAction,
   disconnectMfb,
   removeAiKey,
   revokeOAuthClient,
@@ -17,6 +18,7 @@ import { setOnboardingEmails } from "./actions";
 import { CREDENTIAL_KINDS } from "@/app/(v1)/profile/credentials/CredentialManager";
 import { buttonClass } from "@/ui/Button";
 import { Field, fieldClass } from "@/ui/Form";
+import { KEY_GUIDE, type KeyProvider } from "@/lib/extraction/byok";
 
 type Msg = { ok: boolean; text: string } | null;
 
@@ -429,6 +431,17 @@ export function AiSection({ ai }: { ai: Ai }) {
   const router = useRouter();
   const [msg, setMsg] = useState<Msg>(null);
   const [busy, setBusy] = useState(false);
+  const [provider, setProvider] = useState<KeyProvider>(ai.provider === "openai" ? "openai" : "anthropic");
+  const form = useRef<HTMLFormElement>(null);
+  const guide = KEY_GUIDE[provider];
+  async function check() {
+    if (!form.current) return;
+    setBusy(true);
+    setMsg(null);
+    const res = await checkAiKeyAction(new FormData(form.current)).catch((e) => ({ ok: false as const, message: fail(e).text }));
+    setBusy(false);
+    setMsg(res.ok ? { ok: true, text: `${guide.name} accepted the key. Save it to use it.` } : { ok: false, text: res.message });
+  }
   // A page usually takes two reading calls (three with rotated stickers); the cap counts calls.
   const pagesCap = Math.floor(ai.dailyCap / 2);
   const pagesUsed = Math.min(pagesCap, Math.ceil(ai.callsToday / 2));
@@ -473,7 +486,32 @@ export function AiSection({ ai }: { ai: Ai }) {
           ))}
         </dl>
       )}
+      {!ai.keyLast4 && (
+        <details id="ai-key-guide" className="rounded-control border border-rule px-4 py-3">
+          <summary className="flex min-h-11 cursor-pointer items-center text-body-strong">Set up your own key (about two minutes)</summary>
+          <ol className="mt-2 grid list-decimal gap-2 pl-5 text-body">
+            <li>Choose the provider below. Reading works the same with either.</li>
+            <li>
+              Open the{" "}
+              <a href={guide.consoleUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-dotted">
+                {guide.name} API keys page
+              </a>{" "}
+              and sign in or make an account. This is the developer console, not a chat subscription.
+            </li>
+            <li>
+              Add a little credit in{" "}
+              <a href={guide.billingUrl} target="_blank" rel="noopener noreferrer" className="font-semibold underline decoration-dotted">
+                {guide.name} billing
+              </a>
+              . You pay {guide.name} directly for what you read; MyTailLog never charges you.
+            </li>
+            <li>Make a key, copy it (it starts with <code>{guide.prefix}</code>) and paste it below.</li>
+            <li>Choose <b>Check key</b> to see that {guide.name} accepts it, then <b>Save key</b>.</li>
+          </ol>
+        </details>
+      )}
       <form
+        ref={form}
         className="grid gap-3"
         action={async (fd) => {
           setBusy(true);
@@ -486,7 +524,7 @@ export function AiSection({ ai }: { ai: Ai }) {
       >
         <div className="grid gap-3 sm:grid-cols-[150px_1fr]">
           <Field label="Provider">
-            <select name="provider" defaultValue={ai.provider ?? "anthropic"} className={fieldClass}>
+            <select name="provider" value={provider} onChange={(e) => setProvider(e.target.value === "openai" ? "openai" : "anthropic")} className={fieldClass}>
               <option value="anthropic">Anthropic</option>
               <option value="openai">OpenAI</option>
             </select>
@@ -496,7 +534,8 @@ export function AiSection({ ai }: { ai: Ai }) {
           </Field>
         </div>
         <span className="flex flex-wrap items-center gap-3">
-          <button type="submit" disabled={busy} className={buttonClass("secondary", "s")}>{busy ? "Saving…" : "Save key"}</button>
+          <button type="button" disabled={busy} onClick={check} className={buttonClass("quiet", "s")}>Check key</button>
+          <button type="submit" disabled={busy} className={buttonClass("secondary", "s")}>{busy ? "Working…" : "Save key"}</button>
           {ai.keyLast4 && (
             <Confirm
               label="Remove key"

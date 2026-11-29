@@ -16,6 +16,8 @@ import { StatusMark } from "@/ui/Marks";
 import { Qr } from "@/ui/Qr";
 import { Verdict } from "@/ui/Verdict";
 import { ItemDateForm, KnownAnnual, LastAnnual, MetersForm, RemindersToggle } from "./SetupClient";
+import { sharedBudgetUse } from "@/lib/extraction/aiContext";
+import { typeDateFirst } from "@/lib/extraction/aiBudget";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   return { title: `Set up ${await aircraftTail((await params).id)}` };
@@ -36,10 +38,15 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
   const a = `/aircraft/${id}`;
   if (!context.canEdit) redirect(`${a}/status`);
 
-  const [due, { data: profile }] = await Promise.all([
+  const [due, { data: profile }, { data: ownKey }, budget] = await Promise.all([
     dueSnapshot(id, auth.user.id).catch(() => null),
     supabase.from("profile").select("preferences").eq("id", auth.user.id).maybeSingle(),
+    supabase.rpc("my_ai_key_metadata"),
+    sharedBudgetUse(supabase),
   ]);
+  // M8 / G-06: once 70% of the shared AI budget is spent, typing the date leads; reading may pause before the page
+  // is read. An owner with their own key isn't affected.
+  const readingBusy = !ownKey?.last4 && typeDateFirst(budget);
   const pages: { id: string; label: string }[] = [];
   const { data: books } = await supabase.from("logbook").select("id,type,title").eq("aircraft_id", id);
   for (let offset = 0; ; offset += 1000) {
@@ -88,7 +95,7 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
                 itemHref={annual!.key ? `${a}/status/item/${encodeURIComponent(annual!.key)}` : null}
               />
             ) : (
-              <LastAnnual aircraftId={id} airframeLogbookId={airframe?.id ?? null} today={today} />
+              <LastAnnual aircraftId={id} airframeLogbookId={airframe?.id ?? null} today={today} readingBusy={readingBusy} />
             )}
           </HungSection>
           <HungSection title="Reminders">

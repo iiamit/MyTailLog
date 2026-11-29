@@ -125,3 +125,52 @@ export function ActivationFunnel({
     </>
   );
 }
+
+type CapEvent = { day: string; kind: string; first_at: string; last_at: string; hits: number; spent_usd: number | null; ceiling_usd: number | null };
+
+/**
+ * GRO-13: the admin notice for the shared AI budget. Today's ceiling (and whether a launch ceiling is in force), and
+ * the recent days a request met it: when reading paused for shared-key users, until the last refused request.
+ */
+export function CapNotice({ ceiling, launch, events, today }: { ceiling: number; launch: boolean; events: CapEvent[]; today: string }) {
+  const shared = events.filter((e) => e.kind === "shared_daily_usd");
+  const hitToday = shared.find((e) => e.day === today);
+  const t = (iso: string) => `${iso.slice(11, 16)} UTC`;
+  return (
+    <div className="mb-3 text-sm">
+      <p className="text-xs text-faint">
+        Shared budget today: ${ceiling.toFixed(2)}
+        {launch ? " (launch ceiling in force)" : ""}
+        {ceiling <= 0 ? " (no global ceiling)" : ""}.
+      </p>
+      {hitToday && (
+        <p role="alert" className="mt-2 font-semibold text-alarm-text">
+          The shared AI budget was reached today at {t(hitToday.first_at)}. Reading is paused for owners without their own key ({hitToday.hits}{" "}
+          {hitToday.hits === 1 ? "request" : "requests"} refused, last at {t(hitToday.last_at)}).
+        </p>
+      )}
+      {shared.length > 0 ? (
+        <table className="mt-2 w-full text-xs">
+          <thead className="text-left text-faint">
+            <tr>{["Day", "First hit", "Last hit", "Refused", "Spent / ceiling"].map((h) => <th key={h} className="py-1 pr-3 font-medium">{h}</th>)}</tr>
+          </thead>
+          <tbody className="readout">
+            {shared.map((e) => (
+              <tr key={e.day} className="border-t border-line">
+                <td className="py-1 pr-3">{e.day}</td>
+                <td className="pr-3">{t(e.first_at)}</td>
+                <td className="pr-3">{t(e.last_at)}</td>
+                <td className="pr-3">{e.hits}</td>
+                <td className="pr-3">
+                  {e.spent_usd !== null && e.ceiling_usd !== null ? `$${Number(e.spent_usd).toFixed(2)} / $${Number(e.ceiling_usd).toFixed(2)}` : "—"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="mt-1 text-xs text-faint">The shared budget hasn&apos;t been reached in the last 14 days.</p>
+      )}
+    </div>
+  );
+}

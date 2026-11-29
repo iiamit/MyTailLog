@@ -39,6 +39,35 @@ function outputText(payload: ResponsePayload): string {
     .join("");
 }
 
+const RETRY_STATUS = new Set([408, 409, 429, 500, 502, 503, 504]);
+
+/**
+ * POST with up to `retries` more tries on a rate limit, an overload or a dropped connection (GRO-13): the Anthropic
+ * SDK already retries twice; this gives the OpenAI transport the same. Waits for Retry-After when the provider
+ * sends one (capped at 10 s), else 1 s then 2 s. A refused key or a bad request is never retried.
+ */
+export async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  opts: { retries?: number; sleep?: (ms: number) => Promise<void>; fetchImpl?: typeof fetch } = {},
+): Promise<Response> {
+  const retries = opts.retries ?? 2;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const doFetch = opts.fetchImpl ?? fetch;
+  for (let attempt = 0; ; attempt++) {
+    let res: Response | null = null;
+    try {
+      res = await doFetch(url, init);
+    } catch (err) {
+      if (attempt >= retries) throw err;
+    }
+    if (res && (!RETRY_STATUS.has(res.status) || attempt >= retries)) return res;
+    const header = res?.headers.get("retry-after");
+    const after = header ? Number(header) : NaN;
+    await sleep(Number.isFinite(after) && after >= 0 ? Math.min(after, 10) * 1000 : 1000 * 2 ** attempt);
+  }
+}
+
 /** Minimal Responses API transport shared by OpenAI BYOK and platform-key calls. */
 export async function openAiResponse({
   apiKey,
@@ -67,7 +96,7 @@ export async function openAiResponse({
     },
   ];
 
-  const response = await fetch("https://api.openai.com/v1/responses", {
+  const response = await fetchWithRetry("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({

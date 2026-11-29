@@ -1795,6 +1795,26 @@ begin
 end $$;
 
 --
+-- Name: record_ai_cap_hit(text, numeric, numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.record_ai_cap_hit(p_kind text, p_spent numeric DEFAULT NULL::numeric, p_ceiling numeric DEFAULT NULL::numeric) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare first_today boolean;
+begin
+  insert into ai_cap_event (day, kind, spent_usd, ceiling_usd)
+    values ((now() at time zone 'utc')::date, p_kind, p_spent, p_ceiling)
+  on conflict (day, kind) do update
+    set hits = ai_cap_event.hits + 1, last_at = now(),
+        spent_usd = coalesce(excluded.spent_usd, ai_cap_event.spent_usd),
+        ceiling_usd = coalesce(excluded.ceiling_usd, ai_cap_event.ceiling_usd)
+  returning (xmax = 0) into first_today;
+  return first_today;
+end $$;
+
+--
 -- Name: record_sync_result(jsonb, jsonb, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3559,6 +3579,22 @@ CREATE TABLE public.adsb_flight (
 );
 
 --
+-- Name: ai_cap_event; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ai_cap_event (
+    day date NOT NULL,
+    kind text NOT NULL,
+    first_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_at timestamp with time zone DEFAULT now() NOT NULL,
+    hits integer DEFAULT 1 NOT NULL,
+    spent_usd numeric(10,4),
+    ceiling_usd numeric(10,4),
+    CONSTRAINT ai_cap_event_hits_check CHECK ((hits > 0)),
+    CONSTRAINT ai_cap_event_kind_check CHECK ((kind = ANY (ARRAY['shared_daily_usd'::text, 'user_daily_calls'::text])))
+);
+
+--
 -- Name: ai_usage; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4672,6 +4708,13 @@ ALTER TABLE ONLY public.ad_reference
 
 ALTER TABLE ONLY public.adsb_flight
     ADD CONSTRAINT adsb_flight_pkey PRIMARY KEY (id);
+
+--
+-- Name: ai_cap_event ai_cap_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_cap_event
+    ADD CONSTRAINT ai_cap_event_pkey PRIMARY KEY (day, kind);
 
 --
 -- Name: ai_usage ai_usage_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -7907,6 +7950,12 @@ CREATE POLICY adsb_flight_read ON public.adsb_flight FOR SELECT USING (public.ha
 CREATE POLICY adsb_flight_update ON public.adsb_flight FOR UPDATE USING (public.can_edit_aircraft(aircraft_id)) WITH CHECK (public.can_edit_aircraft(aircraft_id));
 
 --
+-- Name: ai_cap_event; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ai_cap_event ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: ai_usage; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -9634,6 +9683,13 @@ GRANT ALL ON FUNCTION public.record_ad_compliance(p_aircraft uuid, p_ad uuid, p_
 GRANT ALL ON FUNCTION public.record_ad_compliance(p_aircraft uuid, p_ad uuid, p_base timestamp with time zone, p_date date, p_hours numeric, p_entry uuid, p_method text) TO service_role;
 
 --
+-- Name: FUNCTION record_ai_cap_hit(p_kind text, p_spent numeric, p_ceiling numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.record_ai_cap_hit(p_kind text, p_spent numeric, p_ceiling numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_ai_cap_hit(p_kind text, p_spent numeric, p_ceiling numeric) TO service_role;
+
+--
 -- Name: FUNCTION record_sync_result(p_mutation jsonb, p_result jsonb, p_resolution text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10225,6 +10281,12 @@ GRANT ALL ON TABLE public.admin_user_stats TO service_role;
 GRANT ALL ON TABLE public.adsb_flight TO anon;
 GRANT ALL ON TABLE public.adsb_flight TO authenticated;
 GRANT ALL ON TABLE public.adsb_flight TO service_role;
+
+--
+-- Name: TABLE ai_cap_event; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.ai_cap_event TO service_role;
 
 --
 -- Name: TABLE ai_usage; Type: ACL; Schema: public; Owner: -
