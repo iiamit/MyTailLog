@@ -4,7 +4,9 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { pullParams } from "@/lib/sync/pull";
 import { pullV2 } from "@/lib/sync/v2";
 
-// GET /api/sync/v2/pull?cursor=<seq>&limit=<n≤1000>  (09 §5.1, §5.4)
+// GET /api/sync/v2/pull?cursor=<seq>&limit=<n≤1000>[&aircraftId=<uuid>]  (09 §5.1, §5.4)
+// `aircraftId`: only that aircraft's changes. A phone that /sync/v2/access shows a new aircraft pulls it from
+// cursor 0 this way; its account cursor stays put.
 // → { changes, nextCursor, hasMore, serverTime, minAppVersion }
 // → 410 { code: 'resync_required' } when the cursor predates pruned history:
 //   the phone keeps its outbox, drops its mirror and pulls from 0.
@@ -17,9 +19,10 @@ export async function GET(req: Request) {
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Not signed in.", code: "not_signed_in" }, { status: 401 });
 
-  const { cursor, limit } = pullParams(req.url);
+  const { cursor, limit, aircraftId } = pullParams(req.url);
+  if (aircraftId === null) return NextResponse.json({ error: "aircraftId must be an aircraft id.", code: "invalid" }, { status: 400 });
   // sync_retention is service-role only (0084). No row (or an error) means nothing was pruned.
   const { data: retention } = await createServiceClient().from("sync_retention").select("min_seq_retained").maybeSingle();
-  const r = await pullV2(supabase, user.id, cursor, limit, Number(retention?.min_seq_retained ?? 0), process.env.SYNC_MIN_APP_VERSION || null);
+  const r = await pullV2(supabase, user.id, cursor, limit, Number(retention?.min_seq_retained ?? 0), process.env.SYNC_MIN_APP_VERSION || null, aircraftId);
   return NextResponse.json(r.body, { status: r.status });
 }

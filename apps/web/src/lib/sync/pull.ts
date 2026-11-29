@@ -17,19 +17,28 @@ export type SyncChange =
 
 export type PullPage = { changes: SyncChange[]; nextCursor: number; hasMore: boolean };
 
-/** `cursor` and `limit` from the query string, clamped. */
-export function pullParams(url: string): { cursor: number; limit: number } {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * `cursor`, `limit` and the optional `aircraftId` from the query string, clamped. `aircraftId` is undefined when
+ * absent and null when present but not a UUID (the route answers 400).
+ */
+export function pullParams(url: string): { cursor: number; limit: number; aircraftId?: string | null } {
   const params = new URL(url).searchParams;
+  const aircraft = params.get("aircraftId");
   return {
     cursor: Math.max(0, Number.parseInt(params.get("cursor") || "0", 10) || 0),
     limit: Math.min(LIMIT_MAX, Math.max(1, Number.parseInt(params.get("limit") || "", 10) || LIMIT_DEFAULT)),
+    ...(aircraft !== null ? { aircraftId: UUID.test(aircraft) ? aircraft.toLowerCase() : null } : {}),
   };
 }
 
-export async function pullChanges(supabase: Db, userId: string, cursor: number, limit: number): Promise<PullPage | { error: string }> {
-  const { data: aircraft, error: accessError } = await supabase.from("aircraft").select("id").limit(101);
-  if (accessError) return { error: accessError.message };
-
+/**
+ * With `aircraftId`, only that aircraft's changes: a phone pulls a newly shared or transferred aircraft from cursor 0
+ * this way, because its account cursor is already past that history (09 access changes). RLS still decides what the
+ * caller may see, so an aircraft they can't access yields an empty page.
+ */
+export async function pullChanges(supabase: Db, userId: string, cursor: number, limit: number, aircraftId?: string): Promise<PullPage | { error: string }> {
   let query = supabase
     .from("change_log")
     .select("seq, table_name, row_id, op")
@@ -37,14 +46,20 @@ export async function pullChanges(supabase: Db, userId: string, cursor: number, 
     .order("seq", { ascending: true })
     .limit(limit);
 
-  // Avoid evaluating access checks against every other tenant's historical rows.
-  // RLS still authorizes each candidate, including shared AD references and deleted aircraft.
-  // shortcut: over 100 aircraft uses the original RLS-only query; use a DB-side join if fleets need it.
-  if ((aircraft ?? []).length > 100) console.warn("[shortcut-trigger]", { at: "lib/sync/pull.ts:43", aircraft: aircraft!.length });
-  if ((aircraft ?? []).length <= 100) {
-    const scope = ["aircraft_id.is.null", `owner_id.eq.${userId}`];
-    if (aircraft?.length) scope.push(`aircraft_id.in.(${aircraft.map((a) => a.id).join(",")})`);
-    query = query.or(scope.join(","));
+  if (aircraftId) {
+    query = query.eq("aircraft_id", aircraftId);
+  } else {
+    const { data: aircraft, error: accessError } = await supabase.from("aircraft").select("id").limit(101);
+    if (accessError) return { error: accessError.message };
+    // Avoid evaluating access checks against every other tenant's historical rows.
+    // RLS still authorizes each candidate, including shared AD references and deleted aircraft.
+    // shortcut: over 100 aircraft uses the original RLS-only query; use a DB-side join if fleets need it.
+    if ((aircraft ?? []).length > 100) console.warn("[shortcut-trigger]", { at: "lib/sync/pull.ts:43", aircraft: aircraft!.length });
+    if ((aircraft ?? []).length <= 100) {
+      const scope = ["aircraft_id.is.null", `owner_id.eq.${userId}`];
+      if (aircraft?.length) scope.push(`aircraft_id.in.(${aircraft.map((a) => a.id).join(",")})`);
+      query = query.or(scope.join(","));
+    }
   }
   const { data: feed, error } = await query;
   if (error) return { error: error.message };

@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,12 +79,27 @@ fun offlineBarText(s: SyncState): String? {
     }
 }
 
-/** ConflictBar (alarm, replaces the OfflineBar) or OfflineBar (cover), 36dp, under the PhoneHeader. Tap opens M-SYS-01. */
+/** "You no longer have access to N4321J." (07 F18, 09 access changes), or null when no access ended. */
+fun accessNoticeText(tails: List<String>): String? = when (tails.size) {
+    0 -> null
+    1 -> "You no longer have access to ${tails[0]}."
+    else -> "You no longer have access to ${tails.dropLast(1).joinToString(", ")} and ${tails.last()}."
+}
+
+/**
+ * ConflictBar (alarm, replaces the OfflineBar) or OfflineBar (cover), 36dp, under the PhoneHeader. Tap opens M-SYS-01.
+ * An ended share shows once in the alarm bar until M-SYS-01 is opened.
+ */
 @Composable
 fun SyncBars(s: SyncState, onOpen: (() -> Unit)?) {
     val c = MyTailLogTheme.colors
-    val conflict = s.conflicts > 0
-    val text = if (conflict) pluralStringResource(R.plurals.sync_conflict_bar, s.conflicts.toInt(), s.conflicts.toInt()) else offlineBarText(s) ?: return
+    val access = accessNoticeText(s.lostAccess)
+    val conflict = s.conflicts > 0 || access != null
+    val text = when {
+        s.conflicts > 0 -> pluralStringResource(R.plurals.sync_conflict_bar, s.conflicts.toInt(), s.conflicts.toInt())
+        access != null -> access
+        else -> offlineBarText(s) ?: return
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 36.dp).background(if (conflict) c.alarmBg else c.cover)
             .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier)
@@ -92,7 +108,7 @@ fun SyncBars(s: SyncState, onOpen: (() -> Unit)?) {
     ) {
         if (!conflict) Icon(if (s.online) LucideIcons.CloudUpload else LucideIcons.WifiOff, null, tint = c.onCover, modifier = Modifier.size(16.dp))
         Text(text, color = if (conflict) c.onAlarmBg else c.onCover, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight(600)), modifier = Modifier.weight(1f))
-        if (conflict && onOpen != null) Text(stringResource(R.string.sync_compare), color = c.onAlarmBg, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight(700)))
+        if (s.conflicts > 0 && onOpen != null) Text(stringResource(R.string.sync_compare), color = c.onAlarmBg, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight(700)))
     }
 }
 
@@ -114,6 +130,8 @@ fun WaitingScreen(host: CaptureHost, section: Section, backLabel: String, onBack
     var discarding by remember { mutableStateOf<Pair<String, String>?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
     var showActivity by remember { mutableStateOf(false) }
+    // The access notice was shown once in the bar; here the refused changes carry the same words.
+    LaunchedEffect(Unit) { store.dismissAccessNotice() }
 
     Column(Modifier.fillMaxSize().background(c.section(section).board)) {
         PhoneHeader(stringResource(R.string.sync_title), section, back = backLabel to onBack)

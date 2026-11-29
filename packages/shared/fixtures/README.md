@@ -39,6 +39,14 @@ TypeScript server, the web client and the Kotlin Multiplatform core
     An input may carry `_options` (`from`, `to`, `only`) for the query parameters of 09 §4.6.
   - `map-layout.json` — `input: { model, options }` → positioned primitives; compared within 0.5 units.
   - `map-layout-stress.json` — one 5,000-entry model, `options` is a list and `expected` one layout per entry.
+- Sync conflicts (09 §5.5): from `scripts/build-sync-fixtures.ts`, checked by `apps/web/test/sync-fixtures.test.ts`.
+  - `sync-columns.json` — not a case file: `{ rule, algoVersion, idKey, nested, columnAlias }`, the payload-key to
+    column table of `lib/sync/mutations.ts`. The Kotlin core generates `SyncColumns.kt` from it at build time
+    (`apps/core/domain` task `generateSyncColumns`), so the phones never carry a hand-copied alias table.
+  - `sync-conflicts.json` — `input: { type, payload, baseRow, serverRow }` → the yours/theirs diff, whether "Keep
+    both changes" is offered, the Keep both payload with its `baseFields`, and whether the server accepts it or a
+    naive whole-payload re-push. No `today`. Run by `apps/core/sync` `ConflictFixturesTest` (Android host and iOS
+    simulator).
 
 The five aircraft of 10 §11 are not given as rows anywhere in the spec, so the
 generator builds them from what 09/10/12 say and infers the rest:

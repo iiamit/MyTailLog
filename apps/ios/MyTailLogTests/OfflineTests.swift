@@ -156,6 +156,51 @@ struct OfflineStoreTests {
         again.close()
     }
 
+    /// COR-03: the conflict rules the shipped framework runs match the server's on every case of
+    /// packages/shared/fixtures/sync-conflicts.json, the aliased columns included (reading.update date → reading_date,
+    /// mx.complete, component.remove, squawk.resolve, entry.confirm). Before the fix a date both people moved read as
+    /// "changed by me only" and Keep both overwrote the other person's date.
+    @Test func conflictRulesMatchTheServersFixture() throws {
+        let root = tempRoot()
+        defer { UserDefaults.standard.removeObject(forKey: "MTLForceOffline"); try? FileManager.default.removeItem(at: root) }
+        let s = store(root)
+        defer { s.close() }
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../packages/shared/fixtures/sync-conflicts.json").standardized
+        let file = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let cases = try #require(file["cases"] as? [[String: Any]])
+        #expect(cases.count >= 10)
+        func text(_ v: Any?) throws -> String? {
+            guard let v, !(v is NSNull) else { return nil }
+            return String(decoding: try JSONSerialization.data(withJSONObject: v), as: UTF8.self)
+        }
+        var types = Set<String>()
+        for c in cases {
+            let name = c["name"] as? String ?? "?"
+            let input = try #require(c["input"] as? [String: Any])
+            let expected = try #require(c["expected"] as? [String: Any])
+            let type = try #require(input["type"] as? String)
+            types.insert(type)
+            let out = s.conflictCase(type: type, payload: try #require(try text(input["payload"])),
+                                     baseRow: try text(input["baseRow"]), serverRow: try text(input["serverRow"]))
+            let got = try #require(JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any])
+            // Re-encoding the payload here doesn't keep key order, so the diffs are compared by field.
+            func byField(_ v: Any?) -> [String: NSDictionary] {
+                Dictionary(uniqueKeysWithValues: ((v as? [NSDictionary]) ?? []).map { ($0["field"] as? String ?? "", $0) })
+            }
+            #expect(byField(got["diffs"]) == byField(expected["diffs"]), "\(name): diffs")
+            #expect((got["diffs"] as? [Any])?.count == (expected["diffs"] as? [Any])?.count, "\(name): diff count")
+            #expect((got["canKeepBoth"] as? Bool) == (expected["canKeepBoth"] as? Bool), "\(name): canKeepBoth")
+            if let want = expected["keepBoth"] as? [String: Any] {
+                let kb = try #require(got["keepBoth"] as? [String: Any], "\(name): keep both offered")
+                #expect((kb["payload"] as? NSDictionary) == (want["payload"] as? NSDictionary), "\(name): keep both payload")
+                #expect((kb["baseFields"] as? NSDictionary) == (want["baseFields"] as? NSDictionary), "\(name): baseFields")
+            } else {
+                #expect(got["keepBoth"] is NSNull, "\(name): keep both not offered")
+            }
+        }
+        #expect(types.isSuperset(of: ["reading.update", "mx.complete", "component.remove", "squawk.resolve", "entry.confirm"]))
+    }
 }
 
 struct OfflineRulesTests {
@@ -203,6 +248,13 @@ struct OfflineRulesTests {
         #expect(AnyJSON.number(4214.8).display == "4214.8")
         #expect(AnyJSON.number(3).display == "3")
         #expect(FieldDiffRow(field: "next_due_date", base: .null, mine: .null, theirs: .null, clash: false, changedByMe: false, changedByThem: false).label == "Next due date")
+    }
+
+    /// COR-04: an ended share is named once (07 F18, 09 access changes).
+    @Test func accessNoticeNamesTheAircraft() {
+        #expect(SyncBars.accessNotice([]) == nil)
+        #expect(SyncBars.accessNotice(["N4321J"]) == "You no longer have access to N4321J.")
+        #expect(SyncBars.accessNotice(["N4321J", "N55BY", "N734DM"]) == "You no longer have access to N4321J, N55BY and N734DM.")
     }
 
 

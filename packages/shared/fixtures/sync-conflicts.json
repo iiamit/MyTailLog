@@ -1,0 +1,1170 @@
+{
+  "rule": "09 §5.5 (lib/sync/mutations.ts conflictDiff, canKeepBoth, keepBothPayload, baseFieldsFor, keepBothVerified)",
+  "algoVersion": 1,
+  "cases": [
+    {
+      "name": "reading.update: both moved the date to different days, so Keep both is not offered",
+      "input": {
+        "type": "reading.update",
+        "payload": {
+          "readingId": "r1",
+          "date": "2026-11-12",
+          "tach": 4212.4
+        },
+        "baseRow": {
+          "id": "r1",
+          "aircraft_id": "ac-n734dm",
+          "reading_date": "2026-11-10",
+          "tach": 4212.4,
+          "hobbs": null,
+          "airframe": null,
+          "source": "manual",
+          "updated_at": "2026-11-10T18:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "r1",
+          "aircraft_id": "ac-n734dm",
+          "reading_date": "2026-11-11",
+          "tach": 4212.4,
+          "hobbs": null,
+          "airframe": null,
+          "source": "manual",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "reading_date",
+            "base": "2026-11-10",
+            "mine": "2026-11-12",
+            "theirs": "2026-11-11",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": true,
+            "clash": true,
+            "alwaysSent": false
+          },
+          {
+            "field": "tach",
+            "base": 4212.4,
+            "mine": 4212.4,
+            "theirs": 4212.4,
+            "theirsKnown": true,
+            "changedByMe": false,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": false
+          }
+        ],
+        "canKeepBoth": false,
+        "keepBoth": null,
+        "naiveKeepBoth": {
+          "baseFields": {
+            "date": "2026-11-10",
+            "tach": 4212.4
+          },
+          "serverAccepts": false
+        }
+      }
+    },
+    {
+      "name": "reading.update: they corrected the date, I corrected tach; Keep both re-sends tach only",
+      "input": {
+        "type": "reading.update",
+        "payload": {
+          "readingId": "r1",
+          "date": "2026-11-10",
+          "tach": 4214.8
+        },
+        "baseRow": {
+          "id": "r1",
+          "aircraft_id": "ac-n734dm",
+          "reading_date": "2026-11-10",
+          "tach": 4212.4,
+          "hobbs": null,
+          "airframe": null,
+          "source": "manual",
+          "updated_at": "2026-11-10T18:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "r1",
+          "aircraft_id": "ac-n734dm",
+          "reading_date": "2026-11-11",
+          "tach": 4212.4,
+          "hobbs": null,
+          "airframe": null,
+          "source": "manual",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "reading_date",
+            "base": "2026-11-10",
+            "mine": "2026-11-10",
+            "theirs": "2026-11-11",
+            "theirsKnown": true,
+            "changedByMe": false,
+            "changedByThem": true,
+            "clash": false,
+            "alwaysSent": false
+          },
+          {
+            "field": "tach",
+            "base": 4212.4,
+            "mine": 4214.8,
+            "theirs": 4212.4,
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": false
+          }
+        ],
+        "canKeepBoth": true,
+        "keepBoth": {
+          "payload": {
+            "readingId": "r1",
+            "tach": 4214.8
+          },
+          "baseFields": {
+            "tach": 4212.4
+          },
+          "serverAccepts": true
+        },
+        "naiveKeepBoth": {
+          "baseFields": {
+            "date": "2026-11-10",
+            "tach": 4212.4
+          },
+          "serverAccepts": false
+        }
+      }
+    },
+    {
+      "name": "reading.update: I corrected the date, they corrected tach; the date lands on reading_date",
+      "input": {
+        "type": "reading.update",
+        "payload": {
+          "readingId": "r1",
+          "date": "2026-11-09",
+          "tach": 4212.4
+        },
+        "baseRow": {
+          "id": "r1",
+          "aircraft_id": "ac-n734dm",
+          "reading_date": "2026-11-10",
+          "tach": 4212.4,
+          "hobbs": null,
+          "airframe": null,
+          "source": "manual",
+          "updated_at": "2026-11-10T18:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "r1",
+          "aircraft_id": "ac-n734dm",
+          "reading_date": "2026-11-10",
+          "tach": 4213,
+          "hobbs": null,
+          "airframe": null,
+          "source": "manual",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "reading_date",
+            "base": "2026-11-10",
+            "mine": "2026-11-09",
+            "theirs": "2026-11-10",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": false
+          },
+          {
+            "field": "tach",
+            "base": 4212.4,
+            "mine": 4212.4,
+            "theirs": 4213,
+            "theirsKnown": true,
+            "changedByMe": false,
+            "changedByThem": true,
+            "clash": false,
+            "alwaysSent": false
+          }
+        ],
+        "canKeepBoth": true,
+        "keepBoth": {
+          "payload": {
+            "readingId": "r1",
+            "date": "2026-11-09"
+          },
+          "baseFields": {
+            "date": "2026-11-10"
+          },
+          "serverAccepts": true
+        },
+        "naiveKeepBoth": {
+          "baseFields": {
+            "date": "2026-11-10",
+            "tach": 4212.4
+          },
+          "serverAccepts": false
+        }
+      }
+    },
+    {
+      "name": "mx.complete: both recorded a different last-done date and hours",
+      "input": {
+        "type": "mx.complete",
+        "payload": {
+          "itemId": "mx1",
+          "date": "2026-11-15",
+          "hours": 4214,
+          "description": "Annual inspection",
+          "signature": "J. Smith A&P 1234567",
+          "logbookId": "lb1"
+        },
+        "baseRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual inspection (91.409)",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2025-11-14",
+          "last_done_hours": 4100.2,
+          "meter": "tach",
+          "updated_at": "2025-11-14T20:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual inspection (91.409)",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2026-11-14",
+          "last_done_hours": 4213.5,
+          "meter": "tach",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "last_done_date",
+            "base": "2025-11-14",
+            "mine": "2026-11-15",
+            "theirs": "2026-11-14",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": true,
+            "clash": true,
+            "alwaysSent": true
+          },
+          {
+            "field": "last_done_hours",
+            "base": 4100.2,
+            "mine": 4214,
+            "theirs": 4213.5,
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": true,
+            "clash": true,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": false,
+        "keepBoth": null,
+        "naiveKeepBoth": {
+          "baseFields": {
+            "date": "2025-11-14",
+            "hours": 4100.2
+          },
+          "serverAccepts": false
+        }
+      }
+    },
+    {
+      "name": "mx.complete: they renamed the item; my completion and its log entry fields are kept",
+      "input": {
+        "type": "mx.complete",
+        "payload": {
+          "itemId": "mx1",
+          "date": "2026-11-15",
+          "hours": 4214,
+          "description": "Annual inspection",
+          "signature": "J. Smith A&P 1234567",
+          "logbookId": "lb1"
+        },
+        "baseRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual inspection (91.409)",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2025-11-14",
+          "last_done_hours": 4100.2,
+          "meter": "tach",
+          "updated_at": "2025-11-14T20:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2025-11-14",
+          "last_done_hours": 4100.2,
+          "meter": "tach",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "last_done_date",
+            "base": "2025-11-14",
+            "mine": "2026-11-15",
+            "theirs": "2025-11-14",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          },
+          {
+            "field": "last_done_hours",
+            "base": 4100.2,
+            "mine": 4214,
+            "theirs": 4100.2,
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": true,
+        "keepBoth": {
+          "payload": {
+            "itemId": "mx1",
+            "date": "2026-11-15",
+            "hours": 4214,
+            "description": "Annual inspection",
+            "signature": "J. Smith A&P 1234567",
+            "logbookId": "lb1"
+          },
+          "baseFields": {
+            "date": "2025-11-14",
+            "hours": 4100.2
+          },
+          "serverAccepts": true
+        },
+        "naiveKeepBoth": {
+          "baseFields": {
+            "date": "2025-11-14",
+            "hours": 4100.2
+          },
+          "serverAccepts": true
+        }
+      }
+    },
+    {
+      "name": "mx.complete: my hours equal the base hours, they renamed the item; hours are still re-sent",
+      "input": {
+        "type": "mx.complete",
+        "payload": {
+          "itemId": "mx1",
+          "date": "2026-11-15",
+          "hours": 4100.2,
+          "description": "Annual inspection",
+          "signature": "J. Smith A&P 1234567",
+          "logbookId": "lb1"
+        },
+        "baseRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual inspection (91.409)",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2025-11-14",
+          "last_done_hours": 4100.2,
+          "meter": "tach",
+          "updated_at": "2025-11-14T20:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2025-11-14",
+          "last_done_hours": 4100.2,
+          "meter": "tach",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "last_done_date",
+            "base": "2025-11-14",
+            "mine": "2026-11-15",
+            "theirs": "2025-11-14",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          },
+          {
+            "field": "last_done_hours",
+            "base": 4100.2,
+            "mine": 4100.2,
+            "theirs": 4100.2,
+            "theirsKnown": true,
+            "changedByMe": false,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": true,
+        "keepBoth": {
+          "payload": {
+            "itemId": "mx1",
+            "date": "2026-11-15",
+            "hours": 4100.2,
+            "description": "Annual inspection",
+            "signature": "J. Smith A&P 1234567",
+            "logbookId": "lb1"
+          },
+          "baseFields": {
+            "date": "2025-11-14",
+            "hours": 4100.2
+          },
+          "serverAccepts": true
+        },
+        "naiveKeepBoth": {
+          "baseFields": {
+            "date": "2025-11-14",
+            "hours": 4100.2
+          },
+          "serverAccepts": true
+        }
+      }
+    },
+    {
+      "name": "mx.complete: my hours equal the base hours, they recorded other hours; Keep both is not offered",
+      "input": {
+        "type": "mx.complete",
+        "payload": {
+          "itemId": "mx1",
+          "date": "2026-11-15",
+          "hours": 4100.2,
+          "description": "Annual inspection",
+          "signature": "J. Smith A&P 1234567",
+          "logbookId": "lb1"
+        },
+        "baseRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual inspection (91.409)",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2025-11-14",
+          "last_done_hours": 4100.2,
+          "meter": "tach",
+          "updated_at": "2025-11-14T20:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "mx1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "annual",
+          "label": "Annual inspection (91.409)",
+          "regulatory": true,
+          "interval_months": 12,
+          "interval_hours": null,
+          "last_done_date": "2025-11-14",
+          "last_done_hours": 4213.5,
+          "meter": "tach",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "last_done_date",
+            "base": "2025-11-14",
+            "mine": "2026-11-15",
+            "theirs": "2025-11-14",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          },
+          {
+            "field": "last_done_hours",
+            "base": 4100.2,
+            "mine": 4100.2,
+            "theirs": 4213.5,
+            "theirsKnown": true,
+            "changedByMe": false,
+            "changedByThem": true,
+            "clash": false,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": false,
+        "keepBoth": null,
+        "naiveKeepBoth": {
+          "baseFields": {
+            "date": "2025-11-14",
+            "hours": 4100.2
+          },
+          "serverAccepts": false
+        }
+      }
+    },
+    {
+      "name": "squawk.resolve: my notes equal the base notes, they changed the notes; Keep both is not offered",
+      "input": {
+        "type": "squawk.resolve",
+        "payload": {
+          "squawkId": "s1",
+          "resolvedAt": "2026-11-16T10:00:00.000Z",
+          "resolutionNotes": "Bled the brakes"
+        },
+        "baseRow": {
+          "id": "s1",
+          "aircraft_id": "ac-n734dm",
+          "description": "Left brake soft",
+          "severity": "minor",
+          "status": "open",
+          "reported_at": "2026-11-12T09:00:00.000Z",
+          "resolved_at": null,
+          "resolved_log_entry_id": null,
+          "resolution_notes": "Bled the brakes",
+          "updated_at": "2026-11-12T09:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "s1",
+          "aircraft_id": "ac-n734dm",
+          "description": "Left brake soft",
+          "severity": "minor",
+          "status": "open",
+          "reported_at": "2026-11-12T09:00:00.000Z",
+          "resolved_at": null,
+          "resolved_log_entry_id": null,
+          "resolution_notes": "Replaced brake pads",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "resolved_at",
+            "base": null,
+            "mine": "2026-11-16T10:00:00.000Z",
+            "theirs": null,
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          },
+          {
+            "field": "resolution_notes",
+            "base": "Bled the brakes",
+            "mine": "Bled the brakes",
+            "theirs": "Replaced brake pads",
+            "theirsKnown": true,
+            "changedByMe": false,
+            "changedByThem": true,
+            "clash": false,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": false,
+        "keepBoth": null,
+        "naiveKeepBoth": {
+          "baseFields": {
+            "resolvedAt": null,
+            "resolutionNotes": "Bled the brakes"
+          },
+          "serverAccepts": false
+        }
+      }
+    },
+    {
+      "name": "component.remove: both set a different removal date",
+      "input": {
+        "type": "component.remove",
+        "payload": {
+          "componentId": "c1",
+          "date": "2026-11-16"
+        },
+        "baseRow": {
+          "id": "c1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "propeller",
+          "serial_number": "ED1234",
+          "install_date": "2019-05-02",
+          "removal_date": null,
+          "updated_at": "2026-01-04T12:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "c1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "propeller",
+          "serial_number": "ED1234",
+          "install_date": "2019-05-02",
+          "removal_date": "2026-11-14",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "removal_date",
+            "base": null,
+            "mine": "2026-11-16",
+            "theirs": "2026-11-14",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": true,
+            "clash": true,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": false,
+        "keepBoth": null,
+        "naiveKeepBoth": {
+          "baseFields": {
+            "date": null
+          },
+          "serverAccepts": false
+        }
+      }
+    },
+    {
+      "name": "component.remove: they corrected the serial; my removal date is kept",
+      "input": {
+        "type": "component.remove",
+        "payload": {
+          "componentId": "c1",
+          "date": "2026-11-16",
+          "entryId": "e9"
+        },
+        "baseRow": {
+          "id": "c1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "propeller",
+          "serial_number": "ED1234",
+          "install_date": "2019-05-02",
+          "removal_date": null,
+          "updated_at": "2026-01-04T12:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "c1",
+          "aircraft_id": "ac-n734dm",
+          "kind": "propeller",
+          "serial_number": "ED1243",
+          "install_date": "2019-05-02",
+          "removal_date": null,
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "removal_date",
+            "base": null,
+            "mine": "2026-11-16",
+            "theirs": null,
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": true,
+        "keepBoth": {
+          "payload": {
+            "componentId": "c1",
+            "date": "2026-11-16",
+            "entryId": "e9"
+          },
+          "baseFields": {
+            "date": null
+          },
+          "serverAccepts": true
+        },
+        "naiveKeepBoth": {
+          "baseFields": {
+            "date": null
+          },
+          "serverAccepts": true
+        }
+      }
+    },
+    {
+      "name": "squawk.resolve: both resolved it, at different times and with different notes",
+      "input": {
+        "type": "squawk.resolve",
+        "payload": {
+          "squawkId": "s1",
+          "resolvedAt": "2026-11-16T10:00:00.000Z",
+          "resolutionNotes": "Replaced brake pads",
+          "resolvedEntryId": "e9"
+        },
+        "baseRow": {
+          "id": "s1",
+          "aircraft_id": "ac-n734dm",
+          "description": "Left brake soft",
+          "severity": "minor",
+          "status": "open",
+          "reported_at": "2026-11-12T09:00:00.000Z",
+          "resolved_at": null,
+          "resolved_log_entry_id": null,
+          "resolution_notes": null,
+          "updated_at": "2026-11-12T09:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "s1",
+          "aircraft_id": "ac-n734dm",
+          "description": "Left brake soft",
+          "severity": "minor",
+          "status": "resolved",
+          "reported_at": "2026-11-12T09:00:00.000Z",
+          "resolved_at": "2026-11-15T16:30:00.000Z",
+          "resolved_log_entry_id": null,
+          "resolution_notes": "Bled the brakes",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "resolved_at",
+            "base": null,
+            "mine": "2026-11-16T10:00:00.000Z",
+            "theirs": "2026-11-15T16:30:00.000Z",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": true,
+            "clash": true,
+            "alwaysSent": true
+          },
+          {
+            "field": "resolution_notes",
+            "base": null,
+            "mine": "Replaced brake pads",
+            "theirs": "Bled the brakes",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": true,
+            "clash": true,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": false,
+        "keepBoth": null,
+        "naiveKeepBoth": {
+          "baseFields": {
+            "resolvedAt": null,
+            "resolutionNotes": null
+          },
+          "serverAccepts": false
+        }
+      }
+    },
+    {
+      "name": "squawk.resolve: they reworded the description; my resolution is kept",
+      "input": {
+        "type": "squawk.resolve",
+        "payload": {
+          "squawkId": "s1",
+          "resolvedAt": "2026-11-16T10:00:00.000Z",
+          "resolutionNotes": "Replaced brake pads"
+        },
+        "baseRow": {
+          "id": "s1",
+          "aircraft_id": "ac-n734dm",
+          "description": "Left brake soft",
+          "severity": "minor",
+          "status": "open",
+          "reported_at": "2026-11-12T09:00:00.000Z",
+          "resolved_at": null,
+          "resolved_log_entry_id": null,
+          "resolution_notes": null,
+          "updated_at": "2026-11-12T09:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "s1",
+          "aircraft_id": "ac-n734dm",
+          "description": "Left brake soft, pulls left",
+          "severity": "minor",
+          "status": "open",
+          "reported_at": "2026-11-12T09:00:00.000Z",
+          "resolved_at": null,
+          "resolved_log_entry_id": null,
+          "resolution_notes": null,
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "resolved_at",
+            "base": null,
+            "mine": "2026-11-16T10:00:00.000Z",
+            "theirs": null,
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          },
+          {
+            "field": "resolution_notes",
+            "base": null,
+            "mine": "Replaced brake pads",
+            "theirs": null,
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": true
+          }
+        ],
+        "canKeepBoth": true,
+        "keepBoth": {
+          "payload": {
+            "squawkId": "s1",
+            "resolvedAt": "2026-11-16T10:00:00.000Z",
+            "resolutionNotes": "Replaced brake pads"
+          },
+          "baseFields": {
+            "resolvedAt": null,
+            "resolutionNotes": null
+          },
+          "serverAccepts": true
+        },
+        "naiveKeepBoth": {
+          "baseFields": {
+            "resolvedAt": null,
+            "resolutionNotes": null
+          },
+          "serverAccepts": true
+        }
+      }
+    },
+    {
+      "name": "entry.confirm: they fixed the description while I confirmed it",
+      "input": {
+        "type": "entry.confirm",
+        "payload": {
+          "entryId": "e1",
+          "confirmed": true
+        },
+        "baseRow": {
+          "id": "e1",
+          "aircraft_id": "ac-n734dm",
+          "logbook_id": "lb1",
+          "entry_date": "2026-11-01",
+          "tach": 4201,
+          "hobbs": null,
+          "description": "Oil and filter change",
+          "owner_confirmed": false,
+          "trust": "ai_read",
+          "updated_at": "2026-11-02T08:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "e1",
+          "aircraft_id": "ac-n734dm",
+          "logbook_id": "lb1",
+          "entry_date": "2026-11-01",
+          "tach": 4201,
+          "hobbs": null,
+          "description": "Oil and filter change, 8 qt",
+          "owner_confirmed": false,
+          "trust": "ai_read",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "owner_confirmed",
+            "base": false,
+            "mine": true,
+            "theirs": false,
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": false
+          }
+        ],
+        "canKeepBoth": true,
+        "keepBoth": {
+          "payload": {
+            "entryId": "e1",
+            "confirmed": true
+          },
+          "baseFields": {
+            "confirmed": false
+          },
+          "serverAccepts": true
+        },
+        "naiveKeepBoth": {
+          "baseFields": {
+            "confirmed": false
+          },
+          "serverAccepts": true
+        }
+      }
+    },
+    {
+      "name": "entry.confirm: we both confirmed it; re-sending the same value overwrites nothing",
+      "input": {
+        "type": "entry.confirm",
+        "payload": {
+          "entryId": "e1",
+          "confirmed": true
+        },
+        "baseRow": {
+          "id": "e1",
+          "aircraft_id": "ac-n734dm",
+          "logbook_id": "lb1",
+          "entry_date": "2026-11-01",
+          "tach": 4201,
+          "hobbs": null,
+          "description": "Oil and filter change",
+          "owner_confirmed": false,
+          "trust": "ai_read",
+          "updated_at": "2026-11-02T08:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "e1",
+          "aircraft_id": "ac-n734dm",
+          "logbook_id": "lb1",
+          "entry_date": "2026-11-01",
+          "tach": 4201,
+          "hobbs": null,
+          "description": "Oil and filter change",
+          "owner_confirmed": true,
+          "trust": "ai_read",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "owner_confirmed",
+            "base": false,
+            "mine": true,
+            "theirs": true,
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": true,
+            "clash": false,
+            "alwaysSent": false
+          }
+        ],
+        "canKeepBoth": true,
+        "keepBoth": {
+          "payload": {
+            "entryId": "e1",
+            "confirmed": true
+          },
+          "baseFields": {
+            "confirmed": false
+          },
+          "serverAccepts": true
+        },
+        "naiveKeepBoth": {
+          "baseFields": {
+            "confirmed": false
+          },
+          "serverAccepts": true
+        }
+      }
+    },
+    {
+      "name": "entry.update: nested fields; they changed tach, I changed the description",
+      "input": {
+        "type": "entry.update",
+        "payload": {
+          "entryId": "e1",
+          "fields": {
+            "description": "Oil change, 8 qt Aeroshell",
+            "tach": 4201
+          }
+        },
+        "baseRow": {
+          "id": "e1",
+          "aircraft_id": "ac-n734dm",
+          "logbook_id": "lb1",
+          "entry_date": "2026-11-01",
+          "tach": 4201,
+          "hobbs": null,
+          "description": "Oil and filter change",
+          "owner_confirmed": false,
+          "trust": "ai_read",
+          "updated_at": "2026-11-02T08:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "e1",
+          "aircraft_id": "ac-n734dm",
+          "logbook_id": "lb1",
+          "entry_date": "2026-11-01",
+          "tach": 4201.3,
+          "hobbs": null,
+          "description": "Oil and filter change",
+          "owner_confirmed": false,
+          "trust": "ai_read",
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "description",
+            "base": "Oil and filter change",
+            "mine": "Oil change, 8 qt Aeroshell",
+            "theirs": "Oil and filter change",
+            "theirsKnown": true,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": false
+          },
+          {
+            "field": "tach",
+            "base": 4201,
+            "mine": 4201,
+            "theirs": 4201.3,
+            "theirsKnown": true,
+            "changedByMe": false,
+            "changedByThem": true,
+            "clash": false,
+            "alwaysSent": false
+          }
+        ],
+        "canKeepBoth": true,
+        "keepBoth": {
+          "payload": {
+            "entryId": "e1",
+            "fields": {
+              "description": "Oil change, 8 qt Aeroshell"
+            }
+          },
+          "baseFields": {
+            "description": "Oil and filter change"
+          },
+          "serverAccepts": true
+        },
+        "naiveKeepBoth": {
+          "baseFields": {
+            "description": "Oil and filter change",
+            "tach": 4201
+          },
+          "serverAccepts": false
+        }
+      }
+    },
+    {
+      "name": "squawk.update: a field the server row lacks can't be checked, so Keep both is not offered",
+      "input": {
+        "type": "squawk.update",
+        "payload": {
+          "squawkId": "s1",
+          "description": "Left brake soft",
+          "nonesuch": 5
+        },
+        "baseRow": {
+          "id": "s1",
+          "aircraft_id": "ac-n734dm",
+          "description": "Left brake soft",
+          "severity": "minor",
+          "status": "open",
+          "reported_at": "2026-11-12T09:00:00.000Z",
+          "resolved_at": null,
+          "resolved_log_entry_id": null,
+          "resolution_notes": null,
+          "updated_at": "2026-11-12T09:00:00.000Z"
+        },
+        "serverRow": {
+          "id": "s1",
+          "aircraft_id": "ac-n734dm",
+          "description": "Left brake soft",
+          "severity": "grounding",
+          "status": "open",
+          "reported_at": "2026-11-12T09:00:00.000Z",
+          "resolved_at": null,
+          "resolved_log_entry_id": null,
+          "resolution_notes": null,
+          "updated_at": "2026-11-18T09:12:00.000Z"
+        }
+      },
+      "expected": {
+        "diffs": [
+          {
+            "field": "description",
+            "base": "Left brake soft",
+            "mine": "Left brake soft",
+            "theirs": "Left brake soft",
+            "theirsKnown": true,
+            "changedByMe": false,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": false
+          },
+          {
+            "field": "nonesuch",
+            "base": null,
+            "mine": 5,
+            "theirs": null,
+            "theirsKnown": false,
+            "changedByMe": true,
+            "changedByThem": false,
+            "clash": false,
+            "alwaysSent": false
+          }
+        ],
+        "canKeepBoth": false,
+        "keepBoth": null,
+        "naiveKeepBoth": {
+          "baseFields": {
+            "description": "Left brake soft",
+            "nonesuch": null
+          },
+          "serverAccepts": false
+        }
+      }
+    }
+  ]
+}

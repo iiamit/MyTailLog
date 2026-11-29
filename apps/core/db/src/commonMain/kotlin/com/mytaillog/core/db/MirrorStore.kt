@@ -32,11 +32,61 @@ class MirrorStore(private val driver: SqlDriver) : PullSink {
 
     /** One page in one transaction, cursor included, so a crash never skips or half-applies a page (05 §6.3). */
     override fun apply(page: PullPage) = db.transaction {
+        applyChanges(page)
+        db.mirrorQueries.setState(CURSOR, page.nextCursor.toString())
+    }
+
+    /**
+     * One page of a single aircraft's history (a newly shared or transferred aircraft pulled from cursor 0). The
+     * account's cursor stays where it is: the global feed already continues past this history.
+     */
+    fun applyAircraftPage(page: PullPage) = db.transaction { applyChanges(page) }
+
+    private fun applyChanges(page: PullPage) {
         for (c in page.changes) when (c.op) {
             SyncChange.Op.Upsert -> upsert(c.table, requireNotNull(c.row) { "upsert without a row: ${c.table}/${c.id}" }, c.seq)
             SyncChange.Op.Delete -> delete(c.table, c.id)
         }
-        db.mirrorQueries.setState(CURSOR, page.nextCursor.toString())
+    }
+
+    /** The aircraft this copy holds complete history for, as of the last access check; null before the first one. */
+    fun knownAircraft(): Set<String>? =
+        db.mirrorQueries.stateValue(KNOWN_AIRCRAFT).executeAsOneOrNull()?.let { v -> v.split(',').filter { it.isNotEmpty() }.toSet() }
+
+    fun setKnownAircraft(ids: Set<String>) {
+        db.mirrorQueries.setState(KNOWN_AIRCRAFT, ids.sorted().joinToString(","))
+    }
+
+    /** Every aircraft row in the mirror. */
+    fun mirroredAircraft(): Set<String> =
+        driver.executeQuery(null, "SELECT id FROM aircraft", { cur ->
+            val out = mutableSetOf<String>()
+            while (cur.next().value) cur.getString(0)?.let(out::add)
+            QueryResult.Value(out)
+        }, 0).value
+
+    /** The aircraft's tail number as the mirror has it, for "You no longer have access to N4321J." */
+    fun tailNumber(aircraftId: String): String? =
+        driver.executeQuery(null, "SELECT tail_number FROM aircraft WHERE id = ?", { cur ->
+            QueryResult.Value(if (cur.next().value) cur.getString(0) else null)
+        }, 1) { bindString(0, aircraftId) }.value
+
+    /**
+     * Access to an aircraft ended (share removed, transferred away, deleted): every mirrored row of it goes, typed and
+     * unknown, in one transaction. The server sends no deletes for rows the caller can no longer see.
+     */
+    fun purgeAircraft(aircraftId: String) = db.transaction {
+        for (table in MirrorTables.columns.keys) driver.execute(null, "DELETE FROM $table WHERE aircraft_id = ?", 1) { bindString(0, aircraftId) }
+        val unknown = driver.executeQuery(null, "SELECT table_name, id, raw FROM unknown_record", { cur ->
+            val out = mutableListOf<Pair<String, String>>()
+            while (cur.next().value) {
+                val raw = cur.getString(2) ?: continue
+                val owner = runCatching { (Json.parseToJsonElement(raw).jsonObject["aircraft_id"] as? JsonPrimitive)?.content }.getOrNull()
+                if (owner == aircraftId) out += cur.getString(0)!! to cur.getString(1)!!
+            }
+            QueryResult.Value(out)
+        }, 0).value
+        for ((table, id) in unknown) db.mirrorQueries.deleteUnknown(table, id)
     }
 
     /** "Rebuild from the server" and 410 resync_required: every mirrored row and the cursor go; the outbox is another file. */
@@ -100,5 +150,8 @@ class MirrorStore(private val driver: SqlDriver) : PullSink {
         }
     }
 
-    private companion object { const val CURSOR = "cursor" }
+    private companion object {
+        const val CURSOR = "cursor"
+        const val KNOWN_AIRCRAFT = "known_aircraft"
+    }
 }

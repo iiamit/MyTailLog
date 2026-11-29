@@ -12,7 +12,13 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -129,5 +135,56 @@ class ApiTest {
         api.resolveConflict("m9", "take_theirs")
         assertEquals("/api/sync/v2/conflicts/m9", requests.single().url.encodedPath)
         assertEquals("""{"resolution":"take_theirs"}""", (requests.single().body as TextContent).text)
+    }
+
+    // COR-04/COR-03 wire surface. The engine tests use a fake transport, so a decoding or naming slip here would make
+    // checkAccess() swallow the error and access tracking silently do nothing.
+
+    /** The shape apps/web/src/app/api/sync/access/route.ts answers, v1 fields and all. */
+    private val accessBody = """
+        {"access":[{"aircraft_id":"a1","can_edit":true},{"aircraft_id":"a2","can_edit":false}],
+         "allowance":{"callsToday":3,"dailyCap":40},
+         "roles":[{"aircraftId":"a1","role":"owner"},{"aircraftId":"a2","role":"viewer"}],
+         "aiAllowance":{"used":3,"cap":40,"pagesLeftApprox":120,"nextFreeAt":null,"ownKey":false,"globalPaused":false}}
+    """.trimIndent()
+
+    @Test
+    fun accessDecodesTheServersResponse() = runTest {
+        val api = HttpSyncApi(client(HttpStatusCode.OK, accessBody), "https://mytaillog.com") { "tok" }
+        val snapshot = api.access()
+        assertEquals(listOf("a1" to "owner", "a2" to "viewer"), snapshot.roles.map { it.aircraftId to it.role })
+        val req = requests.single()
+        assertEquals("/api/sync/v2/access", req.url.encodedPath)
+        assertEquals("Bearer tok", req.headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun pullAircraftSendsTheAircraftCursorAndLimit() = runTest {
+        val api = HttpSyncApi(client(HttpStatusCode.OK, """{"changes":[],"nextCursor":0,"hasMore":false}"""), "https://mytaillog.com") { "tok" }
+        api.pullAircraft("3f2a6c1e-0000-4000-8000-000000000001", cursor = 40, limit = 200)
+        val req = requests.single()
+        assertEquals("/api/sync/v2/pull", req.url.encodedPath)
+        assertEquals("3f2a6c1e-0000-4000-8000-000000000001", req.url.parameters["aircraftId"])
+        assertEquals("40", req.url.parameters["cursor"])
+        assertEquals("200", req.url.parameters["limit"])
+    }
+
+    @Test
+    fun aKeepBothPushCarriesResolutionAndBaseFields() = runTest {
+        val api = HttpSyncApi(client(HttpStatusCode.OK, """{"results":[{"id":"m1","status":"ok"}]}"""), "https://mytaillog.com") { "tok" }
+        val payload = buildJsonObject { put("itemId", "mx1"); put("hours", 4100.2) }
+        api.push(listOf(Mutation("m1", "mx.complete", "a1", payload, base = "t1", resolution = "keep_both",
+            baseFields = buildJsonObject { put("hours", 4100.2) })))
+        val sent = Json.parseToJsonElement((requests.single().body as TextContent).text).jsonObject["mutations"]!!.jsonArray.single().jsonObject
+        assertEquals("keep_both", sent["resolution"]!!.jsonPrimitive.content)
+        assertEquals(buildJsonObject { put("hours", 4100.2) }, sent["baseFields"])
+        assertEquals("t1", sent["base"]!!.jsonPrimitive.content)
+        assertEquals("a1", sent["aircraftId"]!!.jsonPrimitive.content)
+
+        // An ordinary push sends no baseFields key at all (explicitNulls = false).
+        requests.clear()
+        api.push(listOf(Mutation("m2", "squawk.update", "a1", JsonObject(emptyMap()), base = "t")))
+        val plain = Json.parseToJsonElement((requests.single().body as TextContent).text).jsonObject["mutations"]!!.jsonArray.single().jsonObject
+        assertEquals(false, "baseFields" in plain)
     }
 }

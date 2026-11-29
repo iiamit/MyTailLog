@@ -3,6 +3,25 @@ plugins {
     alias(libs.plugins.android.kmp.library)
 }
 
+// ConflictFixturesTest reads packages/shared/fixtures/sync-conflicts.json in place (13 §2.3), on the Android host
+// and the iOS simulator alike.
+val generateFixturesDir = tasks.register("generateFixturesDir") {
+    val dir = rootDir.resolve("../../packages/shared/fixtures").normalize().absolutePath
+    val out = layout.buildDirectory.dir("generated/fixtures")
+    inputs.property("dir", dir)
+    outputs.dir(out)
+    doLast {
+        out.get().file("SyncFixturesDir.kt").asFile.apply {
+            parentFile.mkdirs()
+            writeText("package com.mytaillog.core.sync\n\nconst val SYNC_FIXTURES_DIR = \"$dir\"\n")
+        }
+    }
+}
+
+tasks.withType<AbstractTestTask>().configureEach {
+    inputs.dir(rootDir.resolve("../../packages/shared/fixtures")).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 kotlin {
     android {
         namespace = "com.mytaillog.core.sync"
@@ -18,9 +37,13 @@ kotlin {
             api(project(":api"))
             api(project(":db"))
         }
-        commonTest.dependencies {
-            implementation(kotlin("test"))
-            implementation(libs.kotlinx.coroutines.test)
+        commonTest {
+            kotlin.srcDir(generateFixturesDir)
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.kotlinx.io.core)
+            }
         }
         // The engine is tested against real in-memory SQLite (mirror.db + outbox.db).
         getByName("androidHostTest").dependencies {
