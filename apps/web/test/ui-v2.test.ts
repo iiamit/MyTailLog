@@ -8,12 +8,12 @@ test("v2 rewrites only the routes the new design covers", () => {
   assert.equal(v2Rewrite("/aircraft/abc/logbooks/"), "/v2/aircraft/abc/logbooks");
   assert.equal(v2Rewrite("/aircraft/abc/documents"), "/v2/aircraft/abc/documents");
   assert.equal(v2Rewrite("/aircraft/abc/status/item/mx:1"), "/v2/aircraft/abc/status/item/mx:1");
-  assert.equal(v2Rewrite("/aircraft/abc/status/item/"), null, "an item route needs its key");
+  assert.equal(v2Rewrite("/aircraft/abc/status/item/"), "/v2/aircraft/abc/status/item", "no key: the new design's Not found");
   assert.equal(v2Rewrite("/aircraft/abc/status/plan"), "/v2/aircraft/abc/status/plan");
   assert.equal(v2Rewrite("/aircraft/abc/share/dossier"), "/v2/aircraft/abc/share/dossier");
   assert.equal(v2Rewrite("/aircraft/abc/share/summary"), "/v2/aircraft/abc/share/summary");
-  assert.equal(v2Rewrite("/aircraft/abc/share/other"), null, "deeper screens stay v1 until built");
-  assert.equal(v2Rewrite("/aircraft/abc/status/forecast"), null);
+  assert.equal(v2Rewrite("/aircraft/abc/share/other"), "/v2/aircraft/abc/share/other", "an address neither tree serves: the new design's Not found");
+  assert.equal(v2Rewrite("/aircraft/abc/status/forecast"), "/v2/aircraft/abc/status/forecast");
   assert.equal(v2Rewrite("/aircraft/abc/logbooks/pages"), "/v2/aircraft/abc/logbooks/pages");
   assert.equal(v2Rewrite("/aircraft/abc/logbooks/add"), "/v2/aircraft/abc/logbooks/add");
   assert.equal(v2Rewrite("/aircraft/abc/ask"), "/v2/aircraft/abc/ask");
@@ -22,7 +22,7 @@ test("v2 rewrites only the routes the new design covers", () => {
   for (const p of ["maintenance/items", "maintenance/ads", "maintenance/ads/find", "maintenance/squawks", "maintenance/annual",
     "maintenance/records-check", "hours", "oil", "equipment", "weight-balance", "details"])
     assert.equal(v2Rewrite(`/aircraft/abc/${p}`), `/v2/aircraft/abc/${p}`, p);
-  assert.equal(v2Rewrite("/aircraft/abc/maintenance/nope"), null);
+  assert.equal(v2Rewrite("/aircraft/abc/maintenance/nope"), "/v2/aircraft/abc/maintenance/nope");
   assert.equal(v2Rewrite("/aircraft/abc/meters"), null, "v1-only paths keep rendering v1");
   assert.equal(v2Rewrite("/aircraft/enroll"), null);
   assert.equal(v2Rewrite("/dashboard"), null);
@@ -41,7 +41,7 @@ test("account-level and setup screens live in the v2 tree", () => {
   for (const p of ["/hangar", "/account", "/account/settings", "/account/data", "/aircraft/new", "/aircraft/abc/setup"])
     assert.equal(v2Rewrite(p), `/v2${p}`, p);
   assert.equal(v2Rewrite("/account-deletion"), null);
-  assert.equal(v2Rewrite("/account/other"), null);
+  assert.equal(v2Rewrite("/account/other"), "/v2/account/other", "the new design's Not found");
 });
 
 test("today's routes move to their v2 homes (03 §10)", () => {

@@ -11,7 +11,7 @@ import {
   sourceFromLanding,
 } from "@/lib/signupSource";
 import { publicOrigin } from "@/lib/publicOrigin";
-import { UI_COOKIE, v1ToV2, v2Rewrite, v2ToV1, wantsV2 } from "@/lib/uiV2";
+import { UI_COOKIE, v1ToV2, v2IndexRedirect, v2Rewrite, v2ToV1, wantsV2 } from "@/lib/uiV2";
 
 /**
  * Refreshes the Supabase auth session on every request and redirects
@@ -92,6 +92,8 @@ function withUiV2(request: NextRequest, response: NextResponse) {
   if (searchParams.get("ui") === "v1") return response;
   const moved = v1ToV2(pathname, searchParams);
   if (moved) return redirectTo(moved, 308);
+  const index = v2IndexRedirect(pathname);
+  if (index) return redirectTo(`${index}${request.nextUrl.search}`, 307);
   const target = v2Rewrite(pathname);
   if (!target) return response;
   const url = request.nextUrl.clone();

@@ -1,4 +1,7 @@
-import { test, expect } from "./fixtures";
+import { test, expect as baseExpect } from "./fixtures";
+// The binder's loading.tsx changes the URL first and streams the board behind a skeleton, so the time the server takes
+// now falls on the content checks after toHaveURL, not on the navigation. Give them the room the URL check has.
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 const actions = [
   { name: "Log a flight", path: /\/hours\?panel=reading$/, heading: "Add a reading", control: "Save reading" },

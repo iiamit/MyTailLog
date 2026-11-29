@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GET } from "../src/app/whats-new/rss.xml/route";
+import { GET } from "../src/app/(v1)/whats-new/rss.xml/route";
 
 test("RSS emits escaped, stable release links", async () => {
   const previous = process.env.CHANGELOG_MD;

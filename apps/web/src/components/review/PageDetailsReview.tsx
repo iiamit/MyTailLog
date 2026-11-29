@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { IdentitySuggestion } from "@/lib/extraction/pageDetails";
 import { Field, fieldClass } from "@/ui/Form";
 import { buttonClass } from "@/ui/Button";
-import { reviewPageDetails } from "@/app/v2/aircraft/[id]/logbooks/actions";
+import { reviewPageDetails } from "@/app/(v2)/v2/aircraft/[id]/logbooks/actions";
 
 export type IdentityTarget = { id: string; updated_at: string; name?: string; category?: string | null; make?: string | null; model?: string | null; serial_number?: string | null; part_number?: string | null; tail_number?: string };
 const LABEL: Record<string, string> = { make: "Manufacturer", model: "Model", serial_number: "Serial number", part_number: "Part number", tail_number: "Registration" };

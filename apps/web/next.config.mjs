@@ -12,6 +12,8 @@ const changelog = readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Two root layouts, app/(v1) and app/(v2): unmatched URLs render app/global-not-found.tsx, which brings its own <html>.
+  experimental: { globalNotFound: true },
   env: { CHANGELOG_MD: changelog },
   // The image optimizer (/_next/image) only serves our own static artwork: imported
   // screenshots (emitted under /_next/static/media) and the store badges in

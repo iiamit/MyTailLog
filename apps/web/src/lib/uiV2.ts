@@ -52,12 +52,34 @@ const V2_AIRCRAFT =
 // Account-level screens (03 §9.2), new in the v2 tree.
 const V2_ACCOUNT = /^\/(?:hangar|account(?:\/(?:settings|data))?|aircraft\/new)\/?$/;
 
+// Per-aircraft pages the current design's own tree, app/(v1)/aircraft/[id], still serves (test/v2-not-found.test.ts
+// checks this against the folders). The /aircraft/<id>/... addresses neither tree serves go to the new design's Not found.
+const V1_AIRCRAFT =
+  /^\/aircraft\/[^/]+(?:\/(?:annual|ask|audit|capture|compliance(?:\/explore)?|details|documents|duplicates|entries\/[^/]+|equipment|export|import|maintenance|meters|oil-analysis|pages(?:\/[^/]+\/review)?|prebuy|review|share|squawks|start|status|summary|timeline|upload|weight-balance))?\/?$/;
+
 /** The internal /v2 path for a request, or null when v1 should render it. */
 export function v2Rewrite(pathname: string): string | null {
-  if (V2_ACCOUNT.test(pathname)) return `/v2${pathname.replace(/\/$/, "")}`;
+  const path = pathname.replace(/\/$/, "");
+  if (V2_ACCOUNT.test(pathname)) return `/v2${path}`;
   const m = V2_AIRCRAFT.exec(pathname);
+  if (m) return m[1] === "enroll" || m[1] === "new" ? null : `/v2${path}`;
+  // A typo or a stale link inside an aircraft (or under the hangar or account) that no route serves: the new design
+  // draws its own Not found (the binder's, with "Go to {tail}") instead of the public site's 404.
+  const deeper = /^\/aircraft\/([^/]+)\/./.exec(pathname);
+  if (deeper && deeper[1] !== "enroll" && deeper[1] !== "new" && !V1_AIRCRAFT.test(pathname)) return `/v2${path}`;
+  if (/^\/(?:hangar|account)\/./.test(pathname)) return `/v2${path}`;
+  return null;
+}
+
+// Index addresses that only send the owner on to a board (03 §9.3, 307). The proxy answers them itself: the binder's
+// loading.tsx streams every page under it, so a redirect() inside the page would arrive as a 200 and a client redirect.
+const V2_INDEX: Record<string, string> = { "": "status", logbooks: "logbooks/map", maintenance: "maintenance/items" };
+
+/** Where a new-design index address sends the owner (a 307 in the proxy), or null. */
+export function v2IndexRedirect(pathname: string): string | null {
+  const m = /^\/aircraft\/([^/]+)(?:\/(logbooks|maintenance))?\/?$/.exec(pathname);
   if (!m || m[1] === "enroll" || m[1] === "new") return null;
-  return `/v2${pathname.replace(/\/$/, "")}`;
+  return `/aircraft/${m[1]}/${V2_INDEX[m[2] ?? ""]}`;
 }
 
 // Today's routes the new design fully replaces (03 §10.1–10.2). Left out, so they keep rendering v1: /import (the
