@@ -31,6 +31,10 @@ Re-run `xcodegen generate` after adding or removing files. Tests use Swift Testi
 - **Password:** sign in (`grant_type=password`), create an account (`/signup`), reset by a code from `/recover` then `PUT /user`.
 - These complete only where the Supabase project has the provider and redirect URLs; the TEST project has password and email only.
 - **Sign out** asks first when the outbox holds unsent changes or pages ("Sync now" or "Delete them and sign out").
+- **Settings** (06 M-SYS-02, `Shell/SettingsScreen.swift`) is a sheet from the account menu, the tail-line switcher and the iPad rail (and `/app/settings` links, Cmd-comma): sign-in methods (read-only; connecting Apple or Google is on the website), Appearance, Notifications and Reminders, storage with Clear cached pages and the page cache limit, Sync now, Rebuild from the server, help, licences and Copy diagnostics.
+- **Delete my account** explains what goes, names unsent work (sync first or accept it goes too), works online only, needs the word "delete", and calls `POST /api/account/delete`; only a 2xx wipes the phone, the same way sign-out does.
+- **minAppVersion** (05 §6.8): a pull whose `minAppVersion` is above `CFBundleShortVersionString` stops uploads and pushes and shows "Update MyTailLog to keep syncing" with "Keep working offline".
+- **Photos** that upload (pages, squawk photos, document and inbox photos) go through `Capture/PhotoDownscale.swift`: upright, long edge at most 4096 px and under 40 MP, JPEG with no metadata (no GPS), under the byte cap (core `PhotoLimits`).
 
 ## Where things come from
 - **Tokens:** `MyTailLog/DesignSystem/Tokens.swift` is generated from `packages/shared/tokens/tokens.json` by `node packages/shared/scripts/build-tokens.mjs` (from the repo root). Never edit it by hand. `Section.swift` maps sections to their token colours; `Typography.swift` maps phone type roles to the bundled fonts with Dynamic Type (`relativeTo:`), tabular figures and Bold Text.
