@@ -383,6 +383,19 @@ CREATE FUNCTION public.backup_due_runs(p_now timestamp with time zone) RETURNS T
 $$;
 
 --
+-- Name: bump_public_count(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.bump_public_count(p_metric text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  insert into public_page_count (day, metric, n)
+  values ((now() at time zone 'utc')::date, p_metric, 1)
+  on conflict (day, metric) do update set n = public_page_count.n + 1;
+$$;
+
+--
 -- Name: can_edit_aircraft(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3373,6 +3386,29 @@ CREATE VIEW public.admin_growth_funnel AS
           WHERE public.owner_status_ready(p.id)) AS status_ready;
 
 --
+-- Name: public_page_count; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.public_page_count (
+    day date NOT NULL,
+    metric text NOT NULL,
+    n bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT public_page_count_metric_check CHECK ((metric = ANY (ARRAY['home_view'::text, 'home_create_click'::text]))),
+    CONSTRAINT public_page_count_n_check CHECK ((n >= 0))
+);
+
+--
+-- Name: admin_home_cta; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_home_cta AS
+ SELECT day,
+    (COALESCE(sum(n) FILTER (WHERE (metric = 'home_view'::text)), (0)::numeric))::bigint AS home_views,
+    (COALESCE(sum(n) FILTER (WHERE (metric = 'home_create_click'::text)), (0)::numeric))::bigint AS create_clicks
+   FROM public.public_page_count
+  GROUP BY day;
+
+--
 -- Name: onboarding_email_log; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5182,6 +5218,13 @@ ALTER TABLE ONLY public.planned_visit
 
 ALTER TABLE ONLY public.profile
     ADD CONSTRAINT profile_pkey PRIMARY KEY (id);
+
+--
+-- Name: public_page_count public_page_count_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.public_page_count
+    ADD CONSTRAINT public_page_count_pkey PRIMARY KEY (day, metric);
 
 --
 -- Name: record_room record_room_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -8920,6 +8963,12 @@ CREATE POLICY profile_self_select ON public.profile FOR SELECT USING ((id = auth
 CREATE POLICY profile_self_update ON public.profile FOR UPDATE USING ((id = auth.uid())) WITH CHECK ((id = auth.uid()));
 
 --
+-- Name: public_page_count; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.public_page_count ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: record_room; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -9379,6 +9428,13 @@ GRANT ALL ON FUNCTION public.approve_aircraft_inbox(p_aircraft uuid, p_id uuid, 
 
 REVOKE ALL ON FUNCTION public.backup_due_runs(p_now timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.backup_due_runs(p_now timestamp with time zone) TO service_role;
+
+--
+-- Name: FUNCTION bump_public_count(p_metric text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.bump_public_count(p_metric text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.bump_public_count(p_metric text) TO service_role;
 
 --
 -- Name: FUNCTION can_edit_aircraft(target_aircraft uuid); Type: ACL; Schema: public; Owner: -
@@ -10303,6 +10359,18 @@ GRANT ALL ON TABLE public.growth_event TO service_role;
 --
 
 GRANT ALL ON TABLE public.admin_growth_funnel TO service_role;
+
+--
+-- Name: TABLE public_page_count; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.public_page_count TO service_role;
+
+--
+-- Name: TABLE admin_home_cta; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_home_cta TO service_role;
 
 --
 -- Name: TABLE onboarding_email_log; Type: ACL; Schema: public; Owner: -
