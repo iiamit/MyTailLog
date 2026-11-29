@@ -12,7 +12,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.io.File
 import java.util.Base64
-import java.util.UUID
 
 /**
  * The previous app's files on this phone (05 §29.3): the Capacitor build kept unsent changes and held page scans in
@@ -23,12 +22,16 @@ class LegacyCapacitorFiles(val dbFile: File, val uploadsDir: File, val manifestF
     /** The old rows, kept for the import (the summary is [found]). */
     class Snapshot(val actionRows: List<Map<String, String?>>, val found: LegacyFound)
 
-    fun present(): Boolean = dbFile.exists() || documentMetas().isNotEmpty()
+    fun present(): Boolean = dbFile.exists() || documentMetas().isNotEmpty() || documentBodies().isNotEmpty()
 
-    /** What the old app left, or null when its database can't be read (then nothing is touched). */
+    /**
+     * What the old app left, or null when its database can't be read (then nothing is touched). A held document whose
+     * metadata can't be read is still counted (by its `.b64` body), so it reaches the notice instead of going unseen.
+     */
     fun read(): Snapshot? {
-        val metas = documentMetas().map { it.readText() }
-        if (!dbFile.exists()) return Snapshot(emptyList(), LegacyFound.of(emptyList(), emptyList(), metas))
+        val metas = documentMetas().mapNotNull { runCatching { it.readText() }.getOrNull() }
+        val bodies = documentBodies().map { it.name.removeSuffix(LegacyCapacitor.UPLOAD_BODY) }
+        if (!dbFile.exists()) return Snapshot(emptyList(), LegacyFound.of(emptyList(), emptyList(), metas, bodies))
         return try {
             open().use { db ->
                 val tables = db.rows(LegacyCapacitor.TABLES_SQL).mapNotNull { it["name"] }.toSet()
@@ -37,7 +40,7 @@ class LegacyCapacitorFiles(val dbFile: File, val uploadsDir: File, val manifestF
                     db.rows(LegacyCapacitor.actionsSql(columns))
                 } else emptyList()
                 val captures = if ("capture_queue" in tables) db.rows(LegacyCapacitor.CAPTURES_SQL) else emptyList()
-                Snapshot(actions, LegacyFound.of(actions, captures, metas))
+                Snapshot(actions, LegacyFound.of(actions, captures, metas, bodies))
             }
         } catch (e: Exception) {
             null
@@ -73,6 +76,9 @@ class LegacyCapacitorFiles(val dbFile: File, val uploadsDir: File, val manifestF
     private fun documentMetas(): List<File> =
         uploadsDir.listFiles { f -> f.name.endsWith(LegacyCapacitor.UPLOAD_META) }.orEmpty().sortedBy { it.name }
 
+    private fun documentBodies(): List<File> =
+        uploadsDir.listFiles { f -> f.name.endsWith(LegacyCapacitor.UPLOAD_BODY) }.orEmpty().sortedBy { it.name }
+
     private fun open() = SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
 
     private fun SQLiteDatabase.rows(sql: String): List<Map<String, String?>> = rawQuery(sql, null).use { c ->
@@ -105,7 +111,6 @@ class LegacyImportFlow(
     private val store: OfflineStore,
     private val files: LegacyCapacitorFiles,
     private val now: () -> Long = System::currentTimeMillis,
-    private val newId: () -> String = { UUID.randomUUID().toString() },
 ) {
     private val importer = LegacyImporter(store.engine, store.outbox, store.mirror, now)
 
@@ -120,7 +125,7 @@ class LegacyImportFlow(
         if (!files.present()) return store.setLegacyNotice(null)
         val found = files.read()?.found ?: return // unreadable: keep the files, say nothing we can't count
         if (found.isEmpty) {
-            files.delete() // an old copy with no unsent work: nothing to keep
+            files.delete() // no queued rows and no held document files at all: nothing to keep
             store.setLegacyNotice(null)
         } else {
             store.setLegacyNotice(found.notice())
@@ -128,34 +133,37 @@ class LegacyImportFlow(
     }
 
     /** The import may run once this phone has pulled: an old mark-done takes its base from the pulled item. */
-    val canImport get() = store.mirror.cursor() > 0 && store.sync.value.legacyNotice != null
+    fun canImport(state: SyncState): Boolean = state.pulled && state.legacyNotice != null
 
     /**
      * Moves the old changes, pages and documents into this user's outbox and file jobs; the old files stay until every
      * one is accepted or discarded. Returns the welcome line, or null when there was nothing to import.
      */
     fun import(): String? {
+        if (store.mirror.cursor() <= 0) return null // before the first pull every old mark-done would be refused for its base
         if (files.manifest() != null) return null
         val snapshot = files.read() ?: return null
         val found = snapshot.found
         if (found.isEmpty) return null
         val mutationIds = mutableListOf<String>()
         val fileJobIds = mutableListOf<String>()
-        val held = store.pageJobs().map { it.pageId }.toSet()
+        // Pages a stopped import already moved: their file jobs join the manifest, and their (same) batch is closed below.
+        val held = store.pageJobs().associateBy { it.pageId }
 
-        for (batch in LegacyImport.batches(found.captures, newId)) {
+        for (batch in LegacyImport.batches(found.captures)) {
             val target = ScanTarget(batch.aircraftId, store.mirror.tailNumber(batch.aircraftId) ?: "", batch.logbookId, bookFor(batch.logbookId), batch.handwritten)
-            var added = 0
+            var inBatch = 0
             for (page in batch.pages) {
                 mutationIds += page.id
-                if (page.id in held) continue // imported before the app stopped
+                val already = held[page.id]
+                if (already != null) { fileJobIds += already.id; inBatch++; continue } // imported before the app stopped
                 val (jpeg, thumb) = files.image(page.id) ?: continue
                 fileJobIds += store.addPage(target, batch.batchId, jpeg, thumb, null, pageId = page.id, capturedAt = page.capturedAt).first
-                added++
+                inBatch++
             }
-            if (added > 0) {
+            if (inBatch > 0) {
                 mutationIds += batch.batchId
-                store.finishSession(batch.batchId)
+                store.finishSession(batch.batchId) // queues batch.create once; a retry finds it queued
             }
         }
         for (doc in found.documents) {
@@ -167,7 +175,8 @@ class LegacyImportFlow(
         }
         mutationIds += importer.importActions(found.actions).ids
         files.saveManifest(LegacyManifest(store.userId, mutationIds.distinct(), fileJobIds.distinct(), now()))
-        importer.log("Imported from the previous version: ${LegacyImport.amounts(found.changes, found.pages, found.documentCount)}.")
+        importer.log("Imported from the previous version: ${LegacyImport.amounts(found.changes, found.pages, found.documents.size)}.")
+        found.unreadableLine()?.let(importer::log)
         store.setLegacyNotice(null)
         store.refresh()
         return found.welcome()

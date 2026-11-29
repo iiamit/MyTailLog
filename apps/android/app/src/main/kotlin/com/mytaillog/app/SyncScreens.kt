@@ -156,7 +156,7 @@ fun WaitingScreen(host: CaptureHost, section: Section, backLabel: String, onBack
                 DButton(stringResource(R.string.sync_now), { host.kick(); scope.launch { store.syncNow() } }, kind = ButtonKind.Secondary, enabled = sync.online && !sync.syncing, busyText = if (sync.syncing) stringResource(R.string.syncing) else null, modifier = Modifier.padding(vertical = Tokens.Space.s2))
 
                 sync.legacyNotice?.let { notice ->
-                    LegacySection(notice, canImport = store.legacy?.canImport == true && !importingLegacy, busy = importingLegacy, onUpload = {
+                    LegacySection(notice, canImport = store.legacy?.canImport(sync) == true && !importingLegacy, busy = importingLegacy, onUpload = {
                         importingLegacy = true
                         scope.launch {
                             withContext(Dispatchers.IO) { runCatching { store.legacy?.import() } }

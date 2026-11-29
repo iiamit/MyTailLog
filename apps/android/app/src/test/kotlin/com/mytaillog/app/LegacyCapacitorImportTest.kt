@@ -9,6 +9,7 @@ import com.mytaillog.core.domain.PullPage
 import com.mytaillog.core.domain.PushResult
 import com.mytaillog.core.domain.SyncChange
 import com.mytaillog.core.sync.LegacyCapacitor
+import com.mytaillog.core.sync.LegacyImport
 import com.mytaillog.core.sync.SyncEngine
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -23,6 +24,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.io.File
 import java.util.Properties
 
@@ -82,7 +84,18 @@ class LegacyCapacitorImportTest {
         return OfflineStore("u1", dir, mirror, outbox, server, storage, records) { 1_900_000_000_000L }.also {
             if (pulled) it.mirror.apply(PullPage(listOf(SyncChange("maintenance_item", ITEM, SyncChange.Op.Upsert, 10,
                 buildJsonObject { put("id", ITEM); put("aircraft_id", A2); put("updated_at", "2026-09-30T00:00:00Z") })), 10, false))
+            it.refresh()
         }
+    }
+
+    @Test
+    fun theOldAppsFilesAreLookedForWhereTheCapacitorBuildKeptThem() {
+        val context = RuntimeEnvironment.getApplication()
+        val files = LegacyCapacitorFiles.of(context)
+        // @capacitor-community/sqlite: context.getDatabasePath(dbName + "SQLite.db"); blob-upload.ts: Directory.Data = filesDir.
+        assertEquals(context.getDatabasePath("mytaillogSQLite.db"), files.dbFile)
+        assertEquals(File(context.filesDir, "uploads"), files.uploadsDir)
+        assertEquals(File(context.filesDir, "legacy-import.json"), files.manifestFile)
     }
 
     @Test
@@ -95,7 +108,10 @@ class LegacyCapacitorImportTest {
         assertTrue(old.dbFile.exists())
         assertTrue(File(old.uploadsDir, "$DOC.b64").exists())
         assertTrue(store.queued().isEmpty())
-        assertFalse("waits for the first pull", flow.canImport)
+        assertFalse("waits for the first pull", flow.canImport(store.sync.value))
+        assertNull("the import itself refuses before the first pull", flow.import())
+        assertTrue(store.queued().isEmpty())
+        assertFalse(old.manifestFile.exists())
     }
 
     @Test
@@ -104,7 +120,7 @@ class LegacyCapacitorImportTest {
         val store = store()
         val flow = LegacyImportFlow(store, old).also { store.legacy = it }
         flow.check()
-        assertTrue(flow.canImport)
+        assertTrue(flow.canImport(store.sync.value))
 
         val welcome = flow.import()
         assertEquals("Welcome to the new MyTailLog. 6 changes, 3 pages and 1 document from the previous version are still on this phone and will upload.", welcome)
@@ -130,6 +146,51 @@ class LegacyCapacitorImportTest {
         assertFalse(old.uploadsDir.exists())
         assertFalse(old.manifestFile.exists())
         assertTrue(store.activity().any { it.text.startsWith("Imported from the previous version: 6 changes, 3 pages and 1 document") })
+    }
+
+    @Test
+    fun aRetryAfterAnImportThatStoppedPartwayClosesTheFirstAttemptsScan() = runTest {
+        val old = oldApp()
+        val store = store()
+        val flow = LegacyImportFlow(store, old).also { store.legacy = it }
+        flow.check()
+        // The first attempt moved one page into the outbox and stopped before its batch.create and the manifest.
+        val found = old.read()!!.found
+        val batch = LegacyImport.batches(found.captures).first { b -> b.pages.any { it.id == PAGE1 } }
+        val (jpeg, thumb) = old.image(PAGE1)!!
+        val target = ScanTarget(batch.aircraftId, "", batch.logbookId, "Logbook", batch.handwritten)
+        val firstJob = store.addPage(target, batch.batchId, jpeg, thumb, null, pageId = PAGE1).first
+
+        flow.import()
+        assertEquals("the page is not moved twice", 1, store.pageJobs().count { it.pageId == PAGE1 })
+        assertEquals("one batch.create for the first attempt's scan", 1, store.queued().count { it.id == batch.batchId && it.type == "batch.create" })
+        val manifest = old.manifest()!!
+        assertTrue("the first attempt's file job is in the manifest", firstJob in manifest.fileJobIds)
+        assertTrue(batch.batchId in manifest.mutationIds)
+
+        store.syncNow()
+        store.queued().filter { it.status == SyncEngine.REFUSED }.forEach { store.discard(it.id) }
+        store.syncNow()
+        assertTrue(received.any { it.type == "page.register" && it.payload.toString().contains(PAGE1) })
+        assertFalse(old.dbFile.exists())
+    }
+
+    @Test
+    fun aHeldDocumentWithUnreadableMetadataIsCountedAndKept() {
+        val old = oldApp()
+        File(old.uploadsDir, "$BROKEN.b64").writeText("JVBERi0=")
+        File(old.uploadsDir, "$BROKEN.json").writeText("{\"id\":\"$BROKEN\",\"aircra")
+        val store = store()
+        LegacyImportFlow(store, old).also { store.legacy = it }.check()
+        assertEquals("6 changes, 3 pages and 2 documents from the previous version are on this phone.", store.sync.value.legacyNotice)
+
+        // Only that document is left: it is still not "nothing to keep", so its body is not deleted unseen.
+        old.dbFile.delete()
+        File(old.uploadsDir, "$DOC.b64").delete()
+        File(old.uploadsDir, "$DOC.json").delete()
+        LegacyImportFlow(store, old).check()
+        assertEquals("1 document from the previous version is on this phone.", store.sync.value.legacyNotice)
+        assertTrue(File(old.uploadsDir, "$BROKEN.b64").exists())
     }
 
     @Test
@@ -162,5 +223,6 @@ class LegacyCapacitorImportTest {
         const val PAGE1 = "00000000-0000-4000-8000-0000000000e1"
         const val PAGE2 = "00000000-0000-4000-8000-0000000000e2"
         const val PAGE3 = "00000000-0000-4000-8000-0000000000e3"
+        const val BROKEN = "00000000-0000-4000-8000-0000000000f9"
     }
 }

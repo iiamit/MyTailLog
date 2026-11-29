@@ -51,6 +51,8 @@ data class SyncState(
     val lostAccess: List<String> = emptyList(),
     /** "3 changes and 2 pages from the previous version are on this phone." until the owner uploads or deletes them (05 §29.3). */
     val legacyNotice: String? = null,
+    /** This phone has finished a pull, so the mirror holds the records old changes were made on (the import waits for it). */
+    val pulled: Boolean = false,
 )
 
 /** One captured page waiting on this phone (a `file_job` of kind page, 05 §7.2). */
@@ -149,7 +151,7 @@ class OfflineStore(
         val jobs = pageJobs()
         val originals = recordFiles()
         state.update {
-            it.copy(waiting = s.waiting, conflicts = s.conflicts, refused = s.refused, pages = jobs.count { j -> !j.uploaded } + originals.size, failedPages = jobs.count { j -> j.gaveUp } + originals.count { f -> f.attempts >= MAX_TRIES }, version = it.version + 1)
+            it.copy(waiting = s.waiting, conflicts = s.conflicts, refused = s.refused, pages = jobs.count { j -> !j.uploaded } + originals.size, failedPages = jobs.count { j -> j.gaveUp } + originals.count { f -> f.attempts >= MAX_TRIES }, version = it.version + 1, pulled = mirror.cursor() > 0)
         }
     }
 
