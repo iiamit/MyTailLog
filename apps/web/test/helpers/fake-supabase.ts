@@ -347,7 +347,8 @@ function cond(col: string, expr: string): (r: Row) => boolean {
   if (expr.startsWith("not.")) { negate = true; expr = expr.slice(4); }
   const i = expr.indexOf(".");
   const op = expr.slice(0, i), raw = expr.slice(i + 1);
-  const val = decodeURIComponent(raw).replace(/^"|"$/g, "");
+  // URLSearchParams already decoded the value; a literal % (an ilike wildcard) must survive.
+  const val = raw.replace(/^"|"$/g, "");
   const str = (v: unknown) => (v === null || v === undefined ? null : typeof v === "object" ? JSON.stringify(v) : String(v));
   const cmp = (a: unknown, b: string) => {
     const n = Number(a), m = Number(b);
