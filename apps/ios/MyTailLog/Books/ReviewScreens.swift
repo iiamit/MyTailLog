@@ -201,16 +201,15 @@ final class ReviewSession {
     func dispute() async {
         guard let page else { return }
         busy = true
-        problem = await model.push([pageReview(aircraftId: model.aircraft.id, page: page, status: "disputed")]).problem
-        if problem == nil { await model.refresh(); go(index + 1) }
+        problem = await model.dispute(page)
+        if problem == nil { go(index + 1) }
         busy = false
     }
 
     func delete(_ e: EntryRow) async {
         busy = true
-        problem = await model.push([Mutation(type: "entry.delete", aircraftId: model.aircraft.id,
-                                             payload: ["entryId": .value(.string(e.id))], base: e.updated_at)]).problem
-        if problem == nil { await model.refresh(); selectFirstDoubt() }
+        problem = await model.delete(e)
+        if problem == nil { selectFirstDoubt() }
         busy = false
     }
 

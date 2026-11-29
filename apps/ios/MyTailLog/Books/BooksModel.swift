@@ -185,7 +185,8 @@ final class BooksModel {
         return try? await api.gapEvidence(token: t, aircraftId: aircraft.id, gapId: gapId)
     }
 
-    /// Sends writes; nil when every one landed, else what to tell the owner.
+    /// Sends writes straight to the server; nil when every one landed, else what to tell the owner. Only the fallback
+    /// for a model without an offline store (previews): review writes go through `write` and the outbox.
     func push(_ mutations: [Mutation]) async -> (results: [PushResult], problem: String?) {
         do {
             let results = try await api.push(token: token(), mutations)
@@ -195,18 +196,106 @@ final class BooksModel {
         }
     }
 
-    /// M-BOOKS-04: the owner's answer to a gap. The gap row's updated_at is the base (09 §5).
+    /// Review writes (NAT-10, 05 §6.4): confirms, edits, deletes, disputes and gap answers go into the OfflineStore
+    /// outbox like Capture and Maintenance, in order, each with its row's base. With signal they are sent at once; without
+    /// it they wait on the phone and upload when the phone reconnects (the store syncs on reconnect). Nil when they are
+    /// sent or safely queued; the server's reason when it refused one or it met a change made elsewhere (M-SYS-01 keeps
+    /// those). Without a store (previews) they go straight to the server.
+    func write(_ mutations: [Mutation]) async -> String? {
+        guard !mutations.isEmpty else { return nil }
+        guard canEdit else { return "The owner or an editor reviews these pages." }
+        guard let offline else { return await push(mutations).problem }
+        do {
+            for m in mutations {
+                let target = Self.target(m)
+                try offline.enqueue(id: m.id, type: m.type, aircraftId: m.aircraftId, payload: try Self.payload(m),
+                                    label: Self.label(m.type), target: target, base: m.base)
+            }
+        } catch {
+            return "Could not save this on the phone. Try again."
+        }
+        if !offline.isOffline { await offline.sync() }
+        readMirror(offline)
+        let ids = Set(mutations.map(\.id))
+        if let stuck = offline.items.first(where: { ids.contains($0.id) && ($0.status == "refused" || $0.status == "conflict") }) {
+            return stuck.error ?? (stuck.status == "conflict"
+                ? "This changed somewhere else too. Choose which to keep in Waiting to upload."
+                : "The server didn't accept this change. It is in Waiting to upload.")
+        }
+        return nil
+    }
+
+    /// Whether any of these writes is still on this phone (offline, or not yet sent).
+    func waiting(_ ids: [String]) -> Bool {
+        let set = Set(ids)
+        return offline?.items.contains { set.contains($0.id) } == true
+    }
+
+    /// The outbox label for a review write (what Waiting to upload lists).
+    nonisolated static func label(_ type: String) -> String {
+        switch type {
+        case "page.review": "Page review"
+        case "gap.setStatus": "Logbook gap"
+        case "entry.delete": "Delete a logbook entry"
+        default: "Logbook entry"
+        }
+    }
+
+    /// The row a review write changes: its conflicts and "On this phone" captions attach to it.
+    nonisolated static func target(_ m: Mutation) -> (table: String, id: String)? {
+        func id(_ k: String) -> String? { if case .value(.string(let s)) = m.payload[k] { return s }; return nil }
+        if m.type.hasPrefix("entry."), let e = id("entryId") { return ("log_entry", e) }
+        if m.type == "page.review", let p = id("pageId") { return ("page", p) }
+        if m.type == "gap.setStatus", let g = id("gapId") { return ("logbook_gap", g) }
+        return nil
+    }
+
+    /// The mutation's payload as the outbox stores it (plain JSON).
+    nonisolated static func payload(_ m: Mutation) throws -> [String: Any] {
+        let data = try JSONEncoder().encode(m.payload)
+        return (try JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+    }
+
+    /// A row's updated_at as this phone last pulled it, or nil.
+    private func mirrorStamp(_ table: String, _ id: String) -> String? {
+        if case .string(let s)? = offline?.rawRow(table, id: id)?["updated_at"] { return s }
+        return nil
+    }
+
+    /// M-BOOKS-04: the owner's answer to a gap. The gap row's updated_at is the base (09 §5): as this phone pulled it,
+    /// else read from the server.
     func answer(gap: MapData.Gap, _ answer: GapAnswer, note: String) async -> String? {
         struct Stamp: Decodable { let updated_at: String }
-        let base: String?
-        do {
-            let rows: [Stamp] = try await api.get(api.rest("logbook_gap", ["select": "updated_at", "id": "eq.\(gap.id)"]), token())
-            base = rows.first?.updated_at
-        } catch {
-            return "That didn't save. Check your connection and try again."
+        var base = mirrorStamp("logbook_gap", gap.id)
+        if base == nil {
+            do {
+                let rows: [Stamp] = try await api.get(api.rest("logbook_gap", ["select": "updated_at", "id": "eq.\(gap.id)"]), token())
+                base = rows.first?.updated_at
+            } catch {
+                return "This phone hasn't synced this gap yet. Connect to the internet and try again."
+            }
         }
-        let problem = await push([gapMutation(aircraftId: aircraft.id, gapId: gap.id, answer: answer, note: note, base: base)]).problem
-        if problem == nil { await refresh() }
+        let problem = await write([gapMutation(aircraftId: aircraft.id, gapId: gap.id, answer: answer, note: note, base: base)])
+        if problem == nil { await refreshAfterWrite() }
+        return problem
+    }
+
+    /// After a write: the server's map again when there is signal; the mirror (already read) otherwise.
+    private func refreshAfterWrite() async {
+        if offline == nil || offline?.isOffline == false { await refresh() }
+    }
+
+    /// "Something's wrong with this page": marks it disputed so it leaves the clean path.
+    func dispute(_ page: PageRow) async -> String? {
+        let problem = await write([pageReview(aircraftId: aircraft.id, page: page, status: "disputed")])
+        if problem == nil { await refreshAfterWrite() }
+        return problem
+    }
+
+    /// Deletes an entry the reader made up (M-REVIEW-01).
+    func delete(_ e: EntryRow) async -> String? {
+        let problem = await write([Mutation(type: "entry.delete", aircraftId: aircraft.id, payload: ["entryId": .value(.string(e.id))], base: e.updated_at)])
+        if problem == nil { await refreshAfterWrite() }
         return problem
     }
 
@@ -216,12 +305,27 @@ final class BooksModel {
         let before: [EntryRow]
         let outcomes: [String: [String: FieldOutcome]]
         let stamps: [String: String]
+        /// The outbox ids it queued; any still on the phone are simply taken back by Undo.
+        var mutationIds: [String] = []
     }
 
-    /// M-REVIEW-03 "Confirm page and next". Returns the confirmation for Undo, or the problem.
+    /// M-REVIEW-03 "Confirm page and next". Returns the confirmation for Undo, or the problem. Works offline: the writes
+    /// wait in the outbox.
     func confirm(_ page: PageRow, outcomes: [String: [String: FieldOutcome]]) async -> Result<Confirmation, Problem> {
         let before = entries(on: page)
         let ms = confirmMutations(aircraftId: aircraft.id, page: page, entries: before, outcomes: outcomes)
+        guard offline != nil else { return await confirmOnline(page, before: before, outcomes: outcomes, ms) }
+        if let problem = await write(ms) { return .failure(Problem(text: problem)) }
+        // Sent: the rows' new updated_at (pulled back after the push) are Undo's bases. Still queued: Undo takes them back.
+        var stamps: [String: String] = [:]
+        for e in before { if let at = mirrorStamp("log_entry", e.id) { stamps[e.id] = at } }
+        if let at = mirrorStamp("page", page.id) { stamps[page.id] = at }
+        await refreshAfterWrite()
+        return .success(Confirmation(page: page, before: before, outcomes: outcomes, stamps: stamps, mutationIds: ms.map(\.id)))
+    }
+
+    private func confirmOnline(_ page: PageRow, before: [EntryRow], outcomes: [String: [String: FieldOutcome]],
+                               _ ms: [Mutation]) async -> Result<Confirmation, Problem> {
         let (results, problem) = await push(ms)
         if let problem { return .failure(Problem(text: problem)) }
         var stamps: [String: String] = [:]
@@ -232,8 +336,34 @@ final class BooksModel {
         return .success(Confirmation(page: page, before: before, outcomes: outcomes, stamps: stamps))
     }
 
-    /// Undo puts back what the owner edited, then un-confirms the entries and the page.
+    /// Undo puts back what the owner edited, then un-confirms the entries and the page. Writes of the confirmation still
+    /// waiting on this phone are taken back from the outbox instead: nothing reached the server for them.
     func undo(_ c: Confirmation) async -> String? {
+        guard let offline else { return await undoOnline(c) }
+        let held = offline.items.filter { c.mutationIds.contains($0.id) && $0.status != "sending" }
+        held.forEach { offline.discard($0.id) }
+        readMirror(offline)
+        if held.count == c.mutationIds.count { return nil }
+        // What was sent needs undo writes, based on the rows as this phone pulled them back.
+        let heldTargets = Set(held.compactMap(\.targetId))
+        let sent = c.before.filter { !heldTargets.contains($0.id) }
+        var stamps: [String: String] = c.stamps
+        for e in sent { if let at = mirrorStamp("log_entry", e.id) { stamps[e.id] = at } }
+        if let at = mirrorStamp("page", c.page.id) { stamps[c.page.id] = at }
+        let edits = undoEditsMutations(aircraftId: aircraft.id, before: sent, stamps: stamps, outcomes: c.outcomes)
+        if !edits.isEmpty {
+            if let problem = await write(edits) { return problem }
+            for e in sent { if let at = mirrorStamp("log_entry", e.id) { stamps[e.id] = at } }
+        }
+        let pageHeld = heldTargets.contains(c.page.id)
+        let back = undoConfirmMutations(aircraftId: aircraft.id, page: c.page, before: sent, stamps: stamps)
+            .filter { !(pageHeld && $0.type == "page.review") }
+        let problem = await write(back)
+        await refreshAfterWrite()
+        return problem
+    }
+
+    private func undoOnline(_ c: Confirmation) async -> String? {
         var stamps = c.stamps
         let edits = undoEditsMutations(aircraftId: aircraft.id, before: c.before, stamps: stamps, outcomes: c.outcomes)
         if !edits.isEmpty {
@@ -250,3 +380,4 @@ final class BooksModel {
 
     struct Problem: Error { let text: String }
 }
+
