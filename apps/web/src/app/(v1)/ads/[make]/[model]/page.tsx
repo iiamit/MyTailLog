@@ -5,7 +5,10 @@ import { cache } from "react";
 import { MarketingSection, MarketingShell } from "@/components/MarketingShell";
 import type { AdCatalog } from "@/lib/database.types";
 import { loadModelPage } from "@/lib/adCatalogData";
-import { displayTitle } from "@/lib/faa/adCatalog";
+import { adModelPath, displayTitle } from "@/lib/faa/adCatalog";
+import { adModelFeedPath } from "@/lib/faa/adFeed";
+import { adPageTrackHref, relatedMakers } from "@/lib/adLeads";
+import { createClient } from "@/lib/supabase/server";
 import { adModelMetadata } from "@/lib/og";
 import { AdListDisclaimer, TrackCta } from "../../AdCatalogParts";
 
@@ -54,6 +57,10 @@ export default async function AdModelPage({ params }: Params) {
   if (!data) notFound();
   const name = `${data.make.name} ${data.model}`;
   const series = [...new Set(data.ads.series.flatMap((ad) => ad.models.filter((m) => data.key.startsWith(m))))];
+  const pagePath = adModelPath(data.make.slug, data.key);
+  const related = relatedMakers(data.make);
+  const { data: { user } } = await (await createClient()).auth.getUser();
+  const trackHref = adPageTrackHref(data.make.name, data.model, Boolean(user));
 
   return (
     <MarketingShell
@@ -83,8 +90,35 @@ export default async function AdModelPage({ params }: Params) {
           </a>{" "}
           for those. <Link href="/ads" className="font-semibold text-board-ink underline underline-offset-4">All makes and models</Link>
         </p>
+        {related.length > 0 && (
+          <MarketingSection id="engines-props" title="Engines and propellers">
+            <p>
+              ADs on engines and propellers name their own makers and models, not the airframe. Check the data plates on
+              your {data.model}&apos;s engine and propeller, then open their lists:
+            </p>
+            <ul className="!list-none !p-0 flex flex-wrap gap-x-5">
+              {related.map((m) => (
+                <li key={m.slug}>
+                  <Link href={`/ads#${m.slug}`} className="inline-flex min-h-11 items-center font-semibold text-board-ink underline underline-offset-4">
+                    {m.name} {m.kind === "engine" ? "engines" : "propellers"}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </MarketingSection>
+        )}
+        <MarketingSection id="feed" title="Follow new ADs">
+          <p>
+            Subscribe to the <a href={adModelFeedPath(pagePath)} type="application/rss+xml">RSS feed for the {name}</a> in
+            any feed reader. It lists the ADs that name the {data.model}, newest first, and picks up new ones when the list is
+            refreshed from the Federal Register each week. No account needed.
+          </p>
+        </MarketingSection>
       </div>
-      <TrackCta />
+      <TrackCta
+        href={trackHref}
+        note={`Free and open source. Add your ${name} and Find ADs searches for ADs like these, as leads to review with your A&P.`}
+      />
     </MarketingShell>
   );
 }

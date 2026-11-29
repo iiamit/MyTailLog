@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import type { AdCatalog, AdCatalogModel } from "@/lib/database.types";
 import { createPublicClient } from "@/lib/supabase/public";
 import { displayModel, makeBySlug, normalizeModel, seriesKeys } from "@/lib/faa/adCatalog";
+import { countLeads, type LeadTarget } from "@/lib/adLeads";
 
 // The root layout reads the auth cookie, so every page renders dynamically and a
 // route-level `revalidate` alone wouldn't cache anything. Cache the catalog reads
@@ -75,4 +76,21 @@ export async function loadModelPage(makeSlug: string, modelSlugParam: string) {
   if (ads.exact.length === 0) return null;
   const first = ads.exact[0];
   return { make, key, model: displayModel(key, first.title, first.abstract), ads };
+}
+
+/**
+ * GRO-05: how many catalog ADs name each lead target (its exact model plus base series), and the distinct total across
+ * them. Null when the catalog can't be read, so the leads step stays out of the way rather than showing a wrong 0.
+ */
+export async function adLeadCounts(targets: LeadTarget[]): Promise<{ total: number; perTarget: { target: LeadTarget; count: number }[] } | null> {
+  try {
+    const lists = await Promise.all(targets.map(async (t) => {
+      const ads = await getModelAds(t.makeSlug, t.key);
+      return [...ads.exact, ...ads.series];
+    }));
+    return { total: countLeads(lists), perTarget: targets.map((target, i) => ({ target, count: lists[i].length })) };
+  } catch (e) {
+    console.error("ad leads: catalog unavailable", e);
+    return null;
+  }
 }

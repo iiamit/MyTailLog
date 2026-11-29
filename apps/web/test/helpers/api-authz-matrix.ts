@@ -241,6 +241,10 @@ export const MATRIX: Record<string, MatrixRow> = {
   "OPTIONS /api/oidc/[...path]": { gate: "public", why: "the OAuth authorization server's own endpoints (oidc-provider)" },
   "GET /api/onboarding/unsubscribe": { gate: "public", query: () => "?token=forged", why: "a signed unsubscribe token from the email, verified before any write" },
   "POST /api/onboarding/unsubscribe": { gate: "public", query: () => "?token=forged", why: "one-click unsubscribe (RFC 8058) with the signed token" },
+  "GET /api/cta/create-account": {
+    gate: "public", query: () => "?from=home", status: 303,
+    why: "the home page's create-account link (GRO-10): redirects to /login?mode=create and adds one to a daily first-party total; it reads and returns nothing of anyone's",
+  },
   "GET /api/ui": { gate: "public", query: () => "?design=v2&next=/hangar", status: 405, why: "inert: answers 405 and changes nothing, so a link on another site cannot flip anyone's design" },
   "POST /api/ui": {
     gate: "public", body: () => ({ form: { design: "v2", next: "/hangar" } }), status: 303,

@@ -163,16 +163,26 @@ export function adModelMetadata(o: { makeSlug: string; modelKey: string; name: s
   return {
     title,
     description,
-    alternates: { canonical },
+    // The model's RSS feed (GRO-05), discoverable by feed readers from the page.
+    alternates: { canonical, types: { "application/rss+xml": [{ url: `${canonical}/rss.xml`, title: `New ADs naming the ${o.name}` }] } },
     ...previewMetadata({ title, description, path: canonical, image: adModelImagePath(o.makeSlug, o.modelKey), alt: `${title}: ${o.count} AD${o.count === 1 ? "" : "s"}` }),
   };
 }
 
-/** A guide's metadata (title, description, card). */
-export function guideMetadata(slug: string, g: { title: string; description: string }): Metadata {
+/** A guide's metadata: title, description, a self-referencing canonical (sign-up links add ?ref=), and an article card. */
+export function guideMetadata(slug: string, g: { title: string; description: string; published?: string; updated?: string }): Metadata {
+  const path = `/guides/${slug}`;
+  const card = previewMetadata({ title: g.title, description: g.description, path, image: guideImagePath(slug), alt: g.title });
   return {
     title: g.title,
     description: g.description,
-    ...previewMetadata({ title: g.title, description: g.description, path: `/guides/${slug}`, image: guideImagePath(slug), alt: g.title }),
+    alternates: { canonical: path },
+    ...card,
+    openGraph: {
+      ...card.openGraph,
+      type: "article",
+      ...(g.published ? { publishedTime: g.published } : {}),
+      ...(g.updated ? { modifiedTime: g.updated } : {}),
+    },
   };
 }

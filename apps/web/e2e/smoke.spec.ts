@@ -80,9 +80,12 @@ test.describe("public marketing pages", () => {
     await page.goto("/");
     // Signed out: account creation is a primary CTA, not a buried "Sign in".
     await expect(page.getByRole("link", { name: /create a free account/i }).first()).toBeVisible();
-    for (const feature of ["Incoming documents", "Engine history", "Ownership costs", "Annual preparation"]) {
-      await expect(page.getByRole("heading", { name: feature, exact: true })).toBeVisible();
+    // GRO-10: the first-session promise, then the four PRODUCT.md pillars; newer screens are pointed at Help.
+    await expect(page.getByRole("heading", { name: "See what's due before you scan decades of books", exact: true })).toBeVisible();
+    for (const pillar of ["Cites the source page", "Free and open source", "The owner keeps the data", "Works in the hangar"]) {
+      await expect(page.getByRole("heading", { name: pillar, exact: true })).toBeVisible();
     }
+    await expect(page.getByRole("link", { name: "every screen is explained in Help" })).toHaveAttribute("href", "/help#owner-workspace");
     const badges = page.getByRole("group", { name: "Mobile apps" }).first();
     for (const [name, href] of [
       ["Download on the App Store", "https://apps.apple.com/us/app/mytaillog/id6795396758"],

@@ -781,6 +781,9 @@ export type AdminUserStat = {
   last_entry_at: string | null;
 }
 
+/** Daily first-party home page views and create-account clicks (0200, GRO-10). */
+export type AdminHomeCta = { day: string; home_views: number; create_clicks: number };
+
 export type AdminGrowthFunnel = {
   signed_up: number;
   added_aircraft: number;
@@ -1202,6 +1205,7 @@ export type Database = {
     Views: {
       admin_user_stats: { Row: AdminUserStat; Relationships: [] };
       admin_growth_funnel: { Row: AdminGrowthFunnel; Relationships: [] };
+      admin_home_cta: { Row: AdminHomeCta; Relationships: [] };
       admin_signups_by_source: { Row: AdminSignupsBySource; Relationships: [] };
       admin_activation_cohorts: { Row: AdminActivationCohort; Relationships: [] };
       admin_signups_by_landing: { Row: AdminSignupsByLanding; Relationships: [] };
@@ -1242,6 +1246,7 @@ export type Database = {
       import_aircraft_expenses: { Args: { p_aircraft: string; p_rows: unknown }; Returns: undefined };
       approve_aircraft_inbox: { Args: { p_aircraft: string; p_id: string; p_base: string; p_kind: string; p_book?: string | null; p_component?: string | null; p_proposal?: Record<string, unknown>; p_count?: number }; Returns: unknown };
       confirm_scanned_document: { Args: { p_page: string; p_base: string }; Returns: undefined };
+      bump_public_count: { Args: { p_metric: "home_view" | "home_create_click" }; Returns: undefined };
       replace_page_extraction: { Args: { p_page: string; p_started_at: string; p_entries: unknown[]; p_state: Record<string, unknown>; p_stickers: string[] }; Returns: undefined };
       merge_log_entry: { Args: { p_aircraft: string; p_head: string; p_tail: string; p_head_base: string; p_tail_base: string; p_fields: Record<string, unknown> }; Returns: unknown };
 

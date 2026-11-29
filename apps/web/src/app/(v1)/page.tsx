@@ -1,5 +1,9 @@
 import Link from "next/link";
+import { headers } from "next/headers";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
+import { HOME_CREATE_HREF, bumpPublicCount, shouldCount } from "@/lib/publicCount";
 import { PublicTheme } from "@/components/PublicTheme";
 import { ReadSection, Tag } from "@/components/public/Read";
 import { StoreBadges } from "@/components/StoreBadges";
@@ -30,21 +34,28 @@ const STEPS: [string, string][] = [
   ["Use the history", "Search every book, ask a question and get the cited entries, plan the annual, and hand a buyer or IA a record room link."],
 ];
 
+// The four positioning pillars (PRODUCT.md), in its order.
+const PILLARS: [string, string][] = [
+  ["Cites the source page", "Every value and every answer from Ask links back to the scanned page it came from. Nothing moves a due date until you confirm it beside the scan."],
+  ["Free and open source", "MIT licensed, no subscription, no card. Reading pages with AI has a daily allowance of about 50 pages in any 24 hours on the shared key; add your own Anthropic or OpenAI key to read more."],
+  ["The owner keeps the data", "Export everything whenever you like, scans included, and import it again. Nobody else handles your books."],
+  ["Works in the hangar", "Records open offline on iPhone, iPad and Android, and pages scanned without signal sync later."],
+];
+
+// What the history drives. Newer screens (Document inbox, Engine history, Costs, authored entries) are in Help.
 const KEEPS: [string, string][] = [
   ["What is due", "Inspections, recurring work and ADs by date or hours, each traced back to the entry and page behind it."],
   ["Answers with sources", "Search across your books or ask in plain English. Answers cite the entries and open the scanned page."],
   ["The small things", "Tach and hobbs, oil added, squawks, installed equipment, weight and balance, and the documents you carry aboard."],
-  ["Incoming documents", "Keep the original PDF or photo, then review suggested logbook pages, oil samples or a private invoice expense before filing them."],
-  ["Engine history", "Review historical compression readings and oil records by documented engine service period, with the original test pressures and sources."],
-  ["Ownership costs", "Keep spending and reserves separate, import expense CSV, and see hourly estimates with the actual measured dates. The ledger is owner-only."],
-  ["Annual preparation", "Download a current summary and choose the scans and documents to include in an evidence packet for your IA."],
-  ["New entries", "Write a maintenance entry from a preventive-maintenance template, sign it with your certificate and an emailed code, and print a logbook sticker."],
+  ["Annual preparation", "What falls due before the annual, open squawks for the shop, and a summary with the scans you choose for your IA."],
 ];
 
 export default async function Home() {
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();
-  const start = user ? "/hangar" : "/login?mode=create";
+  // Signed-out create-account clicks go through a first-party counting redirect; views are counted here (GRO-10).
+  const start = user ? "/hangar" : HOME_CREATE_HREF;
+  if (!user && shouldCount(await headers(), "home_view")) after(() => bumpPublicCount(createServiceClient(), "home_view"));
   const startLabel = user ? "Open your hangar" : "Create a free account";
 
   return (
@@ -56,7 +67,8 @@ export default async function Home() {
       lede={
         <p>
           MyTailLog reads photographed logbook pages into a searchable index, works out what is due from them, and cites
-          the page behind every answer. The paper stays the record. Free and open source.
+          the page behind every answer. See what&apos;s due before you scan decades of books. The paper stays the record.
+          Free and open source.
         </p>
       }
     >
@@ -87,7 +99,7 @@ export default async function Home() {
               </li>
             </ul>
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <Link href={start} className={buttonClass("primary", "l")}>{startLabel}</Link>
+              <a href={start} className={buttonClass("primary", "l")}>{startLabel}</a>
               <Link href="/demo" className={buttonClass("quiet", "l")}>See the product tour</Link>
               {/* GRO-06: the public sample record room, through a redirect to its live link (a plain link, not prefetched). */}
               <a href="/sample-room" className="inline-flex min-h-11 items-center text-[15px] font-semibold text-ink underline underline-offset-4">
@@ -141,32 +153,51 @@ export default async function Home() {
       </div>
 
       <div className="mx-auto grid max-w-[1180px] gap-2.5 pt-2.5">
+        <section aria-labelledby="first-h" className="rounded-leaf bg-leaf px-[30px] pt-[26px] pb-7 text-ink shadow-leaf max-sm:px-4">
+          <h2 id="first-h" className="text-heading">See what&apos;s due before you scan decades of books</h2>
+          <div className="read-prose mt-3 max-w-[60ch]">
+            <p>
+              Type the tail number, photograph the page with the last annual, and enter today&apos;s tach. Status shows what&apos;s
+              due from that one page, and every new page you confirm fills it in further. Scan the rest of the books when you
+              have time.
+            </p>
+          </div>
+        </section>
+
+        <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
+          <section aria-labelledby="pillars-h" className="rounded-leaf bg-leaf px-[30px] pt-[26px] pb-7 text-ink shadow-leaf max-sm:px-4">
+            <h2 id="pillars-h" className="mb-4 text-heading">What it holds to</h2>
+            {PILLARS.map(([t, b], i) => (
+              <ReadSection key={t} title={t} first={i === 0} level={3}><p>{b}</p></ReadSection>
+            ))}
+            <p className="mt-4 text-small text-ink-2">
+              The code is <a href="https://github.com/iiamit/MyTailLog">on GitHub</a>.
+            </p>
+          </section>
+          <section aria-labelledby="keeps-h" className="flex flex-col rounded-leaf bg-leaf-2 px-[30px] pt-[26px] pb-7 text-ink shadow-leaf max-sm:px-4">
+            <h2 id="keeps-h" className="text-heading">What it keeps track of</h2>
+            <dl className="mt-3 grid gap-3">
+              {KEEPS.map(([t, b]) => (
+                <div key={t}>
+                  <dt className="text-body font-bold">{t}</dt>
+                  <dd className="text-small text-ink-2">{b}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-4 text-small text-ink-2">
+              Document inbox, Engine history, ownership costs and more: <Link href="/help#owner-workspace">every screen is explained in Help</Link>.
+            </p>
+            <div className="mt-5"><StoreBadges /></div>
+          </section>
+        </div>
+
         <section aria-labelledby="how-h" className="rounded-leaf bg-leaf px-[30px] pt-[26px] pb-7 text-ink shadow-leaf max-sm:px-4">
           <h2 id="how-h" className="text-heading">From paper to an index you can check</h2>
-          <p className="mt-1 mb-4 max-w-[54ch] text-body text-ink-2">Most owners start with the newest airframe volume and the last annual. Status fills in from the first page.</p>
+          <p className="mt-1 mb-4 max-w-[54ch] text-body text-ink-2">Start with the newest airframe volume and the last annual. Status fills in from the first page.</p>
           {STEPS.map(([t, b], i) => (
             <ReadSection key={t} title={t} first={i === 0} level={3}><p>{b}</p></ReadSection>
           ))}
         </section>
-
-        <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1.62fr)_minmax(0,1fr)]">
-          <section aria-labelledby="keeps-h" className="rounded-leaf bg-leaf px-[30px] pt-[26px] pb-7 text-ink shadow-leaf max-sm:px-4">
-            <h2 id="keeps-h" className="mb-4 text-heading">What it keeps track of</h2>
-            <p className="mb-4 text-body text-ink-2">Document inbox, Engine history, Costs and annual packets are available in the new web design now and in the native 2.0 test builds. <Link href="/help#document-inbox">Read the feature guides</Link>. The redesigned public mobile release is coming soon.</p>
-            {KEEPS.map(([t, b], i) => (
-              <ReadSection key={t} title={t} first={i === 0} level={3}><p>{b}</p></ReadSection>
-            ))}
-          </section>
-          <section aria-labelledby="yours-h" className="flex flex-col rounded-leaf bg-leaf-2 px-[30px] pt-[26px] pb-7 text-ink shadow-leaf max-sm:px-4">
-            <h2 id="yours-h" className="text-heading">Yours to keep</h2>
-            <div className="read-prose mt-3">
-              <p><strong>The owner keeps the data.</strong>{" "}Export everything, scans included, whenever you like, and import it again. Nobody else handles your books.</p>
-              <p><strong>Free and open source.</strong>{" "}MIT licensed, no subscription. The code is <a href="https://github.com/iiamit/MyTailLog">on GitHub</a>.</p>
-              <p><strong>Works in the hangar.</strong>{" "}Records open offline on iPhone, iPad and Android, and pages scanned without signal sync later.</p>
-            </div>
-            <div className="mt-5"><StoreBadges /></div>
-          </section>
-        </div>
 
         <section aria-labelledby="start-h" className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-leaf bg-leaf px-[30px] py-6 text-ink shadow-leaf max-sm:px-4">
           <div className="max-w-[54ch]">
@@ -176,7 +207,7 @@ export default async function Home() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <Link href={start} className={buttonClass("primary", "l")}>{startLabel}</Link>
+            <a href={start} className={buttonClass("primary", "l")}>{startLabel}</a>
             <Link href="/compare" className={buttonClass("quiet", "l")}>How it compares</Link>
           </div>
         </section>

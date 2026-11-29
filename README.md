@@ -24,32 +24,22 @@ records in the same account. See [account and sign-in help](https://mytaillog.co
 > value it shows is derived from AI extraction or data you entered, and must be
 > confirmed against the physical logbook before you rely on it.
 
-## Coming soon: a new view of your aircraft’s records
+## The new design
 
-The new binder design brings **Status, Logbooks, Maintenance, Aircraft,
-Documents and Share** into one recognisable workspace. Go from an inspection
-that is due to the entry and scanned page behind it, review AI-read fields
-beside the scan, or follow years of maintenance on the logbook map. Add actions
-open the form for the task you chose, and Ask your logbook is part of the new
-web experience. **Try it on the web now:** on a computer, open an aircraft and
-choose **Try the new design** in the Account navigation.
+The binder design brings **Status, Logbooks, Maintenance, Aircraft, Documents
+and Share** into one workspace. Go from an inspection that is due to the entry
+and scanned page behind it, review AI-read fields beside the scan, or follow
+years of maintenance on the logbook map. On the web, open an aircraft on a
+computer and choose **Try the new design** in the Account navigation.
 
-The **redesigned native 2.0 apps are coming soon**. This is a sneak peek of
-builds currently in iOS TestFlight and Android Play internal testing. The iOS
-preview includes **iPhone Duo support**: a compact cover
-layout and an unfolded two-pane workspace, with logbook entries opening beside
-the map. It adapts to window size and orientation. Duo layout checks use Apple's
-simulator; physical-device validation is still needed. The public store links
-above currently provide the existing app release.
+The native iPhone, iPad and Android apps built on this design (2.0) are in
+TestFlight and Play internal testing. The public store links above provide the
+current release until 2.0 is published; [What's new](https://mytaillog.com/whats-new)
+records each release.
 
-Your account and aircraft carry across web and mobile. The native previews keep
-synced aircraft details and maintenance records on the phone and queue readings,
-oil, squawks and scans until reconnection. Managed offline scan downloads are
-not yet included in these previews. AI extraction and Ask need a connection.
-MyTailLog remains **free and MIT licensed**, with a daily allowance for
-shared-key AI reading.
-
-Read [What's new](https://mytaillog.com/whats-new).
+Your account and aircraft carry across web and mobile. AI extraction and Ask
+need a connection. MyTailLog is **free and MIT licensed**, with a daily
+allowance for shared-key AI reading.
 
 ## What it is
 
@@ -152,8 +142,7 @@ you confirm them.
   one meter inside the selected reporting period. The measured dates and hours
   are disclosed; full-period spending totals stay unchanged. No extrapolation,
   ADS-B estimates, or subtraction across meter replacements.
-- These workspaces are live in the new web design and included in the native
-  2.0 test builds. The redesigned public mobile rollout is still upcoming.
+- These workspaces are in the new web design.
   [User instructions](https://mytaillog.com/help#document-inbox) and
   [first-party API contract](docs/owner-records-api.md).
 

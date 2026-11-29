@@ -3,8 +3,9 @@ import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import type {
-  AdminActivationCohort, AdminGrowthFunnel, AdminOnboardingStageOutcome, AdminRoomFunnel, AdminSignupsByLanding, AdminSignupsBySource, AdminUserStat,
+  AdminActivationCohort, AdminGrowthFunnel, AdminHomeCta, AdminOnboardingStageOutcome, AdminRoomFunnel, AdminSignupsByLanding, AdminSignupsBySource, AdminUserStat,
 } from "@/lib/database.types";
+import { clicksPerView } from "@/lib/publicCount";
 import { endAnnouncement, publishAnnouncement, saveSharedAiProvider } from "./actions";
 import { ActivationFunnel, CapNotice } from "./Funnel";
 import { sharedDailyUsd } from "@/lib/extraction/aiBudget";
@@ -46,6 +47,9 @@ export default async function AdminPage() {
     svc.from("admin_room_funnel").select("*").maybeSingle(),
     svc.from("admin_onboarding_stage_outcomes").select("*").order("sent", { ascending: false }),
   ]);
+  // GRO-10: the last 14 days of home page views and create-account clicks (first-party daily totals, 0200).
+  const { data: ctaData } = await svc.from("admin_home_cta").select("*").order("day", { ascending: false }).limit(14);
+  const homeCta = (ctaData ?? []) as AdminHomeCta[];
   const { data: announcements } = await svc.from("announcement").select("id,title,body,published_at,expires_at").order("published_at", { ascending: false }).limit(10);
   const funnel = funnelData as AdminGrowthFunnel | null;
   const sharedAiProvider = aiSetting?.value ?? "anthropic";
@@ -137,6 +141,32 @@ export default async function AdminPage() {
         rooms={(roomData ?? null) as AdminRoomFunnel | null}
         stages={(stageData ?? []) as AdminOnboardingStageOutcome[]}
       />
+      {homeCta.length > 0 && (
+        <section className="panel mb-8 p-4">
+          <h2 className="font-semibold">Home page to create account</h2>
+          <p className="mb-3 text-xs text-faint">
+            Daily totals counted on our server: signed-out home page views and clicks on its create-account buttons.
+            No identifiers are stored; prefetches and known robots are left out.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-faint">
+                <tr>{["Day (UTC)", "Views", "Clicks", "Clicks per view"].map((h) => <th key={h} className="py-1 pr-4 font-medium">{h}</th>)}</tr>
+              </thead>
+              <tbody className="readout">
+                {homeCta.map((r) => (
+                  <tr key={r.day} className="border-t border-line">
+                    <td className="py-1.5 pr-4">{r.day}</td>
+                    <td className="pr-4">{r.home_views}</td>
+                    <td className="pr-4">{r.create_clicks}</td>
+                    <td className="pr-4">{clicksPerView(r.home_views, r.create_clicks)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {sources.length > 0 && (
         <section className="panel mb-8 p-4">

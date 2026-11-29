@@ -71,7 +71,7 @@ test("an AD model card names the model and its AD count, and the page's metadata
 
   const m = adModelMetadata({ makeSlug: "cessna", modelKey: "172N", name: "Cessna 172N", count: 41 });
   assert.equal(m.title, "Airworthiness directives for the Cessna 172N");
-  assert.deepEqual(m.alternates, { canonical: "/ads/cessna/172n" });
+  assert.deepEqual(m.alternates, { canonical: "/ads/cessna/172n", types: { "application/rss+xml": [{ url: "/ads/cessna/172n/rss.xml", title: "New ADs naming the Cessna 172N" }] } });
   const og = m.openGraph as { url: string; images: { url: string; alt: string }[] };
   assert.equal(og.url, "https://mytaillog.com/ads/cessna/172n");
   assert.deepEqual(og.images.map((i) => i.url), ["/ads/cessna/172n/og.png"]);

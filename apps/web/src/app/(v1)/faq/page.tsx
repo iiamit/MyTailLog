@@ -52,7 +52,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
     body: (
       <>
         <p>
-          Aircraft records, tail numbers, serial numbers, owner names, home base, are treated as
+          Aircraft records (tail numbers, serial numbers, owner names, home base) are treated as
           sensitive personal data. Every row belongs to the users who own or are shared on its
           aircraft, and that&apos;s enforced by <strong>Postgres row-level security</strong>, not by
           application code: access funnels through a single{" "}
@@ -109,25 +109,33 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
         <p>
           <strong>MyTailLog trains nothing.</strong>{" "}There is no training pipeline, no fine-tuning,
           no dataset job, and no code path that pools users&apos; records for any purpose. The
-          repository is public, that claim is checkable rather than promised.
+          repository is public, so that claim is checkable rather than promised.
         </p>
         <p>
           What does happen: to read a page, its image is sent to the configured <strong>AI provider API</strong>,
           and to answer a question, the relevant entry text is sent the same way. That is the only
-          place your records go. What the selected provider does with API traffic is governed by their terms, and
-          we&apos;d rather you{" "}
+          place your records go. What the selected provider does with API traffic is governed by its terms, and
+          we&apos;d rather you read them directly than take our paraphrase of someone else&apos;s policy:{" "}
           <a
             href="https://www.anthropic.com/legal/commercial-terms"
             target="_blank"
             rel="noreferrer"
           >
-            read those directly
+            Anthropic&apos;s commercial terms
           </a>{" "}
-          than take our paraphrase of someone else&apos;s policy.
+          and{" "}
+          <a
+            href="https://openai.com/policies/business-terms"
+            target="_blank"
+            rel="noreferrer"
+          >
+            OpenAI&apos;s business terms
+          </a>
+          .
         </p>
         <p>
           If you&apos;d rather that relationship be yours and not ours, add your own Anthropic or OpenAI API
-          key, then the calls are made under your account, subject to your agreement with them.
+          key. Then the calls are made under your account, subject to your agreement with that provider.
         </p>
       </>
     ),
@@ -158,7 +166,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
         <p>
           We don&apos;t publish an accuracy percentage, and we&apos;re not going to. A single number
           spanning crisp typed 2019 entries and a smudged 1963 fountain-pen scrawl would be
-          marketing, not information, your books are not the average of everyone&apos;s books.
+          marketing, not information. Your books are not the average of everyone&apos;s books.
         </p>
         <p>What we give you instead is the ability to see, per field, where it was unsure:</p>
         <ul>
@@ -187,7 +195,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
         </p>
         <p>
           If you want a human&apos;s guarantee on every single entry rather than a model&apos;s
-          flagged uncertainty, that&apos;s a real and reasonable preference, see{" "}
+          flagged uncertainty, that&apos;s a real and reasonable preference. See{" "}
           <Link
             href="/compare"
           >
@@ -206,13 +214,13 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
         <p>
           You fix it, and nothing downstream is stuck. Every extracted field is editable in the
           review screen with the original scan beside it; editing an entry marks it confirmed. You
-          can also <strong>re-extract</strong>{" "}a whole page if it was read badly, that replaces
-          that page&apos;s entries rather than duplicating them, and there&apos;s a{" "}
+          can also <strong>re-extract</strong>{" "}a whole page if it was read badly. That replaces
+          the page&apos;s entries rather than duplicating them, and there&apos;s a{" "}
           <strong>duplicate finder</strong>{" "}for when re-captures and re-extractions pile up.
         </p>
         <p>
-          Everything derived, the status grid, the maintenance forecast, the AD list, the equipment
-          list, the gap audit, is computed from your entries, so correcting an entry corrects the
+          Everything derived (the status grid, the maintenance forecast, the AD list, the equipment
+          list, the gap audit) is computed from your entries, so correcting an entry corrects the
           views that read it. Extraction can also ripple: reading a maintenance page will propose
           equipment installs/removals and advance maintenance last-done dates.{" "}
           <Link
@@ -224,7 +232,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
         </p>
         <p>
           None of it is authoritative. Nothing here is a substitute for reading the entry in the
-          book before you act on it, that&apos;s why the page image never leaves the screen.
+          book before you act on it. That&apos;s why the page image never leaves the screen.
         </p>
       </>
     ),
@@ -235,12 +243,12 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
     body: (
       <>
         <p>
-          Yes. Export your maintenance history as <strong>CSV</strong>{" "}and import it directly, you don&apos;t have to print it to PDF and run it through the page extractor.
+          Yes. Export your maintenance history as <strong>CSV</strong>{" "}and import it directly. You don&apos;t have to print it to PDF and run it through the page extractor.
         </p>
         <p>
           There is no importer per vendor, because <strong>the columns are mapped, not the
           rows</strong>. One AI pass reads your header row plus a few sample rows and proposes what
-          each column means, &ldquo;Tach Out&rdquo; → Tach, &ldquo;A&amp;P&rdquo; → Signature,
+          each column means: &ldquo;Tach Out&rdquo; → Tach, &ldquo;A&amp;P&rdquo; → Signature,
           &ldquo;Invoice #&rdquo; → don&apos;t import. You confirm or correct that{" "}
           <strong>once</strong>, and then every row is converted in plain code, so the same file
           always imports the same way and nothing is invented per row.
@@ -260,7 +268,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
         <p>
           Limits, stated plainly: CSV only (save your XLSX as CSV first), maintenance log entries
           only as the target, 5 MB / 5,000 rows per file. Importing into an aircraft that already
-          has entries can create duplicates, there&apos;s a screen for finding those.
+          has entries can create duplicates; there&apos;s a screen for finding those.
         </p>
       </>
     ),
@@ -273,7 +281,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
         <p>Yes, immediately, yourself, with no request form and no waiting on a job queue:</p>
         <ul>
           <li>
-            <strong>CSV</strong>{" "}per data set, log entries, AD/SB compliance, equipment, maintenance
+            <strong>CSV</strong>{" "}per data set: log entries, AD/SB compliance, equipment, maintenance
             items.
           </li>
           <li>
@@ -288,7 +296,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
           </li>
         </ul>
         <p>
-          You don&apos;t have to remember to do it, either, MyTailLog can push that same ZIP to{" "}
+          You don&apos;t have to remember to do it, either. MyTailLog can push that same ZIP to{" "}
           <A href="#cloud-backup">cloud storage you own</A>{" "}on a schedule. It&apos;s also the clean
           way to hand an aircraft&apos;s full history to a buyer.
         </p>
@@ -344,7 +352,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
           its size; after two consecutive failures you get an email. A backup that quietly stopped
           working months ago is worse than no backup, because you believed you had one. Very large
           aircraft (currently over 400 MB of scans) are reported as skipped rather than failing
-          silently, take a manual ZIP for those.
+          silently. Take a manual ZIP for those.
         </p>
         <p>
           This is a copy of the index, not a substitute for the paper. See{" "}
@@ -360,7 +368,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
       <>
         <p>
           Worth asking, and here&apos;s the straight answer: MyTailLog is maintained by{" "}
-          <strong>one person</strong>, there is no company, no revenue, and no SLA. Nothing about
+          <strong>one person</strong>. There is no company, no revenue, and no SLA. Nothing about
           this is a promise of perpetual uptime, and{" "}
           <a
             href="https://github.com/iiamit/MyTailLog/blob/main/SECURITY.md"
@@ -399,14 +407,14 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
         <p>
           Yes. MIT-licensed, and the deployment path is documented rather than theoretical. You
           need a <strong>Supabase project</strong>{" "}(Postgres + Auth), an{" "}
-          <strong>Anthropic or OpenAI API key</strong>, and somewhere to run a Next.js server, the README
+          <strong>Anthropic or OpenAI API key</strong>, and somewhere to run a Next.js server. The README
           walks through Firebase App Hosting on Cloud Run, which is what mytaillog.com runs on. A
           Google Cloud Storage bucket holds the scans; Resend plus a scheduled daily POST enable the
           reminder emails, and both are optional.
         </p>
         <p>
           The friction you should know about up front: SQL migrations are applied{" "}
-          <strong>by hand, in order</strong>, through the Supabase SQL editor, the repo isn&apos;t
+          <strong>by hand, in order</strong>, through the Supabase SQL editor; the repo isn&apos;t
           CLI-linked. And the security policy explicitly puts{" "}
           <strong>self-hosted deployments out of its scope</strong>: your environment, your keys,
           your Supabase project to secure.
@@ -433,7 +441,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
             The ciphertext lives in a Postgres schema that is <strong>not exposed over the REST
             API</strong>{" "}and is reachable only through{" "}
             <code>SECURITY DEFINER</code>{" "}functions granted to the
-            server role, it isn&apos;t in browser reach even in encrypted form.
+            server role. It isn&apos;t in browser reach even in encrypted form.
           </li>
           <li>
             It is <strong>decrypted server-side only</strong>{" "}and never sent back to the browser.
@@ -443,14 +451,29 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
         </ul>
         <p>
           Why encryption on top of RLS: row-level security already stops other users from reading
-          the row. The encryption is aimed at a different failure, a leaked database backup or read
+          the row. The encryption is aimed at a different failure: a leaked database backup or read
           replica, where RLS isn&apos;t in the picture. What it does <em>not</em>{" "}defend against is
           someone who has both the running server and its encryption key; no at-rest scheme does.
         </p>
         <p>
-          It must be a console API key (starting <code>sk-ant-</code>)
-          with pay-as-you-go credit. A Claude.ai Pro or Max subscription is a different product and
-          has no API access, it won&apos;t work here.
+          Either provider works. Choose Anthropic or OpenAI when you add the key, and it is used for every AI call
+          you make, page reading and Ask alike.
+        </p>
+        <ul>
+          <li>
+            <strong>Anthropic:</strong>{" "}an API key from the Anthropic Console (it starts with{" "}
+            <code>sk-ant-</code>) with pay-as-you-go credit. A Claude.ai Pro or Max subscription is a
+            different product with no API access, so it won&apos;t work here.
+          </li>
+          <li>
+            <strong>OpenAI:</strong>{" "}an API key from the OpenAI platform (it starts with{" "}
+            <code>sk-</code>) on an account with API billing set up. A ChatGPT Plus or Pro subscription
+            is likewise separate from API access and won&apos;t work here.
+          </li>
+        </ul>
+        <p>
+          Either way, usage bills to your provider account at its list prices. If the provider rejects the key (invalid
+          or out of credit), the request fails with a message; it is never quietly charged to the shared key.
         </p>
       </>
     ),
@@ -470,10 +493,10 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
         </p>
         <p>
           The product is sized for a <strong>piston GA owner</strong>{" "}and the people they share the
-          plane with. The recurring items seeded for you are the Part 91 set, annual (91.409),
-          transponder (91.413), pitot-static/altimeter (91.411), ELT (91.207), VOR check (91.171),
-          100-hour, plus advisory items (oil change, engine TBO, prop overhaul) that are marked
-          non-regulatory so they&apos;re never mistaken for legal requirements. Intervals are
+          plane with. The recurring items seeded for you are the Part 91 set (annual 91.409,
+          transponder 91.413, pitot-static/altimeter 91.411, ELT 91.207, VOR check 91.171,
+          100-hour) plus advisory items (oil change, engine TBO, prop overhaul) that are marked
+          non-regulatory so they&apos;re never mistaken for regulatory requirements. Intervals are
           defaults you can change.
         </p>
         <p>
@@ -504,7 +527,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
         <p>
           Two roles, not five. Sharing, ownership transfer, and deletion are owner-only. Squawks are
           the deliberate exception: <strong>anyone with access can report</strong>{" "}an in-flight
-          discrepancy, and editors resolve them, a renter or a partner shouldn&apos;t need edit
+          discrepancy, and editors resolve them. A renter or a partner shouldn&apos;t need edit
           rights to tell you the nav light is out.
         </p>
         <p>
@@ -520,7 +543,7 @@ const SECTIONS: { id: string; title: string; body: React.ReactNode }[] = [
     body: <>
       <p>Yes. In the new web design, Document inbox retains uploaded originals and lets you review logbook, invoice and oil-report suggestions before approval. Annual packets combine a current summary with the scans and Documents you choose. Engine history brings compression readings and oil records together by documented engine service period.</p>
       <p>Costs is private to the aircraft owner: sharing maintenance access does not share the ledger or inbox invoices. Actual spending and reserves stay separate, with no currency conversion. Hourly estimates show the dates covered by verified meter readings; they do not invent hours for missing dates. Expense tracking does not include invoicing renters or taking payments.</p>
-      <p>These features are also in native 2.0 test builds; the redesigned public mobile rollout is coming soon. <Link href="/help#document-inbox">Read the feature guides</Link>{" "}or start with the <Link href="/help#expense-csv">expense CSV guide and template</Link>.</p>
+      <p><Link href="/help#document-inbox">Read the feature guides</Link>{" "}or start with the <Link href="/help#expense-csv">expense CSV guide and template</Link>. <Link href="/whats-new">What&apos;s new</Link>{" "}notes which apps have each feature.</p>
     </>,
   },
 ];
@@ -589,11 +612,15 @@ export default function FaqPage() {
               },
               {
                 q: "Is my data used to train AI models?",
-                a: "MyTailLog trains nothing, there is no training pipeline in the (public, MIT-licensed) codebase. Page images and entry text are sent to the configured AI provider to be read; that traffic is governed by that provider's terms.",
+                a: "MyTailLog trains nothing. There is no training pipeline in the public, MIT-licensed codebase. Page images and entry text are sent to the configured AI provider (Anthropic or OpenAI) to be read; that traffic is governed by that provider's terms.",
+              },
+              {
+                q: "Can I use my own AI API key?",
+                a: "Yes, from Anthropic or OpenAI. Add it in Account settings and choose the provider. An Anthropic key comes from the Anthropic Console and starts with sk-ant-; an OpenAI key comes from the OpenAI platform and starts with sk-. Both need API billing; a Claude.ai or ChatGPT subscription won't work. The key is stored encrypted, decrypted only on the server, and usage bills to your provider account.",
               },
               {
                 q: "Can I import a CSV from another maintenance platform?",
-                a: "Yes. Export as CSV and import it directly. Rather than an importer per vendor, one AI pass maps your COLUMNS to fields, you confirm that mapping once and every row is then converted deterministically in code. Dates are never guessed: the whole date column is scanned and you're only asked which way round they read when every row is genuinely ambiguous. Imported entries land unconfirmed until you review them.",
+                a: "Yes. Export as CSV and import it directly. Rather than an importer per vendor, one AI pass maps your columns to fields. You confirm that mapping once, and every row is then converted deterministically in code. Dates are never guessed: the whole date column is scanned and you're only asked which way round they read when every row is genuinely ambiguous. Imported entries land unconfirmed until you review them.",
               },
               {
                 q: "Can I get my data out of MyTailLog?",
