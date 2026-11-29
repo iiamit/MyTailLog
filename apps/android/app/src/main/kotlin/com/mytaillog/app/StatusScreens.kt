@@ -408,10 +408,16 @@ fun DueRow(item: DueItem, today: String, onClick: () -> Unit, showLimitIcon: Boo
     val c = MyTailLogTheme.colors
     val spoken = spokenRow(item, today)
     // 05 §19: from 150% font scale the value and status move under the title (AdaptiveRow), start-aligned.
+    // TalkBack reads the one sentence on the row; the parts below say nothing of their own (cleared), and carry test
+    // tags only so the 200% layout can be checked (NAT-15).
     AdaptiveRow(
         leading = {
-            Text(item.label, color = c.ink, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(700)))
-            DueMeta(item, today, showLimitIcon)
+            Column(Modifier.testTag(DUE_ROW_LABEL)) {
+                Column(Modifier.clearAndSetSemantics {}) {
+                    Text(item.label, color = c.ink, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(700)))
+                    DueMeta(item, today, showLimitIcon)
+                }
+            }
         },
         modifier = Modifier
             .fillMaxWidth()
@@ -419,7 +425,7 @@ fun DueRow(item: DueItem, today: String, onClick: () -> Unit, showLimitIcon: Boo
             .background(if (selected) c.leaf2 else Color.Transparent)
             .focusRing()
             .clickable(onClick = onClick)
-            .clearAndSetSemantics {
+            .semantics(mergeDescendants = true) {
                 contentDescription = spoken
                 role = Role.Button
                 this.selected = selected
@@ -435,11 +441,17 @@ fun DueRow(item: DueItem, today: String, onClick: () -> Unit, showLimitIcon: Boo
                 StatusMark(markKind(item.status), statusWord(item.status), compact = true)
             }
         }
-        if (stacked) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) { parts() }
-        else Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) { parts() }
+        Box(Modifier.testTag(DUE_ROW_STATUS)) {
+            if (stacked) Row(Modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) { parts() }
+            else Column(Modifier.clearAndSetSemantics {}, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) { parts() }
+        }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.rule))
 }
+
+/** Test tags on a DueRow's two columns (NAT-15 layout checks); they carry no words for TalkBack. */
+internal const val DUE_ROW_LABEL = "dueRowLabel"
+internal const val DUE_ROW_STATUS = "dueRowStatus"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

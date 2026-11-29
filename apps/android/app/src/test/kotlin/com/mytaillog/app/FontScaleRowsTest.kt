@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
@@ -114,5 +115,41 @@ class FontScaleRowsTest {
         val title = compose.onNodeWithText("Nav light out", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val side = bounds("side")
         assertTrue("the status moved under the title at 100%", side.left >= title.right - 0.5.dp && side.top < title.bottom)
+    }
+
+    private val snap = sampleSnapshot().body
+    private val slipped = snap.items.first { overdueText(it) != null }
+    private val dueSoon = snap.items.first { it.status == "due_soon" }
+
+    /** The real Status DueRow, for an overdue slip ([row] 0) and a due-soon item ([row] 1). */
+    private fun dueRows(fontScale: Float) = at(fontScale) {
+        Column {
+            DueRow(slipped, snap.today, onClick = {})
+            DueRow(dueSoon, snap.today, onClick = {})
+        }
+    }
+
+    private fun dueBounds(tag: String, row: Int): DpRect =
+        compose.onAllNodesWithTag(tag, useUnmergedTree = true)[row].getUnclippedBoundsInRoot()
+
+    @Test
+    fun theStatusDueRowPutsItsStatusUnderTheLabelAt200Percent() {
+        dueRows(2f)
+        for (row in 0..1) {
+            val label = dueBounds(DUE_ROW_LABEL, row)
+            val status = dueBounds(DUE_ROW_STATUS, row)
+            assertTrue("row $row: the status is beside the label at 200%", status.top >= label.bottom - 0.5.dp)
+            assertTrue("row $row: the status isn't start-aligned at 200%", status.left <= label.left + 0.5.dp)
+        }
+    }
+
+    @Test
+    fun theStatusDueRowKeepsItsStatusOnTheRightAt100Percent() {
+        dueRows(1f)
+        for (row in 0..1) {
+            val label = dueBounds(DUE_ROW_LABEL, row)
+            val status = dueBounds(DUE_ROW_STATUS, row)
+            assertTrue("row $row: the status moved under the label at 100%", status.left >= label.right - 0.5.dp && status.top < label.bottom)
+        }
     }
 }
