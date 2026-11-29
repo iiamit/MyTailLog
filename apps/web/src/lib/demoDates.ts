@@ -30,3 +30,15 @@ export function demoKey(key: string, today: string): string {
   const m = /^(airframe|engine|prop|avionics):(\d{4}-\d{2}-\d{2})$/.exec(key);
   return m ? `${m[1]}:${demoDay(m[2], today)}` : key;
 }
+
+/**
+ * The airframe annual seed-demo.sql writes at tach 4168.3, dated 2025-07-20 in the story. seed-demo-pages reads its
+ * stored date back so both scripts use the shift the SQL actually applied, even if they run on different days.
+ */
+export const DEMO_REFERENCE = { date: "2025-07-20", tach: 4168.3, description: "Annual inspection." } as const;
+
+/** The `today` the SQL seed ran with, from the reference entry's stored date (the inverse of demoDay). */
+export function seededToday(storedReferenceDate: string): string {
+  const shift = Math.max(0, Math.round(dayNum(storedReferenceDate) - dayNum(DEMO_REFERENCE.date)));
+  return new Date((dayNum(DEMO_ANCHOR) + shift) * DAY).toISOString().slice(0, 10);
+}

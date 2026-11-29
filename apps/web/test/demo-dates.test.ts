@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEMO_ANCHOR, DEMO_PIVOT, demoDay, demoKey, demoShiftDays, demoTimestamp } from "../src/lib/demoDates";
+import { DEMO_ANCHOR, DEMO_PIVOT, DEMO_REFERENCE, demoDay, demoKey, demoShiftDays, demoTimestamp, seededToday } from "../src/lib/demoDates";
 
 // M7: the demo aircraft's story is seeded relative to today, the same way in SQL and in the pages script.
 
@@ -29,4 +29,16 @@ test("seed-demo.sql uses the same anchor and pivot and shifts every recent date"
   const pages = readFileSync(new URL("../scripts/seed-demo-pages.ts", import.meta.url), "utf8");
   assert.match(pages, /demoDay\(d, today\)/);
   assert.match(pages, /demoKey\(c\[1\], today\)/);
+});
+
+test("the pages script uses the shift the SQL applied, read back from the reference entry", () => {
+  for (const today of ["2026-11-18", "2026-12-31", "2027-03-01", "2029-06-15"]) {
+    assert.equal(seededToday(demoDay(DEMO_REFERENCE.date, today)), today, `round trip for ${today}`);
+  }
+  assert.equal(seededToday("2025-01-01"), DEMO_ANCHOR, "never before the anchor");
+  const sql = readFileSync(new URL("../scripts/seed-demo.sql", import.meta.url), "utf8");
+  assert.ok(sql.includes(`pg_temp.demo_day('${DEMO_REFERENCE.date}'), ${DEMO_REFERENCE.tach}, '${DEMO_REFERENCE.description}'`), "the reference row is in the SQL seed");
+  const pages = readFileSync(new URL("../scripts/seed-demo-pages.ts", import.meta.url), "utf8");
+  assert.match(pages, /shiftStory\(todayArg \?\? seededToday\(/);
+  assert.doesNotMatch(pages, /const today = new Date\(\)/, "not this machine's clock");
 });
