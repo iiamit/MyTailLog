@@ -186,7 +186,9 @@ fun SearchAskScreen(vm: SearchAskViewModel, tail: String?, online: Boolean, onOp
     val ui by vm.ui.collectAsStateWithLifecycle()
     val c = MyTailLogTheme.colors
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { vm.opened(online); runCatching { focus.requestFocus() } }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Again when signal comes back, so the allowance line and Ask work without reopening.
+    LaunchedEffect(online) { vm.opened(online) }
     BackHandler(onBack = onClose)
     val question = AskApi.looksLikeQuestion(ui.query)
     Column(Modifier.fillMaxSize().background(c.leaf).windowInsetsPadding(WindowInsets.safeDrawing).imePadding().testTag("search-ask")) {

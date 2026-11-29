@@ -104,6 +104,18 @@ class SearchAskScreenTest {
     }
 
     @Test
+    fun whenSignalComesBackTheAllowanceShowsWithoutReopening() {
+        val vm = model()
+        val online = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent { MyTailLogTheme(dark = false) { SearchAskScreen(vm, "N734DM", online = online.value, onOpen = {}, onClose = {}) } }
+        compose.onNodeWithTag("ask-allowance").assertTextContains("Asking needs signal. Search still works on this phone.")
+        assertEquals(null, vm.ui.value.allowance)
+        online.value = true
+        compose.waitUntil(3_000) { vm.ui.value.allowance != null }
+        compose.onNodeWithTag("ask-allowance").assertTextContains("12 of 30 questions left today.")
+    }
+
+    @Test
     fun ctrlKOpensSearch() {
         assertEquals(KeyCommand.Search, keyCommand(KeyEvent.KEYCODE_K, ctrl = true, shift = false))
         assertEquals(null, keyCommand(KeyEvent.KEYCODE_K, ctrl = false, shift = false)) // typing k is just k

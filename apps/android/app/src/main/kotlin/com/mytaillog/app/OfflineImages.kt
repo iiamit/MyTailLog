@@ -17,6 +17,7 @@ import androidx.work.workDataOf
 import com.mytaillog.core.db.CacheSettings
 import com.mytaillog.core.db.CachedImage
 import com.mytaillog.core.db.MirrorPage
+import com.mytaillog.core.db.MirrorStore
 import com.mytaillog.core.db.PageCacheIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -113,17 +114,21 @@ class PageImageCache(
         return runCatching { f.readBytes() }.getOrNull()
     }
 
-    /** Keep fetched bytes (written whole, then renamed, so a kill never leaves half an image), then trim. */
-    fun store(pageId: String, thumb: Boolean, version: String?, bytes: ByteArray) {
+    /**
+     * Keep fetched bytes (written whole, then renamed, so a kill never leaves half an image), then trim. Each write has
+     * its own temp file, so the screen and the worker fetching the same page at once never write into each other. A
+     * batch passes [trimNow] false and trims once at the end.
+     */
+    fun store(pageId: String, thumb: Boolean, version: String?, bytes: ByteArray, trimNow: Boolean = true) {
         val image = CachedImage(pageId, thumb, PageCacheIndex.versionTag(version), bytes.size.toLong(), now())
         val target = file(image)
-        val tmp = File(target.path + PART)
+        val tmp = File(target.path + "." + java.util.UUID.randomUUID() + PART)
         tmp.writeBytes(bytes)
-        if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
+        if (!tmp.renameTo(target)) { target.delete(); if (!tmp.renameTo(target)) tmp.delete() }
         target.setLastModified(image.lastUsed)
         val replaced = synchronized(lock) { index.put(image) }
         replaced?.let { File(dir(thumb), it).delete() }
-        if (!thumb) trim()
+        if (!thumb && trimNow) trim()
     }
 
     /** Over the ceiling: least recently viewed unpinned page images go. Returns the page ids removed. */
@@ -171,9 +176,13 @@ fun offlineCopyPlan(
 fun pinnedPages(pages: List<MirrorPage>, cited: Set<String>, settings: CacheSettings): Set<String> =
     cited + pages.filter { settings.fullOfflineCopy(it.aircraftId) }.map { it.id }
 
+/** The page cache's pinned set read from the mirror (what MyTailLogApp.pageCache wires in); empty if it can't be read. */
+fun mirrorPinned(mirror: MirrorStore, settings: CacheSettings): Set<String> =
+    runCatching { pinnedPages(mirror.mirrorPages(), mirror.citedPageIds(), settings) }.getOrDefault(emptySet())
+
 /**
  * Fetches [plan] into [cache], one image at a time; a failed image is skipped (the next run tries again).
- * Returns how many were saved. [progress] gets (done, total) after each.
+ * Returns how many were saved. [progress] gets (done, total) after each. It does not trim: the caller trims once.
  */
 suspend fun runOfflineCopy(
     plan: List<Pair<MirrorPage, Boolean>>,
@@ -184,7 +193,7 @@ suspend fun runOfflineCopy(
     var saved = 0
     plan.forEachIndexed { i, (page, thumb) ->
         try {
-            cache.store(page.id, thumb, page.version, fetch(page.id, thumb))
+            cache.store(page.id, thumb, page.version, fetch(page.id, thumb), trimNow = false)
             saved++
         } catch (e: CancellationException) {
             throw e
@@ -195,6 +204,13 @@ suspend fun runOfflineCopy(
     }
     return saved
 }
+
+/**
+ * Whether the full copy's progress notice is worth updating: every 10 images or once a second, and at the end, not
+ * after every image.
+ */
+fun progressDue(done: Int, total: Int, shownDone: Int, shownAtMs: Long, nowMs: Long): Boolean =
+    shownAtMs == 0L || done >= total || done - shownDone >= 10 || nowMs - shownAtMs >= 1_000
 
 /**
  * Thumbnail backfill after each pull, cited pages, and "Keep a full offline copy" (05 §7.3, §9): one job. The
@@ -212,8 +228,14 @@ class OfflineCopyWorker(context: Context, params: WorkerParameters) : CoroutineW
         val cited = withContext(Dispatchers.IO) { store.mirror.citedPageIds() }
         val plan = offlineCopyPlan(pages, cache, cited, app.cacheSettings, full)
         if (plan.isEmpty()) return Result.success()
+        var shownDone = 0
+        var shownAt = 0L
         runOfflineCopy(plan, cache, app.booksApi::pageImage) { done, total ->
-            if (full) runCatching { setForeground(info(done, total)) }
+            val at = System.currentTimeMillis()
+            if (full && progressDue(done, total, shownDone, shownAt, at)) {
+                shownDone = done; shownAt = at
+                runCatching { setForeground(info(done, total)) }
+            }
         }
         cache.trim()
         return Result.success()

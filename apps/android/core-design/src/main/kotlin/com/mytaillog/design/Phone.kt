@@ -113,9 +113,6 @@ fun PhoneHeader(
             }
         }
         val search = LocalSearchAction.current?.takeIf { back == null }
-        if (search != null && syncLine == null) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { SearchSquare(search, s.onBoard) }
-        }
         if (syncLine != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier
@@ -138,7 +135,18 @@ fun PhoneHeader(
                 SearchSquare(search, s.onBoard)
             }
         }
-        Text(title, color = s.onBoard, style = if (compact) titleStyle.copy(fontSize = 24.sp, lineHeight = 30.sp) else titleStyle, modifier = Modifier.semantics { heading() })
+        val titleText: @Composable (Modifier) -> Unit = { m ->
+            Text(title, color = s.onBoard, style = if (compact) titleStyle.copy(fontSize = 24.sp, lineHeight = 30.sp) else titleStyle, modifier = m.semantics { heading() })
+        }
+        if (search != null && syncLine == null) {
+            // No tail line to sit beside: the square goes inline with the title, not in a row of its own (iOS does the same).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                titleText(Modifier.weight(1f))
+                SearchSquare(search, s.onBoard)
+            }
+        } else {
+            titleText(Modifier)
+        }
     }
 }
 

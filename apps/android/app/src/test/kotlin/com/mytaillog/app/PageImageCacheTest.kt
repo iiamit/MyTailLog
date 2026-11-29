@@ -1,9 +1,16 @@
 package com.mytaillog.app
 
 import androidx.work.NetworkType
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.mytaillog.core.db.CacheSettings
 import com.mytaillog.core.db.MirrorPage
+import com.mytaillog.core.db.MirrorStore
+import com.mytaillog.core.db.mirror.MirrorDatabase
+import com.mytaillog.core.domain.PullPage
+import com.mytaillog.core.domain.SyncChange
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,5 +133,57 @@ class PageImageCacheTest {
         val thumbs = OfflineCopyWorker.constraints(full = false)
         assertEquals(NetworkType.CONNECTED, thumbs.requiredNetworkType)
         assertFalse(thumbs.requiresCharging())
+    }
+
+    private fun row(vararg kv: Pair<String, Any>) = JsonObject(kv.associate { (k, v) -> k to if (v is Number) JsonPrimitive(v) else JsonPrimitive(v.toString()) })
+
+    @Test
+    fun aPageCitedInTheMirrorOpensOfflineAfterARestart() = runTest {
+        // The app's own wiring: the mirror on disk says which page is cited (the annual's last completion), and
+        // mirrorPinned feeds that to the cache, as MyTailLogApp.pageCache does. No hand-supplied pinned set.
+        val dbFile = File(tmp.newFolder("mirror"), "mirror.db")
+        val url = "jdbc:sqlite:${dbFile.path}"
+        val settings = Settings(1_000)
+        val mirror = MirrorStore(JdbcSqliteDriver(url).also { MirrorDatabase.Schema.create(it) })
+        var seq = 0L
+        fun up(table: String, r: JsonObject) = SyncChange(table, (r["id"] as JsonPrimitive).content, SyncChange.Op.Upsert, ++seq, r)
+        mirror.apply(PullPage(changes = listOf(
+            up("page", row("id" to "p-annual", "aircraft_id" to "a1", "logbook_id" to "lb", "page_sequence" to 1, "updated_at" to "2026-11-01T10:00:00Z")),
+            up("log_entry", row("id" to "e1", "aircraft_id" to "a1", "logbook_id" to "lb", "page_id" to "p-annual", "entry_date" to "2025-06-01")),
+            up("item_completion", row("id" to "c1", "aircraft_id" to "a1", "maintenance_item_id" to "annual", "log_entry_id" to "e1", "done_date" to "2025-06-01")),
+        ) + (1..5).map { up("page", row("id" to "seen$it", "aircraft_id" to "a1", "logbook_id" to "lb", "page_sequence" to 1 + it)) }, nextCursor = seq, hasMore = false))
+        val root = tmp.newFolder("cache")
+        val first = PageImageCache(root, settings, pinned = { mirrorPinned(mirror, settings) }, now = { clock })
+        first.image("p-annual", false, "2026-11-01T10:00:00Z") { bytes(400, 1) }
+        for (i in 1..5) { clock += 1_000; first.image("seen$i", false, null) { bytes(400, 2) } }
+        assertFalse("unpinned pages over the ceiling went", first.has("seen1", false, null))
+
+        // Killed and reopened with no signal: a new mirror connection on the same file and a new cache.
+        val reopenedMirror = MirrorStore(JdbcSqliteDriver(url))
+        assertEquals(setOf("p-annual"), reopenedMirror.citedPageIds())
+        val reopened = PageImageCache(root, settings, pinned = { mirrorPinned(reopenedMirror, settings) }, now = { clock })
+        clock += 1_000
+        reopened.image("seen9", false, null) { bytes(900, 3) } // more viewing after the restart, still no eviction of the cited page
+        assertArrayEquals(bytes(400, 1), reopened.image("p-annual", false, "2026-11-01T10:00:00Z", airplaneMode))
+    }
+
+    @Test
+    fun theFullCopyNoticeIsUpdatedEveryTenImagesOrOnceASecond() {
+        assertTrue("the first one shows", progressDue(1, 400, 0, 0L, 5_000))
+        assertFalse(progressDue(2, 400, 1, 5_000, 5_100))
+        assertTrue(progressDue(11, 400, 1, 5_000, 5_200))
+        assertTrue(progressDue(3, 400, 1, 5_000, 6_000))
+        assertTrue("the last one shows", progressDue(400, 400, 399, 5_000, 5_001))
+    }
+
+    @Test
+    fun twoWritesOfTheSamePageAtOnceUseTheirOwnTempFiles() {
+        val root = tmp.newFolder("cache")
+        val c = cache(root)
+        val threads = (1..4).map { n -> Thread { c.store("same", false, "1", bytes(50, n)) } }
+        threads.forEach(Thread::start); threads.forEach(Thread::join)
+        assertTrue(c.has("same", false, "1"))
+        assertEquals(listOf("same@1.jpg"), File(root, "pages").list()!!.toList())
+        assertEquals(50L, File(root, "pages/same@1.jpg").length())
     }
 }

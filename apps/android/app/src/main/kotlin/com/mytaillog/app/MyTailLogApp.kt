@@ -88,9 +88,7 @@ class MyTailLogApp : Application() {
     fun pageCache(store: OfflineStore): PageImageCache {
         val root = File(store.dir, "cache")
         cache?.takeIf { it.root == root }?.let { return it }
-        return PageImageCache(root, cacheSettings, pinned = {
-            runCatching { pinnedPages(store.mirror.mirrorPages(), store.mirror.citedPageIds(), cacheSettings) }.getOrDefault(emptySet())
-        }).also { cache = it }
+        return PageImageCache(root, cacheSettings, pinned = { mirrorPinned(store.mirror, cacheSettings) }).also { cache = it }
     }
 
     suspend fun currentOffline(): OfflineStore? = account.session.first()?.user?.id?.let { offline(it) }
