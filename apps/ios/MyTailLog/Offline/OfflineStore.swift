@@ -168,6 +168,60 @@ final class OfflineStore {
 
     func dismissAccessNotice() { lostAccess = [] }
 
+    // MARK: Search and page images (06 M-ASK-01, 05 §7.3)
+
+    /// The aircraft's records matching `text`, from the mirror's index: works with no signal.
+    func search(aircraftId: String, text: String) -> [SearchHitRow] {
+        guard !closed else { return [] }
+        return decode(core.searchJson(aircraftId: aircraftId, text: text, limit: 60)) ?? []
+    }
+
+    /// A server row applied outside a pull (a push reply, a UI-test fixture); `json` is the row object as text.
+    func applyServerRow(_ table: String, json: String) {
+        guard !closed else { return }
+        core.upsertRowJson(table: table, row: json)
+        revision += 1
+    }
+
+    /// Whether the search text reads as a question, so the Ask row leads (the core's rule, shared with Android).
+    func looksLikeQuestion(_ text: String) -> Bool { !closed && core.looksLikeQuestion(text: text) }
+
+    /// Pages cited by what is due: the page cache never evicts them.
+    func citedPages() -> Set<String> { closed ? [] : Set(core.citedPageIds()) }
+
+    /// Page thumbnails and images on this phone, under `Cache/` (05 §7.1).
+    @ObservationIgnored private(set) lazy var pageImages = PageImageCache(
+        root: dir.appending(path: "Cache", directoryHint: .isDirectory),
+        pinned: { [weak self] in self?.citedPages() ?? [] })
+
+    @ObservationIgnored private var backfilling = false
+
+    /// After a pull (05 §7.3): every missing thumbnail, then the image of every cited page, one at a time.
+    /// shortcut: the full offline copy (Settings "Keep a full offline copy", background URLSession) is not built on
+    /// iOS yet; pages other than cited ones are kept on first view.
+    func backfillImages() async {
+        guard !closed, !isOffline, !backfilling else { return }
+        backfilling = true
+        defer { backfilling = false }
+        let pages: [MirrorPageRow] = decode(core.mirrorPagesJson(aircraftId: nil)) ?? []
+        for item in backfillPlan(pages: pages, cited: citedPages(), cache: pageImages) {
+            guard !closed, !isOffline, !Task.isCancelled else { return }
+            guard let data = try? await fetchPageImage(item.page.id, thumb: item.thumb, version: item.page.version) else { continue }
+            guard !closed else { return }
+            pageImages.store(item.page.id, thumb: item.thumb, version: item.page.version, data: data)
+        }
+    }
+
+    private func fetchPageImage(_ pageId: String, thumb: Bool, version: String?) async throws -> Data {
+        var url = apiURL.appending(path: "api/page/\(pageId)/image")
+        url.append(queryItems: (thumb ? [URLQueryItem(name: "thumb", value: "1")] : []) + (version.map { [URLQueryItem(name: "v", value: $0)] } ?? []))
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else { throw URLError(.badServerResponse) }
+        return data
+    }
+
     private func noteLostAccess(_ report: PushReport) {
         let tails = report.lostAccess.filter { !lostAccess.contains($0) }
         if !tails.isEmpty { lostAccess += tails }
@@ -394,6 +448,8 @@ final class OfflineStore {
                 accessChanged = accessChanged || !report.lostAccess.isEmpty || report.gainedAccess > 0
             }
             settleFiles()
+            // Thumbnails and cited pages for offline, after each pull (05 §7.3); not awaited, so the sync line moves on.
+            Task { [weak self] in await self?.backfillImages() }
             failed = false
             if !report.offline {
                 lastSyncAt = Date()

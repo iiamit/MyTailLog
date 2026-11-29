@@ -41,6 +41,7 @@ struct PhoneHeader: View {
     @Environment(\.section) private var section
     @Environment(\.aircraftLine) private var line
     @Environment(\.dismiss) private var dismiss
+    @Environment(TabModel.self) private var tabs: TabModel?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.s1) {
@@ -57,24 +58,28 @@ struct PhoneHeader: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back to \(back)")
             } else {
-                AccountButton(switchesAircraft: true) {
-                    HStack(spacing: Tokens.Space.s1) {
-                        Text(line.tailText).dFont(.small).fontWeight(.semibold).lineLimit(1).layoutPriority(1)
-                        Icon("chevron-down", size: 16)
-                        Text("·").dFont(.small)
-                        if line.syncing { ProgressView().controlSize(.mini).tint(section.onBoard2) }
-                        if line.offline && !line.alarm && line.waiting == 0 { Icon("wifi-off", size: 14) }
-                        if line.waiting > 0 && !line.alarm { Icon("cloud-upload", size: 14) }
-                        Text(line.syncText).dFont(.small).lineLimit(1)
-                            .foregroundStyle(line.alarm ? Tokens.Colors.onAlarm : section.onBoard2)
-                            .padding(.horizontal, line.alarm ? 4 : 0)
-                            .background(line.alarm ? Tokens.Colors.alarm : .clear, in: RoundedRectangle(cornerRadius: 3))
+                HStack(spacing: Tokens.Space.s2) {
+                    AccountButton(switchesAircraft: true) {
+                        HStack(spacing: Tokens.Space.s1) {
+                            Text(line.tailText).dFont(.small).fontWeight(.semibold).lineLimit(1).layoutPriority(1)
+                            Icon("chevron-down", size: 16)
+                            Text("·").dFont(.small)
+                            if line.syncing { ProgressView().controlSize(.mini).tint(section.onBoard2) }
+                            if line.offline && !line.alarm && line.waiting == 0 { Icon("wifi-off", size: 14) }
+                            if line.waiting > 0 && !line.alarm { Icon("cloud-upload", size: 14) }
+                            Text(line.syncText).dFont(.small).lineLimit(1)
+                                .foregroundStyle(line.alarm ? Tokens.Colors.onAlarm : section.onBoard2)
+                                .padding(.horizontal, line.alarm ? 4 : 0)
+                                .background(line.alarm ? Tokens.Colors.alarm : .clear, in: RoundedRectangle(cornerRadius: 3))
+                        }
+                        .foregroundStyle(section.onBoard2)
+                        .frame(minHeight: Tokens.Size.phoneTouchMin)
+                        .contentShape(Rectangle())
                     }
-                    .foregroundStyle(section.onBoard2)
-                    .frame(minHeight: Tokens.Size.phoneTouchMin)
-                    .contentShape(Rectangle())
+                    .accessibilityLabel("\(line.tailText), \(line.syncText)")
+                    Spacer(minLength: 0)
+                    searchSquare
                 }
-                .accessibilityLabel("\(line.tailText), \(line.syncText)")
             }
             Text(title ?? section.title)
                 .dFont(.boardTitle)
@@ -86,6 +91,23 @@ struct PhoneHeader: View {
         .padding(.top, Tokens.Space.s2)
         .padding(.horizontal, Tokens.Space.s4)
         .padding(.bottom, back == nil ? Tokens.Space.s4 : Tokens.Space.s3)
+    }
+}
+
+extension PhoneHeader {
+    /// The search square (06 §1.1): 44×44, white at 20% over the board, radius.m, icon search 20; opens M-ASK-01.
+    @ViewBuilder var searchSquare: some View {
+        if let tabs, tabs.canSearch {
+            Button { tabs.searchOpen = true } label: {
+                Icon("search")
+                    .foregroundStyle(section.onBoard)
+                    .frame(width: Tokens.Size.phoneTouchMin, height: Tokens.Size.phoneTouchMin)
+                    .background(Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: Tokens.Radius.m))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Search or ask")
+            .accessibilityIdentifier("search-square")
+        }
     }
 }
 

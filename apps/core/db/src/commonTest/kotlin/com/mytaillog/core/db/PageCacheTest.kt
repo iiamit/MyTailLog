@@ -37,11 +37,13 @@ class PageCacheTest {
 
     @Test
     fun pinnedPagesAreNeverEvictedEvenWhenTheyAloneExceedTheCeiling() {
-        val index = PageCacheIndex(listOf(page("cited1", 1), page("cited2", 2), page("seen", 3), page("cited3", 4), page("cited4", 5)))
+        val index = PageCacheIndex(listOf(page("cited1", 1), page("cited2", 2), page("seen", 3), page("cited3", 4), page("cited4", 5),
+            page("seen2", 6), page("seen3", 7), page("seen4", 8)))
         val pinned = setOf("cited1", "cited2", "cited3", "cited4")
+        // Unpinned 1.2 GB over 1 GB: the oldest unpinned page goes, never an older pinned one.
         assertEquals(listOf("seen"), index.evict(pinned, PageCacheIndex.DEFAULT_CEILING).map { it.pageId })
-        // The pinned 1.2 GB stays over a 1 GB ceiling (today's rule).
-        assertEquals(emptyList(), index.evict(pinned, PageCacheIndex.DEFAULT_CEILING))
+        // Pinned pages alone over the ceiling stay (today's rule), even with a tiny ceiling.
+        assertEquals(listOf("seen2", "seen3", "seen4"), index.evict(pinned, ceiling = 1).map { it.pageId })
         assertEquals(1200 * mb, index.pageBytes())
     }
 

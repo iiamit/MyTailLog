@@ -212,6 +212,9 @@ class OfflineCore(dir: String, baseUrl: String) {
         })
     }.toString()
 
+    /** A server row applied outside a pull (a push reply, a fixture): stored and indexed like a pulled one. */
+    fun upsertRowJson(table: String, row: String) = mirror.upsertRow(table, Json.parseToJsonElement(row).jsonObject)
+
     /** Whether the search text reads as a question, so the Ask row leads (M-ASK-01; the rule Android uses too). */
     fun looksLikeQuestion(text: String): Boolean = com.mytaillog.core.api.AskApi.looksLikeQuestion(text)
 
