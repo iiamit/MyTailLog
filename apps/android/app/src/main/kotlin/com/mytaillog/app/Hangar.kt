@@ -63,6 +63,7 @@ import com.mytaillog.core.api.ManualDetails
 import com.mytaillog.core.api.RegistryRecord
 import com.mytaillog.core.api.StatusSnapshot
 import com.mytaillog.core.api.hangarOrder
+import com.mytaillog.core.api.refusalMessage
 import com.mytaillog.core.domain.hangar.HEARD_ABOUT
 import com.mytaillog.core.domain.hangar.annualDate
 import com.mytaillog.core.domain.hangar.isLookupTail
@@ -260,8 +261,10 @@ fun AddAircraftSheet(
     var model by rememberSaveable { mutableStateOf("") }
     var year by rememberSaveable { mutableStateOf("") }
     var serial by rememberSaveable { mutableStateOf("") }
-    val enrolId = rememberSaveable { newId() }
     val tail = normalizeTail(typed)
+    // A new idempotency key per tail: a lost reply for one tail must never make a later, different tail's enrol
+    // replay the first one (the server's retry path returns the row that id already made).
+    val enrolId = rememberSaveable(tail) { newId() }
     val invalidTail = stringResource(R.string.add_aircraft_tail_invalid)
     val lookupFailed = stringResource(R.string.add_aircraft_lookup_failed)
     val addFailed = stringResource(R.string.add_aircraft_failed)
@@ -286,7 +289,7 @@ fun AddAircraftSheet(
         scope.launch {
             try {
                 onAdded(service.enroll(enrolId, tail, record, manual))
-            } catch (e: CancellationException) { throw e } catch (_: Exception) { error = addFailed } finally { adding = false }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = refusalMessage(e) ?: addFailed } finally { adding = false }
         }
     }
 
@@ -399,7 +402,7 @@ fun FirstSetupScreen(
         error = null
         saving = true
         scope.launch {
-            try { write(); step++ } catch (e: CancellationException) { throw e } catch (_: Exception) { error = saveFailed } finally { saving = false }
+            try { write(); step++ } catch (e: CancellationException) { throw e } catch (e: Exception) { error = refusalMessage(e) ?: saveFailed } finally { saving = false }
         }
     }
 
@@ -419,6 +422,7 @@ fun FirstSetupScreen(
                         DButton(stringResource(R.string.setup_next), {
                             val t = num(tach)
                             val h = num(hobbs)
+                            // A retry after a lost reply records a second manual reading of the same values; accepted for 2.0.
                             if (t == null && h == null) step++ else save { service.saveMeters(aircraftId, t, h) }
                         }, busyText = busy)
                         DButton(stringResource(R.string.setup_skip), { error = null; step++ }, kind = ButtonKind.Quiet, enabled = !saving)

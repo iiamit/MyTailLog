@@ -17,8 +17,14 @@ export type SetupResult = { ok: true } | { error: string; httpStatus?: number };
  *  owner's own typed answer, not a confirmed logbook entry or a recorded completion. */
 export type MarkOptions = { correct?: boolean };
 
-/** A real calendar date, on or before today (UTC, as the setup forms cap it). Future dates are refused. */
-export function validPastDate(date: string, today = new Date().toISOString().slice(0, 10)): boolean {
+/** The latest calendar date it is anywhere on Earth right now (UTC+14). A phone caps setup dates at its own local
+ *  day, which east of UTC is ahead of the UTC date just after midnight; the server must not refuse that "today". */
+export function latestLocalToday(now = new Date()): string {
+  return new Date(now.getTime() + 14 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** A real calendar date, on or before today somewhere ({@link latestLocalToday}). Future dates are refused. */
+export function validPastDate(date: string, today = latestLocalToday()): boolean {
   const parsed = Date.parse(`${date}T00:00:00Z`);
   return isIsoDate(date) && Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === date && date <= today;
 }

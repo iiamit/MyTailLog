@@ -122,4 +122,20 @@ class HangarApiTest {
         ))
         assertEquals(listOf("o1", "o2", "e", "v", "d"), sorted.map { it.aircraft.id })
     }
+
+    @Test
+    fun aRefusedDateShowsTheServersReasonNotTheSignalMessage() = runTest {
+        val e = assertFailsWith<ApiHttpException> {
+            api("""{"error":"Pick a valid date on or before today."}""", HttpStatusCode.BadRequest).saveItemDate("a1", "annual", "2999-01-01")
+        }
+        assertEquals("Pick a valid date on or before today.", refusalMessage(e))
+    }
+
+    @Test
+    fun outagesAndSignOutsKeepTheGenericMessage() {
+        assertNull(refusalMessage(ApiHttpException(500, """{"error":"Internal"}""")))
+        assertNull(refusalMessage(ApiHttpException(401, """{"error":"Not signed in."}""")))
+        assertNull(refusalMessage(ApiHttpException(400, "<html>bad gateway</html>")))
+        assertNull(refusalMessage(IllegalStateException("offline")))
+    }
 }

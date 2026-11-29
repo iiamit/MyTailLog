@@ -58,7 +58,25 @@ struct HangarAPI: HangarService {
     let token: @Sendable () async throws -> String
     var http: URLSession = .shared
 
-    struct HTTPError: Error { let status: Int }
+    /// A failed call. `message` is the server's own `{"error": "..."}` text when it tells the owner what to change
+    /// (a refused date, an unknown item, a tail already enrolled); nil keeps the app's "check your signal" message.
+    struct HTTPError: Error {
+        let status: Int
+        var message: String? = nil
+
+        static let refusals: Set<Int> = [400, 404, 409, 422]
+
+        static func from(status: Int, data: Data) -> HTTPError {
+            guard refusals.contains(status),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let text = (json["error"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !text.isEmpty, text.count <= 200 else { return HTTPError(status: status) }
+            return HTTPError(status: status, message: text)
+        }
+    }
+
+    /// The server's refusal text for `error`, or nil when the generic signal message is right.
+    static func refusalMessage(_ error: Error) -> String? { (error as? HTTPError)?.message }
 
     func lookup(_ tail: String) async throws -> RegistryRecord? {
         let url = apiURL.appending(path: "api/registry").appending(queryItems: [URLQueryItem(name: "tail", value: tail)])
@@ -114,7 +132,7 @@ struct HangarAPI: HangarService {
 
     private func post(_ path: String, _ body: [String: Any]) async throws -> Data {
         let (data, status) = try await send(apiURL.appending(path: path), method: "POST", body: try JSONSerialization.data(withJSONObject: body))
-        guard (200..<300).contains(status) else { throw HTTPError(status: status) }
+        guard (200..<300).contains(status) else { throw HTTPError.from(status: status, data: data) }
         return data
     }
 

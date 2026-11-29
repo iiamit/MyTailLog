@@ -181,7 +181,10 @@ struct AddAircraftSheet: View {
     @State private var model = ""
     @State private var year = ""
     @State private var serial = ""
+    /// The enrol idempotency key and the tail it was made for. A new tail gets a new key, so a lost reply for one tail
+    /// never makes a later, different tail's enrol replay the first one.
     @State private var enrolId: String?
+    @State private var enrolTail: String?
     @FocusState private var tailFocused: Bool
 
     private var tail: String { HangarRules.normalizeTail(typed) }
@@ -307,8 +310,9 @@ struct AddAircraftSheet: View {
     private func enrol(_ record: RegistryRecord?, _ manual: ManualDetails?) {
         error = nil
         adding = true
-        let id = enrolId ?? newId()
+        let id = (enrolTail == tail ? enrolId : nil) ?? newId()
         enrolId = id
+        enrolTail = tail
         let t = tail
         Task {
             do {
@@ -317,7 +321,7 @@ struct AddAircraftSheet: View {
                 added(a)
             } catch {
                 adding = false
-                self.error = "Couldn't add it. Check your signal and try again."
+                self.error = HangarAPI.refusalMessage(error) ?? "Couldn't add it. Check your signal and try again."
             }
         }
     }
@@ -371,6 +375,7 @@ struct FirstSetupScreen: View {
             saveButton("Next") {
                 let t = Double(tach.replacingOccurrences(of: ",", with: ".")), h = Double(hobbs.replacingOccurrences(of: ",", with: "."))
                 let service = service, id = target.id
+                // A retry after a lost reply records a second manual reading of the same values; accepted for 2.0.
                 if t == nil && h == nil { step += 1 } else { save { try await service.saveMeters(aircraftId: id, tach: t, hobbs: h) } }
             }
             Button("Skip for now") { error = nil; step += 1 }.buttonStyle(.quiet).disabled(saving)
@@ -442,7 +447,7 @@ struct FirstSetupScreen: View {
                 step += 1
             } catch {
                 saving = false
-                self.error = "That didn't save. Check your signal and try again."
+                self.error = HangarAPI.refusalMessage(error) ?? "That didn't save. Check your signal and try again."
             }
         }
     }

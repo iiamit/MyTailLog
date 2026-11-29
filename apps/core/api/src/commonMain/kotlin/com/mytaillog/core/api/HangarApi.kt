@@ -15,7 +15,10 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -69,6 +72,17 @@ interface HangarService {
     suspend fun setReminders(on: Boolean)
     /** "How did you hear about MyTailLog?" (POST /api/growth/heard-about), the same profile field the web writes. */
     suspend fun heardAbout(answer: String)
+}
+
+/** HTTP statuses where the server's `{"error": "..."}` text tells the owner what to change (a refused date, an
+ *  unknown item, a tail already enrolled). Anything else (offline, 5xx, signed out) keeps the app's signal message. */
+private val REFUSALS = setOf(400, 404, 409, 422)
+
+/** The server's own refusal text for [e], or null when the generic "check your signal" message is the right one. */
+fun refusalMessage(e: Throwable): String? {
+    if (e !is ApiHttpException || e.status !in REFUSALS) return null
+    val text = runCatching { Json.parseToJsonElement(e.message ?: "").jsonObject["error"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+    return text?.trim()?.takeIf { it.isNotEmpty() && it.length <= 200 }
 }
 
 /** The enroll body: the web form's field names (pickEnrollFields). The registry fills what the owner didn't type. */

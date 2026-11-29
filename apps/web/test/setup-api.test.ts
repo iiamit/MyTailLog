@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pickSetupRequest, validPastDate } from "../src/lib/writes/setup";
+import { latestLocalToday, pickSetupRequest, validPastDate } from "../src/lib/writes/setup";
 
 // NAT-02: POST /api/aircraft/{id}/setup is the phones' first setup (M-HANGAR-03). It writes through the same
 // lib/writes/setup functions as the web's setup actions, and refuses what the web form refuses.
@@ -33,4 +33,13 @@ test("validPastDate caps at today and rejects impossible dates", () => {
   assert.equal(validPastDate("2026-11-30", "2026-11-29"), false);
   assert.equal(validPastDate("2026-04-31", "2026-11-29"), false);
   assert.equal(validPastDate("26-04-01", "2026-11-29"), false);
+});
+
+test("today is the phone's local day east of UTC too, never later than UTC+14", () => {
+  // 10:30 UTC on 29 Nov is already 30 Nov in Auckland (UTC+13) and Kiritimati (UTC+14).
+  assert.equal(latestLocalToday(new Date("2026-11-29T10:30:00Z")), "2026-11-30");
+  assert.equal(latestLocalToday(new Date("2026-11-29T09:30:00Z")), "2026-11-29");
+  assert.equal(validPastDate("2026-11-30", latestLocalToday(new Date("2026-11-29T10:30:00Z"))), true);
+  assert.equal(validPastDate("2026-11-30", latestLocalToday(new Date("2026-11-29T23:59:00Z"))), true);
+  assert.equal(validPastDate("2026-12-01", latestLocalToday(new Date("2026-11-29T23:59:00Z"))), false);
 });
