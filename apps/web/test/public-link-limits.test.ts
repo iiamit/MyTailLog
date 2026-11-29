@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { clientIp, trustedHops } from "../src/lib/clientIp";
+import { clientIp, infraRanges, isInfra, resetClientIpLogs, trustedHops } from "../src/lib/clientIp";
 import { hitShared, type RateRpc } from "../src/lib/rateLimit";
 import { ENDED_PAGE, LINK_VIEW_RATE, mechanicLinkGate, mechanicLinkRateLimited, visitorKey, type GateDeps } from "../src/lib/publicLinkGate";
 import { roomRateLimited, ROOM_VIEW_RATE, visitorOf } from "../src/lib/recordRoom";
@@ -30,6 +30,34 @@ test("TRUSTED_PROXY_HOPS moves the trusted hop, within sane bounds", () => {
   assert.equal(trustedHops("0"), 2);
   assert.equal(trustedHops("x"), 2);
   assert.equal(clientIp(hdrs({ "x-forwarded-for": "1.2.3.4, 203.0.113.9" }), 1), "203.0.113.9");
+});
+
+test("a hop count that is too low steps past Google's front ends instead of keying every visitor on one address", () => {
+  resetClientIpLogs();
+  const logs: string[] = [];
+  const log = (m: string) => logs.push(m);
+  const ranges = infraRanges(undefined);
+  // An extra Google hop on the right (for example a CDN in front of the load balancer) with the default of 2.
+  const threeHops = "9.9.9.9, 203.0.113.9, 35.191.4.20, 34.120.0.1";
+  assert.equal(clientIp(hdrs({ "x-forwarded-for": threeHops }), 2, ranges, log), "203.0.113.9");
+  assert.equal(clientIp(hdrs({ "x-forwarded-for": "203.0.113.10, 130.211.1.7, 130.211.0.9, 34.120.0.1" }), 2, ranges, log), "203.0.113.10");
+  // Two visitors behind the same extra hop keep separate keys.
+  assert.notEqual(
+    clientIp(hdrs({ "x-forwarded-for": "198.51.100.1, 35.191.4.20, 34.120.0.1" }), 2, ranges, log),
+    clientIp(hdrs({ "x-forwarded-for": "198.51.100.2, 35.191.4.20, 34.120.0.1" }), 2, ranges, log),
+  );
+  // The correct chain length is unchanged.
+  assert.equal(clientIp(hdrs({ "x-forwarded-for": "9.9.9.9, 203.0.113.9, 34.120.0.1" }), 2, ranges, log), "203.0.113.9");
+  // Only proxies in the header: unknown, never a proxy address as the visitor.
+  assert.equal(clientIp(hdrs({ "x-forwarded-for": "35.191.0.1, 35.191.0.2" }), 2, ranges, log), null);
+  // One shape line (a count, never addresses) and one misconfiguration warning per instance.
+  assert.equal(logs.filter((m) => m.includes("entries")).length, 1);
+  assert.equal(logs.filter((m) => m.includes("TRUSTED_PROXY_HOPS is likely too low")).length, 1);
+  for (const m of logs) assert.ok(!/\d+\.\d+\.\d+\.\d+/.test(m), `logged an address: ${m}`);
+  // TRUSTED_PROXY_CIDRS adds a range; junk entries are ignored.
+  assert.ok(isInfra("10.8.0.3", infraRanges("10.8.0.0/16, nonsense, 1.2.3.4/99")));
+  assert.ok(!isInfra("10.9.0.3", infraRanges("10.8.0.0/16")));
+  assert.ok(!isInfra("2001:db8::1", ranges));
 });
 
 test("rotating X-Forwarded-For does not get a visitor a new room or link counter", () => {
