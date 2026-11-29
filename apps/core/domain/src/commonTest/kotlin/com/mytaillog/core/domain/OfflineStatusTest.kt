@@ -7,6 +7,7 @@ import com.mytaillog.core.domain.due.MaintenanceItemRow
 import com.mytaillog.core.domain.due.MeterResetRow
 import com.mytaillog.core.domain.due.OfflineRows
 import com.mytaillog.core.domain.due.StatusBody
+import com.mytaillog.core.domain.due.StatusHold
 import com.mytaillog.core.domain.due.WaitingChange
 import com.mytaillog.core.domain.due.computeStatus
 import com.mytaillog.core.domain.due.offlineStatus
@@ -204,5 +205,56 @@ class OfflineStatusTest {
         val server = computeStatus(MarkDone.apply(withRows, "m1", req), day)
         assertEquals(moved(server), moved(local.body))
         assertNotEquals("2026-09-01", local.body.items.first { it.key == "mx:mx-annual" }.lastDone?.date)
+    }
+
+    /**
+     * The server does the same when a mirrored item's own last_done_date is newer and there is no completion row: Mark
+     * done adds a completion and the engine reads completions first. So the phone follows the change made here.
+     */
+    @Test
+    fun anItemsOwnNewerLastDoneFollowsTheServer() {
+        val day = today
+        val newer = input.copy(maintenanceItem = listOf(annual.copy(lastDoneDate = "2026-10-01"), hundred))
+        val snap = computeStatus(newer, day)
+        val req = MarkDoneRequest(itemId = "mx-annual", itemLabel = "Annual", date = "2026-09-01", meter = "tach")
+        val payload = buildMarkDone("m1", req, day).payload!!
+        val local = offlineStatus(snap, listOf(WaitingChange("m1", MarkDone.TYPE, payload)), OfflineRows(newer.maintenanceItem))
+        val server = computeStatus(MarkDone.apply(newer, "m1", req), day)
+        assertEquals(moved(server), moved(local.body))
+    }
+
+    /** NAT-07 after a send: the adjusted result is held over the same snapshot until a newer one, a refusal or a discard. */
+    @Test
+    fun aSendKeepsTheAdjustedStatusUntilANewerSnapshot() {
+        val snap = computeStatus(input, today)
+        val at = "2026-11-18T08:00:00Z"
+        val hold = StatusHold()
+        val waiting = offlineStatus(snap, listOf(flight("f1", 2083.0)), rows)
+        assertSame(waiting, hold.read(snap, at, waiting, unsettled = false))
+
+        // The push drains the outbox; the snapshot under it is unchanged, so the flight still counts.
+        val drained = offlineStatus(snap, emptyList(), rows)
+        assertSame(waiting, hold.read(snap, at, drained, unsettled = false))
+        assertSame(waiting, hold.read(snap, at, drained, unsettled = false), "held on every read until the snapshot changes")
+
+        // The server's next snapshot replaces it, and the old one doesn't bring the hold back.
+        val server = computeStatus(withReading(input, "f1", 2083.0), today)
+        val synced = offlineStatus(server, emptyList(), rows)
+        assertSame(synced, hold.read(server, "2026-11-18T09:00:00Z", synced, unsettled = false))
+        assertSame(drained, hold.read(snap, at, drained, unsettled = false))
+
+        // Same computedAt but another body is a new snapshot too.
+        hold.read(snap, at, waiting, unsettled = false)
+        assertSame(synced, hold.read(server, at, synced, unsettled = false))
+
+        // A refusal or a discard ends the hold.
+        hold.read(snap, at, waiting, unsettled = false)
+        assertSame(drained, hold.read(snap, at, drained, unsettled = true))
+        hold.read(snap, at, waiting, unsettled = false)
+        hold.forget()
+        assertSame(drained, hold.read(snap, at, drained, unsettled = false))
+        // No computedAt: nothing to tie a hold to.
+        hold.read(snap, null, waiting, unsettled = false)
+        assertSame(drained, hold.read(snap, null, drained, unsettled = false))
     }
 }

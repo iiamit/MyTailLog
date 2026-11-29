@@ -7,6 +7,7 @@ import com.mytaillog.core.domain.due.MeterResetRow
 import com.mytaillog.core.domain.due.OfflineRows
 import com.mytaillog.core.domain.due.OfflineStatus
 import com.mytaillog.core.domain.due.StatusBody
+import com.mytaillog.core.domain.due.StatusHold
 import com.mytaillog.core.domain.due.WaitingChange
 import com.mytaillog.core.domain.due.offlineStatus
 import kotlinx.serialization.json.Json
@@ -40,3 +41,14 @@ fun waitingChanges(queued: List<Queued>, aircraftId: String): List<WaitingChange
  */
 fun MirrorStore.offlineStatus(snapshot: StatusBody, queued: List<Queued>): OfflineStatus =
     offlineStatus(snapshot, waitingChanges(queued, snapshot.aircraftId), offlineRows(snapshot.aircraftId))
+
+/** Whether a change for [aircraftId] was refused or is in conflict: it never lands as queued, so nothing may hold it. */
+fun unsettled(queued: List<Queued>, aircraftId: String): Boolean =
+    queued.any { it.aircraft_id == aircraftId && (it.status == "refused" || it.status == "conflict") }
+
+/**
+ * Status as this phone shows it, held across a send by [hold] (NAT-07): [snapshot] is the server's, computed at
+ * [snapshotAt]. Right after a push drains the outbox, the adjusted result stays until a newer snapshot arrives.
+ */
+fun MirrorStore.offlineStatus(snapshot: StatusBody, snapshotAt: String?, queued: List<Queued>, hold: StatusHold): OfflineStatus =
+    hold.read(snapshot, snapshotAt, offlineStatus(snapshot, queued), unsettled(queued, snapshot.aircraftId))

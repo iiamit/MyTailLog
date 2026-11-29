@@ -19,6 +19,17 @@ import kotlin.math.floor
 // those three (12 §4); every other part of the Verdict, the suggested visit grouping and the counts that are not due
 // counts are the snapshot's. The result is "On this phone" while it differs from the snapshot; the next pull replaces
 // the snapshot and, once the outbox is empty, the result is the server's again.
+//
+// Two deliberate choices, for the owner to confirm:
+//  - 09 §3.12 takes the situation and the Verdict sentence from the snapshot. NAT-07's acceptance check asks for the
+//    Verdict to move when a flight is logged offline, so those three situations are re-run here (held to the server's
+//    answer by the parity tests against computeStatus). This is a deviation from 3.12 taken under M2 / NAT-07.
+//  - Day counts use the snapshot's `today`, as Status did before NAT-07: offline across midnight, days left and
+//    calendar statuses stay on the snapshot's day while hours move (the widgets shift day counts themselves). A Mark
+//    done is still dated by the phone (buildMarkDone), and its next due is worked out from that date.
+// A Mark done here wins over a mirrored item's last_done_date even when that date is newer, because the server does
+// the same (mark_maintenance_done adds a completion, and the engine reads completions before the item's own fields);
+// only a newer completion row keeps its place.
 
 /** A change waiting in this phone's outbox (not refused, not in conflict), in queue order. */
 data class WaitingChange(val id: String, val type: String, val payload: JsonObject)
@@ -327,4 +338,35 @@ fun offlineStatus(snapshot: StatusBody, waiting: List<WaitingChange>, rows: Offl
         ),
     )
     return OfflineStatus(body, body != snapshot, movedItems, movedMeters)
+}
+
+/**
+ * Status across a send (NAT-07). When a push lands, the outbox empties before the next snapshot arrives. The snapshot
+ * this phone kept predates the changes the server just took, so laying the now empty outbox over it would put hours
+ * left, the items and the Verdict back for a moment, or until a refresh succeeds. So the last adjusted result is held
+ * while the server snapshot under it is still the same one (same computedAt and body) and nothing for the aircraft is
+ * refused or in conflict. A newer snapshot, a refusal or conflict ([read]'s `unsettled`), or a change discarded on the
+ * phone ([forget]) ends the hold, and the server's snapshot is shown as it is.
+ *
+ * One per signed-in store. Not thread-safe: callers serialize (Android under a lock, iOS on the main actor).
+ */
+class StatusHold {
+    private class Held(val status: OfflineStatus, val over: StatusBody, val at: String?)
+    private val held = mutableMapOf<String, Held>()
+
+    /** What to show for [snapshot] (computed at [snapshotAt]) given [now], the outbox laid over it at this moment. */
+    fun read(snapshot: StatusBody, snapshotAt: String?, now: OfflineStatus, unsettled: Boolean): OfflineStatus {
+        val id = snapshot.aircraftId
+        if (now.onThisPhone) {
+            held[id] = Held(now, snapshot, snapshotAt)
+            return now
+        }
+        val h = held[id]
+        if (h != null && !unsettled && snapshotAt != null && h.at == snapshotAt && h.over == snapshot) return h.status
+        held.remove(id)
+        return now
+    }
+
+    /** A change was discarded here: it will never land, so nothing held may still count it. */
+    fun forget() = held.clear()
 }
