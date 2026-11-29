@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -278,6 +279,8 @@ private fun LazyListScope.statusContent(
     items(body.verdict.lines) { line -> Small(line, Modifier.padding(top = Tokens.Space.s2)) }
     // 09 §3.12: a reading saved on this phone shows with its marker until the next pull brings the server's.
     host.onPhoneTach?.let { t -> item { Small(stringResource(R.string.status_on_phone_tach, hours1(t)), Modifier.padding(top = Tokens.Space.s2)) } }
+    // NAT-07: hours left, items and the Verdict above include changes still waiting in the outbox.
+    if (ui.onThisPhone) item(key = "onphone") { Small(stringResource(R.string.status_on_phone_adjusted), Modifier.padding(top = Tokens.Space.s2).testTag("status-on-phone")) }
     if (nothingTracked) item { Small(stringResource(R.string.status_scan_hint), Modifier.padding(top = Tokens.Space.s2)) }
     if (nothingTracked) host.seedStandard?.let { seed -> item(key = "seed") { SeedStandardButton(body.aircraftId, seed, host.seedWaiting) } }
     freshness(snap.computedAt, Instant.now(), ZoneId.systemDefault())?.let { item { Small(it, Modifier.padding(top = Tokens.Space.s2)) } }
