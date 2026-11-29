@@ -12,6 +12,8 @@ function config(database, hosted = false, website = "http://localhost:3000") {
 
 test("full browser suites cannot spend hosted Supabase quota", () => {
   assert.equal(config("http://127.0.0.1:54321").status, 0);
+  assert.notEqual(config("http://127.0.0.1:54321", false, "https://mytaillog.com").status, 0);
+  assert.notEqual(config("http://127.0.0.1:54321", false, "http://localhost.evil.example:3000").status, 0);
   for (const url of ["https://arpirbajxbrjbkldteaz.supabase.co", "https://qyhoehgretgrgaxoledy.supabase.co"]) {
     assert.notEqual(config(url).status, 0);
   }

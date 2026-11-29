@@ -23,7 +23,8 @@ if (hosted) {
   if (databaseURL !== "https://arpirbajxbrjbkldteaz.supabase.co" || baseURL !== "https://mfb-test.mytaillog.com") {
     throw new Error("Hosted smoke requires the dedicated TEST database and deployed test website");
   }
-} else if (databaseURL && databaseURL !== "http://127.0.0.1:54321") {
+} else if ((databaseURL && databaseURL !== "http://127.0.0.1:54321") ||
+  !["localhost", "127.0.0.1"].includes(new URL(baseURL).hostname) || new URL(baseURL).protocol !== "http:") {
   throw new Error("Full browser regressions require local Supabase; use E2E_HOSTED_SMOKE=1 for bounded hosted checks");
 }
 
