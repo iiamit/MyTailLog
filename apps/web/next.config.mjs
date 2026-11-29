@@ -41,6 +41,10 @@ const nextConfig = {
     "/api/aircraft/[id]/dossier": ["./src/lib/pdf/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**"],
     "/r/[token]/summary": ["./src/lib/pdf/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**"],
     "/r/[token]/dossier": ["./src/lib/pdf/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**"],
+    // The social preview cards (src/lib/og.tsx) draw with the same static Libre Franklin cuts.
+    "/og.png": ["./src/lib/pdf/fonts/*.ttf"],
+    "/ads/[make]/[model]/og.png": ["./src/lib/pdf/fonts/*.ttf"],
+    "/guides/[slug]/og.png": ["./src/lib/pdf/fonts/*.ttf"],
   },
   // The capture PWA and service worker are registered client-side (see
   // public/manifest.webmanifest and src/app/capture). Headers below let the
