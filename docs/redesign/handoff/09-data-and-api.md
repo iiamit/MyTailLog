@@ -1,6 +1,6 @@
 # 09 · Data model and API
 
-This file is the data truth for the direction D redesign (precedence 2 after 00-product-principles.md). Section 1 summarises the data model as it exists in `supabase/migrations` 0001 to 0068. Section 2 specifies every addition the redesign needs as additive, ordered migrations 0069 to 0084: new columns, enums, tables, indexes, row-level security (RLS), views and functions. Section 3 defines the derived computations the server owns (due status, projections, the line ahead, suggested visits, situations, map grouping, gap evidence, time checks, trust) and the small subset native clients must mirror offline, verified by shared fixtures. Section 4 lists the API endpoints the web and the native iOS and Android apps call, with request and response shapes. Section 5 is the offline sync contract (cursor, tombstones, outbox, conflicts by version, blobs). Section 6 covers storage, jobs and retention. Open questions are at the end. Capability rules (what the owner sees) live in 08-capabilities.md; end-to-end sequences live in 07-flows.md.
+This file is the data truth for the direction D redesign (precedence 3, after 00-product-principles.md and 14-decisions.md; see 00 §7). Section 1 summarises the data model as it exists in `supabase/migrations` 0001 to 0068. Section 2 specifies every addition the redesign needs as additive, ordered migrations 0069 to 0084: new columns, enums, tables, indexes, row-level security (RLS), views and functions. Section 3 defines the derived computations the server owns (due status, projections, the line ahead, suggested visits, situations, map grouping, gap evidence, time checks, trust) and the small subset native clients must mirror offline, verified by shared fixtures. Section 4 lists the API endpoints the web and the native iOS and Android apps call, with request and response shapes. Section 5 is the offline sync contract (cursor, tombstones, outbox, conflicts by version, blobs). Section 6 covers storage, jobs and retention. Open questions are at the end. Capability rules (what the owner sees) live in 08-capabilities.md; end-to-end sequences live in 07-flows.md.
 
 ## Contents
 1. [Current data model (summary)](#1-current-data-model-summary)
@@ -698,6 +698,7 @@ Daily job at 13:00 UTC (existing cron), per user, per aircraft, per due item, us
 - **visit:** `visit.lead_days` before a planned visit's week; lists its items.
 - **visit_risk:** when an item in a planned visit gets a `first_date` earlier than the visit's Monday (for example after a flight is logged). Once per (visit, item, new first_date week).
 - **document:** lead and lapse for `doc:` items with the `document` lead.
+- **new AD (opt-in, off by default):** when a newly published AD names the aircraft's make and model, engine or propeller, one line in that day's email digest and one inbox item, worded as something to check. It rides in the digest, so it adds no email or push of its own (14-decisions.md D26).
 - Items in a `planned` visit whose week is before their `first_date` do not get their own lead reminder; the visit reminder covers them.
 - Snoozes (`reminder_snooze`) suppress sends for that item and cycle until `until_at` (or for the cycle).
 - One push and one email digest per user per day (existing grouping by aircraft); quiet hours delay pushes to the end of the window.
@@ -900,6 +901,13 @@ Widgets render from the app's shared container (App Group on iOS, Glance state o
 ### 4.14 Rate limits
 Per user: 120 requests per minute across these endpoints; `plan` 30 per minute; `widget` 12 per hour per device; record-room and mechanic-link creation 20 per day per aircraft. 429 carries `retryAfter` seconds.
 
+### 4.15 Public status API (OAuth)
+`GET /api/v1/aircraft/{id}/airworthiness` (scope `airworthiness:read`, per-aircraft grant) is the third-party status endpoint used by integrators such as MyFlightBook. Decided 2026-11-28 (14-decisions.md K9):
+- It is served from `computeStatus` (3.2), the same source as Status, reminders and the phones, so unconfirmed entries never move it (3.1). An adapter keeps the existing response fields and names.
+- It adds `nothing_overdue` (true when no tracked item is overdue) and `as_of` (when the status was computed, so an integrator can tell how fresh it is).
+- `summary.airworthy` is deprecated. It keeps being returned, with the same value as `nothing_overdue`, until MyFlightBook confirms it reads the new field; it is removed only after that. Its name is not used anywhere else, and no new field uses "airworthy", "legal", "grounded" or "compliant" (00 §3.1).
+- The path stays as it is. There is no alias route.
+
 ---
 
 ## 5. Offline sync contract
@@ -1013,7 +1021,7 @@ Exports: the `.zip` (`README.txt` documents every file) adds `item_completions.j
 4. Second suggested visit week: the rule yields "week of Feb 22" for the mock data; mockups show Feb 15 (web) and Feb 8 (phone).
 5. `extraction_status` gains `queued` and `waiting_allowance`. Clients that switch on the enum must treat unknown values as "being read".
 6. Mechanic links and record rooms are online-only to create; an owner at the hangar with no signal cannot send a squawk link until they reconnect. Queueing the creation would need a client-generated token, which this spec avoids.
-7. Aircraft time zone: there is no `aircraft.time_zone` column; "today" uses the owner's device zone on the client and UTC on the server, which can disagree for a few hours at midnight. Adding `time_zone` (derived from `home_base`) is suggested for a later migration.
+7. **Resolved: no `aircraft.time_zone`; the user's time zone is captured automatically (14-decisions.md K4).** Original note: Aircraft time zone: there is no `aircraft.time_zone` column; "today" uses the owner's device zone on the client and UTC on the server, which can disagree for a few hours at midnight. Adding `time_zone` (derived from `home_base`) is suggested for a later migration.
 8. Whether `signed` trust should require the owner to confirm the signature field specifically, or any confirmed entry with a signer and certificate number (this spec) is enough.
 9. Added after review (raised by 04-web-screens.md): `ask_history` (recent questions per user and aircraft, 90 days) for W-ASK-01's recent list; `wb_envelope` (CG envelope points per aircraft) so W-AIRCRAFT-04 can draw the envelope chart (optional until then); one endpoint returning the non-Status tab counts and flags for the rail (`GET /api/aircraft/{id}/rail`, shapes in 03-information-architecture.md §13); whether the "in the shop?" and "did the visit happen?" prompts can be dismissed, and for how long.
-10. Account deletion: the server route required for App Store submission does not exist today (05-mobile-architecture.md); 13-build-plan.md puts it in phase 0. Passkeys need WebAuthn registration and assertion routes (05 §8).
+10. Account deletion: **resolved, `POST /api/account/delete` exists** (online only; the native Settings screen that calls it is in the 2.0 gate, 14-decisions.md K5). Original note: the server route required for App Store submission does not exist today (05-mobile-architecture.md); 13-build-plan.md puts it in phase 0. Passkeys need WebAuthn registration and assertion routes (05 §8).

@@ -2,18 +2,19 @@
 
 Every screen in the package, with its canonical ID, the mockup that shows it and the file that specifies it. IDs are used everywhere in this package (flows, capabilities, data, build plan). Mockup paths are relative to `docs/redesign/`; `?only=<figure>` isolates one screen in the gallery (add `&bare=1` to hide the gallery chrome). Screens marked "(added in 06)" have no mockup; build them from their spec in the D system. Web routes for each W- screen are in 03-information-architecture.md §9.
 
-109 screens.
+111 screens.
 
 | ID | Screen | Mockup | Spec |
 |---|---|---|---|
 | W-ACCOUNT-01 | Import and export, backups | `b/web2.html?only=b-w-data` | 04-web-screens.md |
 | W-ACCOUNT-02 | Settings | `b/web2.html?only=b-w-settings` | 04-web-screens.md |
 | W-ADD-01 | Add menu | spec only | 04-web-screens.md |
-| W-AIRCRAFT-01 | Hours and meters | `d/web.html?only=d-w-engine`, `b/web2.html?only=b-w-hours` | 04-web-screens.md |
-| W-AIRCRAFT-02 | Oil and engine health | `b/web2.html?only=b-w-oil` | 04-web-screens.md |
+| W-AIRCRAFT-01 | Hours and engine (Meters and Engine history views) | `d/web.html?only=d-w-engine`, `b/web2.html?only=b-w-hours` | 04-web-screens.md |
+| W-AIRCRAFT-02 | Oil analysis | `b/web2.html?only=b-w-oil` | 04-web-screens.md |
 | W-AIRCRAFT-03 | Equipment | `b/web2.html?only=b-w-equip` | 04-web-screens.md |
 | W-AIRCRAFT-04 | Weight and balance | `b/web2.html?only=b-w-wb` | 04-web-screens.md |
 | W-AIRCRAFT-05 | Aircraft details and danger zone | `b/web2.html?only=b-w-details` | 04-web-screens.md |
+| W-AIRCRAFT-06 | Costs (owner only) | spec only | 04-web-screens.md |
 | W-ASK-01 | Search and Ask | `d/web.html?only=d-w-ask` | 04-web-screens.md |
 | W-AUTH-01 | Sign in | `b/web1.html?only=b-w-signin` | 04-web-screens.md |
 | W-BOOKS-01 | Map | `d/index.html?only=d-web-map` | 04-web-screens.md |
@@ -49,11 +50,12 @@ Every screen in the package, with its canonical ID, the mockup that shows it and
 | W-STATUS-04 | Item detail with mark-done drawer | `d/web.html?only=d-w-item`, `b/web1.html?only=b-w-item` | 04-web-screens.md |
 | W-SWITCH-01 | Aircraft switcher | spec only | 04-web-screens.md |
 | M-AIRCRAFT-01 | Aircraft | `b/mobile.html?only=b-m-aircraft` | 06-mobile-screens.md |
-| M-AIRCRAFT-02 | Hours and readings | (added in 06) | 06-mobile-screens.md |
+| M-AIRCRAFT-02 | Hours and engine | (added in 06) | 06-mobile-screens.md |
 | M-AIRCRAFT-03 | Equipment | (added in 06) | 06-mobile-screens.md |
 | M-AIRCRAFT-04 | Weight and balance | (added in 06) | 06-mobile-screens.md |
-| M-AIRCRAFT-05 | Oil and engine | (added in 06) | 06-mobile-screens.md |
+| M-AIRCRAFT-05 | Oil analysis | (added in 06) | 06-mobile-screens.md |
 | M-AIRCRAFT-06 | Aircraft details | (added in 06) | 06-mobile-screens.md |
+| M-AIRCRAFT-07 | Costs (owner only) | (added in 06) | 06-mobile-screens.md |
 | M-ASK-01 | Search and Ask | `d/mobile.html?only=d-m-ask` | 06-mobile-screens.md |
 | M-AUTH-01 | Sign in | spec only | 06-mobile-screens.md |
 | M-BOOKS-01 | Map | `d/index.html?only=d-m-map` | 06-mobile-screens.md |

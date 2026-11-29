@@ -141,7 +141,7 @@ Motion explains where something came from and where it went. It is short, it nev
 - No sounds except the system camera shutter where the platform requires it.
 
 ## 13. Testing
-- Automated: axe-core in Playwright on every web screen in light, dark and forced-colours; jest-axe on components; iOS `XCUIApplication().performAccessibilityAudit()` in UI tests; Android Accessibility Test Framework checks in Espresso/Compose tests (`enableAccessibilityChecks`).
+- Automated: axe-core in Playwright on every web screen in light, dark and forced-colours; an accessibility check on components (tool chosen when the layer is added, 14-decisions.md K12); iOS `XCUIApplication().performAccessibilityAudit()` in UI tests; Android Accessibility Test Framework checks in Espresso/Compose tests (`enableAccessibilityChecks`).
 - Manual per release: keyboard-only pass on the web's top 10 flows (07-flows.md); VoiceOver (macOS Safari, iOS) and NVDA (Windows Firefox/Chrome) passes on Status, Review desk, Logbooks › Map list view, record room; TalkBack pass on Android; 200% / AX5 text pass on phones; 400% zoom reflow on web; reduced motion pass.
 - Usability check with three owners over 60 before each major release, including one with a vision impairment, on the phone outdoors.
 - Contrast checks against tokens are automated (a unit test computes every text/background pair declared in tokens.json and fails below 4.5:1).
