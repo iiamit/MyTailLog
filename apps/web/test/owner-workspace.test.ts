@@ -222,7 +222,7 @@ test("new workspace routes reach v2 and retain binder sections", () => {
   for (const route of [
     "inbox",
     "costs",
-    "engine-history",
+    "hours/engine",
     "maintenance/annual/packet",
   ])
     assert.equal(

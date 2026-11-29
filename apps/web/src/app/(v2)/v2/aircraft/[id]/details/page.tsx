@@ -9,7 +9,7 @@ import { aircraftTail } from "@/lib/v2/landing";
 import { aircraftTabs } from "@/lib/v2/tabs";
 import { fmtDay } from "@/lib/v2/books";
 import { registryRows } from "@/lib/v2/details";
-import { Board, BoardHead, HungSection, Leaf, Leaves, Spine } from "@/ui/Board";
+import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { Field, Notice, fieldClass } from "@/ui/Form";
 import { DetailsForm } from "./DetailsForm";
@@ -82,8 +82,7 @@ export default async function DetailsPage({ params, searchParams }: { params: Pr
 
   return (
     <Board section="aircraft">
-      <BoardHead title="Aircraft" subTabs={aircraftTabs(id, "details")} />
-      <Spine tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />
+      <BoardHead title="Aircraft" subTabs={aircraftTabs(id, "details", { isOwner: context.isOwner })} spine={false} />
       <Leaves split="1.6fr 1fr">
         <Leaf label="Aircraft details">
           <div className="mb-4 space-y-3">

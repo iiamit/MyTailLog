@@ -10,7 +10,8 @@ import { maintTabs } from "@/lib/v2/tabs";
 import { BOOK, fmtMeter } from "@/lib/v2/status";
 import { countedOn, everyText, remindText, shopKindWord } from "@/lib/v2/items";
 import { providerProposals, type ProposalEntry } from "@/lib/writes/providers";
-import { Board, BoardHead, HungSection, Leaf, Leaves, Spine } from "@/ui/Board";
+import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice } from "@/ui/Form";
 import { ItemMat } from "@/ui/StatusSpread";
@@ -71,7 +72,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
         subTabs={maintTabs(id, "items", { squawks: squawks.count })}
         actions={context.canEdit && <Button variant="on-board" href={`${self}?panel=new`}>Track an item</Button>}
       />
-      <Spine tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />
+      <SpineFor aircraftId={id} tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />
     </>
   );
 

@@ -36,7 +36,6 @@ export function BooksHead({
         model={books.model}
         window={spine.window}
         linkLabel={spine.linkLabel ?? (current === "map" && !spine.window ? "Whole life" : "Open the map")}
-        statusHref={`${a}/status`}
         windowDescription={spine.windowDescription}
       />
     </>

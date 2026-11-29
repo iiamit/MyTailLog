@@ -12,7 +12,7 @@ import { fmtDate as formatDate } from "@/lib/due/engine";
 import { Button, buttonClass } from "@/ui/Button";
 import { Field, Notice, fieldClass } from "@/ui/Form";
 import { Leaves, Leaf } from "@/ui/Board";
-import { WearChart } from "../oil/WearChart";
+import { WearChart } from "../../oil/WearChart";
 import { engineConsumption } from "@/lib/owner/consumption";
 
 const fmtDate = (date: string | null) =>

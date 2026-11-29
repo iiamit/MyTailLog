@@ -156,7 +156,6 @@ const SEGMENT_SECTION: Record<string, Section> = {
   documents: "docs",
   inbox: "docs",
   costs: "aircraft",
-  "engine-history": "aircraft",
   share: "share",
 };
 
@@ -167,7 +166,7 @@ export function sectionFor(segment: string | null | undefined): Section | null {
 // Per-aircraft paths the v2 tree serves. The section landings exist for every section from phase 0; deeper
 // screens are added here as their phase lands, so an unbuilt screen keeps working in v1.
 const V2_AIRCRAFT =
-  /^\/aircraft\/([^/]+)(?:\/(?:status|setup|logbooks|ask|maintenance|hours|oil|equipment|weight-balance|details|documents|inbox|costs|engine-history|share)|\/status\/(?:plan|item\/[^/]+)|\/share\/(?:dossier|summary)|\/logbooks\/(?:map|list|pages|add|review(?:\/[^/]+)?|entries\/[^/]+)|\/maintenance\/(?:items|ads(?:\/find)?|squawks|annual|records-check)|\/maintenance\/annual\/packet)?\/?$/;
+  /^\/aircraft\/([^/]+)(?:\/(?:status|setup|logbooks|ask|maintenance|hours|oil|equipment|weight-balance|details|documents|inbox|costs|share)|\/hours\/engine|\/status\/(?:plan|item\/[^/]+)|\/share\/(?:dossier|summary)|\/logbooks\/(?:map|list|pages|add|review(?:\/[^/]+)?|entries\/[^/]+)|\/maintenance\/(?:items|ads(?:\/find)?|squawks|annual|records-check)|\/maintenance\/annual\/packet)?\/?$/;
 
 // Account-level screens (03 §9.2), new in the v2 tree.
 const V2_ACCOUNT = /^\/(?:hangar|account(?:\/(?:settings|data))?|aircraft\/new)\/?$/;
@@ -226,6 +225,7 @@ const AIRCRAFT_MOVES: Record<string, string> = {
   annual: "maintenance/annual",
   summary: "share/summary",
   prebuy: "share/dossier",
+  "engine-history": "hours/engine", // 14 D21: Engine history is a view of Hours and engine
 };
 
 /** Where a v1 URL lives in the new design (308), or null when it is unchanged or not covered yet. */

@@ -16,6 +16,7 @@ import { OIL_ELEMENTS, OIL_PROPERTIES, PROPERTY_LABEL, elementLabel } from "@/li
 import { engineTrends } from "@/lib/engineTrends";
 import { loadLogEntries } from "@/lib/loadLogEntries";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Field, FormLeaf, Notice, fieldClass } from "@/ui/Form";
 import { ActForm } from "../hours/ActForm";
@@ -54,13 +55,13 @@ export default async function OilPage({
     supabase.from("component").select("*").eq("aircraft_id", id),
   ]);
   const head = (actions?: React.ReactNode) => (
-    <BoardHead title="Aircraft" subTabs={aircraftTabs(id, "oil")} actions={actions} />
+    <BoardHead title="Aircraft" subTabs={aircraftTabs(id, "oil", { isOwner: context.isOwner })} actions={actions} />
   );
   if (samplesQ.error || additionsQ.error) {
     return (
       <Board section="aircraft">
         {head()}
-        <Spine tail={context.reg} context="oil analysis" href={`${a}/logbooks/map`} />
+        <SpineFor aircraftId={id} tail={context.reg} context="oil analysis" href={`${a}/logbooks/map`} />
         <Leaves split="1.6fr 1fr">
           <Leaf label="Oil analysis">
             <p className="mb-3 text-lede text-ink-2">Oil analysis could not be loaded.</p>
@@ -164,7 +165,7 @@ export default async function OilPage({
 
           <HungSection title="Engine trends" first>
             <p className="mb-3 text-body text-ink-2">Compare wear metals, compression and oil use within one engine installation and service period. Reports below remain the original source inventory.</p>
-            <Link href={`${a}/engine-history`} className={buttonClass("quiet")}>Open engine history</Link>
+            <Link href={`${a}/hours/engine`} className={buttonClass("quiet")}>Open engine history</Link>
           </HungSection>
 
           {samples.length > 0 && (
@@ -254,7 +255,7 @@ export default async function OilPage({
           </HungSection>
 
           <HungSection title="Compression source records">
-            <p className="mb-3 text-body"><Link href={`${a}/engine-history`} className="font-semibold text-board-ink underline">Open engine history</Link> to compare readings within an engine installation and overhaul period.</p>
+            <p className="mb-3 text-body"><Link href={`${a}/hours/engine`} className="font-semibold text-board-ink underline">Open engine history</Link> to compare readings within an engine installation and overhaul period.</p>
             {!trends ? (
               <p className="text-body text-ink-2">Compressions could not be loaded.</p>
             ) : confirmedCompressions.length === 0 ? (

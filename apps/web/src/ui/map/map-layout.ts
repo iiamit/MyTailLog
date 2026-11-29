@@ -459,3 +459,8 @@ export function dateAt(m: MapModel, o: LayoutOptions, p: number): string | null 
   }
   return null;
 }
+
+/** A date's position along time in viewBox units, or null outside the scale (Spine visit caps, the keyboard cursor). */
+export function posAt(m: MapModel, o: LayoutOptions, d: string): number | null {
+  return posOf(scaleFor(m, GEO[o.size], o.size, o), dayOf(d));
+}

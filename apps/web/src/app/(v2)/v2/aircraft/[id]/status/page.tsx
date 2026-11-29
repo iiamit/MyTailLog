@@ -61,7 +61,6 @@ export default async function StatusPage({
         href={`${a}/logbooks/map`}
         model={due ? buildMapModel(due.loaded.input, due.loaded.today) : null}
         window={due ? { from: due.snap.today, to: due.snap.lineAhead.to } : null}
-        statusHref={`${a}/status`}
         windowDescription="the next twelve months bracketed"
       />
     </>

@@ -14,6 +14,7 @@ import { BOOK, calendarCell, fmtMeter, hoursCell } from "@/lib/v2/status";
 import { adState, axisX, intervalSummary, miniAxis, untrackedRefs } from "@/lib/v2/ads";
 import { maintTabs } from "@/lib/v2/tabs";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice } from "@/ui/Form";
 import { StatusMark, TrustMark, YourNote } from "@/ui/Marks";
@@ -79,7 +80,7 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
   if (!loaded || !snap || adsRes.error) {
     return (
       <Board section="maint">
-        {head(<Spine tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />)}
+        {head(<SpineFor aircraftId={id} tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />)}
         <Leaves split="1.7fr 1fr">
           <Leaf label="ADs and SBs">
             <p className="mb-3 text-lede text-ink-2">ADs and SBs could not be loaded.</p>

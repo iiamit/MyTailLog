@@ -1,46 +1,24 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
-import { Board, BoardHead, Leaves, Leaf, Spine } from "@/ui/Board";
+import { Board, BoardHead } from "@/ui/Board";
 import { aircraftTabs } from "@/lib/v2/tabs";
 import { CostsClient } from "./CostsClient";
-export default async function CostsPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params,
-    db = await createClient(),
-    ctx = await getAircraftShellContext(db, id);
-  if (!ctx) notFound();
-  const {
-    data: { user },
-  } = await db.auth.getUser();
-  const { data: aircraft } = await db
-    .from("aircraft")
-    .select("owner_id")
-    .eq("id", id)
-    .single();
+
+/**
+ * W-AIRCRAFT-06 Costs (14 D20, D22): the owner's ledger, the sixth Aircraft sub-tab. Owner only: editors and viewers
+ * never see the tab, and this route answers them with Not found rather than a page that admits the ledger exists.
+ * No Spine: 10 §8.1 keeps it off side workspaces (M7b).
+ */
+export default async function CostsPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const db = await createClient();
+  const context = await getAircraftShellContext(db, id);
+  if (!context || !context.isOwner) notFound();
   return (
     <Board section="aircraft">
-      <BoardHead title="Aircraft" subTabs={aircraftTabs(id, "costs")} />
-      <Spine
-        tail={ctx.reg}
-        context="Ownership costs"
-        href={`/aircraft/${id}/logbooks/map`}
-      />
-      {user?.id === aircraft?.owner_id ? (
-        <CostsClient key={id} aircraftId={id} />
-      ) : (
-        <Leaves>
-          <Leaf className="col-span-full" label="Ownership costs">
-            <p>
-              Financial records are private to the aircraft owner. Your
-              maintenance access does not include expenses.
-            </p>
-          </Leaf>
-        </Leaves>
-      )}
+      <BoardHead title="Aircraft" subTabs={aircraftTabs(id, "costs", { isOwner: true })} spine={false} />
+      <CostsClient key={id} aircraftId={id} />
     </Board>
   );
 }

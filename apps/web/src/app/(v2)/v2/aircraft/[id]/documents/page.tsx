@@ -11,6 +11,7 @@ import { aircraftTail } from "@/lib/v2/landing";
 import { leftText } from "@/lib/v2/status";
 import { DOC_LABEL, DOCUMENT_TYPES, carryAboard, docTitle, docsGap, matchesQuery, plural } from "@/lib/v2/docs";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { CiteLink } from "@/ui/SourceView";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice, fieldClass } from "@/ui/Form";
@@ -88,7 +89,7 @@ export default async function DocumentsPage({
     return (
       <Board section="docs">
         <BoardHead title="Documents" actions={<Link href={`${a}/inbox`}>Document inbox</Link>} />
-        <Spine tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />
+        <SpineFor aircraftId={id} tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />
         <Leaves split="2fr 1fr">
           <Leaf label="Documents">
             <p className="mb-3 text-lede text-ink-2">Documents could not be loaded.</p>
@@ -212,7 +213,6 @@ export default async function DocumentsPage({
         href={`${a}/logbooks/map`}
         model={due ? buildMapModel(due.loaded.input, due.loaded.today) : null}
         window={selected?.document_date ? { from: selected.document_date, to: selected.document_date } : null}
-        statusHref={`${a}/status`}
       />
       <Leaves split="2fr 1fr">
         <Leaf label="Documents">

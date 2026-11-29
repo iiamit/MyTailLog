@@ -10,7 +10,8 @@ import { aircraftTail } from "@/lib/v2/landing";
 import {
   BOOK, calendarCell, firstBadge, fmtMeter, historyRows, hoursCell, leftText, primaryAction, splitPageLabel, type HistoryInput,
 } from "@/lib/v2/status";
-import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { Button, buttonClass } from "@/ui/Button";
 import { FirstBadge, StatusMark, TrustMark, YourNote } from "@/ui/Marks";
 import { ItemMat } from "@/ui/StatusSpread";
@@ -44,7 +45,7 @@ export default async function ItemPage({
   const shell = (children: React.ReactNode, actions?: React.ReactNode) => (
     <Board section="status">
       <BoardHead title="Status" subTabs={[{ label: "What's due", href: `${a}/status` }]} actions={actions} />
-      <Spine tail={context.reg} context="This item's history" href={`${a}/logbooks`} />
+      <SpineFor aircraftId={id} tail={context.reg} context="This item's history" href={`${a}/logbooks`} />
       {children}
     </Board>
   );
