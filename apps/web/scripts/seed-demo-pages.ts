@@ -48,6 +48,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { detectGaps, reconcileGaps, type StoredGap } from "../src/lib/gaps";
 import { decodeImage } from "../src/lib/images/guard";
+import { demoDay, demoKey, demoTimestamp } from "../src/lib/demoDates";
 import type { MapEntryRow } from "../src/lib/mapModel";
 
 const TEST_REF = "arpirbajxbrjbkldteaz";
@@ -137,6 +138,23 @@ const GAPS: { book: Book; from: string; to: string; status: string; note?: strin
 ];
 
 const SCANNED = { initial: "2026-01-10T17:20:00Z", recent: "2026-11-12T15:05:00Z" };
+
+// M7: the story above is written as of 2026-11-18; seeded later, its recent dates move to today exactly as
+// seed-demo.sql moves them (lib/demoDates), so existing entries still match and the demo never reads as lapsed.
+{
+  const today = new Date().toISOString().slice(0, 10);
+  for (const p of PLAN) {
+    p.existing = p.existing?.map((d) => demoDay(d, today));
+    for (const e of p.fresh ?? []) e.date = demoDay(e.date, today);
+  }
+  for (const c of COMPLETIONS) c[1] = demoKey(c[1], today);
+  for (const g of GAPS) {
+    g.from = demoDay(g.from, today);
+    g.to = demoDay(g.to, today);
+  }
+  SCANNED.initial = demoTimestamp(SCANNED.initial, today);
+  SCANNED.recent = demoTimestamp(SCANNED.recent, today);
+}
 
 // --- Helpers ----------------------------------------------------------------
 function fail(message: string): never {
