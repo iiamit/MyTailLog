@@ -14,6 +14,7 @@ import { StatusSpread } from "@/ui/StatusSpread";
 import { Verdict } from "@/ui/Verdict";
 import { capLabel, findVisit, monD, visitLines, visitNotices, visitParam, visitRowNotes, visitTitle } from "@/lib/v2/visits";
 import { Notice } from "@/ui/Form";
+import { pagesIn, usesSetupLayout, whatWeKnow } from "@/lib/v2/setupStatus";
 import { moveVisitTo, seedStandardFromStatus, setVisitStatus } from "./actions";
 import { VisitPanel, type VisitContext } from "./VisitPanel";
 
@@ -22,7 +23,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: `What's due · ${await aircraftTail(id)}` };
 }
 
-/** W-STATUS-01 What's due (and the W-STATUS-02 situations, which share its anatomy until their panels land). */
+/**
+ * W-STATUS-01 What's due (and the W-STATUS-02 situations, which share its anatomy until their panels land). A new
+ * aircraft with nothing confirmed yet gets W-SETUP-02's layout: the same verdict, line and table, with "What we know"
+ * and the routes into the logbooks on the right (lib/v2/setupStatus).
+ */
 export default async function StatusPage({
   params,
   searchParams,
@@ -191,11 +196,40 @@ export default async function StatusPage({
   });
   const errNote = sp.err && !open ? <Notice tone="alarm">{sp.err}</Notice> : null;
 
+  const setupLayout = usesSetupLayout(snap.situation, snap.items, loaded.input.log_entry ?? []);
   const verdict = (
     <>
       {(notices.length > 0 || errNote) && <div className="mb-4 flex flex-col gap-2">{errNote}{notices}</div>}
       <Verdict verdict={snap.verdict} overdue={snap.counts.overdue > 0} />
+      {snap.situation === "setup" && context.canEdit && (
+        <div className="mt-3">
+          <Button variant="primary" href={`${a}/setup`}>Finish setup</Button>
+        </div>
+      )}
     </>
+  );
+  const annualItem = snap.items.find((i) => i.kind === "annual" && i.source === "maintenance") ?? null;
+  const known = setupLayout && (
+    <section aria-labelledby="what-we-know" className="mt-5 border-t border-rule pt-4">
+      <h2 id="what-we-know" className="text-section">What we know</h2>
+      <dl className="mt-2 divide-y divide-rule">
+        {whatWeKnow(snap.meters, annualItem, fmtDate).map((r) => (
+          <div key={r.label} className="grid gap-1 py-2 sm:grid-cols-[120px_1fr_auto] sm:items-baseline sm:gap-4">
+            <dt className="text-small font-bold">{r.label}</dt>
+            <dd className="text-body">{r.value}</dd>
+            <dd className="text-small text-ink-3">{r.source}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+  const setupNext = setupLayout && (
+    <SetupNext
+      a={a}
+      canEdit={context.canEdit}
+      books={pagesIn(loaded.input.logbook ?? [], loaded.input.page ?? [])}
+      undated={snap.items.some((i) => i.source === "maintenance" && !i.lastDone?.date)}
+    />
   );
   const empty = snap.items.length === 0 && (
     <div className="mt-4 border-t-2 border-ink pt-4">
@@ -228,11 +262,12 @@ export default async function StatusPage({
         head={verdict}
         caps={caps}
         selectedCap={open ? visitParam(open) : null}
-        right={open ? <VisitPanel visit={open} c={vc} panel={sp.panel} booked={sp.booked === "1"} err={sp.err} /> : undefined}
+        right={open ? <VisitPanel visit={open} c={vc} panel={sp.panel} booked={sp.booked === "1"} err={sp.err} /> : setupNext || undefined}
         rowNotes={visitRowNotes(snap.visits.planned)}
         foot={
           <>
             {empty}
+            {known}
             {snap.items.length > 0 && foot}
           </>
         }
@@ -244,4 +279,52 @@ export default async function StatusPage({
 /** A notice Well (02 §7.9) that may hold a form, so it is a div rather than Notice's paragraph. */
 function Well({ children }: { children: React.ReactNode }) {
   return <div role="status" className="rounded-[var(--radius-s)] bg-leaf-2 px-4 py-3 text-body">{children}</div>;
+}
+
+/** W-SETUP-02 right leaf: the next step is the airframe logbook, three routes in, and what is in so far. */
+function SetupNext({ a, canEdit, books, undated }: { a: string; canEdit: boolean; books: { type: string; label: string; pages: number }[]; undated: boolean }) {
+  const add = `${a}/logbooks/add?book=airframe`;
+  return (
+    <section aria-labelledby="setup-next-title" className="flex min-w-0 flex-col gap-4 overflow-auto rounded-leaf bg-leaf px-7 pt-[22px] pb-5 text-ink shadow-leaf">
+      <h2 id="setup-next-title" className="text-heading">Next, scan the airframe logbook</h2>
+      {canEdit ? (
+        <>
+          <p className="text-body text-ink-2">
+            Start with the newest page and work back. Each page you confirm turns a stretch of dashed line solid and fills in more of what is due.
+          </p>
+          <div className="grid gap-4">
+            <Button variant="primary" href={add}>Scan the airframe logbook with your phone</Button>
+            <div className="grid gap-2">
+              <p className="text-small text-ink-2">Already scanned? Drop PDFs or photos. Long PDFs are split into pages.</p>
+              <Button href={add}>Upload pages</Button>
+            </div>
+            {undated && (
+              <div className="grid gap-2">
+                <p className="text-small text-ink-2">Know the dates? Type the last transponder, pitot-static and ELT dates.</p>
+                <Button href={`${a}/setup`}>Add dates</Button>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="text-body text-ink-2">
+          {books.some((b) => b.pages > 0)
+            ? "Pages are in. What is due fills in as the owner confirms them."
+            : "No pages are in yet. The owner can add them."}
+        </p>
+      )}
+      <div>
+        <h3 className="text-section">Pages in</h3>
+        <ul className="mt-2 divide-y divide-rule border-y border-rule">
+          {books.map((b) => (
+            <li key={b.type} className="flex justify-between gap-3 py-2 text-body">
+              <span>{b.label}</span>
+              <span className="text-ink-2">{b.pages === 0 ? "none" : b.pages === 1 ? "1 page" : `${b.pages} pages`}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="text-small text-ink-3">Nothing the AI reads counts until you confirm it, and the line stays dashed until then.</p>
+    </section>
+  );
 }

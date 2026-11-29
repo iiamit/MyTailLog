@@ -1,11 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
 
 const admin = () => createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!);
 
 test("new design: a reading and oil added through their panes are saved", async ({ page, scratch }) => {
   test.setTimeout(60_000);
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/hours?panel=reading`)}`);
+  await chooseDesign(page, "v2", `${scratch.path}/hours?panel=reading`);
   await page.getByLabel("Tach", { exact: true }).fill("4172.9");
   await page.getByLabel("Hobbs", { exact: true }).fill("984.9");
   await page.getByRole("button", { name: "Save reading" }).click();
@@ -20,7 +21,7 @@ test("new design: a reading and oil added through their panes are saved", async 
 test("new design: a squawk and document added through their panes are saved", async ({ page, scratch }) => {
   test.setTimeout(90_000);
   const description = `E2E right brake ${scratch.tail}`;
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/maintenance/squawks?panel=new`)}`);
+  await chooseDesign(page, "v2", `${scratch.path}/maintenance/squawks?panel=new`);
   await page.getByLabel("What's wrong?").fill(description);
   await page.getByRole("radiogroup", { name: "Severity" }).getByText("Watch", { exact: true }).click();
   await page.getByRole("button", { name: "Report squawk" }).click();

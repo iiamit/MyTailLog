@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { chooseDesign } from "./design";
 import { createClient } from "@supabase/supabase-js";
 import { test, expect as baseExpect, type ScratchAircraft } from "./fixtures";
 // The shared TEST project can be slow under load and these boards stream in behind loading.tsx skeletons, so waits
@@ -8,7 +9,7 @@ const expect = baseExpect.configure({ timeout: 15_000 });
 
 // WEB-03: the source page is reachable at every width (03 §15). From 768 to 1279 a PageCite (or "Show page") opens the
 // SourceMat as a Drawer whose open state the browser remembers; below 768 it pushes a full-screen page view with
-// "Back to {screen}". e2e runs with UI_V2_DEFAULT=off, so each test opts in through /api/ui.
+// "Back to {screen}". e2e runs with UI_V2_DEFAULT=off, so each test opts in through POST /api/ui (chooseDesign).
 
 const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==", "base64");
 
@@ -50,7 +51,7 @@ async function seedCitedItem(scratch: ScratchAircraft) {
 }
 
 const openStatus = (page: import("@playwright/test").Page, scratch: ScratchAircraft) =>
-  page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/status`)}`);
+  chooseDesign(page, "v2", `${scratch.path}/status`);
 
 for (const width of [800, 1024]) {
   test.describe(`new design at ${width}px`, () => {
@@ -147,7 +148,7 @@ test.describe("new design at 390px", () => {
 });
 
 const openHours = (page: import("@playwright/test").Page, scratch: ScratchAircraft) =>
-  page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/hours`)}`);
+  chooseDesign(page, "v2", `${scratch.path}/hours`);
 
 /** The seeded oil change's cite in the Hours board's "Oil changes" table: a link that selects the page (?sel=). */
 const hoursCite = (page: import("@playwright/test").Page) => page.locator("main.board a.page-cite").filter({ hasText: /p\. 1$/ }).first();

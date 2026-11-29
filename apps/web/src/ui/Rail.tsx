@@ -323,15 +323,24 @@ export function AccountMenu({
         </Link>
       )}
       <p className="px-4 pt-3 pb-1 text-[13px] font-bold text-ink-3">Appearance</p>
+      {/* POST, so the choice is saved to the profile and a link elsewhere cannot change it. */}
       {(["system", "light", "dark"] as const).map((t) => (
-        <a key={t} role="menuitem" href={`/api/ui?theme=${t}&next=${encodeURIComponent(next)}`} className={item}>
-          {t === "system" ? "Match system" : t === "light" ? "Light" : "Dark"}
-        </a>
+        <form key={t} method="post" action="/api/ui" className="contents">
+          <input type="hidden" name="theme" value={t} />
+          <input type="hidden" name="next" value={next} />
+          <button role="menuitem" type="submit" className={item}>
+            {t === "system" ? "Match system" : t === "light" ? "Light" : "Dark"}
+          </button>
+        </form>
       ))}
       <hr className="my-1 border-rule" />
-      <a role="menuitem" href={`/api/ui?design=v1&next=${encodeURIComponent(next)}`} className={item}>
-        Switch back to the current design
-      </a>
+      <form method="post" action="/api/ui" className="contents">
+        <input type="hidden" name="design" value="v1" />
+        <input type="hidden" name="next" value={next} />
+        <button role="menuitem" type="submit" className={item}>
+          Switch back to the current design
+        </button>
+      </form>
       <button
         role="menuitem"
         type="button"

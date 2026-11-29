@@ -703,6 +703,10 @@ export type Preferences = {
     ad?: { enabled: boolean; lead_days: number; lead_hours: number };
     default?: { enabled: boolean; lead_days: number; lead_hours: number };
   };
+  /** The owner's design choice ("Try the new design" / "Switch back"). Absent = the server default (lib/uiV2). */
+  ui_design?: "v1" | "v2";
+  /** Appearance in the new design. Absent = match the system. */
+  ui_theme?: "system" | "light" | "dark";
 };
 
 export type Profile = {

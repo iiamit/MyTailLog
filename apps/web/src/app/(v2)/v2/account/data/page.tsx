@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { loadSettings } from "@/app/(v1)/profile/loadSettings";
+import { extractionConfigured } from "@/lib/extraction/anthropic";
+import { logbookLabel } from "@/lib/logbooks";
 import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { HangarShell, loadHangarUser } from "@/ui/HangarShell";
 import { AircraftSelect, AutoBackups, BackupDownload } from "./DataClient";
+import { ImportCsv } from "./ImportCsv";
 
 export const metadata: Metadata = { title: "Import and export" };
 
@@ -18,9 +21,8 @@ const CSV: [string, string][] = [
 ];
 
 /**
- * W-ACCOUNT-01 Import and export, backups: one screen for bringing records in and taking them out.
- * shortcut: the CSV wizard is still today's page (/aircraft/[id]/import); this screen opens it. Rebuild its three
- * steps here as a v2 Stepper, then redirect /import too (03 §10.2).
+ * W-ACCOUNT-01 Import and export, backups: one screen for bringing records in and taking them out. The CSV wizard
+ * (File, Columns, Create) lives here; /aircraft/[id]/import moves here with a 308 (03 §10.2, lib/uiV2).
  */
 export default async function DataPage({ searchParams }: { searchParams: Promise<{ aircraft?: string }> }) {
   const { supabase, user, profile, fleet } = await loadHangarUser("/account/data");
@@ -42,6 +44,9 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
       : Promise.resolve(null),
   ]);
   const canImport = role === "owner" || role === "editor";
+  const { data: books } = current && canImport
+    ? await supabase.from("logbook").select("id, type, title").eq("aircraft_id", current.id).order("type", { ascending: true })
+    : { data: null };
   const tail = current?.tail_number ?? "";
   const a = current ? `/aircraft/${current.id}` : "";
 
@@ -56,19 +61,23 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
                 <AircraftSelect aircraft={fleet.map((x) => ({ id: x.id, tail: x.tail_number }))} current={current.id} />
                 <div id="import" className="mt-5 scroll-mt-4">
                   <HungSection title={`Import a CSV into ${tail}`} first>
-                    {canImport ? (
-                      <div className="grid max-w-[60ch] gap-3 text-body">
-                        <p>
+                    {canImport && !extractionConfigured() ? (
+                      <p className="max-w-[60ch] text-body text-ink-2">
+                        Reading the columns needs an AI key. Add your own in Settings, or ask whoever runs this server to set one.
+                      </p>
+                    ) : canImport ? (
+                      <div className="grid gap-3">
+                        <p className="max-w-[60ch] text-body">
                           Coming from another tracker or your own spreadsheet? Upload the CSV, check what each column means once, and every row is read the
                           same way.
                         </p>
-                        <p className="text-small text-ink-3">CSV only, up to 5 MB and 5,000 rows. Any spreadsheet saves as CSV.</p>
-                        <span>
-                          <Button variant="primary" href={`${a}/import`}>Import a CSV into {tail}</Button>
-                        </span>
-                        <p className="rounded-[var(--radius-s)] bg-leaf-2 px-4 py-3 text-small">
-                          Imported entries arrive as read, not confirmed, so nothing changes what is due until you review them.
-                        </p>
+                        <ImportCsv
+                          key={current.id}
+                          aircraftId={current.id}
+                          tail={tail}
+                          logbooks={(books ?? []).map((l) => ({ id: l.id, label: logbookLabel(l.type, l.title) }))}
+                          existingEntries={counts?.[1] ?? 0}
+                        />
                       </div>
                     ) : (
                       <p className="text-body text-ink-2">You can view {tail}, so importing is for its owner and editors. Export is open to you.</p>

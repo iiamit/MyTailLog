@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { chooseDesign } from "./design";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
@@ -59,7 +60,7 @@ for (const scheme of SCHEMES) {
         findings.push(...findingsFrom(route, scheme, results.violations, within));
       });
     };
-    await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/status`)}`);
+    await chooseDesign(page, "v2", `${scratch.path}/status`);
     for (const route of aircraftRoutes) await scan(route, `${scratch.path}/${route}`, "aside.rail");
     for (const route of accountRoutes) await scan(route, `/${route}`, "main");
 

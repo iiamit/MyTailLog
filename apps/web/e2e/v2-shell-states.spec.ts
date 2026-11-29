@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { chooseDesign } from "./design";
 import type { Page } from "@playwright/test";
 import { test, expect as baseExpect } from "./fixtures";
 // The shared TEST project can be slow under load and these boards stream in behind loading.tsx skeletons, so waits
@@ -8,9 +9,9 @@ const expect = baseExpect.configure({ timeout: 15_000 });
 
 // WEB-01: the new design has its own root layout. Its focus order starts at "Skip to the board", its 404 is drawn in
 // the new design, and it loads none of the current design's fonts. e2e runs with UI_V2_DEFAULT=off, so every test
-// opts in through /api/ui first.
+// opts in through POST /api/ui (chooseDesign) first.
 
-const optIn = (page: Page, next: string) => page.goto(`/api/ui?design=v2&next=${encodeURIComponent(next)}`);
+const optIn = (page: Page, next: string) => chooseDesign(page, "v2", next);
 
 test("new design: the first Tab lands on Skip to the board, inside an aircraft and in the hangar", async ({ page, scratch }) => {
   test.setTimeout(60_000);
@@ -102,7 +103,7 @@ async function fontsOf(page: Page, open: () => Promise<unknown>): Promise<Set<st
 
 test("new design: no fonts of the current design load on a new-design page, and no dark class or cockpit theme-color", async ({ page, scratch }) => {
   test.setTimeout(60_000);
-  const v1 = await fontsOf(page, () => page.goto(`/api/ui?design=v1&next=${encodeURIComponent("/dashboard")}`));
+  const v1 = await fontsOf(page, () => chooseDesign(page, "v1", "/dashboard"));
   expect(v1.size, "the current design loads its own faces (the baseline)").toBeGreaterThan(0);
 
   const v2 = await fontsOf(page, () => optIn(page, `${scratch.path}/status`));

@@ -15,7 +15,127 @@ export const UI_V2_DEFAULT = process.env.UI_V2_DEFAULT !== "off";
 
 /** Whether this browser gets the new design: its own choice first ("Try the new design" / "Switch back"), then the default. */
 export function wantsV2(cookie: string | undefined, byDefault = UI_V2_DEFAULT): boolean {
-  return cookie === "v2" || (cookie !== "v1" && byDefault);
+  const { choice } = parseLegacy(cookie);
+  return choice === "v2" || (choice !== "v1" && byDefault);
+}
+
+// --- The owner's choice follows the owner, and new accounts can start in D ----------------------
+//
+// The choice lives in profile.preferences.ui_design / ui_theme. The browser keeps a cache of it in DESIGN_COOKIE,
+// bound to the signed-in user and re-read daily, so a choice made on another device arrives within a day and a
+// fresh browser picks it up on its first request. A legacy UI_COOKIE ("Try the new design" before the choice
+// moved to the profile, or a choice made while signed out) is copied into the profile once and then dropped.
+
+export type DesignChoice = "v1" | "v2";
+
+/** Cache of the owner's design choice: `<v1|v2|auto>.<user tag>`. "auto" means no choice: the server default. */
+export const DESIGN_COOKIE = "mtl_design";
+export const DESIGN_CACHE_MAX_AGE_S = 60 * 60 * 24;
+
+/**
+ * Accounts created on or after this instant get the new design by default; existing owners keep the
+ * current one. An ISO date (midnight UTC) or date-time. Unset or unreadable: off. Setting it is an owner action.
+ */
+export function parseCutover(value: string | undefined): number | null {
+  const s = value?.trim();
+  if (!s || !/^\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(s)) return null;
+  const t = Date.parse(s.includes("T") ? s : `${s}T00:00:00Z`);
+  return Number.isFinite(t) ? t : null;
+}
+export const UI_V2_NEW_ACCOUNTS_SINCE = parseCutover(process.env.UI_V2_NEW_ACCOUNTS_SINCE);
+
+export const parseChoice = (v: unknown): DesignChoice | null => (v === "v1" || v === "v2" ? v : null);
+
+/**
+ * UI_COOKIE written by POST /api/ui when the profile could not take the choice (signed out, or the write failed):
+ * `<v1|v2>!`. The mark says the browser's choice is newer than the profile's, so the next signed-in request copies
+ * it over the saved one instead of letting an older saved choice win. A plain `v1`/`v2` is a stale pre-profile
+ * cookie, which the saved choice beats.
+ */
+export const pendingChoice = (choice: DesignChoice) => `${choice}!`;
+export function parseLegacy(v: string | undefined): { choice: DesignChoice | null; pending: boolean } {
+  const pending = typeof v === "string" && v.endsWith("!");
+  const choice = parseChoice(pending ? v!.slice(0, -1) : v);
+  return { choice, pending: pending && choice !== null };
+}
+
+/**
+ * The one decision: an explicit choice always wins ("Switch back" keeps v1), then the global default, then the
+ * new-account cohort default.
+ */
+export function decideV2(o: {
+  choice: DesignChoice | null;
+  accountCreatedAt: string | null | undefined;
+  globalDefault?: boolean;
+  newAccountsSince?: number | null;
+}): boolean {
+  if (o.choice) return o.choice === "v2";
+  if (o.globalDefault ?? UI_V2_DEFAULT) return true;
+  const since = o.newAccountsSince === undefined ? UI_V2_NEW_ACCOUNTS_SINCE : o.newAccountsSince;
+  if (since == null || !o.accountCreatedAt) return false;
+  const created = Date.parse(o.accountCreatedAt);
+  return Number.isFinite(created) && created >= since;
+}
+
+const userTag = (userId: string) => userId.replace(/-/g, "").slice(0, 12);
+
+export function designCacheValue(choice: DesignChoice | null, userId: string): string {
+  return `${choice ?? "auto"}.${userTag(userId)}`;
+}
+
+/** The cached choice for this user, or undefined on a miss (no cookie, another user's, or malformed). */
+export function readDesignCache(value: string | undefined, userId: string): DesignChoice | null | undefined {
+  const m = /^(v1|v2|auto)\.([0-9a-f]+)$/i.exec(value ?? "");
+  if (!m || m[2] !== userTag(userId)) return undefined;
+  return parseChoice(m[1]);
+}
+
+export type DesignPrefs = { ui_design?: unknown; ui_theme?: unknown } & Record<string, unknown>;
+export type CookieWrite = { name: string; value: string; maxAge: number; httpOnly: boolean };
+
+/**
+ * Which design a signed-in request gets, and the cookies to write. Reads the profile only on a cache miss.
+ * `loadPrefs` resolves to null for a profile without preferences and undefined when the read failed.
+ */
+export async function resolveDesign(o: {
+  userId: string;
+  accountCreatedAt: string | null | undefined;
+  cache: string | undefined;
+  legacy: string | undefined;
+  theme: string | undefined;
+  loadPrefs: () => Promise<DesignPrefs | null | undefined>;
+  savePrefs: (patch: { ui_design?: DesignChoice; ui_theme?: Theme }) => Promise<boolean>;
+  globalDefault?: boolean;
+  newAccountsSince?: number | null;
+}): Promise<{ v2: boolean; set: CookieWrite[]; remove: string[] }> {
+  const decide = (choice: DesignChoice | null) =>
+    decideV2({ choice, accountCreatedAt: o.accountCreatedAt, globalDefault: o.globalDefault, newAccountsSince: o.newAccountsSince });
+  const cached = readDesignCache(o.cache, o.userId);
+  if (cached !== undefined) return { v2: decide(cached), set: [], remove: [] };
+
+  const { choice: legacy, pending } = parseLegacy(o.legacy);
+  const prefs = await o.loadPrefs().catch(() => undefined);
+  // The profile could not be read: decide from what the browser has and try again on the next request.
+  if (prefs === undefined) return { v2: decide(legacy), set: [], remove: [] };
+
+  const saved = parseChoice(prefs?.ui_design);
+  const savedTheme = prefs?.ui_theme === "system" || prefs?.ui_theme === "light" || prefs?.ui_theme === "dark" ? prefs.ui_theme : null;
+  const patch: { ui_design?: DesignChoice; ui_theme?: Theme } = {};
+  // A pending browser choice is newer than the saved one; a plain legacy cookie only fills an empty profile.
+  if (legacy && (pending ? saved !== legacy : !saved)) patch.ui_design = legacy;
+  if (!savedTheme && o.theme !== undefined) patch.ui_theme = parseTheme(o.theme);
+  const migrated = Object.keys(patch).length ? await o.savePrefs(patch).catch(() => false) : true;
+
+  const choice = pending ? legacy : saved ?? legacy;
+  const set: CookieWrite[] = [];
+  const remove: string[] = [];
+  // A browser choice the profile does not hold yet stays in the browser until the copy succeeds.
+  if (!patch.ui_design || migrated) {
+    set.push({ name: DESIGN_COOKIE, value: designCacheValue(choice, o.userId), maxAge: DESIGN_CACHE_MAX_AGE_S, httpOnly: true });
+    if (o.legacy !== undefined) remove.push(UI_COOKIE);
+  }
+  if (savedTheme && savedTheme !== o.theme) set.push({ name: THEME_COOKIE, value: savedTheme, maxAge: UI_COOKIE_MAX_AGE_S, httpOnly: false });
+  return { v2: decide(choice), set, remove };
 }
 
 export type Section = "status" | "books" | "maint" | "aircraft" | "docs" | "share" | "setup";
@@ -82,16 +202,15 @@ export function v2IndexRedirect(pathname: string): string | null {
   return `/aircraft/${m[1]}/${V2_INDEX[m[2] ?? ""]}`;
 }
 
-// Today's routes the new design fully replaces (03 §10.1–10.2). Left out, so they keep rendering v1: /import (the
-// CSV wizard is still v1).
+// Today's routes the new design fully replaces (03 §10.1–10.2).
 const ACCOUNT_MOVES: Record<string, string> = {
   "/dashboard": "/hangar",
   "/aircraft/enroll": "/aircraft/new",
   "/profile": "/account/settings",
   "/profile/credentials": "/account/settings#signing",
 };
-// /start is not moved: v1 reads the last annual straight from a scanned page, which /setup does not do yet.
 const AIRCRAFT_MOVES: Record<string, string> = {
+  start: "setup", // W-SETUP-01 reads the last annual from a photographed page too
   compliance: "maintenance/ads",
   "compliance/explore": "maintenance/ads/find",
   squawks: "maintenance/squawks",
@@ -118,6 +237,7 @@ export function v1ToV2(pathname: string, search: URLSearchParams): string | null
   const a = `/aircraft/${m[1]}`;
   const rest = m[2];
   if (rest === "export") return `/account/data?aircraft=${encodeURIComponent(m[1])}#export`;
+  if (rest === "import") return `/account/data?aircraft=${encodeURIComponent(m[1])}#import`; // the CSV wizard (W-ACCOUNT-01)
   if (rest === "entries/new") return `${a}/logbooks/entries/new${search.toString() ? `?${search}` : ""}`;
   const entry = search.get("entry");
   if (rest === "timeline" && entry) return `${a}/logbooks/map?stop=${encodeURIComponent(entry)}`;

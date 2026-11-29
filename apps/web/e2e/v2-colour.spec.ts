@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { chooseDesign } from "./design";
 import type { Page } from "@playwright/test";
 import sharp from "sharp";
 import { test, expect, type ScratchAircraft } from "./fixtures";
@@ -44,7 +45,7 @@ const markFor = (page: Page, word: string) =>
 test("new design: status marks stay distinct without colour (grayscale)", async ({ page, scratch }, testInfo) => {
   test.setTimeout(120_000);
   await seedStatuses(scratch);
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/status`)}`);
+  await chooseDesign(page, "v2", `${scratch.path}/status`);
   const grayscale = () => page.addStyleTag({ content: "html { filter: grayscale(1) !important; }" });
   const masks: Record<string, Mask> = {};
   for (const [word, filter] of [["Overdue", "all"], ["Due soon", "all"], ["No record", "no_record"], ["Current", "current"]] as const) {
@@ -72,7 +73,7 @@ test("new design: every status word survives forced colours", async ({ page, scr
   test.setTimeout(120_000);
   await seedStatuses(scratch);
   await page.emulateMedia({ forcedColors: "active" });
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/status`)}`);
+  await chooseDesign(page, "v2", `${scratch.path}/status`);
   const pages: [string, string[]][] = [
     ["status?filter=all", ["Overdue", "Due soon"]],
     ["status?filter=no_record", ["No record"]],

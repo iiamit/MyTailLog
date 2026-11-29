@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { chooseDesign } from "./design";
 import type { Page, TestInfo } from "@playwright/test";
 import { test, expect as baseExpect } from "./fixtures";
 // The shared TEST project can be slow under load and these boards stream in behind loading.tsx skeletons, so waits
@@ -99,7 +100,7 @@ for (const width of WIDTHS) {
 
     test("phone shell: header, tab bar, switcher, account, search and add are all reachable", async ({ page, scratch }) => {
       test.setTimeout(120_000);
-      await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/status`)}`);
+      await chooseDesign(page, "v2", `${scratch.path}/status`);
       await expect(page.locator("aside.rail"), "no rail below 768").toBeHidden();
 
       // PhoneHeader: tail with the switcher and sync state, Search or ask, account (02 §9.1).
@@ -195,7 +196,7 @@ for (const width of WIDTHS) {
     test("phone shell: due rows stack and no board content is clipped", async ({ page, scratch }, testInfo) => {
       test.setTimeout(90_000);
       await seedLongStatus(scratch.id);
-      await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/status`)}`);
+      await chooseDesign(page, "v2", `${scratch.path}/status`);
       await expect(page.getByRole("link", { name: "Phone shell check 14", exact: true })).toBeAttached();
 
       // Below 600 the due table collapses to two-line rows: no column heads, the limit under the title.

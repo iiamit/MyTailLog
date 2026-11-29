@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
 
 for (const mode of ["edit", "remove"] as const) {
   test(`equipment ${mode} refuses a component changed after the form rendered`, async ({ page, scratch }) => {
@@ -10,7 +11,7 @@ for (const mode of ["edit", "remove"] as const) {
     }).select("id").single();
     expect(error).toBeNull();
     const path = `${scratch.path}/equipment?part=${component!.id}&panel=${mode}`;
-    await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(path)}`);
+    await chooseDesign(page, "v2", path);
     const submit = page.getByRole("button", { name: mode === "edit" ? "Save" : "Mark removed", exact: true });
     await expect(submit).toBeVisible();
     if (mode === "edit") await page.getByLabel("Name", { exact: true }).fill("My stale edit");

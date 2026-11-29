@@ -11,7 +11,8 @@ import {
   sourceFromLanding,
 } from "@/lib/signupSource";
 import { publicOrigin } from "@/lib/publicOrigin";
-import { UI_COOKIE, v1ToV2, v2IndexRedirect, v2Rewrite, v2ToV1, wantsV2 } from "@/lib/uiV2";
+import { DESIGN_COOKIE, THEME_COOKIE, UI_COOKIE, resolveDesign, v1ToV2, v2IndexRedirect, v2Rewrite, v2ToV1, type DesignPrefs } from "@/lib/uiV2";
+import type { User } from "@supabase/supabase-js";
 
 /**
  * Refreshes the Supabase auth session on every request and redirects
@@ -67,40 +68,67 @@ export async function updateSession(request: NextRequest) {
   if (user && request.cookies.has(SOURCE_COOKIE)) {
     await claimSource(user.id, user.created_at, request.cookies.get(SOURCE_COOKIE)?.value);
     response.cookies.delete(SOURCE_COOKIE);
-    return withUiV2(request, response);
+    return withUiV2(request, response, supabase, user);
   }
 
-  return user ? withUiV2(request, response) : withSourceCookie(request, response);
+  return user ? withUiV2(request, response, supabase, user) : withSourceCookie(request, response);
 }
 
 /**
- * The new design (default from phase 6, wantsV2) serves the /v2 tree at the same URLs and moves today's routes to
- * their new homes (308, 03 §10). `?ui=v1` on one request shows the current design for that page (the v2 shell links
- * there for screens it doesn't cover yet). Owners who switched back are sent from new-only URLs to their v1 page.
+ * The new design serves the /v2 tree at the same URLs and moves today's routes to their new homes (308, 03 §10).
+ * Which design a signed-in owner gets is their saved choice (profile.preferences, cached in a cookie), else the
+ * server default, else the new-account default (resolveDesign). `?ui=v1` on one request shows the current design
+ * for that page (the v2 shell links there for screens it doesn't cover yet). Owners who switched back are sent from
+ * new-only URLs to their v1 page.
  */
-function withUiV2(request: NextRequest, response: NextResponse) {
+async function withUiV2(request: NextRequest, response: NextResponse, supabase: ReturnType<typeof createServerClient<Database>>, user: User) {
   const { pathname, searchParams } = request.nextUrl;
-  const redirectTo = (to: string, status: number) => {
-    const res = NextResponse.redirect(new URL(to, publicOrigin(request)), status);
-    response.cookies.getAll().forEach((c) => res.cookies.set(c));
+  const design = await resolveDesign({
+    userId: user.id,
+    accountCreatedAt: user.created_at,
+    cache: request.cookies.get(DESIGN_COOKIE)?.value,
+    legacy: request.cookies.get(UI_COOKIE)?.value,
+    theme: request.cookies.get(THEME_COOKIE)?.value,
+    loadPrefs: async () => {
+      const { data, error } = await supabase.from("profile").select("preferences").eq("id", user.id).maybeSingle();
+      return error ? undefined : ((data?.preferences ?? null) as DesignPrefs | null);
+    },
+    // Copies a choice made before it moved to the profile. Column grant 0028 lets the owner update preferences.
+    savePrefs: async (patch) => {
+      const { data, error } = await supabase.from("profile").select("preferences").eq("id", user.id).maybeSingle();
+      if (error || !data) return false;
+      const next = { ...((data.preferences ?? {}) as Record<string, unknown>), ...patch };
+      const { error: upError } = await supabase.from("profile").update({ preferences: next as never }).eq("id", user.id);
+      return !upError;
+    },
+  });
+  // The page rendered by this request reads the theme too, so pass the fresh cookies on with it.
+  const changed = design.set.length > 0 || design.remove.length > 0;
+  for (const c of design.set) request.cookies.set(c.name, c.value);
+  for (const name of design.remove) request.cookies.delete(name);
+  const finish = (res: NextResponse) => {
+    if (res !== response) response.cookies.getAll().forEach((c) => res.cookies.set(c));
+    for (const c of design.set)
+      res.cookies.set(c.name, c.value, { maxAge: c.maxAge, httpOnly: c.httpOnly, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" });
+    for (const name of design.remove) res.cookies.delete(name);
     return res;
   };
-  if (!wantsV2(request.cookies.get(UI_COOKIE)?.value)) {
+  const passThrough = () => finish(changed ? NextResponse.next({ request }) : response);
+  const redirectTo = (to: string, status: number) => finish(NextResponse.redirect(new URL(to, publicOrigin(request)), status));
+  if (!design.v2) {
     const back = v2ToV1(pathname, searchParams);
-    return back ? redirectTo(back, 307) : response;
+    return back ? redirectTo(back, 307) : passThrough();
   }
-  if (searchParams.get("ui") === "v1") return response;
+  if (searchParams.get("ui") === "v1") return passThrough();
   const moved = v1ToV2(pathname, searchParams);
   if (moved) return redirectTo(moved, 308);
   const index = v2IndexRedirect(pathname);
   if (index) return redirectTo(`${index}${request.nextUrl.search}`, 307);
   const target = v2Rewrite(pathname);
-  if (!target) return response;
+  if (!target) return passThrough();
   const url = request.nextUrl.clone();
   url.pathname = target;
-  const rewritten = NextResponse.rewrite(url, { request });
-  response.cookies.getAll().forEach((c) => rewritten.cookies.set(c));
-  return rewritten;
+  return finish(NextResponse.rewrite(url, { request }));
 }
 
 /** First touch: set mtl_src for an anonymous visitor from a tagged link or another site. */
