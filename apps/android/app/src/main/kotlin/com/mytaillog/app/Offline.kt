@@ -95,9 +95,9 @@ class OfflineStore(
     private val uploads: PageUploads,
     /** Squawk photos and documents (phase 4); null in tests that only scan pages. */
     private val records: RecordUploads? = null,
-    private val now: () -> Long = System::currentTimeMillis,
     /** This build's versionName, held against the pull's minAppVersion (05 §6.8). Null (tests) never gates. */
     appVersion: String? = null,
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     val mirror = MirrorStore(mirrorDriver)
     val outbox = OutboxDatabase(outboxDriver)
