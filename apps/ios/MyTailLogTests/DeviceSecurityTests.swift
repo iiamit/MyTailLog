@@ -26,7 +26,7 @@ struct DeviceSecurityTests {
         #expect(AppLinks.parse("https://mytaillog.com/app/a/A1/item/ad:9f2c-1") == AppLink(aircraftId: "A1", target: .item, arg: "ad:9f2c-1"))
     }
 
-    @Test func secretLinksStayOnThisDeviceAndExpire() throws {
+    @MainActor @Test func secretLinksStayOnThisDeviceAndExpire() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let options = secretPasteboardOptions(now: now)
         #expect(options[.localOnly] as? Bool == true)

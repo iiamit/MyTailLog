@@ -487,6 +487,6 @@ struct SectionTile: View {
     pasteboard.setItems([[UTType.plainText.identifier: url]], options: secretPasteboardOptions(now: now))
 }
 
-func secretPasteboardOptions(now: Date) -> [UIPasteboard.OptionsKey: Any] {
+@MainActor func secretPasteboardOptions(now: Date) -> [UIPasteboard.OptionsKey: Any] {
     [.localOnly: true, .expirationDate: now.addingTimeInterval(10 * 60)]
 }
