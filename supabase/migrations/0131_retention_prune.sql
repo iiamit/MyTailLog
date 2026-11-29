@@ -20,9 +20,18 @@
 -- checked to provider names (0055). 09 §5.4 is updated to say so.
 --
 -- change_log (row_id, seq) answers "is there a later entry for this row" with
--- one index probe. See 0130 for running the index build CONCURRENTLY first on
--- a large production change_log.
+-- one index probe. On a project with real data it MUST be pre-built
+-- CONCURRENTLY first (docs/deploy-prerequisites.md, "Migrations 0130 and
+-- 0131"); a plain build here would hold SHARE on change_log, and so block
+-- every synced write, until this file commits.
+--
+-- Deploy order: apply this before the web build that calls prune_retention()
+-- from the daily job. lib/retention.ts falls back to the old two-year view
+-- trim while the function is missing, so an early web deploy only delays the
+-- feed and receipt pruning.
 -- ===========================================================================
+
+set local lock_timeout = '5s';
 
 alter table sync_retention
   add column change_log_prune_enabled boolean not null default false,

@@ -124,18 +124,24 @@ in CI and never connects to a project on its own.
 
 ### Notes for 0128–0134
 
-- **0130 indexes on a large table.** Migrations run inside a transaction, where
-  `CREATE INDEX CONCURRENTLY` can't. The plain build takes a SHARE lock (reads
-  continue, writes to that table wait). For a large `change_log`, `page` or
-  `log_entry`, build the same index first, outside a transaction, for example
-  `create index concurrently if not exists change_log_owner_seq_idx on public.change_log (owner_id, seq) where owner_id is not null;`
-  (and `change_log_row_seq_idx on public.change_log (row_id, seq)` for 0131);
-  the migration then finds it and only drops the superseded index.
+- **0130 and 0131 indexes: pre-build required.** Migrations run inside a
+  transaction, where `CREATE INDEX CONCURRENTLY` can't. A plain build holds a
+  SHARE lock until the file commits, and every synced write inserts into
+  `change_log`, so on a project with real data the five `change_log`, `page`
+  and `log_entry` indexes must be built `CONCURRENTLY` first and checked valid
+  (`pg_index.indisvalid`). The statements, the check and the rebuild for an
+  invalid index are in
+  [`docs/deploy-prerequisites.md`](../docs/deploy-prerequisites.md#migrations-0130-and-0131-pre-build-the-big-indexes).
+  The migrations then find them and only build the small tables' indexes.
+- **Lock timeout.** 0128 to 0134 run `set local lock_timeout = '5s'`, so a file
+  that queues behind a long transaction fails fast instead of holding up writes
+  while it waits. Nothing is applied when that happens; run the file again.
 - **0131 retention flags.** `prune_retention()` runs from the daily job. It
   always trims view logs older than two years; the change_log prune and the
   90-day receipt expiry stay off until
   `update sync_retention set change_log_prune_enabled = true, receipt_expiry_enabled = true;`
-  is run on that project.
+  is run on that project. Apply 0131 before the web build that calls it; until
+  then the daily job falls back to the two-year view trim.
 - **0132 storage scope.** It validates each of 0106's `NOT VALID` storage-path
   checks that no existing row violates, and leaves the others `NOT VALID` with a
   `WARNING` naming the constraint and the row count. Find those rows with, for

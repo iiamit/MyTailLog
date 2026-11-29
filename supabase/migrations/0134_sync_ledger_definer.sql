@@ -24,6 +24,9 @@
 -- change. Closing it means writing receipts with the service role instead.
 -- ===========================================================================
 
+-- Fail fast (and retry) rather than queue behind a long transaction holding writes.
+set local lock_timeout = '5s';
+
 create schema if not exists sync_private;
 revoke all on schema sync_private from public, anon;
 grant usage on schema sync_private to authenticated, service_role;

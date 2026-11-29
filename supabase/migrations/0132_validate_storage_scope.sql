@@ -11,6 +11,8 @@
 -- 0128-0134"), fix or remove them, then re-run this file.
 -- ===========================================================================
 
+set local lock_timeout = '5s';
+
 do $$
 declare t text; c text; con text; bad bigint;
 begin

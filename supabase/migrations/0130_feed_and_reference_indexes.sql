@@ -3,9 +3,13 @@
 --
 -- change_log (owner_id, seq): the account pull (lib/sync/pull.ts) asks for
 --   `seq > cursor and (aircraft_id is null or owner_id = me or aircraft_id in
---   (...)) order by seq`. With (aircraft_id, seq) and this index each branch is
---   an index range, so a cursor-0 pull no longer walks every tenant's history
---   by seq. It replaces 0054's (owner_id) index, which it covers.
+--   (...)) order by seq`. The planner already answers it with a BitmapOr of
+--   one index scan per branch; 0054's (owner_id) index served the owner branch
+--   but could not use the cursor. With (owner_id, seq) that branch is a range
+--   that starts at the cursor, which is what an incremental pull needs. It
+--   replaces 0054's (owner_id) index, which it covers. (The global
+--   AD-reference branch, aircraft_id is null, is the costly one at scale and
+--   is not changed here.)
 --
 -- References between aircraft-scoped rows without an index on the referencing
 --   column: deleting the parent (a page, entry, visit, provider, completion)
@@ -16,14 +20,19 @@
 -- transaction (scripts/test-owner-workspace.py, supabase/tests/run-migrations.sh
 -- and Supabase's apply_migration all wrap each file), and CREATE INDEX
 -- CONCURRENTLY cannot run in a transaction block. A plain CREATE INDEX takes a
--- SHARE lock: reads continue, writes to that table wait until the build ends.
--- Every table here except change_log, page and log_entry is small. For a large
--- production change_log, run the same statement first, outside a transaction:
---   create index concurrently if not exists change_log_owner_seq_idx
---     on public.change_log (owner_id, seq) where owner_id is not null;
--- (likewise for the page and log_entry indexes below). This file then finds
--- them and only drops the superseded index, which is a brief catalog lock.
+-- SHARE lock and holds it until this file commits, so writes to change_log,
+-- page and log_entry wait for every build here. Every synced write inserts
+-- into change_log (log_change()), so on a large project that stalls all
+-- synced writes. Before applying this file to a project with real data, the
+-- change_log, page and log_entry indexes MUST be pre-built CONCURRENTLY,
+-- outside a transaction, and checked valid: docs/deploy-prerequisites.md
+-- ("Migrations 0130 and 0131") has the five statements and the check. This
+-- file then finds them and builds only the small tables' indexes and drops
+-- the superseded index, a brief catalog lock. lock_timeout makes a deploy
+-- that queues behind a long transaction fail fast instead of blocking writes.
 -- ===========================================================================
+
+set local lock_timeout = '5s';
 
 create index if not exists change_log_owner_seq_idx on change_log (owner_id, seq) where owner_id is not null;
 drop index if exists change_log_owner_idx;
