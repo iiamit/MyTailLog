@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // The small kit phase 4's screens share (02 §6 forms, §8 feedback; port of Android's Kit.kt record pieces):
 // boards and leaves that work on the phone and in the tablet's right leaf, rows that carry their sync state,
@@ -461,8 +462,31 @@ struct SectionTile: View {
     }
 }
 
+// Every copy to the pasteboard goes through here (PasteboardGuardTests), so a link that is itself the key is never
+// copied like plain text by accident.
+
 /// Copy to the pasteboard with a toast.
 @MainActor func copyText(_ s: String, _ recs: Recs) {
-    UIPasteboard.general.string = s
+    copyPlain(s)
     recs.say("Copied.")
+}
+
+/// Plain text the owner may paste anywhere: a squawk's words, an AD number, the diagnostics.
+@MainActor func copyPlain(_ s: String, to pasteboard: UIPasteboard = .general) {
+    pasteboard.string = s
+}
+
+/// A record room or mechanic link: anyone holding the URL can open the records, so it stays on this device (no
+/// Universal Clipboard to the owner's other devices) and leaves the pasteboard after ten minutes.
+@MainActor func copySecretLink(_ url: String, _ recs: Recs, message: String = "Link copied.") {
+    copySecretLink(url)
+    recs.say(message)
+}
+
+@MainActor func copySecretLink(_ url: String, to pasteboard: UIPasteboard = .general, now: Date = Date()) {
+    pasteboard.setItems([[UTType.plainText.identifier: url]], options: secretPasteboardOptions(now: now))
+}
+
+func secretPasteboardOptions(now: Date) -> [UIPasteboard.OptionsKey: Any] {
+    [.localOnly: true, .expirationDate: now.addingTimeInterval(10 * 60)]
 }

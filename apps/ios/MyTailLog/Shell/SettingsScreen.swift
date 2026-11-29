@@ -125,7 +125,7 @@ struct SettingsScreen: View {
             Lede("MyTailLog \(appVersion)")
             Note("iOS \(UIDevice.current.systemVersion)")
             Button("Copy diagnostics") {
-                UIPasteboard.general.string = diagnostics()
+                copyPlain(diagnostics())
                 copied = true
             }
             .buttonStyle(.secondary)

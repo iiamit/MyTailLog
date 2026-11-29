@@ -129,10 +129,7 @@ struct RootView: View {
                     previous.close()
                     status = nil; books = nil; recs = nil
                     searchAsk = nil; tabs.searchOpen = false
-                    SharedSnapshots.clear()
-                    WidgetCenter.shared.reloadAllTimelines()
-                    ReadingLive.shared.endAll()
-                    await Spotlight.clear()
+                    await DeviceCopy.forgetShared()
                     guard !Task.isCancelled, store.session?.userId == userId else { return }
                 }
                 let o = OfflineStore.open(userId: userId, apiURL: statusAPI.apiURL)
@@ -156,11 +153,7 @@ struct RootView: View {
                 offline = nil
                 status = nil
                 searchAsk = nil; tabs.searchOpen = false
-                // The widgets, Spotlight and the Live Activity forget this user too.
-                SharedSnapshots.clear()
-                WidgetCenter.shared.reloadAllTimelines()
-                ReadingLive.shared.endAll()
-                await Spotlight.clear()
+                await DeviceCopy.forgetShared()
             }
         }
         .task(id: "\(status?.current?.id ?? "")|\(offline?.userId ?? "")") {
@@ -611,5 +604,18 @@ struct Rail: View {
         .hoverEffect(.highlight)
         .padding(.trailing, selected ? 0 : Tokens.Space.s3)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+/// What a signed-out (or replaced) user leaves outside their OfflineStore directory, forgotten with it (05 §8.6, §26).
+enum DeviceCopy {
+    /// The widgets, Spotlight and the Live Activity forget the user, and so does the HTTP cache: page images are served
+    /// `private, max-age=604800` and URLSession keeps them, with other GET responses, in Library/Caches.
+    @MainActor static func forgetShared(httpCache: URLCache = .shared) async {
+        SharedSnapshots.clear()
+        WidgetCenter.shared.reloadAllTimelines()
+        ReadingLive.shared.endAll()
+        httpCache.removeAllCachedResponses()
+        await Spotlight.clear()
     }
 }

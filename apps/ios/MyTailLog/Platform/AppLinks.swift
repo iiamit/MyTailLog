@@ -45,10 +45,15 @@ enum AppLinks {
         if segs.first == "auth" { return nil }
         let id: String?, rest: [String]
         if segs.count >= 2, ["a", "aircraft"].contains(segs[0]) { (id, rest) = (segs[1], Array(segs.dropFirst(2))) } else { (id, rest) = (nil, segs) }
+        if let id, !isLinkArg(id) { return nil }
         // The web's section words ("status", "books", "maint") are dropped so both vocabularies meet.
         let sections: Set<String> = ["status", "books", "logbooks", "maint", "maintenance"]
         let r = rest.count > 1 && sections.contains(rest[0]) ? Array(rest.dropFirst()) : rest
-        func link(_ t: LinkTarget, _ arg: String? = nil) -> AppLink { AppLink(aircraftId: id, target: t, arg: arg) }
+        // An argument that isn't an id or key (`..`, a decoded `?` or `&`) is not put into a route: the aircraft opens.
+        func link(_ t: LinkTarget, _ arg: String? = nil) -> AppLink {
+            if let arg, !isLinkArg(arg) { return AppLink(aircraftId: id, target: .status) }
+            return AppLink(aircraftId: id, target: t, arg: arg)
+        }
         switch r.count {
         case 0: return link(.status)
         case 1:
@@ -80,6 +85,14 @@ enum AppLinks {
             default: return link(.status)
             }
         }
+    }
+
+    /// Ids and keys a link may carry into a route: uuids and `kind:uuid` item keys (`mx:…`, `ad:…`). The path is decoded
+    /// before it is split, so `%2F`, `%3F` and `..` would otherwise reach a route as separators or arguments.
+    static func isLinkArg(_ s: String) -> Bool {
+        guard let first = s.unicodeScalars.first, s.unicodeScalars.count <= 128 else { return false }
+        func alnum(_ c: Unicode.Scalar) -> Bool { c.isASCII && (("a"..."z").contains(c) || ("A"..."Z").contains(c) || ("0"..."9").contains(c)) }
+        return alnum(first) && s.unicodeScalars.allSatisfy { alnum($0) || $0 == "." || $0 == "_" || $0 == ":" || $0 == "-" }
     }
 
     /// Pushes, inbox rows and reading updates group by aircraft (05 §10.2); account-wide ones share one group.

@@ -272,7 +272,7 @@ private struct SendSheet: View {
                 Lede("The link is ready. Anyone with it can read this squawk until it expires.")
                 Text(link).dFont(.bodyStrong).foregroundStyle(Tokens.Colors.ink).textSelection(.enabled).padding(.vertical, Tokens.Space.s3)
                 HStack(spacing: Tokens.Space.s2) {
-                    Button("Copy") { copyText(link, recs) }.buttonStyle(.secondary)
+                    Button("Copy") { copySecretLink(link, recs) }.buttonStyle(.secondary)
                     ShareLink(item: link) { Text("Share") }.buttonStyle(.primary)
                 }
             } else {
