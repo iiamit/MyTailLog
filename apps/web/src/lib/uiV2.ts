@@ -349,7 +349,6 @@ export function themeColorFor(theme: Theme): string | { media: string; color: st
  */
 export function safeNext(next: string | null | undefined, fallback = "/dashboard"): string {
   if (!next || !next.startsWith("/") || next.startsWith("//")) return fallback;
-  // eslint-disable-next-line no-control-regex
   if (/[\x00-\x1f\x7f\\]/.test(next)) return fallback;
   return next;
 }
