@@ -114,7 +114,7 @@ class MyTailLogApp : Application() {
         OfflineCopyWorker.cancel(this@MyTailLogApp)
         cache = null
         if (offline?.userId == userId) { offline?.close(); offline = null }
-        File(filesDir, userId).deleteRecursively()
+        wipeUserFiles(filesDir, cacheDir, userId)
         // Work imported from the previous version went with the outbox, as the old app's own sign-out discarded it.
         LegacyCapacitorFiles.of(this@MyTailLogApp).let { old -> if (old.manifest()?.userId == userId) { old.delete(); old.manifestFile.delete() } }
         // Widgets and launcher shortcuts name the aircraft; they go with the account (05 §8.6).
@@ -122,4 +122,13 @@ class MyTailLogApp : Application() {
         ShortcutManagerCompat.removeAllDynamicShortcuts(this@MyTailLogApp)
         scope.launch { refreshWidgets(this@MyTailLogApp) }
     } }
+}
+
+/**
+ * The files sign-out deletes (05 §7.1, §26): the user's directory (mirror, outbox, held pages, cached copies) and the
+ * copies made for a share sheet under cache/share, the FileProvider root, which hold documents and packets.
+ */
+internal fun wipeUserFiles(filesDir: File, cacheDir: File, userId: String) {
+    File(filesDir, userId).deleteRecursively()
+    File(cacheDir, SHARE_CACHE_DIR).deleteRecursively()
 }

@@ -179,7 +179,7 @@ private fun RemoveDoc(recs: Recs, d: Rec, onRemoved: () -> Unit, onDone: () -> U
 
 /** Copies the file under cache/share and opens the share sheet (the FileProvider only exposes that folder). */
 fun shareFile(context: Context, f: File, mime: String?, name: String?) {
-    val dir = File(context.cacheDir, "share").apply { mkdirs() }
+    val dir = File(context.cacheDir, SHARE_CACHE_DIR).apply { mkdirs() }
     val out = File(dir, (name ?: f.name).replace(Regex("[^A-Za-z0-9._ -]"), "_"))
     f.copyTo(out, overwrite = true)
     val uri = FileProvider.getUriForFile(context, context.packageName + ".share", out)
