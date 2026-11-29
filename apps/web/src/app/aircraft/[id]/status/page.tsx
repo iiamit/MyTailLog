@@ -228,7 +228,7 @@ export default async function StatusPage({
     date: aircraft.enrollment_date,
   }).catch(() => null);
   // Status from the due engine (M3); meters only feed the projection labels.
-  const v1 = await v1StatusFor(supabase, id);
+  const v1 = await v1StatusFor(id);
   if (!meters || !v1) return <main className="mx-auto max-w-6xl p-6"><LoadError message="Tracked status could not be loaded. No assessment is available." href={`/aircraft/${id}/status`} /></main>;
   const { tach: ct, hobbs: ch, airframe: ca, utilization } = meters;
 

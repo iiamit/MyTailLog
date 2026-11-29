@@ -39,7 +39,7 @@ export default async function StartPage({ params }: { params: Promise<{ id: stri
     date: aircraft.enrollment_date,
   });
   // Status from the due engine (M3); the ADs are not part of guided setup.
-  const status = sortStatusItems(((await v1StatusFor(supabase, id))?.items ?? []).filter((x) => x.source === "maintenance"));
+  const status = sortStatusItems(((await v1StatusFor(id))?.items ?? []).filter((x) => x.source === "maintenance"));
   const rows: StatusRow[] = DEFAULT_SEED_KINDS.map((kind) => {
     const s = status.find((x) => x.kind === kind && x.lastDoneDate);
     const label = STANDARD_ITEMS.find((x) => x.kind === kind)?.label ?? kind;

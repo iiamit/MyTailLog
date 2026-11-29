@@ -95,7 +95,7 @@ export async function loadSummary(supabase: SupabaseClient<Database>, aircraft: 
   });
 
   // Status from the due engine (M3), the same answer the Status screens and reminders give.
-  const v1 = await v1StatusFor(supabase, id);
+  const v1 = await v1StatusFor(id);
   if (!v1) throw new Error("Status could not be worked out.");
   const statusItems = sortStatusItems(v1.items);
 

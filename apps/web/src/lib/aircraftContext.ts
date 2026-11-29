@@ -60,7 +60,7 @@ export async function getAircraftShellContext(
     pageAll((from, to) => supabase.from("log_entry").select(ENTRY_READING_COLUMNS).eq("aircraft_id", id).order("id").range(from, to)),
     pageAll((from, to) => supabase.from("hours_reading").select(HOURS_READING_COLUMNS).eq("aircraft_id", id).order("id").range(from, to)),
     // Status from the due engine (M3): the same answer v2 Status and the reminders give.
-    v1StatusFor(supabase, id),
+    v1StatusFor(id),
     supabase
       .from("meter_reset")
       .select("meter, reset_date, prior_value, new_value")

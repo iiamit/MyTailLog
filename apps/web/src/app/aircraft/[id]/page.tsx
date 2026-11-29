@@ -63,7 +63,7 @@ export default async function AircraftPage({
   }).catch(() => null);
   const { tach: ct, hobbs: ch } = meters ?? currentMetersFrom([], []);
   // Unified status list → annunciator counts + most-urgent + forecast, from the due engine (M3).
-  const v1 = await v1StatusFor(supabase, id);
+  const v1 = await v1StatusFor(id);
   const statusUnavailable = !v1 || !meters;
   const status = v1?.items ?? [];
   const sorted = sortStatusItems(status);

@@ -36,7 +36,7 @@ export default async function PrebuyPage({ params }: { params: Promise<{ id: str
   });
   const current = { tach: meters.tach.tach, hobbs: meters.hobbs.hobbs, airframe: meters.airframe.airframe };
   // Status from the due engine (M3). A null result fails the page like any other read here.
-  const v1 = await v1StatusFor(supabase, id, user?.id);
+  const v1 = await v1StatusFor(id, user?.id);
   if (!v1) throw new Error("Status could not be worked out.");
   const status = sortStatusItems(v1.items);
   const urgent = status.filter((item) => item.urgency === "overdue" || item.urgency === "due_soon" || item.urgency === "none");

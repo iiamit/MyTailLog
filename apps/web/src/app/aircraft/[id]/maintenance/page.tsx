@@ -35,7 +35,7 @@ export default async function MaintenancePage({
     date: aircraft.enrollment_date,
   }).catch(() => null);
   // The due list (maintenance items + the ADs the engine tracks) comes from the due engine (M3).
-  const v1 = await v1StatusFor(supabase, id);
+  const v1 = await v1StatusFor(id);
   if (!meters || itemError || !v1) return <main className="mx-auto max-w-6xl p-6"><LoadError message="The maintenance forecast could not be loaded. No assessment is available." href={`/aircraft/${id}/maintenance`} /></main>;
   const { tach: ct, hobbs: ch, utilization } = meters;
 

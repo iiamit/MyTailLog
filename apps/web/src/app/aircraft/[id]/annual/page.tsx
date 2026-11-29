@@ -44,7 +44,7 @@ export default async function AnnualPrepPage({ params }: { params: Promise<{ id:
   });
   const current = { tach: meters.tach.tach };
   // Status from the due engine (M3), the same answer v2 and the reminders give.
-  const status = sortStatusItems((await v1StatusFor(supabase, id))?.items ?? []);
+  const status = sortStatusItems((await v1StatusFor(id))?.items ?? []);
 
   const annual = status.find((s) => s.kind === "annual" && s.source === "maintenance");
   const horizon =
