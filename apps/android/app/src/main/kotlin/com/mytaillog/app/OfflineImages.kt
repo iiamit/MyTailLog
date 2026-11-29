@@ -141,6 +141,17 @@ class PageImageCache(
         return gone.map { it.pageId }
     }
 
+    /**
+     * Thumbnails and page images of pages the mirror no longer holds go (the aircraft was removed, access ended or it
+     * was transferred), so they don't stay on the phone until sign-out. [mirrored] is every page id in the mirror after
+     * a pull. Returns how many files went.
+     */
+    fun dropUnmirrored(mirrored: Set<String>): Int {
+        val gone = synchronized(lock) { index.orphans(mirrored) }
+        gone.forEach { file(it).delete() }
+        return gone.size
+    }
+
     /** "Clear cached pages" (M-SYS-02): unpinned page images go; thumbnails and pinned pages stay. */
     fun clearUnpinned(): Int {
         val keep = pinned()
@@ -225,6 +236,8 @@ class OfflineCopyWorker(context: Context, params: WorkerParameters) : CoroutineW
         val full = inputData.getBoolean(FULL, false)
         val cache = app.pageCache(store)
         val pages = withContext(Dispatchers.IO) { store.mirror.mirrorPages() }
+        // Scheduled after a completed pull, so the mirror is current: pages it no longer holds lose their images.
+        withContext(Dispatchers.IO) { cache.dropUnmirrored(pages.mapTo(HashSet()) { it.id }) }
         val cited = withContext(Dispatchers.IO) { store.mirror.citedPageIds() }
         val plan = offlineCopyPlan(pages, cache, cited, app.cacheSettings, full)
         if (plan.isEmpty()) return Result.success()

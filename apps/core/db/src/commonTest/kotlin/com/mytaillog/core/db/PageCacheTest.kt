@@ -42,6 +42,18 @@ class PageCacheTest {
     }
 
     @Test
+    fun pagesTheMirrorNoLongerHoldsLeaveWithTheirThumbnails() {
+        val index = PageCacheIndex(listOf(page("kept", 1), thumb("kept", 0), page("gone", 2), thumb("gone", 0), thumb("goneThumbOnly", 0)))
+        // Access to the aircraft holding "gone" ended: the pull removed its pages from the mirror.
+        val out = index.orphans(mirrored = setOf("kept"))
+        assertEquals(setOf("gone" to false, "gone" to true, "goneThumbOnly" to true), out.map { it.pageId to it.thumb }.toSet())
+        assertNull(index.lookup("gone", thumb = false))
+        assertNull(index.lookup("gone", thumb = true))
+        assertTrue(index.lookup("kept", thumb = false) != null && index.lookup("kept", thumb = true) != null)
+        assertTrue(index.orphans(mirrored = setOf("kept")).isEmpty(), "nothing left to drop")
+    }
+
+    @Test
     fun aViewMovesAPageToTheFrontOfTheOrder() {
         val index = PageCacheIndex(listOf(page("a", 1), page("b", 2), page("c", 3), page("d", 4)))
         index.touch("a", thumb = false, at = 10)

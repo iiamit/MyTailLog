@@ -168,6 +168,39 @@ class PageImageCacheTest {
     }
 
     @Test
+    fun whenAccessToAnAircraftEndsItsCachedImagesGo() = runTest {
+        val dbFile = File(tmp.newFolder("mirror-access"), "mirror.db")
+        val mirror = MirrorStore(JdbcSqliteDriver("jdbc:sqlite:${dbFile.path}").also { MirrorDatabase.Schema.create(it) })
+        var seq = 0L
+        fun up(r: JsonObject) = SyncChange("page", (r["id"] as JsonPrimitive).content, SyncChange.Op.Upsert, ++seq, r)
+        mirror.apply(PullPage(changes = listOf(
+            up(row("id" to "mine", "aircraft_id" to "a1", "logbook_id" to "lb1", "page_sequence" to 1)),
+            up(row("id" to "shared", "aircraft_id" to "a2", "logbook_id" to "lb2", "page_sequence" to 1)),
+        ), nextCursor = seq, hasMore = false))
+        val root = tmp.newFolder("cache")
+        val settings = Settings(null)
+        // The shared aircraft's page is cited, so it is pinned while access lasts.
+        val c = PageImageCache(root, settings, pinned = { setOf("shared") }, now = { clock })
+        for (id in listOf("mine", "shared")) {
+            c.image(id, thumb = true, version = null) { bytes(10) }
+            c.image(id, thumb = false, version = null) { bytes(40) }
+        }
+        assertEquals(0, c.dropUnmirrored(mirror.mirrorPages().mapTo(HashSet()) { it.id }))
+
+        // The owner removed this user's share: the pull purges aircraft a2 from the mirror.
+        mirror.purgeAircraft("a2")
+        assertEquals(2, c.dropUnmirrored(mirror.mirrorPages().mapTo(HashSet()) { it.id }))
+        assertFalse(c.has("shared", thumb = true, version = null))
+        assertFalse(c.has("shared", thumb = false, version = null))
+        assertTrue(c.has("mine", thumb = true, version = null) && c.has("mine", thumb = false, version = null))
+        assertEquals(listOf("mine@0.jpg"), File(root, "pages").list()!!.toList())
+        assertEquals(listOf("mine@0.jpg"), File(root, "thumbs").list()!!.toList())
+        // And they stay gone after a restart, with no signal.
+        val reopened = PageImageCache(root, settings, pinned = { emptySet() }, now = { clock })
+        assertNull(reopened.image("shared", false, null, airplaneMode))
+    }
+
+    @Test
     fun theFullCopyNoticeIsUpdatedEveryTenImagesOrOnceASecond() {
         assertTrue("the first one shows", progressDue(1, 400, 0, 0L, 5_000))
         assertFalse(progressDue(2, 400, 1, 5_000, 5_100))

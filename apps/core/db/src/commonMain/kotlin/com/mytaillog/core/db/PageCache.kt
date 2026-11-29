@@ -107,6 +107,17 @@ class PageCacheIndex(files: List<CachedImage> = emptyList()) {
         return out
     }
 
+    /**
+     * Thumbnails and page images of pages the mirror no longer holds (05 §7.3): the aircraft was removed, access
+     * ended or it was transferred. Run after a pull with every page id the mirror has; the chosen entries leave the
+     * index and the app deletes their files. Pinning doesn't protect them: a page you can no longer read is gone.
+     */
+    fun orphans(mirrored: Set<String>): List<CachedImage> {
+        val out = byKey.values.filter { it.pageId !in mirrored }
+        for (e in out) byKey.remove(key(e.pageId, e.thumb))
+        return out
+    }
+
     /** "Clear cached pages" (M-SYS-02): every unpinned page image goes; thumbnails and pinned pages stay. */
     fun clearUnpinned(pinned: Set<String>): List<CachedImage> = evict(pinned, 0)
 
