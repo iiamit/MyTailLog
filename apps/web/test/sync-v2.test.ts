@@ -283,6 +283,19 @@ test("conflict resolve: only take_theirs or discard are reported; keeping yours 
   assert.equal((await resolveConflict(fake({}).db, "u", "m2", "take_theirs")).status, 200);
 });
 
+test("conflict resolve goes through resolve_sync_conflict; the client never writes the ledger (DAT-10)", async () => {
+  const calls: { name: string; args: unknown }[] = [];
+  const tables: string[] = [];
+  const db = (open: boolean) => ({
+    from: (t: string) => { tables.push(t); throw new Error(`direct ${t} access`); },
+    rpc: async (name: string, args: unknown) => (calls.push({ name, args }), { data: open, error: null }),
+  }) as unknown as Parameters<typeof resolveConflict>[0];
+  assert.equal((await resolveConflict(db(true), "u", "m2", "discard")).status, 200);
+  assert.deepEqual(calls, [{ name: "resolve_sync_conflict", args: { p_id: "m2", p_resolution: "discard" } }]);
+  assert.equal((await resolveConflict(db(false), "u", "m3", "take_theirs")).status, 404, "no open conflict");
+  assert.deepEqual(tables, []);
+});
+
 test("the phase 3 capture types are queueable, need no base, and are not online-only", () => {
   for (const type of ["page.register", "batch.create", "page.duplicateDecision"]) {
     assert.ok("ok" in validateMutation({ id: "m", type, aircraftId: "ac", payload: {} }), type);

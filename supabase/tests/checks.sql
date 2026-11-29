@@ -141,12 +141,16 @@ do $$ begin
   assert (select count(*) from squawk where reported_by is null) = 1, 'squawk kept without reporter';
 end $$;
 
--- 0086: the push ledger is per user; the reading claim is service-only and
--- skips pages waiting on a duplicate decision.
+-- 0086: the push ledger is per user (and, since 0134, written only by the sync
+-- functions); the reading claim is service-only and skips pages waiting on a
+-- duplicate decision.
 begin;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-00000000000e","email":"editor@example.test"}';
-insert into sync_mutation (user_id, id, aircraft_id, type, status) values (:'E', 'm-1', :'AC', 'entry.update', 'conflict');
+do $$ begin
+  insert into sync_mutation (user_id, id, aircraft_id, type, status) values ('00000000-0000-0000-0000-00000000000e', 'm-1', '10000000-0000-0000-0000-000000000001', 'entry.update', 'conflict');
+  raise exception 'wrote a ledger row directly';
+exception when insufficient_privilege then null; end $$;
 do $$ begin
   insert into sync_mutation (user_id, id, type, status) values ('00000000-0000-0000-0000-00000000000a', 'm-2', 'oil.create', 'ok');
   raise exception 'wrote another user''s ledger row';
