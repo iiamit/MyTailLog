@@ -89,3 +89,16 @@ test("the rail endpoint exists, reads as the caller and never runs the due engin
   assert.match(src, /createSyncClient/);
   assert.doesNotMatch(src, /loadDueInput|dueSnapshot|computeStatus/);
 });
+
+test("WEB-19: the review flag carries its count for the tablet badge, and the rail has the 72px band", async () => {
+  const { railTabs } = await import("../src/lib/v2/rail");
+  const base = { overdue: 0, dueSoon: 0, pages: 4, booksWithPages: 1, confirmedEntries: 2, trackedItems: 3, openSquawks: 0, toAnswer: 0, documents: 0, liveLinks: 0, people: 0 };
+  const books = (toReview: number) => railTabs("a", { ...base, toReview }, true).find((t) => t.section === "books")!;
+  assert.equal(books(3).flag, "3 to review");
+  assert.equal(books(3).flagCount, 3);
+  assert.equal(books(0).flagCount, undefined);
+  const rail = readFileSync(fileURLToPath(new URL("../src/ui/Rail.tsx", import.meta.url)), "utf8");
+  for (const cls of ["md:max-lg:w-[72px]", "lg:max-xl:w-[184px]", "xl:w-[216px]", "md:max-lg:h-14", "md:max-lg:text-[12px]"]) {
+    assert.ok(rail.includes(cls), cls);
+  }
+});

@@ -25,6 +25,8 @@ export type RailTab = {
   href: string;
   lines: string[];
   flag?: string;
+  /** The number behind `flag`, for the tablet IconRail's count badge (03 §15). */
+  flagCount?: number;
   /** √n share of the free rail height (02 §3.4). */
   weight: number;
 };
@@ -183,6 +185,7 @@ export function railTabs(aircraftId: string, c: RailCounts, isOwner: boolean): R
       href: `${a}/logbooks`,
       lines: books,
       flag: c.toReview > 0 ? `${c.toReview} to review` : undefined,
+      flagCount: c.toReview > 0 ? c.toReview : undefined,
       weight: Math.sqrt(c.pages ?? 0),
     },
     {
