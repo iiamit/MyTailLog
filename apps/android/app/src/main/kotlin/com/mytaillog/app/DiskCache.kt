@@ -3,12 +3,12 @@ package com.mytaillog.app
 import java.io.File
 
 /**
- * What M-SYS-02 calls "cached pages" on this phone (06 › On this phone: "pages 1.2 GB", Clear cached pages): page
- * images and thumbnails the app can fetch again. Never the outbox, held uploads, document copies, or the last-known
- * aircraft list, Status snapshots and Logbooks maps that offline Hangar and Status read (M1, M2). [keep] is asked once
- * per call for a predicate protecting files still needed (a thumbnail whose page hasn't uploaded), so a sync's trim
- * costs one lookup, not one per file. The page-image cache (NAT-09) adds its folder to [roots]; its own LRU may
- * replace [trimTo].
+ * What M-SYS-02 counts as "cached pages" on this phone (06 › On this phone: "pages 1.2 GB"): page images and thumbnails
+ * the app can fetch again. Never the outbox, held uploads, document copies, or the last-known aircraft list, Status
+ * snapshots and Logbooks maps that offline Hangar and Status read (M1, M2). [keep] is asked once per call for a
+ * predicate protecting files still needed (a thumbnail whose page hasn't uploaded). This only measures: trimming and
+ * "Clear cached pages" go through the pin-aware PageImageCache (OfflineStore.trimCache, clearCachedPages), so a cited
+ * page is never evicted by age.
  */
 class DiskCache(private val roots: List<File>, private val keep: () -> (File) -> Boolean = { { false } }) {
     private fun files(): List<File> {
@@ -18,26 +18,6 @@ class DiskCache(private val roots: List<File>, private val keep: () -> (File) ->
 
     /** Bytes the cache holds now (protected files not counted). */
     fun bytes(): Long = files().sumOf { it.length() }
-
-    /** Deletes every cached file; returns the bytes freed. */
-    fun clear(): Long {
-        var freed = 0L
-        for (f in files()) { val n = f.length(); if (f.delete()) freed += n }
-        return freed
-    }
-
-    /** Oldest-used first until the cache is at most [ceiling] bytes; returns the bytes freed. */
-    fun trimTo(ceiling: Long): Long {
-        val all = files().sortedBy { it.lastModified() }
-        var total = all.sumOf { it.length() }
-        var freed = 0L
-        for (f in all) {
-            if (total <= ceiling) break
-            val n = f.length()
-            if (f.delete()) { total -= n; freed += n }
-        }
-        return freed
-    }
 }
 
 /** Every file under [dir], in bytes. */

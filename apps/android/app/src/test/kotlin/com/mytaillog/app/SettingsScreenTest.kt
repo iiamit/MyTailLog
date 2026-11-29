@@ -62,6 +62,8 @@ class SettingsScreenTest {
 
     private lateinit var store: OfflineStore
     private lateinit var settings: AppSettings
+    /** The page cache limit AppSettings passed on (as MyTailLogApp hands it to PrefsCacheSettings). */
+    private var limit: Long? = -1L
     private val requests = mutableListOf<HttpRequestData>()
     private val opened = mutableListOf<String>()
     private var deleted = 0
@@ -92,7 +94,7 @@ class SettingsScreenTest {
             },
             appVersion = "2.0.0",
         )
-        settings = AppSettings(app.getSharedPreferences("settings-test-${System.nanoTime()}", 0))
+        settings = AppSettings(app.getSharedPreferences("settings-test-${System.nanoTime()}", 0)) { limit = it }
     }
 
     private fun host(): SettingsHost {
@@ -146,18 +148,27 @@ class SettingsScreenTest {
         row("Page cache limit").performClick()
         compose.onNodeWithText("2 GB").performClick()
         assertEquals(CacheCeiling.GB2, settings.cacheCeiling.value)
-        assertEquals(2_000_000_000L, store.cacheCeiling)
+        assertEquals("the page image cache trims to the new limit", 2_000_000_000L, limit)
     }
 
     @Test
-    fun clearingTheCacheFreesItsFilesAndSaysHowMuch() {
-        File(tmp.root, "cache/pages").apply { mkdirs() }.resolve("p1.jpg").writeBytes(ByteArray(250_000))
-        File(tmp.root, "cache/thumbs").apply { mkdirs() }.resolve("p1.jpg").writeBytes(ByteArray(50_000))
+    fun clearingTheCacheFreesUnpinnedPagesAndSaysHowMuch() {
+        val v = "2026-11-01T10:00:00Z"
+        var clock = 1_000_000L
+        val images = PageImageCache(File(tmp.root, "cache"), object : com.mytaillog.core.db.CacheSettings {
+            override val ceilingBytes: Long? = null
+            override fun fullOfflineCopy(aircraftId: String) = false
+        }, pinned = { setOf("cited") }, now = { clock++ })
+        store.pageImages = images
+        images.store("p1", thumb = false, version = v, bytes = ByteArray(250_000), trimNow = false)
+        images.store("p1", thumb = true, version = v, bytes = ByteArray(50_000), trimNow = false)
+        images.store("cited", thumb = false, version = v, bytes = ByteArray(100_000), trimNow = false)
         val snapshot = File(tmp.root, "cache/snapshots").apply { mkdirs() }.resolve("status-a1.json").apply { writeBytes(ByteArray(90_000)) }
         show()
         row("Clear cached pages").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Cleared 300 KB. Pages download again when you open them.").fetchSemanticsNodes().isNotEmpty() }
-        assertEquals(0L, store.cache.bytes())
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Cleared 250 KB. Pages download again when you open them.").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("the thumbnail and the cited page stay", 150_000L, store.cache.bytes())
+        assertTrue(images.has("cited", thumb = false, version = v))
         assertTrue("offline Status keeps its last snapshot", snapshot.exists())
     }
 

@@ -58,26 +58,48 @@ class OfflineSettingsTest {
 
     private fun file(path: String, bytes: Int) = File(tmp.root, path).apply { parentFile!!.mkdirs(); writeBytes(ByteArray(bytes)) }
 
+    private class Limit(override val ceilingBytes: Long?) : com.mytaillog.core.db.CacheSettings {
+        override fun fullOfflineCopy(aircraftId: String) = false
+    }
+
+    private var clock = 1_000_000L
+
+    /** The pin-aware page image cache over the store's cache/ folders, as MyTailLogApp.pageCache wires it in. */
+    private fun pageImages(s: OfflineStore, ceiling: Long?, pinned: Set<String>) =
+        PageImageCache(File(tmp.root, "cache"), Limit(ceiling), pinned = { pinned }, now = { clock }).also { s.pageImages = it }
+
+    private fun PageImageCache.put(id: String, bytes: Int, thumb: Boolean = false) {
+        clock += 1_000
+        store(id, thumb, V, ByteArray(bytes), trimNow = false)
+    }
+
     @Test
-    fun clearingTheCacheFreesDiskButKeepsHeldWork() {
+    fun clearingTheCacheKeepsCitedPagesHeldWorkAndOfflineReads() {
         val s = store(Server())
         val target = ScanTarget("a1", "N734DM", "b1", "Airframe", handwritten = true)
         val (_, heldPage) = s.addPage(target, s.newBatchId(), ByteArray(40_000), ByteArray(4_000), null)
         val status = file("cache/snapshots/status-a1.json", 120_000)
         val aircraft = file("cache/snapshots/aircraft.json", 6_000)
+        val hangar = file("cache/snapshots/hangar-summary.json", 2_000)
         val books = file("cache/books/a1.json", 30_000)
-        file("cache/thumbs/uploaded-page.jpg", 8_000)
-        file("cache/pages/p9.jpg", 500_000)
         file("docs/d1.pdf", 70_000)
+        val images = pageImages(s, ceiling = null, pinned = setOf("cited"))
+        images.put("cited", 300_000)
+        images.put("p9", 500_000)
+        images.put("p9", 8_000, thumb = true)
         val (before, cached) = s.storage()
-        assertEquals(508_000L, cached)
+        assertEquals(808_000L, cached)
 
-        assertEquals(508_000L, s.cache.clear())
+        assertEquals(500_000L, s.clearCachedPages())
         val (after, left) = s.storage()
-        assertEquals(0L, left)
-        assertEquals(508_000L, before - after)
+        assertEquals(500_000L, before - after)
+        assertEquals(308_000L, left)
+        assertTrue("a page cited by what is due stays for offline", images.has("cited", thumb = false, version = V))
+        assertFalse(images.has("p9", thumb = false, version = V))
+        assertTrue("thumbnails stay", images.has("p9", thumb = true, version = V))
         assertTrue("offline Status reads its last snapshot", status.exists())
         assertTrue("offline Hangar reads the last aircraft list", aircraft.exists())
+        assertTrue("offline Hangar reads the last status summary", hangar.exists())
         assertTrue("offline Logbooks reads its map", books.exists())
         assertTrue("a held page's thumbnail uploads with it", File(s.thumbsDir, "$heldPage.jpg").exists())
         assertTrue("held page files are not cache", s.pageJobs().single().file.exists())
@@ -85,26 +107,40 @@ class OfflineSettingsTest {
     }
 
     @Test
-    fun theCacheLimitDropsTheOldestFirst() {
+    fun theCacheLimitNeverEvictsACitedPageHoweverOld() {
         val s = store(Server())
-        val old = file("cache/pages/old.jpg", 400).apply { setLastModified(1_000) }
-        val mid = file("cache/pages/mid.jpg", 400).apply { setLastModified(2_000) }
-        val new = file("cache/pages/new.jpg", 400).apply { setLastModified(3_000) }
         val snapshot = file("cache/snapshots/status-a1.json", 400).apply { setLastModified(500) }
-        assertEquals(400L, s.cache.trimTo(900))
-        assertFalse(old.exists())
-        assertTrue(mid.exists() && new.exists())
-        assertTrue("the oldest-first trim never reaches a Status snapshot", snapshot.exists())
+        val images = pageImages(s, ceiling = 900, pinned = setOf("cited"))
+        images.put("cited", 400) // the oldest
+        images.put("old", 400)
+        images.put("mid", 400)
+        images.put("new", 400)
+        s.trimCache()
+        assertTrue("cited pages are pinned, not aged out", images.has("cited", false, V))
+        // Unpinned pages held to the limit, least recently viewed first: 1,200 bytes over a 900 ceiling loses "old".
+        assertFalse(images.has("old", false, V))
+        assertTrue(images.has("mid", false, V) && images.has("new", false, V))
+        assertTrue("the trim never reaches a Status snapshot", snapshot.exists())
     }
 
     @Test
     fun aSyncTrimsTheCacheToTheLimit() = runTest {
         val s = store(Server())
-        file("cache/pages/a.jpg", 600).setLastModified(1_000)
-        file("cache/pages/b.jpg", 600).setLastModified(2_000)
-        s.cacheCeiling = 700
+        val images = pageImages(s, ceiling = 700, pinned = emptySet())
+        images.put("a", 600)
+        images.put("b", 600)
         s.syncNow()
         assertEquals(600L, s.cache.bytes())
+        assertTrue("the least recently viewed went", images.has("b", false, V) && !images.has("a", false, V))
+    }
+
+    @Test
+    fun withoutThePageCacheNothingIsTrimmedOrCleared() = runTest {
+        val s = store(Server())
+        val page = file("cache/pages/p1@x.jpg", 600)
+        s.syncNow()
+        assertEquals(0L, s.clearCachedPages())
+        assertTrue(page.exists())
     }
 
     @Test
@@ -155,5 +191,9 @@ class OfflineSettingsTest {
         assertEquals(1, s.rebuild())
         assertEquals(listOf(0L), server.cursors)
         assertEquals(1L, s.sync.value.waiting)
+    }
+
+    private companion object {
+        const val V = "2026-11-01T10:00:00Z"
     }
 }

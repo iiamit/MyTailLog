@@ -89,7 +89,8 @@ class MyTailLogApp : Application() {
         val outbox = AndroidSqliteDriver(OutboxDatabase.Schema, this, File(dir, OUTBOX_DB).path)
         OfflineStore(userId, dir, mirror, outbox, syncApi, captureApi, records = recordsApi, appVersion = BuildConfig.VERSION_NAME).also {
             it.setOnline(online.value)
-            it.cacheCeiling = settings.cacheCeiling.value.bytes
+            // Trims and "Clear cached pages" go through the pin-aware page cache, held to the Settings limit (cacheSettings).
+            it.pageImages = pageCache(it)
             // Unsent work the previous (Capacitor) version left: the notice, or the end of an import (05 §29.3).
             it.legacy = LegacyImportFlow(it, LegacyCapacitorFiles.of(this), sessions = LegacyCapacitorSession.of(this)::read).also { flow -> runCatching { flow.check() } }
             offline = it
