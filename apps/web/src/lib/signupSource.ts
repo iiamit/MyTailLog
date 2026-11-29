@@ -89,7 +89,9 @@ export function isFreshAccount(createdAt: string | undefined, now = Date.now(), 
  * A phone can take longer than the web's hour to sign up (store download, email confirmation), so a day.
  */
 export const STORE_CLAIM_WINDOW_MS = 24 * 60 * 60 * 1000;
-export const STORES = { play: "play-store", app_store: "app-store" } as const;
+// Only Play: no client can send an App Store campaign (see above), so "app_store" is refused rather than letting a
+// fresh account label itself an App Store install. Add it here when an iOS source exists.
+export const STORES = { play: "play-store" } as const;
 export type Store = keyof typeof STORES;
 
 /**

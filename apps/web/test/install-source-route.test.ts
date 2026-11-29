@@ -22,6 +22,7 @@ describe("sourceFromStore", () => {
     assert.equal(sourceFromStore({ store: "play", utm_source: "google-play" }, now), null);
     assert.equal(sourceFromStore({ store: "play", utm_campaign: "x" }, now), null);
     assert.equal(sourceFromStore({ store: "galaxy", utm_source: "x" }, now), null);
+    assert.equal(sourceFromStore({ store: "app_store", utm_source: "x" }, now), null);
     assert.equal(sourceFromStore({ store: "__proto__", utm_source: "x" }, now), null);
     assert.equal(sourceFromStore(null, now), null);
   });
