@@ -8,6 +8,7 @@ import { dueSnapshot } from "@/lib/due/load";
 import { fmtDate } from "@/lib/due/engine";
 import { DEFAULT_SEED_KINDS } from "@/lib/maintenance";
 import { aircraftTail } from "@/lib/v2/landing";
+import { SOURCE_WORD } from "@/lib/v2/hours";
 import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { StatusMark } from "@/ui/Marks";
@@ -65,7 +66,7 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
             <FindDetails aircraftId={id} pages={pages} />
           </HungSection>
           <HungSection title="Last recorded meters" count="Dates and sources matter; later flights may have newer readings">
-            <p className="mb-3 text-small text-ink-2">{["tach", "hobbs"].map((key) => { const m = due?.snap.meters[key as "tach" | "hobbs"]; return m?.source ? `${key === "tach" ? "Tach" : "Hobbs"} ${m.face?.toFixed(1) ?? "unknown"} · ${m.asOf ? fmtDate(m.asOf) : "date unknown"} · ${m.source === "entry" ? "confirmed logbook entry" : m.source === "myflightbook" ? "MyFlightBook" : m.source}` : `${key === "tach" ? "Tach" : "Hobbs"} not recorded`; }).join(". ")}</p>
+            <p className="mb-3 text-small text-ink-2">{["tach", "hobbs"].map((key) => { const m = due?.snap.meters[key as "tach" | "hobbs"]; return m?.source ? `${key === "tach" ? "Tach" : "Hobbs"} ${m.face?.toFixed(1) ?? "unknown"} · ${m.asOf ? fmtDate(m.asOf) : "date unknown"} · ${m.source === "entry" ? "confirmed logbook entry" : m.source === "myflightbook" ? "MyFlightBook" : m.source === "api" ? SOURCE_WORD.api : m.source}` : `${key === "tach" ? "Tach" : "Hobbs"} not recorded`; }).join(". ")}</p>
             {/* Only readings someone gave; never a hobbs worked out from the tach. */}
             <MetersForm
               aircraftId={id}

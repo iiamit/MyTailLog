@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { removeBlobs } from "@/lib/storage";
+import { removeAircraftPrefix, removeBlobs } from "@/lib/storage";
+import { deleteAircraftAndFiles } from "@/lib/accountDeletion";
 import { sendEmail } from "@/lib/email";
 import type { ShareRole } from "@/lib/database.types";
 import { encryptSecret } from "@/lib/crypto";
@@ -96,10 +97,11 @@ export async function transferAircraft(
 
 /**
  * Permanently delete an aircraft and everything under it. Requires the caller
- * to be the owner and to type DELETE. Stored scans are removed FIRST (while the
- * owner still has storage access), then the aircraft row — its cascades drop
- * every child record (logbooks, pages, entries, compliance, maintenance,
- * shares, …).
+ * to be the owner and to type DELETE. The aircraft row goes first (its cascades
+ * drop every child record: logbooks, pages, entries, compliance, squawks,
+ * inbox, shares, …), then every stored file: scans, documents, squawk and meter
+ * photos, private inbox originals and anything else under the aircraft's prefix
+ * (lib/accountDeletion deleteAircraftAndFiles, shared with account deletion).
  */
 export async function deleteAircraft(
   aircraftId: string,
@@ -109,23 +111,8 @@ export async function deleteAircraft(
   const { supabase, error } = await assertOwner(aircraftId);
   if (error) return { error };
 
-  // Collect every stored object for this aircraft (exact paths from the rows).
-  const [{ data: pages }, { data: docs }] = await Promise.all([
-    supabase.from("page").select("storage_path, thumbnail_path").eq("aircraft_id", aircraftId),
-    supabase.from("document").select("storage_path").eq("aircraft_id", aircraftId),
-  ]);
-  const paths: string[] = [];
-  for (const p of pages ?? []) {
-    if (p.storage_path) paths.push(p.storage_path);
-    if (p.thumbnail_path) paths.push(p.thumbnail_path);
-  }
-  for (const d of docs ?? []) if (d.storage_path) paths.push(d.storage_path);
-
-  // Best-effort storage cleanup before the DB rows (which gate storage access) go.
-  await removeBlobs(paths, aircraftId);
-
-  const { error: delErr } = await supabase.from("aircraft").delete().eq("id", aircraftId);
-  if (delErr) return { error: delErr.message };
+  const deleted = await deleteAircraftAndFiles(supabase, aircraftId, { removeBlobs, removePrefix: removeAircraftPrefix });
+  if ("error" in deleted) return { error: deleted.error };
 
   revalidatePath("/dashboard");
   return {};

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { computeStatus, type DueInput, type ItemCompletionRow, type LogEntryRow, type Trust } from "./due/engine";
+import { addMonths, computeStatus, type DueInput, type ItemCompletionRow, type LogEntryRow, type Trust } from "./due/engine";
 
 // ===========================================================================
 // MapModel (09 §3.7, §4.6; 10-line-map.md §2): the line map of an aircraft's
@@ -120,14 +120,8 @@ export function todayIn(timeZone: string | null | undefined, now = new Date()): 
   }
 }
 
-/** Same day of month, `months` later (negative goes back), clamped to month end. */
-export function addMonths(date: string, months: number): string {
-  const [y, m, d] = date.split("-").map(Number);
-  const first = new Date(Date.UTC(y, m - 1 + months, 1));
-  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  first.setUTCDate(Math.min(d, last));
-  return first.toISOString().slice(0, 10);
-}
+/** Same day of month, `months` later (negative goes back), clamped to month end: the engine's one implementation. */
+export { addMonths };
 
 /** Entries that count for anything derived (09 §3.1). */
 export const counts = (e: { trust: Trust; replaced_by_entry_id?: string | null }) => e.trust !== "ai_read" && !e.replaced_by_entry_id;

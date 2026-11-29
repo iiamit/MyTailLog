@@ -1,0 +1,25 @@
+# Project rules, run next to `--config auto` by .github/workflows/semgrep.yml.
+# Fixture: sharp.ts beside this file (`semgrep --test .semgrep` checks every
+# `ruleid:` line fires and every `ok:` line does not).
+rules:
+  - id: sharp-outside-image-guard
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      Untrusted bytes must reach sharp/libvips only through apps/web/src/lib/images/guard.ts
+      (decodeImage, blankCanvas, rawImage). It runs the magic-byte gate first and sets
+      limitInputPixels 40M and failOn on every call (SEC-04). Don't import or call sharp directly.
+    paths:
+      include:
+        - "/apps/web/src/"
+        - "/apps/web/scripts/"
+        - "/.semgrep/"
+      exclude:
+        - "/apps/web/src/lib/images/guard.ts"
+    pattern-either:
+      - pattern: import $SHARP from "sharp"
+      - pattern: import * as $SHARP from "sharp"
+      - pattern: import { $...NAMES } from "sharp"
+      - pattern: require("sharp")
+      - pattern: import("sharp")
+      - pattern: sharp(...)

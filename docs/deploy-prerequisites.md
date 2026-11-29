@@ -35,7 +35,28 @@ For all three:
 
 Without the reader job, pages upload and then wait in "Waiting to be read" forever.
 
-Two more jobs run on GitHub Actions and need `CRON_SECRET` as a repository secret: the ADS-B sweep (`.github/workflows/adsb-sweep.yml`, calls `/api/cron/adsb`; OpenSky blocks Google Cloud egress, so it can't run from Cloud Run) and onboarding email (`.github/workflows/onboarding-emails.yml`, `/api/cron/onboarding`).
+Three more jobs run on GitHub Actions and need `CRON_SECRET` as a repository secret: the ADS-B sweep (`.github/workflows/adsb-sweep.yml`, calls `/api/cron/adsb`; OpenSky blocks Google Cloud egress, so it can't run from Cloud Run), onboarding email (`.github/workflows/onboarding-emails.yml`, `/api/cron/onboarding`) and the nightly gap pass (`.github/workflows/gaps-nightly.yml`, 03:00 UTC, calls `POST /api/cron/gaps` until it answers `next: null`; it re-runs logbook gap detection for every aircraft).
+
+## Onboarding email exclusions
+
+`ONBOARDING_EXCLUDE_EMAILS` keeps real people who aren't customers (the team, partners, your own test accounts) out of the onboarding emails. It's a comma-separated list, empty by default. An entry that starts with `@` excludes a whole domain and its subdomains; any other entry excludes that exact address. Matching ignores case and spaces. For example: `you@yourdomain.example, partner@club.example, @yourdomain.example`.
+
+The code already skips admins (in SQL), `@mytaillog.com`, `@example.com`, `@localhost`, common Gmail typos, and local parts with `test`, `demo`, `e2e` or `qa` (`apps/web/src/lib/onboardingEmails.ts`). Anything personal belongs in this variable, not in the source: the repository is public.
+
+Keep the list out of git as well. Store it as an App Hosting secret, then reference it from `apphosting.yaml` (or `apphosting.mfb_test.yaml`) by name only:
+
+```sh
+firebase apphosting:secrets:set ONBOARDING_EXCLUDE_EMAILS --project <project-id>
+```
+
+```yaml
+  - variable: ONBOARDING_EXCLUDE_EMAILS
+    secret: ONBOARDING_EXCLUDE_EMAILS
+    availability:
+      - RUNTIME
+```
+
+Create the secret before adding the reference, because a deploy that references a missing secret fails. Set it before the next onboarding run (`.github/workflows/onboarding-emails.yml`, started by hand). Without it, only the generic rules above apply.
 
 ## App links: `assetlinks.json` and the AASA
 
@@ -48,7 +69,7 @@ Email sign-in links on the phones depend on both. Android checks at install time
 
 ## Migrations: one file at a time
 
-Apply each new file in `supabase/migrations/` on its own, in order, to test first and then production, and check the result before the next one. Never paste several files into one run: a failure part-way leaves the schema between two files with no record of which ran. Apply a migration before deploying code that uses it; enum-adding migrations in particular must land first. Details in [`supabase/README.md`](../supabase/README.md).
+Apply each new file in `supabase/migrations/` on its own, in order, to test first and then production, and check the result before the next one. Never paste several files into one run: a failure part-way leaves the schema between two files with no record of which ran. Apply a migration before deploying code that uses it; enum-adding migrations in particular must land first. Two current cases: `0126_logbook_gap_unique.sql` must be applied before the web build that upserts gaps on its unique key, or every gap insert fails (logged as `[gaps] refresh insert failed`) until it lands; `0123` (the `hours_reading.oauth_client_id` column) must land before the build whose hours:write API writes it, and `0127` validates 0123's check in its own transaction. Details in [`supabase/README.md`](../supabase/README.md).
 
 ## The new design: `UI_V2_DEFAULT`
 

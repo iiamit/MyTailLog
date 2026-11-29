@@ -1034,6 +1034,8 @@ export type HoursReading = {
   ocr_confidence: number | null;
   ocr_candidates: { value: number; confidence: number; bbox: [number, number, number, number] }[] | null;
   owner_edited: boolean;
+  // OAuth client that wrote it through hours:write (0123); source 'api'.
+  oauth_client_id: string | null;
   created_at: string;
   updated_at: string;
 }

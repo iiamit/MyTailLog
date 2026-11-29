@@ -243,3 +243,7 @@ env:
     availability:
       - BUILD
       - RUNTIME
+
+  - variable: ONBOARDING_EXCLUDE_EMAILS
+    secret: ONBOARDING_EXCLUDE_EMAILS
+    availability: [RUNTIME]

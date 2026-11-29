@@ -18,7 +18,8 @@ test("meter query failures cannot become an empty or partially assessed reading 
     const client = {
       from(table: string) {
         const result = { data: [], error: table === failedTable ? { message: "offline" } : null };
-        return { select: () => ({ eq: () => Object.assign(Promise.resolve(result), { order: () => Promise.resolve(result) }) }) };
+        const ordered = Object.assign(Promise.resolve(result), { range: () => Promise.resolve(result) });
+        return { select: () => ({ eq: () => Object.assign(Promise.resolve(result), { order: () => ordered }) }) };
       },
     } as unknown as Parameters<typeof getCurrentMeters>[0];
     await assert.rejects(() => getCurrentMeters(client, "aircraft"), /Could not load/);
@@ -50,6 +51,8 @@ const entry = (o: Partial<EntryRowLite> = {}): EntryRowLite => ({
   tach: 1000,
   airframe: null,
   hours_reviewed_at: null,
+  trust: "confirmed",
+  replaced_by_entry_id: null,
   ...o,
 });
 
@@ -59,6 +62,45 @@ test("superseded signed entries no longer contribute meter readings", () => {
     entry({ id: "new", tach: 1200 }),
   ], []);
   assert.deepEqual(rows.map((r) => r.id), ["new"]);
+});
+
+test("v1 current tach ignores an unconfirmed AI-read entry and a replaced one (09 §3.1)", () => {
+  // The AI misread 4256 as 9256 on a page the owner hasn't confirmed.
+  const raw = toReadings([
+    entry({ id: "ok", entry_date: "2026-06-01", tach: 4250 }),
+    entry({ id: "ai", entry_date: "2026-07-01", tach: 9256, trust: "ai_read" }),
+    entry({ id: "old", entry_date: "2026-07-02", tach: 9999, replaced_by_entry_id: "ok" }),
+  ], []);
+  assert.deepEqual(raw.map((r) => r.id), ["ok"]);
+  assert.equal(currentMetersFrom(raw, []).tach.tach, 4250);
+  // Signed entries count like confirmed ones.
+  assert.deepEqual(toReadings([entry({ id: "s", trust: "signed" })], []).map((r) => r.id), ["s"]);
+});
+
+test("an aircraft with 1,500 readings returns all of them, paged past the 1,000-row cap", async () => {
+  const rows = Array.from({ length: 1500 }, (_, i) => ({
+    id: `r${String(i).padStart(5, "0")}`, reading_date: `2020-01-01`, hobbs: null, tach: 1000 + i, airframe: null,
+    hours_reviewed_at: null, source: "myflightbook",
+  }));
+  rows[1499].reading_date = "2026-07-01"; // the newest reading is the 1,500th row
+  const ranges: [number, number][] = [];
+  const client = {
+    from(table: string) {
+      const data = table === "hours_reading" ? rows : [];
+      const q = {
+        select: () => q, eq: () => q,
+        order: () => Object.assign(Promise.resolve({ data: data.slice(0, 1000), error: null }), {
+          // PostgREST answers at most 1,000 rows however much is asked for.
+          range: (from: number, to: number) => (table === "hours_reading" && ranges.push([from, to]),
+            Promise.resolve({ data: data.slice(from, Math.min(to + 1, from + 1000)), error: null })),
+        }),
+      };
+      return q;
+    },
+  } as unknown as Parameters<typeof getCurrentMeters>[0];
+  const meters = await getCurrentMeters(client, "aircraft");
+  assert.equal(meters.tach.tach, 2499);
+  assert.deepEqual(ranges, [[0, 999], [1000, 1999]]);
 });
 
 const reading = (o: Partial<HoursRowLite> = {}): HoursRowLite => ({

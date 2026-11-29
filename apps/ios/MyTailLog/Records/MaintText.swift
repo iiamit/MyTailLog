@@ -167,6 +167,7 @@ func readingSource(_ source: String?) -> String {
     case "manual": "logged by you"
     case "tach_photo": "from a photo of the tach"
     case "myflightbook": "from MyFlightBook"
+    case "api": "from a connected app"
     case "adsb": "from ADS-B"
     case "log_entry", "entry", "extraction": "from a log entry"
     case nil: "logged"

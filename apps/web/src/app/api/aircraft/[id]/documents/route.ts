@@ -6,6 +6,7 @@ import type { DocumentType } from "@/lib/database.types";
 import { DOCUMENT_TYPES } from "@/lib/documents";
 import { entryIsOnAircraft, FOREIGN_ENTRY } from "@/lib/writes/entries";
 import { pickExpiry } from "@/lib/writes/documents";
+import { documentUploadProblem } from "@/lib/userFile";
 
 // Records Vault upload for BOTH clients (same split as the capture route):
 //  - web        → multipart/form-data (File part `file`)
@@ -17,7 +18,6 @@ import { pickExpiry } from "@/lib/writes/documents";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const ACCEPTED = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const MAX_BYTES = 25 * 1024 * 1024;
 
 type Upload = {
@@ -104,10 +104,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const input = await parseInput(req);
   if (!input || input.bytes === 0) return NextResponse.json({ error: "Attach a file." }, { status: 400 });
-  if (!ACCEPTED.includes(input.mime)) {
-    return NextResponse.json({ error: "Unsupported file — upload a PDF or an image (JPEG/PNG/WebP)." }, { status: 415 });
-  }
   if (input.bytes > MAX_BYTES) return NextResponse.json({ error: "File too large (max 25 MB)." }, { status: 413 });
+  // The declared type is the client's word; the bytes must agree (SEC-03). An SVG or HTML file named
+  // "photo.png" is refused here, so a stored document is always the type its row says.
+  const body = input.body instanceof Blob ? Buffer.from(await input.body.arrayBuffer()) : Buffer.from(input.body);
+  const problem = documentUploadProblem(body, input.mime);
+  if (problem) return NextResponse.json({ error: problem.error }, { status: problem.status });
 
   const f = input.fields;
   const type = (DOCUMENT_TYPES as string[]).includes(f.type) ? (f.type as DocumentType) : "other";
@@ -134,13 +136,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const ext = (input.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 8);
   const path = `${id}/docs/${documentId}.${ext}`;
-  const { error: upErr } = await putBlob(path, input.body, { contentType: input.mime, upsert: false });
+  const { error: upErr } = await putBlob(path, body, { contentType: input.mime, upsert: false });
   if (upErr) {
     // A concurrent retry can observe the object before its metadata commits.
     // Never overwrite/delete that object; only continue for identical bytes.
     const stored = operation && await getBlob(path, id);
-    const bytes = input.body instanceof Blob ? Buffer.from(await input.body.arrayBuffer()) : Buffer.from(input.body);
-    if (!stored || !stored.data.equals(bytes)) return NextResponse.json({ error: upErr }, { status: 503 });
+    if (!stored || !stored.data.equals(body)) return NextResponse.json({ error: upErr }, { status: 503 });
   }
 
   const { data: row, error } = await supabase

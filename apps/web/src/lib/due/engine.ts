@@ -148,7 +148,7 @@ export type DueStatus = "overdue" | "due_soon" | "current" | "no_record";
 export type Situation = "setup" | "in_shop" | "preparing_sale" | "annual_month" | "attention" | "all_clear";
 export type Basis = "trailing_90" | "trailing_90_hobbs" | "trailing_365" | "owner_estimate" | "none";
 export type Confidence = "high" | "medium" | "low" | "none";
-export type MeterSource = "manual" | "tach_photo" | "myflightbook" | "entry" | "starting" | "adsb_estimate";
+export type MeterSource = "manual" | "tach_photo" | "myflightbook" | "api" | "entry" | "starting" | "adsb_estimate";
 
 export type MeterView = {
   face: number | null;
@@ -342,8 +342,9 @@ type Reading = {
   raw: Record<MeterName, number | null>;
 };
 const METERS: MeterName[] = ["tach", "hobbs", "airframe"];
+/** Stored hours_reading.source → MeterSource. 'api' is a third-party hours:write push (SEC-07), never MyFlightBook. */
 const sourceOf = (s: string): MeterSource =>
-  s === "manual" ? "manual" : s === "tach_photo" ? "tach_photo" : "myflightbook";
+  s === "manual" ? "manual" : s === "tach_photo" ? "tach_photo" : s === "api" ? "api" : "myflightbook";
 
 type Reset = { meter: MeterName; date: string; prior: number; next: number };
 

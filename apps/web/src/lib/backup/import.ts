@@ -2,6 +2,7 @@ import { unzip } from "fflate";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { blobRefsFor } from "./collect";
+import { allowedDocumentMime } from "@/lib/userFile";
 import { makeThumbnail, thumbnailKey } from "@/lib/capture/thumbnail";
 import {
   BACKUP_FORMAT,
@@ -388,6 +389,8 @@ export async function importBackup(
     o.log_entry_id = d.log_entry_id
       ? (entryMap.get(d.log_entry_id as string) ?? null)
       : null;
+    // 0121 allows only the four inline types; an older archive's other value becomes null (the bytes decide how it is served).
+    o.mime_type = allowedDocumentMime(d.mime_type);
     if (d.storage_path) {
       const ext = extOf(d.storage_path as string);
       const file = files[`docs/${d.id}.${ext}`];

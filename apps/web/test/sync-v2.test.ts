@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pullV2, pushV2, resolveConflict } from "../src/lib/sync/v2";
-import { pullChanges } from "../src/lib/sync/pull";
+import { pullChanges, pullParams } from "../src/lib/sync/pull";
 import { validateMutation } from "../src/lib/sync/mutations";
 import { computeStatus, type DueInput } from "../src/lib/due/engine";
 import type { Db } from "../src/lib/writes";
@@ -12,6 +12,7 @@ import type { Db } from "../src/lib/writes";
 type Row = Record<string, unknown>;
 function fake(o: { editor?: boolean; feed?: Row[]; rows?: Record<string, Row[]>; ledger?: Row[]; gap?: Row; ledgerError?: boolean; recordError?: boolean }) {
   const writes: { table: string; op: string; patch: unknown }[] = [];
+  const filters: { table: string; kind: "eq" | "or"; args: unknown[] }[] = [];
   const from = (table: string) => {
     let op = "select";
     let patch: unknown = null;
@@ -30,7 +31,9 @@ function fake(o: { editor?: boolean; feed?: Row[]; rows?: Record<string, Row[]>;
       return { data, error: table === "sync_mutation" && op === "select" && o.ledgerError ? { message: "ledger unavailable" } : null };
     };
     const q = {
-      select: () => q, eq: () => q, order: () => q, limit: () => q, or: () => q, is: () => q, range: () => q,
+      select: () => q, order: () => q, limit: () => q, is: () => q, range: () => q,
+      eq: (...args: unknown[]) => (filters.push({ table, kind: "eq", args }), q),
+      or: (...args: unknown[]) => (filters.push({ table, kind: "or", args }), q),
       gt: (_c: string, v: number) => ((gtSeq = v), q),
       in: (_c: string, v: unknown[]) => ((inIds = v), q),
       update: (p: unknown) => ((op = "update"), (patch = p), q),
@@ -73,7 +76,7 @@ function fake(o: { editor?: boolean; feed?: Row[]; rows?: Record<string, Row[]>;
     return { data: o.editor !== false, error: null };
   };
   const db = { from, rpc } as unknown as Db;
-  return { db, writes };
+  return { db, writes, filters };
 }
 
 const change = (seq: number, table = "squawk", row_id = `r${seq}`, op = "U") => ({ seq, table_name: table, row_id, op });
@@ -105,6 +108,27 @@ test("pull v2: a cursor older than retained history gets 410 resync_required; cu
   assert.equal(rebuild.status, 200);
   assert.ok("serverTime" in rebuild.body && "minAppVersion" in rebuild.body);
   assert.equal((await pullV2(db, "u", 40, 500, 40)).status, 200, "the retained boundary itself is served");
+});
+
+const SHARED = "a2000000-0000-4000-8000-000000000002";
+
+test("pull v2: aircraftId pulls one aircraft's history from cursor 0, not the account's scope (COR-04)", async () => {
+  const f = fake({ feed: [change(3, "log_entry", "e1"), change(9, "squawk", "s1")], rows: { log_entry: [{ id: "e1" }], squawk: [{ id: "s1" }] } });
+  const r = await pullV2(f.db, "u", 0, 500, 40, null, SHARED);
+  assert.equal(r.status, 200);
+  assert.deepEqual((r.body as { changes: { id: string }[] }).changes.map((c) => c.id), ["e1", "s1"]);
+  const feed = f.filters.filter((x) => x.table === "change_log");
+  assert.deepEqual(feed, [{ table: "change_log", kind: "eq", args: ["aircraft_id", SHARED] }], "only that aircraft's changes");
+  // Without it, the account's scope as before.
+  const g = fake({ feed: [change(3)], rows: { squawk: [{ id: "r3" }] } });
+  await pullV2(g.db, "u", 0, 500, 40);
+  assert.deepEqual(g.filters.filter((x) => x.table === "change_log").map((x) => x.kind), ["or"]);
+});
+
+test("pullParams: aircraftId is a UUID or refused", () => {
+  assert.equal(pullParams("https://x/api/sync/v2/pull?cursor=5").aircraftId, undefined);
+  assert.equal(pullParams(`https://x/api/sync/v2/pull?cursor=0&aircraftId=${SHARED.toUpperCase()}`).aircraftId, SHARED);
+  assert.equal(pullParams("https://x/api/sync/v2/pull?aircraftId=ac),owner_id.eq.x").aircraftId, null);
 });
 
 const gap = { id: "g", aircraft_id: "ac", status: "open", note: null, updated_at: "2026-11-18T10:00:00.000Z" };
@@ -158,13 +182,51 @@ test("push v2: a stale base is a conflict, recorded in the ledger, and nothing i
 });
 
 test("push v2: re-pushing a conflicted change with the new base lands and closes the record", async () => {
-  const { db, writes } = fake({ gap, ledger: [{ id: "m2", status: "conflict", resolved_at: null }] });
-  const r = await pushV2(db, "u", { mutations: [{ ...setGap("m2", gap.updated_at), resolution: "keep_both" }] });
+  // The recorded conflict row: someone else edited the note, not the status this change sets.
+  const theirs = { ...gap, note: "Asked the previous owner" };
+  const conflict = { id: "m2", status: "conflict", resolved_at: null, response: { id: "m2", status: "conflict", row: theirs } };
+  const { db, writes } = fake({ gap: theirs, ledger: [conflict] });
+  const r = await pushV2(db, "u", { mutations: [{ ...setGap("m2", theirs.updated_at), resolution: "keep_both", baseFields: { status: "open" } }] });
   assert.equal((r.body as { results: { status: string }[] }).results[0].status, "ok");
   const ledger = writes.find((w) => w.table === "sync_mutation")!.patch as Row;
   assert.equal(ledger.status, "ok");
   assert.equal(ledger.resolution, "keep_both");
   assert.ok(ledger.resolved_at);
+});
+
+test("push v2: keep_both is refused when a field it re-sends moved since the owner's base", async () => {
+  // The owner saw status "open" and set "dismissed"; meanwhile the other person set "no_pages_exist".
+  // Same updated_at as the recorded conflict, so without the field check the write would land.
+  const theirs = { ...gap, status: "no_pages_exist", updated_at: "2026-11-18T11:00:00.000Z" };
+  const conflict = { id: "m6", status: "conflict", resolved_at: null, response: { id: "m6", status: "conflict", row: theirs } };
+  const { db, writes } = fake({ gap: theirs, ledger: [conflict] });
+  const r = await pushV2(db, "u", { mutations: [{ ...setGap("m6", theirs.updated_at), resolution: "keep_both", baseFields: { status: "open" } }] });
+  const [res] = (r.body as { results: { status: string; code?: string; row?: Row }[] }).results;
+  assert.deepEqual([res.status, res.code], ["conflict", "conflict"]);
+  assert.equal(res.row?.status, "no_pages_exist", "the other person's value comes back for the yours/theirs screen");
+  assert.equal(writes.filter((w) => w.table === "logbook_gap").length, 0, "their status is not overwritten");
+  const ledger = writes.find((w) => w.table === "sync_mutation")!.patch as Row;
+  assert.equal(ledger.status, "conflict");
+  assert.ok(!("resolved_at" in ledger), "the conflict stays open");
+});
+
+test("push v2: keep_both without baseFields, or against a base other than the recorded conflict, is a conflict", async () => {
+  const theirs = { ...gap, note: "Asked the previous owner" };
+  const conflict = { id: "m7", status: "conflict", resolved_at: null, response: { id: "m7", status: "conflict", row: theirs } };
+  for (const m of [
+    { ...setGap("m7", theirs.updated_at), resolution: "keep_both" },
+    { ...setGap("m7", "2026-11-18T12:00:00.000Z"), resolution: "keep_both", baseFields: { status: "open" } },
+  ]) {
+    const { db, writes } = fake({ gap: theirs, ledger: [conflict] });
+    const [res] = ((await pushV2(db, "u", { mutations: [m] })).body as { results: { status: string }[] }).results;
+    assert.equal(res.status, "conflict");
+    assert.equal(writes.filter((w) => w.table === "logbook_gap").length, 0);
+  }
+  // No recorded conflict at all: nothing to merge against.
+  const none = fake({ gap });
+  const [res] = ((await pushV2(none.db, "u", { mutations: [{ ...setGap("m8", gap.updated_at), resolution: "keep_both", baseFields: { status: "open" } }] })).body as { results: { status: string }[] }).results;
+  assert.equal(res.status, "conflict");
+  assert.equal(none.writes.filter((w) => w.table === "logbook_gap").length, 0);
 });
 
 test("push v2: a viewer's edit is refused with viewer_read_only; a viewer may still report a squawk", async () => {
@@ -177,6 +239,36 @@ test("push v2: a viewer's edit is refused with viewer_read_only; a viewer may st
   assert.equal(squawk.status, "ok");
   assert.equal(writes.filter((w) => w.table === "logbook_gap").length, 0);
   assert.equal(writes.filter((w) => w.table === "squawk").length, 1);
+});
+
+test("push v2: a viewer may add photos to their own squawk and snooze a reminder; every other write is viewer_read_only", async () => {
+  const { db, writes } = fake({ editor: false, gap, rows: { squawk: [{ id: "sq", reported_by: "u" }], squawk_photo: [] } });
+  const r = await pushV2(db, "u", {
+    mutations: [
+      { id: "p1", type: "squawkPhoto.create", aircraftId: "ac", payload: { id: "photo-0001", squawkId: "sq", blobId: "blob-0001" } },
+      { id: "s1", type: "reminder.snooze", aircraftId: "ac", payload: { itemKey: "mx:annual", dueSignature: "2027-01-31|" } },
+      setGap("e1", gap.updated_at),
+      { id: "e2", type: "squawk.resolve", aircraftId: "ac", payload: { squawkId: "sq" }, base: gap.updated_at },
+      { id: "e3", type: "squawkPhoto.delete", aircraftId: "ac", payload: { photoId: "photo-0001" }, base: gap.updated_at },
+      { id: "e4", type: "mx.complete", aircraftId: "ac", payload: { itemId: "i" }, base: gap.updated_at },
+    ],
+  });
+  const results = (r.body as { results: { id: string; status: string; code?: string }[] }).results;
+  assert.deepEqual(results.map((x) => [x.id, x.status, x.code ?? null]), [
+    ["p1", "ok", null], ["s1", "ok", null],
+    ["e1", "error", "viewer_read_only"], ["e2", "error", "viewer_read_only"], ["e3", "error", "viewer_read_only"], ["e4", "error", "viewer_read_only"],
+  ]);
+  assert.deepEqual(writes.filter((w) => w.op === "insert").map((w) => w.table), ["squawk_photo", "reminder_snooze"]);
+});
+
+test("push v2: a viewer's photo on someone else's squawk is refused by the write rule, and nothing is written", async () => {
+  const { db, writes } = fake({ editor: false, rows: { squawk: [{ id: "sq", reported_by: "someone-else" }], squawk_photo: [] } });
+  const r = await pushV2(db, "u", {
+    mutations: [{ id: "p2", type: "squawkPhoto.create", aircraftId: "ac", payload: { id: "photo-0002", squawkId: "sq", blobId: "blob-0002" } }],
+  });
+  const [res] = (r.body as { results: { status: string; code?: string; error?: string }[] }).results;
+  assert.deepEqual([res.status, res.code, res.error], ["error", "refused", "You can add photos only to squawks you reported."]);
+  assert.equal(writes.filter((w) => w.table === "squawk_photo").length, 0);
 });
 
 test("push v2: a malformed envelope is a 400 with a code; a bad mutation fails alone", async () => {

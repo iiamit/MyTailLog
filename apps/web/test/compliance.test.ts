@@ -23,9 +23,25 @@ test("addMonths: zero months is a no-op", () => {
   assert.equal(addMonths("2025-03-03", 0), "2025-03-03");
 });
 
-test("addMonths: end-of-month overflow rolls into the next month (JS Date semantics)", () => {
-  // Jan 31 + 1mo → Feb 31 doesn't exist → normalizes to Mar 3, 2025.
-  assert.equal(addMonths("2025-01-31", 1), "2025-03-03");
+test("addMonths: a month-end day clamps to the end of the target month (09 §3.2)", () => {
+  // Aug 31 + 6 months is the end of February, never early March: a recurring AD
+  // must not come due up to three days late.
+  assert.equal(addMonths("2026-08-31", 6), "2027-02-28");
+  assert.equal(addMonths("2027-08-31", 6), "2028-02-29"); // leap year
+  assert.equal(addMonths("2025-01-31", 1), "2025-02-28");
+  assert.equal(addMonths("2026-10-31", 1), "2026-11-30");
+  assert.equal(addMonths("2026-08-29", 6), "2027-02-28");
+  assert.equal(addMonths("2026-03-31", -1), "2026-02-28");
+});
+
+test("computeNextDue: Aug 31 + 6 months is stored as Feb 28", () => {
+  assert.equal(
+    computeNextDue({
+      recurring: true, status: "complied", complied_date: "2026-08-31", complied_hours: null,
+      interval_months: 6, interval_hours: null,
+    }).next_due_date,
+    "2027-02-28",
+  );
 });
 
 // --- computeNextDue --------------------------------------------------------

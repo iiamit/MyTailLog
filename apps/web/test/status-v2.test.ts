@@ -142,7 +142,7 @@ test("verdict renders bold runs from emphasis ranges and pairs overdue with a wo
   assert.match(renderToStaticMarkup(createElement(StatusMark, { kind: "due_soon" })), /Due soon/);
 });
 
-const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {} };
+const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {}, bfcacheId: "test" };
 const spread = (canEdit: boolean, filter: "all" | "current" | "no_record" = "all") =>
   renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: router },
     createElement(StatusSpread, {

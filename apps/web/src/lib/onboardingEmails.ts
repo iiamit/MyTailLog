@@ -5,20 +5,36 @@ import { sendEmail } from "@/lib/email";
 type Service = SupabaseClient<Database>;
 const SITE = "https://mytaillog.com";
 const ADDRESS = "1321 Upland Dr. Suite 9324, Houston, Texas 77043, US";
-const INTERNAL_DOMAINS = ["@iamit.org", "@mytaillog.com", "@example.com", "@localhost", "@vtmpj.com", "@kjkpc.net"];
+// Generic guards only. Real people's addresses and private domains never go in source: list them in
+// ONBOARDING_EXCLUDE_EMAILS (docs/deploy-prerequisites.md#onboarding-email-exclusions).
+const INTERNAL_DOMAINS = ["@mytaillog.com", "@example.com", "@localhost"];
 const INVALID_DOMAINS = ["@gmai.com", "@gmial.com", "@gmail.ciom"];
-const INTERNAL_EMAILS = new Set(["mytaillog@joshnisly.com", "iamit@gomboc.ai", "myflightbook@gmail.com", "mayergoup@gmail.com"]);
+
+/**
+ * ONBOARDING_EXCLUDE_EMAILS: comma-separated, empty by default. An entry starting with "@" excludes a
+ * whole domain (and its subdomains); any other entry excludes that exact address. Case-insensitive.
+ */
+function configuredExclusions(): { emails: Set<string>; domains: string[] } {
+  const entries = (process.env.ONBOARDING_EXCLUDE_EMAILS ?? "")
+    .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  return {
+    emails: new Set(entries.filter((e) => !e.startsWith("@"))),
+    domains: entries.filter((e) => e.startsWith("@") && e.length > 1),
+  };
+}
+
+const inDomain = (email: string, domain: string) =>
+  email.endsWith(domain) || email.endsWith(`.${domain.slice(1)}`);
 
 /** Admins are excluded in SQL. This second guard catches demo/test identities. */
 export function excludedOnboardingEmail(email: string): boolean {
   const normalized = email.trim().toLowerCase();
   const local = normalized.split("@")[0] ?? "";
-  const extra = (process.env.ONBOARDING_EXCLUDE_EMAILS ?? "")
-    .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const extra = configuredExclusions();
   return INTERNAL_DOMAINS.some((d) => normalized.endsWith(d))
     || INVALID_DOMAINS.some((d) => normalized.endsWith(d))
-    || INTERNAL_EMAILS.has(normalized)
-    || extra.includes(normalized)
+    || extra.emails.has(normalized)
+    || extra.domains.some((d) => inDomain(normalized, d))
     || /(^|[+._-])(test|demo|e2e|qa)([+._-]|$)/.test(local);
 }
 

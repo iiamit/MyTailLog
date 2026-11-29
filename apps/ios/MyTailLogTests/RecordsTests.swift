@@ -89,6 +89,7 @@ struct MaintTextTests {
         #expect(carryAboard == ["airworthiness_cert", "registration", "poh_afm", "weight_balance"])
         #expect(docMeta(mime: "application/pdf", createdAt: "2026-01-05T10:00:00Z") == "PDF · added Jan 2026")
         #expect(readingSource("myflightbook") == "from MyFlightBook")
+        #expect(readingSource("api") == "from a connected app")
         #expect(editableReading("tach_photo") && !editableReading("myflightbook"))
     }
 }

@@ -38,6 +38,15 @@ CREATE TABLE file_job (
     created_at INTEGER NOT NULL
 );
 
+-- The owner dropped their side of a conflict ("Take theirs", or a discard) while offline: the server's conflict
+-- record is closed with this report on a later sync (09 §5.5). Bookkeeping only; the change itself is already gone.
+CREATE TABLE conflict_report (
+    mutation_id TEXT NOT NULL PRIMARY KEY,
+    resolution TEXT NOT NULL,            -- take_theirs | discard
+    created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0
+);
+
 -- What sync did, for M-SYS-01 (last 200).
 CREATE TABLE activity (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -105,3 +114,22 @@ DELETE FROM activity WHERE id NOT IN (SELECT id FROM activity ORDER BY id DESC L
 
 recentActivity:
 SELECT * FROM activity ORDER BY id DESC LIMIT ?;
+
+queueReport:
+INSERT OR REPLACE INTO conflict_report(mutation_id, resolution, created_at) VALUES (?, ?, ?);
+
+reports:
+SELECT * FROM conflict_report ORDER BY created_at, mutation_id;
+
+removeReport:
+DELETE FROM conflict_report WHERE mutation_id = ?;
+
+reportFailed:
+UPDATE conflict_report SET attempts = attempts + 1 WHERE mutation_id = ?;
+
+-- Access to an aircraft ended (07 F18, 09 access changes): its unsent work can't be uploaded.
+byAircraft:
+SELECT * FROM mutation WHERE aircraft_id = ? ORDER BY created_at, id;
+
+filesByAircraft:
+SELECT * FROM file_job WHERE aircraft_id = ? ORDER BY created_at, id;

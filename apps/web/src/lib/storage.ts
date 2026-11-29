@@ -176,6 +176,43 @@ export async function removeBlobs(paths: string[], aircraftIds: string | readonl
   }
 }
 
+const AIRCRAFT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Best-effort delete of EVERYTHING stored under `<aircraftId>/`, including
+ * objects no row points at (an upload whose row never landed). Only for an
+ * aircraft that has just been deleted. Never throws.
+ */
+export async function removeAircraftPrefix(aircraftId: string): Promise<void> {
+  if (!AIRCRAFT_ID.test(aircraftId)) return;
+  const prefix = `${aircraftId}/`;
+  try {
+    if (BACKEND === "gcs") {
+      await (await bucket()).deleteFiles({ prefix, force: true });
+      return;
+    }
+    // Supabase lists one folder level at a time: walk it, then remove in chunks.
+    const keys: string[] = [];
+    const dirs = [aircraftId];
+    while (dirs.length) {
+      const dir = dirs.pop()!;
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await supa().storage.from(BUCKET).list(dir, { limit: 1000, offset });
+        if (error || !data?.length) break;
+        for (const item of data) {
+          const path = `${dir}/${item.name}`;
+          if (item.id == null) dirs.push(path); // a folder
+          else keys.push(path);
+        }
+        if (data.length < 1000) break;
+      }
+    }
+    await removeBlobs(keys, aircraftId);
+  } catch {
+    // Cleanup is non-critical; the rows that granted access are already gone.
+  }
+}
+
 /**
  * Exercise the GCS path end-to-end (write → read → delete a temp object) using
  * the RUNTIME credentials, regardless of the active STORAGE_BACKEND. Lets an

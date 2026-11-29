@@ -1,5 +1,6 @@
 package com.mytaillog.core.api
 
+import com.mytaillog.core.domain.AccessSnapshot
 import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.PullPage
 import com.mytaillog.core.domain.PushRequest
@@ -25,6 +26,16 @@ interface SyncApi {
     suspend fun push(mutations: List<Mutation>): List<PushResult>
     /** Close the server's conflict record when the owner dropped their change: `take_theirs` or `discard`. */
     suspend fun resolveConflict(mutationId: String, resolution: String)
+
+    /**
+     * The aircraft the caller can see now (GET /api/sync/v2/access). Null means this transport doesn't report access,
+     * and sync then leaves the mirror's aircraft as they are.
+     */
+    suspend fun access(): AccessSnapshot? = null
+
+    /** One aircraft's changes from [cursor] (GET /api/sync/v2/pull?aircraftId=): the history of a newly shared aircraft. */
+    suspend fun pullAircraft(aircraftId: String, cursor: Long, limit: Int = 500): PullPage =
+        throw UnsupportedOperationException("This transport can't pull one aircraft.")
 }
 
 /** HTTP failure from the sync API; [status] 401 means the session needs refreshing, 410 a rebuild from cursor 0. */
@@ -47,6 +58,17 @@ class HttpSyncApi(
             parameter("cursor", cursor)
             parameter("limit", limit)
         }.orThrow().body()
+
+    override suspend fun pullAircraft(aircraftId: String, cursor: Long, limit: Int): PullPage =
+        http.get("$root/pull") {
+            bearerAuth(accessToken())
+            parameter("cursor", cursor)
+            parameter("limit", limit)
+            parameter("aircraftId", aircraftId)
+        }.orThrow().body()
+
+    override suspend fun access(): AccessSnapshot =
+        http.get("$root/access") { bearerAuth(accessToken()) }.orThrow().body()
 
     override suspend fun push(mutations: List<Mutation>): List<PushResult> =
         http.post("$root/push") {

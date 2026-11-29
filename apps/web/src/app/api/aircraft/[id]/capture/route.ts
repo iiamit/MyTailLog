@@ -3,6 +3,7 @@ import { createSyncClient } from "@/lib/supabase/sync";
 import { getBlob, putBlob, type PutBody } from "@/lib/storage";
 import { thumbnailKey } from "@/lib/capture/thumbnail";
 import { describeDuplicate, nextSequence, queueFields } from "@/lib/writes/pages";
+import { assertImageBytes, ImageGuardError } from "@/lib/images/guard";
 
 // Capture-queue drain target for BOTH clients:
 //  - web offline queue → multipart/form-data (File parts)
@@ -102,6 +103,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   if (input.imageBytes > MAX_BYTES) {
     return NextResponse.json({ error: "Page image too large." }, { status: 413 });
+  }
+  // Magic-byte gate (SEC-04): a page is a real JPEG, PNG or WebP of sane size before it is stored and read.
+  const bytesOf = async (b: PutBody) => (b instanceof Blob ? Buffer.from(await b.arrayBuffer()) : Buffer.from(b));
+  input.image = await bytesOf(input.image);
+  if (input.thumb) input.thumb = await bytesOf(input.thumb);
+  try {
+    assertImageBytes(input.image);
+  } catch (e) {
+    if (e instanceof ImageGuardError) return NextResponse.json({ error: e.message }, { status: e.status });
+    throw e;
+  }
+  // The thumbnail is best-effort: an unreadable one is dropped, and the page falls back to the full scan.
+  if (input.thumb) {
+    try { assertImageBytes(input.thumb); } catch { input.thumb = null; }
   }
 
   const [{ data: book, error: bookError }, { data: existing, error: existingError }] = await Promise.all([

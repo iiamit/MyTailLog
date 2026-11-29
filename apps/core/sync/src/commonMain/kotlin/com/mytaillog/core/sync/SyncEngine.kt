@@ -24,7 +24,19 @@ enum class Resolution(val wire: String) { KeepMine("keep_mine"), KeepBoth("keep_
 /** The sync line (09 §5.7): "Offline · 3 changes on this phone", "1 change needs a decision". */
 data class SyncSummary(val waiting: Long, val conflicts: Long, val refused: Long)
 
-data class PushReport(val ok: Int = 0, val conflicts: Int = 0, val refused: Int = 0, val offline: Boolean = false)
+data class PushReport(
+    val ok: Int = 0,
+    val conflicts: Int = 0,
+    val refused: Int = 0,
+    val offline: Boolean = false,
+    /**
+     * Aircraft whose access ended in this sync, by tail number ("an aircraft" when the mirror had no aircraft row): shown
+     * once as "You no longer have access to N4321J."
+     */
+    val lostAccess: List<String> = emptyList(),
+    /** Aircraft that became accessible and were pulled from cursor 0 in this sync. */
+    val gainedAccess: Int = 0,
+)
 
 @OptIn(ExperimentalTime::class)
 private fun epochMillis() = Clock.System.now().toEpochMilliseconds()
@@ -39,6 +51,12 @@ class SyncEngine(
     private val mirror: MirrorStore,
     outbox: OutboxDatabase,
     private val now: () -> Long = ::epochMillis,
+    /**
+     * The status a lost aircraft's unsent file jobs get, beside [ACCESS_ENDED_ATTEMPTS] attempts. Null keeps their
+     * status: Android's uploader goes by attempts and lists only held/uploading jobs. iOS passes "failed", because its
+     * uploader starts every "held" job and only "failed" ones show the error with Remove.
+     */
+    private val givenUpFileStatus: String? = null,
 ) {
     private val q = outbox.outboxQueries
 
@@ -177,8 +195,99 @@ class SyncEngine(
         }
     }
 
-    /** What every trigger in 05 §6.7 runs: push, then pull. */
-    suspend fun sync(): PushReport = push().also { if (!it.offline) pull() }
+    /**
+     * What every trigger in 05 §6.7 runs: check access, push, then pull. Access changes reach the mirror here (09
+     * "Access changes"): an aircraft no longer listed leaves the mirror and its unsent changes are refused before the
+     * push; one newly listed is pulled from cursor 0 after it, since the account's cursor is already past its history.
+     */
+    suspend fun sync(pageSize: Int = 500): PushReport {
+        val access = checkAccess()
+        val lost = access?.let(::dropLostAircraft).orEmpty()
+        val report = push().copy(lostAccess = lost)
+        if (report.offline) return report
+        pull(pageSize)
+        val gained = access?.let { pullNewAircraft(it, pageSize) } ?: 0
+        sendConflictReports()
+        return report.copy(gainedAccess = gained)
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Access changes (09 "Access changes", 07 F18 remove, F24 transfer, F25 delete)
+    // ---------------------------------------------------------------------------------------
+
+    /** The aircraft the caller can see now, or null when that can't be known this time (offline, old transport). */
+    private suspend fun checkAccess(): Set<String>? = try {
+        api.access()?.roles?.map { it.aircraftId }?.toSet()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: SyncHttpException) {
+        if (e.status == 401) throw e // the platform refreshes the session
+        null
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * Aircraft the mirror holds (or knew) that are no longer accessible: their rows go and their unsent work is
+     * refused with the reason, never silently dropped (07 F18: "You no longer have access to N734DM. These changes
+     * can't be uploaded."). Returns their tail numbers.
+     */
+    private fun dropLostAircraft(now: Set<String>): List<String> {
+        val known = mirror.knownAircraft()
+        val gone = ((known ?: emptySet()) + mirror.mirroredAircraft()) - now
+        val lost = mutableListOf<String>()
+        for (id in gone.sorted()) {
+            val tail = mirror.tailNumber(id)
+            val reason = "You no longer have access to ${tail ?: "this aircraft"}. These changes can't be uploaded."
+            for (m in q.byAircraft(id).executeAsList()) if (m.status != REFUSED) refuse(m.id, reason)
+            for (f in q.filesByAircraft(id).executeAsList()) if (f.status != "registered") {
+                q.setFileStatus(givenUpFileStatus ?: f.status, f.progress, reason, ACCESS_ENDED_ATTEMPTS, f.id)
+            }
+            mirror.purgeAircraft(id)
+            log("access", "You no longer have access to ${tail ?: "an aircraft"}.", id)
+            // The notice reads "You no longer have access to <this>": never a raw id (no aircraft row after a partial pull).
+            lost += tail ?: "an aircraft"
+        }
+        when {
+            known != null -> mirror.setKnownAircraft(known - gone)
+            // A copy that synced before access was tracked may lack the history of anything shared later: pull each
+            // accessible aircraft from 0 once. A fresh copy (cursor 0) gets everything from the account's own pull.
+            mirror.cursor() > 0 -> mirror.setKnownAircraft(emptySet())
+        }
+        return lost
+    }
+
+    /** Pulls each newly accessible aircraft from cursor 0, then counts it as known. Stops quietly at a failure; the next sync resumes. */
+    private suspend fun pullNewAircraft(now: Set<String>, pageSize: Int): Int {
+        var known = mirror.knownAircraft() ?: run {
+            // The account's pull just ran from cursor 0 (first sync or a rebuild): it brought every accessible aircraft.
+            mirror.setKnownAircraft(now)
+            return 0
+        }
+        var pulled = 0
+        for (id in (now - known).sorted()) {
+            try {
+                var cursor = 0L
+                do {
+                    val page = api.pullAircraft(id, cursor, pageSize)
+                    mirror.applyAircraftPage(page)
+                    cursor = page.nextCursor
+                } while (page.hasMore)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SyncHttpException) {
+                if (e.status == 401) throw e
+                return pulled
+            } catch (_: Exception) {
+                return pulled
+            }
+            known = known + id
+            mirror.setKnownAircraft(known)
+            log("access", "${mirror.tailNumber(id) ?: "An aircraft"} is now on this phone.", id)
+            pulled++
+        }
+        return pulled
+    }
 
     // ---------------------------------------------------------------------------------------
     // Conflicts (05 §6.6)
@@ -188,7 +297,7 @@ class SyncEngine(
 
     fun diff(mutationId: String): List<FieldDiff> {
         val m = q.byId(mutationId).executeAsOneOrNull() ?: return emptyList()
-        return Conflicts.diff(m.base_row?.let(::obj), obj(m.payload), m.server_row?.let(::obj))
+        return Conflicts.diff(m.base_row?.let(::obj), obj(m.payload), m.server_row?.let(::obj), m.type)
     }
 
     /** The owner's decision. Never automatic: nothing calls this except the owner's tap. */
@@ -201,17 +310,43 @@ class SyncEngine(
             Resolution.KeepMine -> q.rebase(serverBase ?: m.base, m.server_row, m.payload, null, m.id)
             Resolution.KeepBoth -> {
                 require(Conflicts.canKeepBoth(diff(m.id))) { "You and they changed the same field; choose one." }
-                q.rebase(serverBase ?: m.base, m.server_row, Conflicts.onlyMine(obj(m.payload), m.base_row?.let(::obj)).toString(), choice.wire, m.id)
+                // base_row stays what the owner saw: the push sends those values as baseFields and the server refuses
+                // the merge if any re-sent field moved since. The base moves to the server row the merge was made on.
+                q.rebase(serverBase ?: m.base, m.base_row, Conflicts.onlyMine(obj(m.payload), m.base_row?.let(::obj), m.type).toString(), choice.wire, m.id)
             }
             Resolution.TakeTheirs, Resolution.Discard -> {
                 if (choice == Resolution.TakeTheirs && server != null && m.target_table != null) mirror.upsertRow(m.target_table!!, server)
-                q.remove(m.id)
-                // shortcut: offline, the server's conflict record stays open (bookkeeping only); queue the report if the web shows them.
-                try { api.resolveConflict(m.id, choice.wire) } catch (e: CancellationException) { throw e } catch (_: Exception) {}
+                // The server's conflict record is closed by a report; offline, it waits in the outbox for the next sync.
+                q.transaction {
+                    q.remove(m.id)
+                    q.queueReport(m.id, choice.wire, now())
+                }
+                sendConflictReports()
             }
         }
         log("decided", "${choice.name}: ${m.label}", m.id)
     }
+
+    /** Close the server's conflict records for changes the owner dropped. Stops at the first network failure. */
+    private suspend fun sendConflictReports() {
+        for (r in q.reports().executeAsList()) {
+            try {
+                api.resolveConflict(r.mutation_id, r.resolution)
+                q.removeReport(r.mutation_id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SyncHttpException) {
+                // 404: no open record (already closed elsewhere); 400: never acceptable. Neither improves on retry.
+                if (e.status == 404 || e.status == 400) q.removeReport(r.mutation_id) else { q.reportFailed(r.mutation_id); return }
+            } catch (_: Exception) {
+                q.reportFailed(r.mutation_id)
+                return
+            }
+        }
+    }
+
+    /** Dropped-change reports still waiting to reach the server. */
+    fun pendingConflictReports(): Long = q.reports().executeAsList().size.toLong()
 
     fun summary(): SyncSummary {
         val n = q.countByStatus().executeAsList().associate { it.status to it.n }
@@ -229,7 +364,12 @@ class SyncEngine(
 
     private fun Queued.key() = target_table?.let { t -> target_id?.let { "$t:$it" } }
 
-    private fun Queued.toWire() = Mutation(id, type, aircraft_id, obj(payload), base, resolution)
+    private fun Queued.toWire(): Mutation {
+        val p = obj(payload)
+        // Keep both: the base value of every field the merge re-sends, so the server can refuse it if one moved.
+        val baseFields = if (resolution == Resolution.KeepBoth.wire) Conflicts.baseFields(p, base_row?.let(::obj), type) else null
+        return Mutation(id, type, aircraft_id, p, base, resolution, baseFields)
+    }
 
     private fun obj(s: String) = Json.parseToJsonElement(s).jsonObject
 
@@ -239,6 +379,9 @@ class SyncEngine(
         const val CONFLICT = "conflict"
         const val REFUSED = "refused"
         const val BLOCKED = "blocked"
+
+        /** Added to a file job's attempts when its aircraft's access ended, so every platform's retry limit treats it as given up. */
+        const val ACCESS_ENDED_ATTEMPTS = 1_000L
 
         /** 5 s, 10 s, 20 s … capped at 15 minutes (05 §6.4). */
         fun backoffMs(attempt: Long): Long = minOf(5_000L shl (attempt - 1).coerceIn(0, 20).toInt(), 15 * 60_000L)

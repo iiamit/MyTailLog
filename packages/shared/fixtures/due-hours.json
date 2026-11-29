@@ -2819,6 +2819,111 @@
           }
         ]
       }
+    },
+    {
+      "name": "a connected app's reading keeps its own source",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": {
+          "id": "ac-n734dm",
+          "tail_number": "N734DM",
+          "enrollment_date": null,
+          "enrollment_tach": null,
+          "enrollment_hobbs": null,
+          "enrollment_airframe": null,
+          "expected_hours_per_week": null,
+          "situation_override": null
+        },
+        "logbook": [
+          {
+            "id": "lb-airframe",
+            "type": "airframe"
+          },
+          {
+            "id": "lb-engine",
+            "type": "engine"
+          },
+          {
+            "id": "lb-prop",
+            "type": "prop"
+          },
+          {
+            "id": "lb-avionics",
+            "type": "avionics"
+          }
+        ],
+        "hours_reading": [
+          {
+            "id": "hr-mfb",
+            "reading_date": "2026-11-01",
+            "tach": 2160.2,
+            "hobbs": null,
+            "airframe": null,
+            "source": "myflightbook"
+          },
+          {
+            "id": "hr-api",
+            "reading_date": "2026-11-10",
+            "tach": 2165.3,
+            "hobbs": 2410.8,
+            "airframe": null,
+            "source": "api"
+          }
+        ],
+        "maintenance_item": [
+          {
+            "id": "mx-annual",
+            "kind": "annual",
+            "label": "Annual inspection (91.409)",
+            "regulatory": true,
+            "interval_months": 12,
+            "interval_hours": null,
+            "last_done_date": "2026-06-10",
+            "last_done_hours": 2100,
+            "next_due_date": null,
+            "next_due_hours": null,
+            "meter": null,
+            "line": null,
+            "provider_id": null,
+            "ifr_only": false,
+            "expires_on": null
+          }
+        ]
+      },
+      "expected": {
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "api",
+            "readingId": "hr-api"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "api",
+            "readingId": "hr-api"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "status": "current",
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30"
+          }
+        ]
+      }
     }
   ]
 }

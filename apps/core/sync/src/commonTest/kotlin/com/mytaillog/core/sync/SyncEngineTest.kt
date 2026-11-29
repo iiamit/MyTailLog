@@ -8,6 +8,8 @@ import com.mytaillog.core.api.SyncHttpException
 import com.mytaillog.core.db.MirrorStore
 import com.mytaillog.core.db.mirror.MirrorDatabase
 import com.mytaillog.core.db.outbox.OutboxDatabase
+import com.mytaillog.core.domain.AccessSnapshot
+import com.mytaillog.core.domain.AccessGrant
 import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.PullPage
 import com.mytaillog.core.domain.PushResult
@@ -15,6 +17,8 @@ import com.mytaillog.core.domain.SyncChange
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -32,25 +36,45 @@ class SyncEngineTest {
         val batches = mutableListOf<List<Mutation>>()
         val resolved = mutableListOf<Pair<String, String>>()
         var down = false
+        var resolveDown = false
+        /** The aircraft GET /sync/v2/access lists; null = the transport doesn't report access. */
+        var access: List<String>? = null
+        /** Per aircraft, its history pages from cursor 0 (GET /sync/v2/pull?aircraftId=). */
+        val history = mutableMapOf<String, MutableList<PullPage>>()
+        val aircraftPulls = mutableListOf<Pair<String, Long>>()
         var answer: (Mutation) -> PushResult = { PushResult(it.id, PushResult.Status.Ok, row = null) }
-        override suspend fun pull(cursor: Long, limit: Int): PullPage { cursors += cursor; return pages.removeAt(0)() }
+        override suspend fun pull(cursor: Long, limit: Int): PullPage {
+            cursors += cursor
+            return pages.removeFirstOrNull()?.invoke() ?: PullPage(emptyList(), cursor, hasMore = false)
+        }
         override suspend fun push(mutations: List<Mutation>): List<PushResult> {
             if (down) throw IllegalStateException("offline")
             batches += mutations
             return mutations.map(answer)
         }
-        override suspend fun resolveConflict(mutationId: String, resolution: String) { resolved += mutationId to resolution }
+        override suspend fun resolveConflict(mutationId: String, resolution: String) {
+            if (resolveDown) throw IllegalStateException("offline")
+            resolved += mutationId to resolution
+        }
+        override suspend fun access(): AccessSnapshot? {
+            if (down) throw IllegalStateException("offline")
+            return access?.let { ids -> AccessSnapshot(ids.map { AccessGrant(it, "owner") }) }
+        }
+        override suspend fun pullAircraft(aircraftId: String, cursor: Long, limit: Int): PullPage {
+            aircraftPulls += aircraftId to cursor
+            return history[aircraftId]?.removeFirstOrNull() ?: PullPage(emptyList(), cursor, hasMore = false)
+        }
     }
 
-    private class Rig(val api: FakeApi = FakeApi()) {
+    private class Rig(val api: FakeApi = FakeApi(), givenUpFileStatus: String? = null) {
         var clock = 1_000L
         val mirror = MirrorStore(inMemoryDriver(MirrorDatabase.Schema))
         val outbox = OutboxDatabase(inMemoryDriver(OutboxDatabase.Schema))
-        val engine = SyncEngine(api, mirror, outbox) { clock }
+        val engine = SyncEngine(api, mirror, outbox, { clock }, givenUpFileStatus)
         fun status(id: String) = outbox.outboxQueries.byId(id).executeAsOneOrNull()?.status
-        fun queue(id: String, type: String = "oil.create", aircraft: String = "a1", target: RowRef? = null, base: String? = null, dependsOn: String? = null, payload: JsonObject = JsonObject(emptyMap())) {
+        fun queue(id: String, type: String = "oil.create", aircraft: String = "a1", target: RowRef? = null, base: String? = null, dependsOn: String? = null, payload: JsonObject = JsonObject(emptyMap()), baseRow: JsonObject? = null) {
             clock += 1
-            engine.enqueue(Mutation(id, type, aircraft, payload, base), label = id, target = target, baseRow = null, dependsOn = dependsOn)
+            engine.enqueue(Mutation(id, type, aircraft, payload, base), label = id, target = target, baseRow = baseRow, dependsOn = dependsOn)
         }
     }
 
@@ -221,10 +245,298 @@ class SyncEngineTest {
         rig.queue("p1", type = "page.register", target = RowRef("page", "p1"))
         // The process died mid-push: the mutation was marked sending and never acknowledged.
         rig.outbox.outboxQueries.markSending(listOf("p1"))
-        val restarted = SyncEngine(rig.api, rig.mirror, rig.outbox) { rig.clock }
+        val restarted = SyncEngine(rig.api, rig.mirror, rig.outbox, { rig.clock })
         assertEquals("pending", rig.status("p1"))
         rig.api.answer = { PushResult(it.id, PushResult.Status.Ok, row = obj("id" to "p1", "aircraft_id" to "a1", "extraction_status" to "queued")) }
         restarted.push()
         assertEquals(JsonPrimitive("queued"), rig.mirror.raw("page", "p1")!!["extraction_status"])
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // COR-03: "Keep both changes" on the aliased types, and the offline "Take theirs" report
+    // ---------------------------------------------------------------------------------------
+
+    private fun reading(date: String, tach: Double, updatedAt: String) = buildJsonObject {
+        put("id", "r1"); put("aircraft_id", "a1"); put("reading_date", date); put("tach", tach); put("updated_at", updatedAt)
+    }
+
+    private fun readingEdit(date: String, tach: Double) = buildJsonObject { put("readingId", "r1"); put("date", date); put("tach", tach) }
+
+    @Test
+    fun keepBothSeesAClashOnAnAliasedColumnAndIsNotOffered() = runTest {
+        val rig = Rig()
+        rig.queue("m1", type = "reading.update", target = RowRef("hours_reading", "r1"), base = "t0",
+            payload = readingEdit("2026-11-12", 4212.4), baseRow = reading("2026-11-10", 4212.4, "t0"))
+        rig.api.answer = { PushResult(it.id, PushResult.Status.Conflict, row = reading("2026-11-11", 4212.4, "t1")) }
+        rig.engine.push()
+        val date = rig.engine.diff("m1").single { it.field == "reading_date" }
+        assertTrue(date.clash, "both moved the date: the payload's `date` is the row's reading_date")
+        assertFalse(Conflicts.canKeepBoth(rig.engine.diff("m1")))
+        assertFailsWith<IllegalArgumentException> { rig.engine.resolve("m1", Resolution.KeepBoth) }
+        assertEquals("conflict", rig.status("m1"))
+    }
+
+    @Test
+    fun keepBothSendsOnlyMyFieldsWithTheirBaseValues() = runTest {
+        val rig = Rig()
+        val base = reading("2026-11-10", 4212.4, "t0")
+        rig.queue("m1", type = "reading.update", target = RowRef("hours_reading", "r1"), base = "t0",
+            payload = readingEdit("2026-11-10", 4214.8), baseRow = base)
+        rig.api.answer = { PushResult(it.id, PushResult.Status.Conflict, row = reading("2026-11-11", 4212.4, "t1")) }
+        rig.engine.push()
+        rig.engine.resolve("m1", Resolution.KeepBoth)
+        // The server refuses the merge if the other person moved a re-sent field meanwhile: it comes back a conflict
+        // and the yours/theirs diff still measures against what the owner saw.
+        rig.api.answer = { PushResult(it.id, PushResult.Status.Conflict, row = reading("2026-11-11", 4213.0, "t1")) }
+        rig.engine.push()
+        val sent = rig.api.batches[1].single()
+        assertEquals("t1", sent.base, "the merge is made on the conflict's row")
+        assertEquals("keep_both", sent.resolution)
+        assertEquals(setOf("readingId", "tach"), sent.payload.keys, "their date is not re-sent")
+        assertEquals(buildJsonObject { put("tach", 4212.4) }, sent.baseFields)
+        val tach = rig.engine.diff("m1").single { it.field == "tach" }
+        assertEquals(JsonPrimitive(4212.4), tach.base)
+        assertTrue(tach.clash)
+    }
+
+    /**
+     * mx.complete at the same hours as last time (the aircraft hasn't flown), then a co-owner renames the item. The
+     * server treats a missing `hours` as null, so Keep both must still send hours (SyncColumns.ALWAYS_SEND); before
+     * the fix onlyMine dropped it and the push cleared last_done_hours while the phone said both changes were kept.
+     */
+    @Test
+    fun keepBothOnMxCompleteStillSendsHoursThatEqualTheBase() = runTest {
+        val rig = Rig()
+        fun item(label: String, hours: Double, updatedAt: String) = buildJsonObject {
+            put("id", "mx1"); put("aircraft_id", "a1"); put("label", label)
+            put("last_done_date", "2025-11-14"); put("last_done_hours", hours); put("updated_at", updatedAt)
+        }
+        val payload = buildJsonObject { put("itemId", "mx1"); put("date", "2026-11-15"); put("hours", 4100.2) }
+        rig.queue("m1", type = "mx.complete", target = RowRef("maintenance_item", "mx1"), base = "t0",
+            payload = payload, baseRow = item("Annual", 4100.2, "t0"))
+        rig.api.answer = { PushResult(it.id, PushResult.Status.Conflict, row = item("Annual inspection", 4100.2, "t1")) }
+        rig.engine.push()
+        assertTrue(Conflicts.canKeepBoth(rig.engine.diff("m1")))
+        rig.engine.resolve("m1", Resolution.KeepBoth)
+        rig.api.answer = { PushResult(it.id, PushResult.Status.Ok, row = item("Annual inspection", 4100.2, "t2")) }
+        rig.engine.push()
+        val sent = rig.api.batches[1].single()
+        assertEquals(setOf("itemId", "date", "hours"), sent.payload.keys)
+        assertEquals(buildJsonObject { put("date", "2025-11-14"); put("hours", 4100.2) }, sent.baseFields)
+
+        // Had they recorded other hours, Keep both is not offered: my unchanged hours would still overwrite theirs.
+        val other = Rig()
+        other.queue("m1", type = "mx.complete", target = RowRef("maintenance_item", "mx1"), base = "t0",
+            payload = payload, baseRow = item("Annual", 4100.2, "t0"))
+        other.api.answer = { PushResult(it.id, PushResult.Status.Conflict, row = item("Annual", 4213.5, "t1")) }
+        other.engine.push()
+        assertFalse(Conflicts.canKeepBoth(other.engine.diff("m1")))
+    }
+
+    @Test
+    fun takeTheirsWhileOfflineReportsOnTheNextSync() = runTest {
+        val rig = Rig()
+        val theirs = obj("id" to "s1", "aircraft_id" to "a1", "description" to "Theirs", "updated_at" to "t1")
+        rig.queue("m1", type = "squawk.update", target = RowRef("squawk", "s1"), base = "t0", payload = obj("description" to "Mine"))
+        rig.api.answer = { PushResult(it.id, PushResult.Status.Conflict, row = theirs) }
+        rig.engine.push()
+        rig.api.resolveDown = true
+        rig.engine.resolve("m1", Resolution.TakeTheirs)
+        assertEquals(null, rig.status("m1"), "the change is gone from the phone")
+        assertEquals(1L, rig.engine.pendingConflictReports(), "the server's conflict record isn't forgotten")
+        rig.engine.sync()
+        assertEquals(1L, rig.engine.pendingConflictReports())
+        rig.api.resolveDown = false
+        rig.engine.sync()
+        assertEquals(listOf("m1" to "take_theirs"), rig.api.resolved)
+        assertEquals(0L, rig.engine.pendingConflictReports())
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // COR-04: access changes reach the mirror (share, revoke, transfer, delete)
+    // ---------------------------------------------------------------------------------------
+
+    private fun aircraft(id: String, tail: String) = obj("id" to id, "tail_number" to tail, "updated_at" to "t")
+    private fun row(id: String, aircraft: String) = obj("id" to id, "aircraft_id" to aircraft, "updated_at" to "t")
+    private fun up(table: String, row: JsonObject, seq: Long) = SyncChange(table, (row["id"] as JsonPrimitive).content, SyncChange.Op.Upsert, seq, row)
+    private fun refusal(rig: Rig, id: String) = rig.outbox.outboxQueries.byId(id).executeAsOne().error
+
+    /** A phone that has synced N734DM (a1) and N4321J (a2) to cursor 50, with a component kept as an unknown row. */
+    private fun syncedWithTwo(givenUpFileStatus: String? = null): Rig {
+        val rig = Rig(givenUpFileStatus = givenUpFileStatus)
+        rig.api.access = listOf("a1", "a2")
+        rig.api.pages = mutableListOf({
+            PullPage(listOf(
+                up("aircraft", aircraft("a1", "N734DM"), 1), up("aircraft", aircraft("a2", "N4321J"), 2),
+                up("squawk", row("s1", "a1"), 3), up("squawk", row("s2", "a2"), 4), up("log_entry", row("e2", "a2"), 5),
+                up("component", row("c1", "a1"), 6), up("component", row("c2", "a2"), 7),
+            ), 50, hasMore = false)
+        })
+        return rig
+    }
+
+    @Test
+    fun aShareAfterTheFirstSyncBringsTheAircraftsWholeHistory() = runTest {
+        val rig = Rig()
+        rig.api.access = listOf("a1")
+        rig.api.pages = mutableListOf({ PullPage(listOf(up("aircraft", aircraft("a1", "N734DM"), 1)), 500, hasMore = false) })
+        rig.engine.sync()
+        assertEquals(setOf("a1"), rig.mirror.knownAircraft())
+        assertTrue(rig.api.aircraftPulls.isEmpty(), "the first sync's own pull from cursor 0 brought everything")
+
+        // N4321J is shared with this account; its history (seq 10–30) is older than the phone's cursor (500).
+        rig.api.access = listOf("a1", "a2")
+        rig.api.history["a2"] = mutableListOf(
+            PullPage(listOf(up("aircraft", aircraft("a2", "N4321J"), 10), up("logbook", row("lb2", "a2"), 20)), 20, hasMore = true),
+            PullPage(listOf(up("log_entry", row("e2", "a2"), 30)), 30, hasMore = false),
+        )
+        val report = rig.engine.sync()
+        assertEquals(1, report.gainedAccess)
+        assertEquals(listOf("a2" to 0L, "a2" to 20L), rig.api.aircraftPulls, "pulled from cursor 0, paged")
+        assertEquals(2L, rig.mirror.count("aircraft"))
+        assertEquals(1L, rig.mirror.count("logbook"))
+        assertEquals(1L, rig.mirror.count("log_entry"))
+        assertEquals(500L, rig.mirror.cursor(), "the account's cursor is untouched by one aircraft's history")
+        assertEquals(setOf("a1", "a2"), rig.mirror.knownAircraft())
+
+        rig.engine.sync()
+        assertEquals(2, rig.api.aircraftPulls.size, "history is pulled once")
+    }
+
+    @Test
+    fun aRevokedShareLeavesTheMirrorAndItsUnsentWorkIsRefused() = runTest {
+        val rig = syncedWithTwo()
+        rig.engine.sync()
+        rig.queue("mine", aircraft = "a1")
+        rig.queue("theirs", type = "squawk.create", aircraft = "a2")
+        rig.outbox.outboxQueries.addFile("f2", "page", "a2", "/outbox/pages/f2.jpg", 10, null, "{}", 1)
+
+        rig.api.access = listOf("a1") // the owner of N4321J removed this account
+        val report = rig.engine.sync()
+
+        assertEquals(listOf("N4321J"), report.lostAccess)
+        assertEquals(1L, rig.mirror.count("aircraft"))
+        assertEquals(1L, rig.mirror.count("squawk"))
+        assertEquals(0L, rig.mirror.count("log_entry"))
+        assertEquals(null, rig.mirror.raw("component", "c2"), "unknown rows of the aircraft go too")
+        assertTrue(rig.mirror.raw("component", "c1") != null)
+        assertEquals("refused", rig.status("theirs"))
+        assertEquals("You no longer have access to N4321J. These changes can't be uploaded.", refusal(rig, "theirs"))
+        assertEquals(listOf("mine"), rig.api.batches.flatten().map { it.id }, "nothing is sent for the lost aircraft")
+        val file = rig.outbox.outboxQueries.fileById("f2").executeAsOne()
+        assertEquals("You no longer have access to N4321J. These changes can't be uploaded.", file.error)
+        assertTrue(file.attempts >= SyncEngine.ACCESS_ENDED_ATTEMPTS)
+        assertEquals(setOf("a1"), rig.mirror.knownAircraft())
+        assertTrue(rig.outbox.outboxQueries.recentActivity(10).executeAsList().any { it.text == "You no longer have access to N4321J." })
+    }
+
+    /**
+     * iOS's uploader starts every "held" job and ignores attempts, so on iOS (givenUpFileStatus = "failed") a lost
+     * aircraft's files must leave "held": otherwise each was uploaded once more, refused, and ended with the server's
+     * error instead of the access message. Android keeps the status and goes by attempts.
+     */
+    @Test
+    fun onIosALostAircraftsFilesAreFailedWithTheAccessMessage() = runTest {
+        val rig = syncedWithTwo(givenUpFileStatus = "failed")
+        rig.engine.sync()
+        rig.outbox.outboxQueries.addFile("f2", "page", "a2", "/outbox/pages/f2.jpg", 10, null, "{}", 1)
+        rig.outbox.outboxQueries.addFile("f3", "page", "a2", "/outbox/pages/f3.jpg", 10, null, "{}", 2)
+        rig.outbox.outboxQueries.setFileStatus("registered", 1.0, null, 0, "f3")
+        rig.outbox.outboxQueries.addFile("f1", "page", "a1", "/outbox/pages/f1.jpg", 10, null, "{}", 3)
+
+        rig.api.access = listOf("a1")
+        rig.engine.sync()
+
+        val f2 = rig.outbox.outboxQueries.fileById("f2").executeAsOne()
+        assertEquals("failed", f2.status, "not \"held\": the iOS uploader won't start it")
+        assertEquals("You no longer have access to N4321J. These changes can't be uploaded.", f2.error)
+        assertEquals("registered", rig.outbox.outboxQueries.fileById("f3").executeAsOne().status)
+        assertEquals("held", rig.outbox.outboxQueries.fileById("f1").executeAsOne().status, "the other aircraft's file is untouched")
+        assertEquals(listOf("f1"), rig.outbox.outboxQueries.filesToUpload().executeAsList().map { it.id })
+    }
+
+    @Test
+    fun aLostAircraftWithoutARowIsNamedAsAnAircraftNotByItsId() = runTest {
+        val rig = syncedWithTwo()
+        rig.engine.sync()
+        rig.mirror.purgeAircraft("a2")
+        rig.queue("theirs", type = "squawk.create", aircraft = "a2") // still mirrored through its outbox row's aircraft
+        rig.mirror.setKnownAircraft(setOf("a1", "a2"))
+        rig.api.access = listOf("a1")
+        val report = rig.engine.sync()
+        assertEquals(listOf("an aircraft"), report.lostAccess)
+        assertEquals("You no longer have access to this aircraft. These changes can't be uploaded.", refusal(rig, "theirs"))
+    }
+
+    @Test
+    fun aTransferMovesTheAircraftBetweenPhones() = runTest {
+        // The seller's phone: N4321J transferred away (not kept as a viewer).
+        val seller = syncedWithTwo()
+        seller.engine.sync()
+        seller.queue("edit", type = "squawk.update", aircraft = "a2", target = RowRef("squawk", "s2"), base = "t")
+        seller.api.access = listOf("a1")
+        assertEquals(listOf("N4321J"), seller.engine.sync().lostAccess)
+        assertEquals(0L, seller.mirror.count("log_entry"))
+        assertEquals("refused", seller.status("edit"))
+
+        // The buyer's phone: synced its own aircraft first, then receives N4321J with everything before the transfer.
+        val buyer = Rig()
+        buyer.api.access = listOf("b1")
+        buyer.api.pages = mutableListOf({ PullPage(listOf(up("aircraft", aircraft("b1", "N55BY"), 900)), 900, hasMore = false) })
+        buyer.engine.sync()
+        buyer.api.access = listOf("b1", "a2")
+        buyer.api.history["a2"] = mutableListOf(
+            PullPage(listOf(up("aircraft", aircraft("a2", "N4321J"), 2), up("squawk", row("s2", "a2"), 4), up("log_entry", row("e2", "a2"), 5)), 5, hasMore = false),
+        )
+        assertEquals(1, buyer.engine.sync().gainedAccess)
+        assertEquals(1L, buyer.mirror.count("log_entry"))
+        assertEquals(1L, buyer.mirror.count("squawk"))
+        assertEquals(900L, buyer.mirror.cursor())
+    }
+
+    @Test
+    fun aDeletedAircraftLeavesEveryPhoneThatHadIt() = runTest {
+        val rig = syncedWithTwo()
+        rig.engine.sync()
+        // Deleting N734DM writes D rows the phone can no longer see; only the access list tells it.
+        rig.api.access = listOf("a2")
+        rig.api.pages = mutableListOf({ PullPage(emptyList(), 60, hasMore = false) })
+        assertEquals(listOf("N734DM"), rig.engine.sync().lostAccess)
+        assertEquals(1L, rig.mirror.count("aircraft"))
+        assertEquals(null, rig.mirror.raw("squawk", "s1"))
+        assertEquals(null, rig.mirror.raw("component", "c1"))
+        assertTrue(rig.mirror.raw("squawk", "s2") != null)
+    }
+
+    @Test
+    fun anOfflineAccessCheckChangesNothing() = runTest {
+        val rig = syncedWithTwo()
+        rig.engine.sync()
+        rig.queue("m", aircraft = "a2")
+        rig.api.down = true
+        rig.api.access = listOf("a1")
+        assertTrue(rig.engine.sync().offline)
+        assertEquals(2L, rig.mirror.count("aircraft"))
+        assertEquals("pending", rig.status("m"))
+    }
+
+    @Test
+    fun aCopyFromBeforeAccessTrackingPullsEachAircraftOnce() = runTest {
+        val rig = Rig()
+        // Synced by an older build: rows and a cursor, but no record of which aircraft it holds complete history for.
+        rig.mirror.apply(PullPage(listOf(up("aircraft", aircraft("a1", "N734DM"), 400)), 400, hasMore = false))
+        rig.api.access = listOf("a1", "a2")
+        rig.engine.sync()
+        assertEquals(listOf("a1" to 0L, "a2" to 0L), rig.api.aircraftPulls)
+        assertEquals(setOf("a1", "a2"), rig.mirror.knownAircraft())
+    }
+
+    @Test
+    fun aTransportWithoutAccessLeavesTheMirrorAlone() = runTest {
+        val rig = syncedWithTwo()
+        rig.api.access = null
+        rig.engine.sync()
+        assertEquals(2L, rig.mirror.count("aircraft"))
+        assertEquals(null, rig.mirror.knownAircraft())
     }
 }

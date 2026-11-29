@@ -30,6 +30,7 @@ function actions({ signedIn = true, owner = true, dbError = null } = {}) {
     "next/cache": { revalidatePath() {} },
     "@/lib/supabase/server": { createClient: async () => supabase },
     "@/lib/storage": {},
+    "@/lib/accountDeletion": {},
     "@/lib/email": { sendEmail },
     "@/lib/crypto": {},
     "@/lib/recordRoom": {},

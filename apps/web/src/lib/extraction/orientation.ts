@@ -5,7 +5,7 @@
 // second vision call. Each strip is shown in both 90-degree orientations in a
 // single image; every returned source box is mapped back to the original page.
 
-import sharp from "sharp";
+import { blankCanvas, decodeImage, withImageSlot } from "@/lib/images/guard";
 import type { ExtractedEntry, ExtractionResult } from "./schema";
 import { ENTRY_FIELDS } from "./schema";
 
@@ -177,8 +177,12 @@ export function mergeRecovered(result: ExtractionResult, recovered: ExtractionRe
   };
 }
 
+// Every decode below goes through the guard (magic bytes, 40 MP cap, failOn) and one shared image slot, so the
+// reader's parallel pages never decode more than one page at a time (SEC-04).
+const img = <T>(job: () => Promise<T>) => withImageSlot(job);
+
 async function darkness(image: Buffer): Promise<number> {
-  const data = await sharp(image).greyscale().resize({ width: 128 }).raw().toBuffer();
+  const data = await img(() => decodeImage(image).greyscale().resize({ width: 128 }).raw().toBuffer());
   let dark = 0;
   for (const pixel of data) if (pixel < 180) dark++;
   return dark / data.length;
@@ -191,7 +195,7 @@ async function darkness(image: Buffer): Promise<number> {
  * content; the threshold is deliberately conservative to limit extra calls.
  */
 async function hasUnrepresentedEdge(original: Buffer, first: ExtractionResult): Promise<boolean> {
-  const meta = await sharp(original).metadata();
+  const meta = await img(() => decodeImage(original).metadata());
   if (!meta.width || !meta.height || meta.width < 500 || meta.height < 400) return false;
   const boxes = first.entries.flatMap((e) => ENTRY_FIELDS.map((f) => e.field_boxes?.[f]).filter(validBox));
   if (!boxes.length) return false;
@@ -202,10 +206,10 @@ async function hasUnrepresentedEdge(original: Buffer, first: ExtractionResult): 
     if (free < 0.17) continue;
     const width = Math.round(meta.width * Math.min(0.30, free - 0.02));
     if (width < 100) continue;
-    const edge = await sharp(original).extract({
+    const edge = await img(() => decodeImage(original).extract({
       left: side === "right" ? meta.width - width : 0,
       top: 0, width, height: meta.height,
-    }).toBuffer();
+    }).toBuffer());
     if (await darkness(edge) > 0.12) return true;
   }
   return false;
@@ -213,21 +217,21 @@ async function hasUnrepresentedEdge(original: Buffer, first: ExtractionResult): 
 
 /** Two opposing views of one edge strip; no repeated full-page image. */
 async function stripViews(original: Buffer, side: Side, fraction: number): Promise<Buffer> {
-  const meta = await sharp(original).metadata();
-  if (!meta.width || !meta.height) throw new Error("Page image has no dimensions.");
-  const width = Math.round(meta.width * fraction);
-  const crop = await sharp(original).extract({
-    left: side === "right" ? meta.width - width : 0,
-    top: 0, width, height: meta.height,
-  }).toBuffer();
-  const [clockwise, counterclockwise] = await Promise.all([
-    sharp(crop).rotate(90).jpeg({ quality: 88 }).toBuffer(),
-    sharp(crop).rotate(270).jpeg({ quality: 88 }).toBuffer(),
-  ]);
-  return sharp({ create: { width: meta.height, height: width * 2, channels: 3, background: "white" } })
-    .composite([{ input: clockwise, left: 0, top: 0 },
-      { input: counterclockwise, left: 0, top: width }])
-    .jpeg({ quality: 88 }).toBuffer();
+  return img(async () => {
+    const meta = await decodeImage(original).metadata();
+    if (!meta.width || !meta.height) throw new Error("Page image has no dimensions.");
+    const width = Math.round(meta.width * fraction);
+    const crop = await decodeImage(original).extract({
+      left: side === "right" ? meta.width - width : 0,
+      top: 0, width, height: meta.height,
+    }).toBuffer();
+    const clockwise = await decodeImage(crop).rotate(90).jpeg({ quality: 88 }).toBuffer();
+    const counterclockwise = await decodeImage(crop).rotate(270).jpeg({ quality: 88 }).toBuffer();
+    return blankCanvas(meta.height, width * 2)
+      .composite([{ input: clockwise, left: 0, top: 0 },
+        { input: counterclockwise, left: 0, top: width }])
+      .jpeg({ quality: 88 }).toBuffer();
+  });
 }
 
 export type OrientationReader = (base64: string, prompt: string) => Promise<ExtractionResult>;
@@ -239,8 +243,9 @@ export async function recoverMixedOrientation(
   read: OrientationReader,
 ): Promise<ExtractionResult> {
   const original = Buffer.from(originalBase64, "base64");
-  const meta = await sharp(original).metadata();
-  if (!meta.width || !meta.height || meta.width * meta.height > 25_000_000) {
+  // An image the guard refuses (wrong type, over 40 MP) gets no second look, only the visible warning.
+  const meta = await img(() => decodeImage(original).metadata()).catch(() => null);
+  if (!meta?.width || !meta.height || meta.width * meta.height > 25_000_000) {
     return first.unread_rotated_content || hasUnrepresentedText(first)
       ? { ...first, unread_rotated_content: true }
       : first;
@@ -249,8 +254,8 @@ export async function recoverMixedOrientation(
     !(await hasUnrepresentedEdge(original, first))) return first;
   const stripWidth = Math.round(meta.width * 0.30);
   const fraction = stripWidth / meta.width;
-  const right = await sharp(original).extract({ left: meta.width - stripWidth, top: 0, width: stripWidth, height: meta.height }).toBuffer();
-  const left = await sharp(original).extract({ left: 0, top: 0, width: stripWidth, height: meta.height }).toBuffer();
+  const right = await img(() => decodeImage(original).extract({ left: meta.width - stripWidth, top: 0, width: stripWidth, height: meta.height }).toBuffer());
+  const left = await img(() => decodeImage(original).extract({ left: 0, top: 0, width: stripWidth, height: meta.height }).toBuffer());
   const sides: Side[] = await darkness(right) >= await darkness(left) ? ["right", "left"] : ["left", "right"];
   let result = first;
   let found = false;
@@ -270,7 +275,7 @@ export async function recoverMixedOrientation(
   }
   if (!found) {
     try {
-      const upsideDown = await sharp(original).rotate(180).jpeg({ quality: 88 }).toBuffer();
+      const upsideDown = await img(() => decodeImage(original).rotate(180).jpeg({ quality: 88 }).toBuffer());
       const second = await read(upsideDown.toString("base64"),
         "This is the SAME page rotated 180° to reveal upside-down writing. Return only distinct upright maintenance text that was missed on the original. Boxes are relative to this rotated image. Do not repeat sideways or already-read entries.");
       const mapped = { ...second, entries: second.entries.map((e) => mapRecoveredEntry(e, "full180", 1)) };

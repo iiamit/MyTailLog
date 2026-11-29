@@ -49,7 +49,7 @@ def main() -> None:
                         raise
             print('All migrations applied', flush=True)
             psql = Path(pgserver.__file__).parent / 'pginstall/bin/psql'
-            for name in ('checks.sql', 'owner-workspace.sql'):
+            for name in ('checks.sql', 'owner-workspace.sql', 'document-mime.sql', 'p0-integrity.sql'):
                 result = subprocess.run(
                     [str(psql), uri, '-X', '-q', '-v', 'ON_ERROR_STOP=1',
                      '-f', str(ROOT / 'supabase/tests' / name)],

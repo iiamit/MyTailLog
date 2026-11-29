@@ -95,6 +95,7 @@ class MaintTextTest {
         assertEquals(listOf("airworthiness_cert", "registration", "poh_afm", "weight_balance"), CARRY_ABOARD)
         assertEquals("PDF · added Jan 2026", docMeta("application/pdf", "2026-01-05T10:00:00Z"))
         assertEquals("from MyFlightBook", readingSource("myflightbook"))
+        assertEquals("from a connected app", readingSource("api"))
         assertEquals(true, editableReading("tach_photo"))
         assertEquals(false, editableReading("myflightbook"))
     }

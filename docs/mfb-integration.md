@@ -52,8 +52,26 @@ Send them in one call with the batch form:
 ] }
 ```
 
-Idempotent on `(aircraft, source="myflightbook", external_ref)` — reuse the flight
-id as `external_ref` and repeat/multi-user pushes collapse to one row. `{id}` is
+Idempotent per OAuth client: every pushed reading is stored with `source="api"`,
+the caller's `oauth_client_id`, and `external_ref` namespaced as
+`"<client_id>:<your ref>"` (migration 0123), so the unique key
+`(aircraft, source, external_ref)` is scoped to the app that sent it. Reuse the
+flight id as `external_ref` and repeat or multi-user pushes from the same app
+collapse to one row; the API echoes back your own ref without the prefix. A
+`reading_date` after tomorrow (UTC), or one that isn't a real date, is refused
+with 400.
+
+Since SEC-07, a pushed reading can no longer overwrite (or be merged with) a
+reading the MyFlightBook pull sync stored (`source="myflightbook"`, flight id as
+`external_ref`). Pushed readings are labelled "a connected app" wherever MTL says
+where a meter value came from, and they are not counted in the MyFlightBook-only
+views (`getLatestMfbReading`, the v2 Hours MyFlightBook count and latest reading).
+That includes pushes from MyFlightBook's own OAuth client. Readings pushed before
+0123 keep `source="myflightbook"`, so re-pushing an old flight adds a second
+(`api`) row beside it. Open owner question: should readings from the MyFlightBook
+client id keep the MyFlightBook label and views (for example an allowlisted client
+id), and should older rows be backfilled? Until that is decided, the behaviour
+above stands. `{id}` is
 the MTL aircraft id from `GET /api/v1/aircraft`. MTL tracks a single hobbs + single
 tach (the maintenance meters), so twin-engine second meters have no home today.
 

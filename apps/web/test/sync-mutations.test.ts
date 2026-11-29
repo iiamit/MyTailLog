@@ -12,12 +12,17 @@ import {
   changedFields,
   alreadyApplied,
   isAnyRole,
+  conflictDiff,
+  canKeepBoth,
+  keepBothPayload,
+  baseFieldsFor,
+  keepBothVerified,
 } from "../src/lib/sync/mutations";
 
-test("reminder.snooze: any role may push it, and it is the only such type (09 §5.3)", () => {
+test("viewer writes: exactly the 09 §5.3 types may be pushed by any role", () => {
   assert.equal(isAnyRole("reminder.snooze"), true);
   assert.equal(needsBase("reminder.snooze", {}), false);
-  assert.deepEqual(MUTATION_TYPES.filter(isAnyRole), ["reminder.snooze"]);
+  assert.deepEqual(MUTATION_TYPES.filter(isAnyRole), ["squawk.create", "squawkPhoto.create", "reminder.snooze"]);
   const v = validateMutation({ id: "s1", type: "reminder.snooze", aircraftId: "ac", payload: { itemKey: "mx:a", dueSignature: "2027-01-31|" } });
   assert.ok("ok" in v);
 });
@@ -174,4 +179,59 @@ test("a payload field the row cannot show is never read as 'already applied'", (
   assert.equal(alreadyApplied({ entryId: "e1", confirmed: true }, row), false);
   assert.equal(alreadyApplied({ entryId: "e1", confirmed: false }, row, "entry.confirm"), true);
   assert.equal(alreadyApplied({ entryId: "e1", fields: { description: "x", nonesuch: 5 } }, row, "entry.update"), false);
+});
+
+// COR-03: "Keep both changes" on a reading whose date both people moved. Unaliased, the phone looked up `date`
+// on a row whose column is `reading_date`, saw no change by them, offered Keep both, and the re-push replaced
+// the co-owner's date while the screen said both were kept.
+test("keep both: a clash on an aliased column is seen, and the server refuses the merge", () => {
+  const base = { id: "r1", reading_date: "2026-11-10", tach: 4212.4, updated_at: "t0" };
+  const theirs = { ...base, reading_date: "2026-11-11", updated_at: "t1" };
+  const payload = { readingId: "r1", date: "2026-11-12", tach: 4212.4 };
+  const diffs = conflictDiff("reading.update", payload, base, theirs);
+  assert.deepEqual(diffs.filter((d) => d.clash).map((d) => d.field), ["reading_date"]);
+  assert.equal(canKeepBoth(diffs), false);
+  assert.equal(keepBothVerified("reading.update", payload, baseFieldsFor("reading.update", payload, base), theirs), false);
+});
+
+test("keep both: only the owner's changed fields go, with their base values, and the server accepts them", () => {
+  const base = { id: "r1", reading_date: "2026-11-10", tach: 4212.4, updated_at: "t0" };
+  const theirs = { ...base, reading_date: "2026-11-11", updated_at: "t1" };
+  const payload = { readingId: "r1", date: "2026-11-10", tach: 4214.8 };
+  assert.equal(canKeepBoth(conflictDiff("reading.update", payload, base, theirs)), true);
+  const merged = keepBothPayload("reading.update", payload, base);
+  assert.deepEqual(merged, { readingId: "r1", tach: 4214.8 });
+  const baseFields = baseFieldsFor("reading.update", merged, base);
+  assert.deepEqual(baseFields, { tach: 4212.4 });
+  assert.equal(keepBothVerified("reading.update", merged, baseFields, theirs), true);
+  // Missing base for a re-sent field: refused, not guessed.
+  assert.equal(keepBothVerified("reading.update", merged, {}, theirs), false);
+});
+
+// COR-03 review: markDonePlan treats a missing `hours` as null and a missing `date` as today. Keep both used to drop
+// any key equal to the base, so completing an item again at the same hours (the aircraft hadn't flown) and tapping
+// Keep both after a co-owner renamed it cleared last_done_hours while saying both changes were kept.
+test("keep both: mx.complete re-sends date and hours even when they equal the base", () => {
+  const base = { id: "mx1", label: "Annual", last_done_date: "2025-11-14", last_done_hours: 4100.2, updated_at: "t0" };
+  const theirs = { ...base, label: "Annual inspection", updated_at: "t1" };
+  const payload = { itemId: "mx1", date: "2025-11-14", hours: 4100.2, description: "Annual", signature: "J. Smith" };
+  assert.equal(canKeepBoth(conflictDiff("mx.complete", payload, base, theirs)), true);
+  const merged = keepBothPayload("mx.complete", payload, base);
+  assert.deepEqual(merged, payload);
+  const baseFields = baseFieldsFor("mx.complete", merged, base);
+  assert.deepEqual(baseFields, { date: "2025-11-14", hours: 4100.2 });
+  assert.equal(keepBothVerified("mx.complete", merged, baseFields, theirs), true);
+});
+
+test("keep both: an always-sent field the other person moved is a clash even though mine equals the base", () => {
+  const base = { id: "mx1", last_done_date: "2025-11-14", last_done_hours: 4100.2, updated_at: "t0" };
+  const theirs = { ...base, last_done_hours: 4213.5, updated_at: "t1" };
+  const payload = { itemId: "mx1", date: "2026-11-15", hours: 4100.2 };
+  const diffs = conflictDiff("mx.complete", payload, base, theirs);
+  assert.equal(diffs.find((d) => d.field === "last_done_hours")?.alwaysSent, true);
+  assert.equal(canKeepBoth(diffs), false);
+  // squawk.resolve: notes equal to the base are still written (absent = null), so their new notes clash too.
+  const sq = { id: "s1", resolved_at: null, resolution_notes: "Bled the brakes", updated_at: "t0" };
+  const sqTheirs = { ...sq, resolution_notes: "Replaced pads", updated_at: "t1" };
+  assert.equal(canKeepBoth(conflictDiff("squawk.resolve", { squawkId: "s1", resolvedAt: "2026-11-16T10:00:00Z", resolutionNotes: "Bled the brakes" }, sq, sqTheirs)), false);
 });

@@ -5,9 +5,12 @@ import com.mytaillog.core.api.ApiHttpException
 import com.mytaillog.core.api.SyncApi
 import com.mytaillog.core.db.mirror.MirrorDatabase
 import com.mytaillog.core.db.outbox.OutboxDatabase
+import com.mytaillog.core.domain.AccessSnapshot
+import com.mytaillog.core.domain.AccessGrant
 import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.PullPage
 import com.mytaillog.core.domain.PushResult
+import com.mytaillog.core.domain.SyncChange
 import com.mytaillog.core.sync.Resolution
 import com.mytaillog.core.sync.RowRef
 import kotlinx.coroutines.test.runTest
@@ -77,6 +80,9 @@ class OfflineStoreTest {
             }
         }
         override suspend fun resolveConflict(mutationId: String, resolution: String) {}
+        /** The aircraft GET /sync/v2/access lists; null = not reported. */
+        var access: List<String>? = null
+        override suspend fun access() = access?.let { ids -> AccessSnapshot(ids.map { AccessGrant(it, "owner") }) }
     }
 
     private val storage = FakeStorage()
@@ -204,6 +210,30 @@ class OfflineStoreTest {
         store.resolve("m1", Resolution.TakeTheirs)
         assertEquals(0L, store.sync.value.conflicts)
         assertEquals("Theirs", (store.mirror.raw("log_entry", "e1")!!["description"] as JsonPrimitive).content)
+    }
+
+    @Test
+    fun aRemovedShareIsNamedOnceAndItsChangesAreRefused() = runTest {
+        val store = open()
+        server.access = listOf("a1", "a2")
+        store.mirror.apply(PullPage(listOf(
+            SyncChange("aircraft", "a2", SyncChange.Op.Upsert, 1, buildJsonObject { put("id", "a2"); put("tail_number", "N4321J") }),
+            SyncChange("squawk", "s2", SyncChange.Op.Upsert, 2, buildJsonObject { put("id", "s2"); put("aircraft_id", "a2") }),
+        ), 10, false))
+        store.mirror.setKnownAircraft(setOf("a1", "a2"))
+        store.enqueue(Mutation("m1", "squawk.create", "a2", buildJsonObject { put("id", "s3"); put("description", "Oil leak") }), "Squawk", RowRef("squawk", "s3"))
+        server.received.clear()
+
+        server.access = listOf("a1") // the owner of N4321J removed this account
+        store.syncNow()
+        assertEquals(listOf("N4321J"), store.sync.value.lostAccess)
+        assertEquals("You no longer have access to N4321J.", accessNoticeText(store.sync.value.lostAccess))
+        assertEquals(1L, store.sync.value.refused)
+        assertEquals("You no longer have access to N4321J. These changes can't be uploaded.", store.queued().single().error)
+        assertTrue(server.received.isEmpty())
+        assertEquals(0L, store.mirror.count("squawk"))
+        store.dismissAccessNotice()
+        assertTrue(store.sync.value.lostAccess.isEmpty())
     }
 
     @Test

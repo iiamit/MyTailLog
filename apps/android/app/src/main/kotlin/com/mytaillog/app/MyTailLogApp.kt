@@ -37,6 +37,8 @@ class MyTailLogApp : Application() {
     val captureApi by lazy { CaptureApi(http, BuildConfig.API_URL, token) }
     val recordsApi by lazy { RecordsApi(http, BuildConfig.API_URL, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token) }
     val notifyApi by lazy { NotifyApi(http, BuildConfig.API_URL, token) }
+    /** profile.time_zone follows this phone's zone (14-decisions.md K4). */
+    val timeZone by lazy { TimeZoneSync(ProfileApi(http, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token)::saveTimeZone) }
 
     /** Work that outlives a screen: push registration from the FCM service, widget refreshes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

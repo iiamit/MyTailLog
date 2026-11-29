@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Db } from "@/lib/writes";
-import { validateEnvelope, validateMutation, type MutationType, type PushResult } from "@/lib/sync/mutations";
+import { isAnyRole, keepBothVerified, MUTATION_TYPES, validateEnvelope, validateMutation, type MutationType, type PushResult } from "@/lib/sync/mutations";
 import { applyMutation, editChecker } from "@/lib/sync/push";
 import { pullChanges, type PullPage } from "@/lib/sync/pull";
 
@@ -17,10 +17,11 @@ import { pullChanges, type PullPage } from "@/lib/sync/pull";
 export const VIEWER_READ_ONLY = "You don't have edit access to this aircraft.";
 
 /**
- * The only writes a viewer's mutation may make (09 §5.3). `squawkPhoto.create`
- * and `reminder.snooze` join when those types exist in the catalogue.
+ * The only writes a viewer's mutation may make (09 §5.3): the catalogue's
+ * any-role types (`squawk.create`, `squawkPhoto.create` on the viewer's own
+ * squawk, `reminder.snooze`). One rule shared with the v1 push path.
  */
-export const VIEWER_WRITES: ReadonlySet<MutationType> = new Set<MutationType>(["squawk.create"]);
+export const VIEWER_WRITES: ReadonlySet<MutationType> = new Set<MutationType>(MUTATION_TYPES.filter(isAnyRole));
 
 export type Resolution = "keep_mine" | "keep_both" | "take_theirs" | "discard";
 export type PushResultV2 = PushResult & { code?: string; replayed?: boolean };
@@ -35,12 +36,15 @@ export type PullV2 =
   | { status: 200; body: PullPage & { serverTime: string; minAppVersion: string | null } }
   | { status: 410 | 500; body: { error: string; code: string } };
 
-/** `minSeqRetained` comes from sync_retention (service role). Cursor 0 is always served: it is the rebuild. */
-export async function pullV2(supabase: Db, userId: string, cursor: number, limit: number, minSeqRetained: number, minAppVersion: string | null = null): Promise<PullV2> {
+/**
+ * `minSeqRetained` comes from sync_retention (service role). Cursor 0 is always served: it is the rebuild.
+ * `aircraftId` limits the page to one aircraft (a newly accessible aircraft's history, pulled from 0).
+ */
+export async function pullV2(supabase: Db, userId: string, cursor: number, limit: number, minSeqRetained: number, minAppVersion: string | null = null, aircraftId?: string): Promise<PullV2> {
   if (cursor > 0 && cursor < minSeqRetained) {
     return { status: 410, body: { error: "This phone's copy is too old to update. Rebuilding it from the server.", code: "resync_required" } };
   }
-  const page = await pullChanges(supabase, userId, cursor, limit);
+  const page = await pullChanges(supabase, userId, cursor, limit, aircraftId);
   if ("error" in page) return { status: 500, body: { error: page.error, code: "server_error" } };
   return { status: 200, body: { ...page, serverTime: new Date().toISOString(), minAppVersion } };
 }
@@ -48,6 +52,22 @@ export async function pullV2(supabase: Db, userId: string, cursor: number, limit
 // ---------------------------------------------------------------------------
 // Push
 // ---------------------------------------------------------------------------
+
+export const KEEP_BOTH_MOVED = "Someone changed the same detail since you saw it. Choose which version to keep.";
+
+const isRow = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * "Keep both changes" is a merge the phone made against the conflict this ledger recorded (`theirs`). The push
+ * carries that row's `updated_at` as its base, so the write only lands while the row still IS `theirs`; here every
+ * field it re-sends must still hold the value the owner saw (`baseFields`). Otherwise the re-push would overwrite
+ * the other person's edit while the owner was told both were kept (09 §5.5: nothing is silently overwritten).
+ */
+export function keepBothHolds(m: { type: MutationType; payload: Record<string, unknown>; base?: string }, baseFields: unknown, theirs: unknown): boolean {
+  if (!isRow(baseFields) || !isRow(theirs) || typeof theirs.updated_at !== "string" || !m.base) return false;
+  if (Date.parse(theirs.updated_at) !== Date.parse(m.base)) return false;
+  return keepBothVerified(m.type, m.payload, baseFields, theirs);
+}
 
 /** Failure to persist a response is retryable; a late error cannot overwrite an atomic success. */
 async function record(supabase: Db, m: { id: string; type: string; aircraftId: string; payload: Record<string, unknown>; base?: string }, r: PushResultV2, resolution: Resolution | undefined): Promise<{ error: string } | { result: PushResultV2 }> {
@@ -92,10 +112,15 @@ export async function pushV2(supabase: Db, userId: string, body: unknown): Promi
     }
     const resolution = (raw as { resolution?: unknown }).resolution === "keep_both" ? "keep_both" : undefined;
     let r: PushResultV2;
-    if (!VIEWER_WRITES.has(m.type) && !(await canEdit(m.aircraftId))) {
+    const theirs = prior?.status === "conflict" ? prior.response?.row ?? null : null;
+    if (!isAnyRole(m.type) && !(await canEdit(m.aircraftId))) {
       r = { id: m.id, status: "error", error: VIEWER_READ_ONLY, code: "viewer_read_only" };
+    } else if (resolution === "keep_both" && !keepBothHolds(m, (raw as { baseFields?: unknown }).baseFields, theirs)) {
+      // The owner merged against a field that moved, or the device didn't say what it merged against.
+      r = { id: m.id, status: "conflict", row: theirs, error: KEEP_BOTH_MOVED, code: "conflict" };
     } else {
-      // Access is settled above; the write function and RLS still check it (viewer squawks are inserts AS the viewer).
+      // Access is settled above; the write function and RLS still check it (viewer squawks, photos on
+      // their own squawk and snoozes are writes AS the viewer, limited to their own rows).
       const applied = await applyMutation(supabase, userId, async () => true, m, true, resolution);
       r = applied.status === "conflict" ? { ...applied, code: "conflict" } : applied.status === "error" ? { ...applied, code: "refused" } : applied;
     }

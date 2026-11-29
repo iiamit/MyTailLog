@@ -1,6 +1,7 @@
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
+import { blankCanvas } from "../src/lib/images/guard";
 
 // Page numbering on the capture route — the path the iOS app drains into.
 //
@@ -70,10 +71,13 @@ test("capture: a page with no sequence supplied is still numbered", async ({ req
   const first = await capture(request, scratch.id, airframe, {});
   expect(await seqOf(first), "an unnumbered capture must not stay unnumbered").not.toBeNull();
 
-  // An offline queue retry must keep the original bytes, even if the retry's
-  // payload changed after the first response was lost.
+  // A retry still validates its image, but must never replace the original scan.
+  const invalidRetry = await request.post(`/api/aircraft/${scratch.id}/capture`, {
+    data: { pageId: first, logbookId: airframe, image: Buffer.from("not an image").toString("base64") },
+  });
+  expect(invalidRetry.status()).toBe(415);
   const retry = await request.post(`/api/aircraft/${scratch.id}/capture`, {
-    data: { pageId: first, logbookId: airframe, image: Buffer.from("different image").toString("base64") },
+    data: { pageId: first, logbookId: airframe, image: (await blankCanvas(2, 2).jpeg().toBuffer()).toString("base64") },
   });
   expect(retry.status()).toBe(200);
   const original = await request.get(`/api/page/${first}/image`);
