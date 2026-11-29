@@ -335,7 +335,8 @@ html[data-ui="v2"] > body {
   [data-ui="v2"] [data-trust="signed"],
   [data-ui="v2"] .rail span[aria-hidden][class*="rounded-full"][class*="bg-"] {
     forced-color-adjust: none;
-    background-color: CanvasText;
+    /* !important: a mark inside the cover or the mat must not take the Canvas fill those regions give their parts. */
+    background-color: CanvasText !important;
   }
   /* Ring marks keep their border style (solid, dashed, dotted) in CanvasText. */
   [data-ui="v2"] [data-mark],

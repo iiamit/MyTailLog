@@ -41,7 +41,7 @@ test("forced colours: filled marks are drawn in CanvasText, not left to a backgr
   for (const sel of ['[data-mark="current"]', '[data-mark="overdue"]', '[data-trust="confirmed"]', '[data-trust="signed"]']) {
     assert.ok(forced.includes(sel), sel);
   }
-  assert.match(forced, /forced-color-adjust: none;\s*background-color: CanvasText;/);
+  assert.match(forced, /forced-color-adjust: none;[^}]*background-color: CanvasText !important;/);
   // The cover and the mat use system colours explicitly (the two baseline entries this replaced).
   assert.match(forced, /\.rail,\s*\[data-ui="v2"\] \.bg-mat,/);
   assert.match(forced, /background-color: Canvas;\s*color: CanvasText;/);
