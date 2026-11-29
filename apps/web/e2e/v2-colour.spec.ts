@@ -33,9 +33,13 @@ async function maskOf(png: Buffer): Promise<Mask> {
   return shapeMask({ data: new Uint8Array(data.buffer, data.byteOffset, info.width * info.height), width: info.width, height: info.height });
 }
 
-/** The StatusMark whose word is exactly `word` (02 §5.2: mark plus word). */
+/**
+ * The StatusMark whose word is exactly `word` (02 §5.2: mark plus word), in the due table's State column.
+ * The filter chips above the table carry compact marks too, and the selected chip's ink fill hides its
+ * own ink dot, so they are not the marks this check compares.
+ */
 const markFor = (page: Page, word: string) =>
-  page.locator("span:has(> span[aria-hidden])").filter({ hasText: new RegExp(`^${word}$`) }).first();
+  page.locator("table td span:has(> span[aria-hidden])").filter({ hasText: new RegExp(`^${word}$`) }).first();
 
 test("new design: status marks stay distinct without colour (grayscale)", async ({ page, scratch }, testInfo) => {
   test.setTimeout(120_000);
