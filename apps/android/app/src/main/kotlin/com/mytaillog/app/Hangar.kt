@@ -85,7 +85,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.Month
 import java.time.format.TextStyle
-import java.util.Locale
 import java.util.UUID
 
 // 06 M-HANGAR-01 Hangar, M-HANGAR-02 Add an aircraft, M-HANGAR-03 First setup. All online (05 §6.5: enrolment and
@@ -428,6 +427,7 @@ fun FirstSetupScreen(
                         Title(stringResource(R.string.setup_annual_q), Modifier.padding(vertical = Tokens.Space.s2))
                         Note(stringResource(R.string.setup_annual_hint), Modifier.padding(bottom = Tokens.Space.s2))
                         Text(stringResource(R.string.setup_month), color = c.ink3, style = MaterialTheme.typography.labelMedium)
+                        val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s1), verticalArrangement = Arrangement.spacedBy(Tokens.Space.s1), modifier = Modifier.padding(vertical = Tokens.Space.s1)) {
                             Month.entries.forEach { m ->
                                 val on = month == m.value
@@ -436,10 +436,10 @@ fun FirstSetupScreen(
                                         .background(if (on) c.ink else c.leaf).border(1.dp, if (on) c.ink else c.controlBorder, RoundedCornerShape(Tokens.Radius.m))
                                         .focusRing()
                                         .selectable(on, role = Role.RadioButton, interactionSource = null, indication = StateLayerIndication(c.ink)) { month = m.value }
-                                        .semantics { contentDescription = m.getDisplayName(TextStyle.FULL, Locale.getDefault()) },
+                                        .semantics { contentDescription = m.getDisplayName(TextStyle.FULL, locale) },
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(m.getDisplayName(TextStyle.SHORT, Locale.getDefault()), color = if (on) c.leaf else c.ink, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight(if (on) 800 else 600)))
+                                    Text(m.getDisplayName(TextStyle.SHORT, locale), color = if (on) c.leaf else c.ink, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight(if (on) 800 else 600)))
                                 }
                             }
                         }

@@ -48,7 +48,7 @@ fun PageIdentityReview(vm: BooksViewModel, books: Books, page: PageRow, aircraft
         Text(res.getString(R.string.identity_contents), color = c.ink, style = MaterialTheme.typography.titleMedium)
         Text(res.getString(R.string.identity_contents_note), color = c.ink, style = MaterialTheme.typography.bodyMedium)
         var showKinds by remember(page.id) { mutableStateOf(false) }
-        DButton(res.getString(R.string.identity_page_type, page.contentKinds.joinToString().ifEmpty { res.getString(R.string.identity_not_classified) })), { showKinds = !showKinds }, kind = ButtonKind.Quiet)
+        DButton(res.getString(R.string.identity_page_type, page.contentKinds.joinToString().ifEmpty { res.getString(R.string.identity_not_classified) }), { showKinds = !showKinds }, kind = ButtonKind.Quiet)
         if (showKinds) listOf("identity", "equipment", "maintenance", "reference", "blank").forEach { kind ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(kind in page.contentKinds, enabled = !disabled, onCheckedChange = { checked ->
