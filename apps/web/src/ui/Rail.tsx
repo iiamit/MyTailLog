@@ -21,6 +21,7 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import { sectionFor } from "@/lib/uiV2";
 import { inField, openShortcutSheet, singleKeysOn } from "@/ui/Shortcuts";
+import { overlayOpen } from "@/ui/keys";
 import { NotificationInbox, useUnread } from "@/ui/NotificationInbox";
 import type { RailTab } from "@/lib/v2/rail";
 import { ROLE_LINE, switchPath, type ShelfRole } from "@/lib/v2/switcher";
@@ -56,7 +57,7 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
   // `N` add and the letters inside the add menu (03 §8); `/`, `?` and `g` live in Shortcuts. Never while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || inField(e.target) || !singleKeysOn()) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || inField(e.target) || !singleKeysOn()) return;
       if (menu === "add") {
         const item = ADD_ITEMS.find((i) => i.key === e.key.toUpperCase());
         if (item) {
@@ -67,7 +68,7 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
         }
         return;
       }
-      if ((e.key === "n" || e.key === "N") && canEdit) {
+      if ((e.key === "n" || e.key === "N") && canEdit && !overlayOpen()) {
         e.preventDefault();
         setMenu("add");
       }
