@@ -455,13 +455,13 @@ Mockup: b-m-vor.
 | Kind of check | Segmented | "VOT · Ground · Airborne · Dual" (sets the tolerance) |
 | Place | TextInput | label "Place", e.g. "Home field VOT, 108.0 MHz"; remembers the last value |
 | Bearing error | MeterStepper, whole degrees, −10 to +10 | label "Bearing error, within 4° for a VOT" (±4° VOT and ground; ±6° airborne; dual: 4° between receivers). Outside: soft alarm slip "Outside the 4° allowed for a VOT. Log it anyway, and have the receiver checked." |
-| Signature | SignaturePad 140 tall, **Clear** | label "Signature" |
+| Signature | TextInput, prefilled with the owner's name | label "Signature (your name)". A typed signature in 2.0 (14-decisions.md K5, as 07 F09); a drawn SignaturePad may follow in 2.0.x. |
 | Primary | 52 | **Save VOR check** |
 | Next due | type.small | "Next due Dec 18, 2026" |
 **Data.** Enqueues `vor.log` (or `mx.complete` with `{kind, place, bearingError, signature}` per 09), which writes an entry in the Airframe book, as today.
 **Acceptance.**
 - [ ] Save stays disabled until date, place, bearing error and signature are present.
-- [ ] The saved entry appears on the Airframe line with the signature image.
+- [ ] The saved entry appears on the Airframe line with the typed signature.
 
 ### M-STATUS-08 All items (added; the phone due list)
 Mockup: b-m-due.

@@ -43,7 +43,7 @@ MyTailLog's phone and tablet apps are rebuilt as two native apps: SwiftUI for iP
 |---|---|
 | Apps | Two native apps. iOS/iPadOS: Swift 6, SwiftUI, Observation. Android: Kotlin 2.x, Jetpack Compose, Material 3 components restyled to D. |
 | Minimum OS | iOS and iPadOS 18.0. Android 10 (API 29), target the latest API Play requires at submission (36 at the time of writing). |
-| Shared code | A Kotlin Multiplatform core (`core`) holding domain rules, the sync engine and the local database (SQLDelight). UI is 100% native per platform. Fallback if KMP is rejected at kickoff: GRDB (iOS) and Room (Android) with the same schema and shared conformance fixtures (§4.3). |
+| Shared code | A Kotlin Multiplatform core (`core`) holding domain rules, the sync engine and the local database (SQLDelight). UI is 100% native per platform. Confirmed at kickoff (14-decisions.md K1); the GRDB and Room fallback is not used. |
 | Local database | SQLite. Two files per signed-in user: `mirror.db` (server truth, rebuildable) and `outbox.db` (unsent work, never rebuildable). FTS5 for search. |
 | Sync | Keep today's protocol: pull by the `change_log.seq` cursor from `GET /api/sync/pull`; push through an outbox to `POST /api/sync/push` with client ids and `base` (`updated_at`) for optimistic concurrency. Sync on launch, foreground, after writes, on reconnect, by silent push, by pull to refresh and by background refresh. |
 | Conflicts | Never resolved silently. Three-way diff (base, yours, theirs). Disjoint fields offer "Keep both changes"; overlapping fields offer "Keep mine", "Take theirs", "Decide later". |
@@ -140,8 +140,9 @@ apps/
     widgets/                Glance widgets
     baselineprofile/        baseline profile generator
   core/                     Kotlin Multiplatform shared core (new; consumed by both)
-  mobile/                   the Capacitor app (frozen after the native release; deleted one release later)
+  mobile/                   the Capacitor app (a final drain release, then retired at the sunset, §29.4)
 ```
+**As built** (14-decisions.md K14): iOS has one app target (`MyTailLog`) and one widget extension (`MyTailLogWidgets`); the intents, share and notification extensions and the separate Swift packages above are not built. Android has `:app` and `:core-design`; map, widgets and features live in `:app`, and there is no baseline-profile module. Split a module out when a real need appears, not ahead of it.
 
 ### 4.2 The shared core (decision: Kotlin Multiplatform)
 `core` is a KMP library compiled to an Android library and an Apple XCFramework (`iosArm64`, `iosSimulatorArm64`). It contains no UI.
@@ -157,7 +158,7 @@ apps/
 
 Platform code owns: UI, navigation, auth SDKs, file transfer (background `URLSession`, WorkManager), camera and Vision / ML Kit, notifications, widgets, intents, search indexing, printing.
 
-**Swift interop**: use SKIE (Touchlab) so Kotlin `Flow`s arrive as `AsyncSequence`, sealed classes as Swift enums with exhaustive `switch`, and `suspend` functions as `async`. A thin Swift layer (`CoreBridge`) wraps the core in `@Observable` stores; SwiftUI views never import Kotlin types directly except model values.
+**Swift interop**: the plan was SKIE (Touchlab), so Kotlin `Flow`s arrive as `AsyncSequence`, sealed classes as Swift enums with exhaustive `switch`, and `suspend` functions as `async`. As built there is no SKIE: Swift calls the core's plain Objective-C API and exchanges JSON strings with it (14-decisions.md K14). Adopt SKIE or typed exports if profiling shows the JSON round trip costs main-thread time. Either way, a thin Swift layer wraps the core in `@Observable` stores, and SwiftUI views never import Kotlin types directly except model values.
 
 **Why KMP, with the trade-offs**
 
@@ -168,7 +169,7 @@ Platform code owns: UI, navigation, auth SDKs, file transfer (background `URLSes
 | Run the web's TypeScript rules in JavaScriptCore / QuickJS | Literally the same functions as the web ("one arithmetic" kept exactly). | Bridging cost for every list render, no types across the boundary, awkward for the sync engine, JS engine on Android adds size. | Rejected for production. Allowed only as a test oracle (§4.3). |
 | Fully native twice (Swift + Kotlin), shared fixtures | Most idiomatic for each team. | Two implementations of sync and due rules drift; every rule change is three changes (web, iOS, Android). | Fallback only. |
 
-If the team rejects KMP at kickoff, the fallback is: GRDB on iOS (not SwiftData: no FTS, weak control over migrations and threading, awkward sharing with extensions) and Room 2.7+ with the bundled SQLite driver on Android, both implementing the schema and the sync algorithm in this file, both passing the same conformance fixtures.
+KMP was confirmed at kickoff (K1). For the record, the fallback would have been: GRDB on iOS (not SwiftData: no FTS, weak control over migrations and threading, awkward sharing with extensions) and Room 2.7+ with the bundled SQLite driver on Android, both implementing the schema and the sync algorithm in this file, both passing the same conformance fixtures.
 
 ### 4.3 Keeping web, iOS and Android in step: conformance fixtures
 The web's TypeScript functions (`apps/web/src/lib/status`, `compliance`, hours, oil) remain the reference until the web adopts the core. A generator in `apps/web/test/fixtures/` writes JSON vectors: input rows (items, readings, entries, ADs) plus "today", and the expected output (status per item, due date, "about" date, which limit is first, Verdict sentence id and arguments, line-ahead positions). The core's test suite runs every vector; CI fails on any difference. A rule change lands in TypeScript and the fixtures in the same PR, then the core catches up before the next mobile release. 10-line-map.md layouts get the same treatment (fixture: input timeline plus viewport, expected display list).
@@ -257,7 +258,7 @@ Per signed-in user, under the app's private storage (§7.1):
 | File | Holds | Backed up by the OS | Rebuildable |
 |---|---|---|---|
 | `mirror.db` | Server rows for every synced table, the sync cursor, FTS5 index, derived caches (status per item, line-ahead model, widget snapshot) | No | Yes, by "Rebuild from the server" |
-| `outbox.db` | Mutations, drafts, file-queue manifests, conflict records, the sync activity log (last 200 events) | Yes (iOS device backup; Android Auto Backup includes this file only) | No |
+| `outbox.db` | Mutations, drafts, file-queue manifests, conflict records, the sync activity log (last 200 events) | iOS device backup: yes. Android: no; the app backs up nothing (`allowBackup="false"`, the keys are device-bound), so unsent work does not move to a new phone (14-decisions.md K14) | No |
 
 Mirror tables are **typed**, one per synced table (09-data-and-api.md is the source of the column list): `aircraft`, `logbook`, `page`, `log_entry`, `maintenance_item`, `ad_compliance`, `ad_reference`, `component`, `equipment_proposal`, `squawk`, `hours_reading`, `meter_reset`, `oil_addition`, `oil_analysis_sample`, `document`, `scanned_document`, `weight_balance`, `adsb_flight`, plus any table 09 adds for the redesign (for example squawk photos, planned shop visits, record rooms the user created, aircraft access/roles). Every mirror table has:
 - the server columns, typed;
@@ -327,6 +328,8 @@ Never queued; the control is disabled offline with a one-line reason and, where 
 | Make, extend or revoke a record room link | "Making a link needs signal, so it works the moment you send it." | The room's settings are kept as a draft and the button becomes **Make the link** as soon as the phone is online. |
 | Make or revoke a mechanic (squawk) link | "Making a link needs signal." | The squawk and its photos save and sync as usual. |
 | Invite or remove people, transfer, delete aircraft, CSV import, first read | "This needs signal." | None. |
+| Change the costs ledger (owner) | "Changes to costs need signal. An unfinished expense is kept on this phone as a draft." | The last loaded ledger stays readable; a draft is kept (14-decisions.md D20). |
+| Record, edit or delete an engine event | "Engine events need signal. What is saved here stays readable." | The saved engine history stays readable (14-decisions.md D21). |
 
 **Decided (09 §5.3):** links are made by the server, online only, so a link the owner sends always works and tokens are never generated on a device. Booking a visit (`visit.create`) is *not* online-only; it queues like any other edit.
 
@@ -372,7 +375,7 @@ The server sends a "changes" silent push to a user's other devices when a write 
 ### 7.1 Where files live
 | Kind | iOS path (Application Support, per user id) | Android path (`filesDir/{userId}`) | Protection / backup |
 |---|---|---|---|
-| Captured pages not yet uploaded | `Outbox/pages/{fileJobId}.jpg` | `outbox/pages/…` | iOS `completeUntilFirstUserAuthentication`, included in backup; Android included in Auto Backup only if under the 25 MB quota (otherwise lost on device transfer; acceptable, stated in open questions) |
+| Captured pages not yet uploaded | `Outbox/pages/{fileJobId}.jpg` | `outbox/pages/…` | iOS `completeUntilFirstUserAuthentication`, included in backup; Android not backed up (see `outbox.db`); the sync line's count of waiting pages is the safeguard |
 | Documents and squawk photos not yet uploaded | `Outbox/files/{fileJobId}.{ext}` | `outbox/files/…` | as above |
 | Page thumbnails (400px) | `Cache/thumbs/{pageId}.jpg` | `cache/thumbs/…` (in `filesDir`, not `cacheDir`, so the OS does not purge it) | excluded from backup |
 | Page images (2000px) | `Cache/pages/{pageId}.jpg` | `cache/pages/…` | excluded from backup |
@@ -564,9 +567,9 @@ The mockup camera (d-m-camera, b-m-scan-camera) needs the app's own overlay (run
 | Step | iOS | Android |
 |---|---|---|
 | Preview and capture | `AVCaptureSession` (back wide camera, `.photo` preset), `AVCapturePhotoOutput` at full resolution, continuous autofocus, torch toggle | CameraX `Preview` + `ImageCapture` (max quality) + `ImageAnalysis` (640px, `STRATEGY_KEEP_ONLY_LATEST`) |
-| Page edge detection | `VNDetectDocumentSegmentationRequest` on video frames, 10–15 per second | OpenCV (Android SDK, native) contour detection: grey, blur, Canny, `findContours`, `approxPolyDP` to the largest convex quadrilateral covering ≥ 25% of the frame |
+| Page edge detection | `VNDetectDocumentSegmentationRequest` on video frames, 10–15 per second | The app's own edge finder, `PageFinder` (Otsu threshold, the largest bright region, its four corners), not OpenCV: the OpenCV library is about 112 MB and cannot run in JVM tests (14-decisions.md K14) |
 | "Hold still" and auto-capture | Quad corners move < 2% of the frame diagonal for 0.6 s, plus device motion below threshold (`CMMotionManager`) → capture with a medium impact haptic and a 120 ms white flash on the overlay (reduced to a border pulse with Reduce Motion) | same with `SensorManager` |
-| Crop and flatten | `CIPerspectiveCorrection` with the detected quad; correction for small rotation; no colour filters (the page image must stay faithful) | OpenCV `getPerspectiveTransform` + `warpPerspective` |
+| Crop and flatten | `CIPerspectiveCorrection` with the detected quad; correction for small rotation; no colour filters (the page image must stay faithful) | `Matrix.setPolyToPoly` with the detected corners |
 | Where the page lands | `VNRecognizeTextRequest` (`.fast`, en-US, no language correction) on the flattened page; parse dates (m/d/yy, m/d/yyyy, "Jun 11 1984") in the date column; take the median year; look it up in the map model for that logbook to say "Lands in 1984, inside the airframe gap" or "Lands in 1993, after page 203". If no date is legible, the line is omitted. Never stored as data. | ML Kit Text Recognition v2 (Latin, bundled model) on the flattened page; same parsing |
 | Manual | Shutter button always available; manual corner adjust after capture from the strip of thumbnails ("Adjust corners") | same |
 | Limits | No hard page limit; each page is written to `Outbox/pages` immediately (memory stays flat). A session of 50 pages shows "That's 50 pages. Upload these before shooting more?" with Continue. | same |
@@ -740,7 +743,7 @@ Android ships a Baseline Profile for startup, tab switches and map scroll. Both 
 | Core logic | — | — | Kotlin `commonTest` on JVM and iOS simulator: rules, map layout, sync engine, conflict diff; **conformance fixtures** from the web (§4.3); property tests for projection (any interleaving of pull and push yields server truth plus pending intents). |
 | Sync integration | — | — | A local Supabase (`supabase start`) with migrations and the web app's sync routes in CI; scripted scenarios: offline write then pull; conflict on each mutation type; refusal; viewer write; access revoked; 10 000-row first sync; server returns 5xx then recovers; cursor resume after kill. |
 | Fault injection | URLProtocol stub | OkHttp interceptor | Drop, delay, duplicate responses to prove idempotency. |
-| UI unit / snapshot | Swift Testing + swift-snapshot-testing | Roborazzi (Compose screenshot tests) | Every screen in 06 in: light, dark, default text size, AX3/200%, viewer role, offline with changes waiting, conflict present, empty state, RTL pseudo-locale. |
+| UI unit / snapshot | Swift Testing; snapshot tests (tool chosen when the layer is added, 14-decisions.md K12) | JUnit with Robolectric and Compose UI tests on the JVM; screenshot tests (tool chosen when added) | Every screen in 06 in: light, dark, default text size, AX3/200%, viewer role, offline with changes waiting, conflict present, empty state, RTL pseudo-locale. |
 | UI flows | XCUITest | Compose UI tests (Espresso) | The flows in 07-flows.md: sign in by code, log a flight by photo (camera stubbed with fixture frames), scan five pages offline then reconnect, review and confirm a page, mark done, resolve a conflict, share a record room link. |
 | Camera and recognition | Vision on recorded frame sequences | ML Kit on the same frames | A fixture set of 200 tach photos and 100 logbook pages (from the demo books, varied light) with expected values; accuracy is tracked per release, not asserted as a public claim. |
 | Accessibility | `performAccessibilityAudit()` | `AccessibilityChecks` | Manual VoiceOver/TalkBack script per release. |
@@ -754,26 +757,27 @@ Device matrix minimum per release: iPhone SE (3rd gen), iPhone 12, a current Pro
 ## 29. Release and migration from the Capacitor app
 
 ### 29.1 Identity and stores
-Same identifiers as today: iOS bundle id `com.mytaillog.app` (plus `.widgets`, `.intents`, `.share`, `.notifications` extensions), Android `applicationId com.mytaillog.app`. Same App Store and Play listings. Version 3.0.0 (marketing) with build numbers continuing from the Capacitor app's highest build. Android signing uses the existing upload key (Play App Signing).
+Same identifiers as today: iOS bundle id `com.mytaillog.app` (plus `.widgets`, `.intents`, `.share`, `.notifications` extensions), Android `applicationId com.mytaillog.app`. Same App Store and Play listings. Version 2.0.0 (marketing; 14-decisions.md K11) with build numbers continuing from the Capacitor app's highest build. Android signing uses the existing upload key (Play App Signing).
 
 ### 29.2 Pipeline
 - CI: GitHub Actions (lint, unit, snapshot, core fixtures on every PR); Xcode Cloud or fastlane on macOS runners for iOS archive and TestFlight; Gradle Play Publisher (or fastlane supply) for Play internal testing.
+- Release gate: the store release waits for the 2.0 scope in 14-decisions.md K5 (Hangar, Add an aircraft and first setup; Mark done with the VOR log; Settings with account deletion; offline search and online Ask; the page-image disk cache; the minAppVersion gate). Writing an authored entry and page management stay on the web for 2.0, and the release notes say so.
 - Tracks: TestFlight internal → external (the current beta group) → App Store with **phased release** (7 days); Play internal → closed → production **staged rollout** 5% → 20% → 50% → 100% with a hold on any crash-rate regression in vitals.
 - Feature flags: a signed `GET /api/app-config` (no third party) with booleans per feature (custom camera, passkeys, Live Activity push-to-start, App Actions) and `minAppVersion`.
 - Release notes come from `CHANGELOG.md`; the in-app "What's new" is an announcement (admin notice) on first launch of a version.
 
-### 29.3 Migrating from the Capacitor app (first launch of 3.0)
-Owners may have unsent work in the old app. On first launch the native app:
+### 29.3 Migrating from the Capacitor app (first launch of 2.0)
+Owners may have unsent work in the old app (14-decisions.md K6). Two to four weeks before native iOS general availability, a final Capacitor release (1.7.2) drains it: it syncs whenever the app comes to the foreground and keeps a visible count of the changes still on the phone. On first launch the native app:
 1. Finds the old SQLite database (`@capacitor-community/sqlite` stores `mytaillogSQLite.db`: iOS `Library/CapacitorDatabase/`, Android `databases/`) and the old blob queue directories (`blob-upload.ts` filesystem queue).
 2. Reads the old session from the old secure storage (iOS Keychain items written by `@aparajita/capacitor-secure-storage`; Android its encrypted preferences). If a valid refresh token is found, the owner stays signed in; otherwise they sign in, and the import waits until the same user id signs in.
 3. Imports `action_queue` rows (pending, conflict, failed) into the outbox, mapping the four legacy types (`reading`, `oil`, `squawk`, `mx_complete`) and the contract types one to one; imports `capture_queue` (base64 images written to files) and the document file queue as file jobs.
 4. Ignores the old mirror and cursor: pulls from cursor 0 into the new typed mirror (it is rebuildable).
 5. Shows once: "Welcome to the new MyTailLog. 3 changes and 2 pages from the previous version are still on this phone and will upload." and logs the import in the activity list. If a different user signs in: "Changes from dana@example.com are on this phone. Sign in as Dana to upload them, or delete them." with **Delete them** (alarm, confirm).
 6. Deletes the old database and files only after every imported mutation is accepted or discarded.
-Migration code ships in 3.x and is removed in 4.0.
+If the import cannot run (no session yet, a different user), the native app still says once that changes from the previous version are on this phone and keeps the files. The mapping from the old queue to outbox types lives in the core, so both apps import the same way. Migration code ships in 2.x and is removed in 3.0.
 
 ### 29.4 Server compatibility
-The server keeps accepting the Capacitor app's routes (`/api/aircraft/[id]/actions` legacy types, JSON-base64 capture and document routes) until the share of active installs on the old build is under 2% for 30 days, then returns `minAppVersion` above it.
+The server keeps accepting the Capacitor app's routes (`/api/aircraft/[id]/actions` legacy types, JSON-base64 capture and document routes) until the sunset, 90 days after native general availability, then returns `minAppVersion` above the Capacitor build (14-decisions.md K7; this replaces an earlier "under 2% for 30 days" rule that could not be measured). Usage is followed with first-party distinct-user counts per sync protocol, with no device identifiers. Owners on iOS below 18 or Android below 10 then use the web, and the store listings say so.
 
 ---
 
@@ -788,7 +792,7 @@ These are native-only components not on the 02-components.md list. 02 owns the s
 | MeterReader | The tach camera of §16 with its guide and found-value readout. |
 | MeterStepper | The large tach/hobbs stepper with typed entry, press-and-hold acceleration, live delta and "Not this time". 06 M-FLIGHT-03. |
 | SeverityPicker | Three rows Low / Watch / Ground with their meanings; nothing selected by default. 06 M-MAINT-03. |
-| SignaturePad | Finger signature for the VOR check log (PencilKit `PKCanvasView` on iOS; a Compose path recorder on Android), exported as PNG. 06 M-STATUS-07. |
+| SignaturePad | Finger signature for the VOR check log (PencilKit `PKCanvasView` on iOS; a Compose path recorder on Android), exported as PNG. After 2.0: the 2.0 VOR log takes a typed signature (14-decisions.md K5, 06 M-STATUS-07). |
 | PermissionPrimer | A full-height leaf explaining a permission before the system prompt. 06 M-SYS-04. |
 | LiveActivityView / ProgressNotification | §12. |
 | QRCard | QR code, link text and Copy. 06 M-SHARE-02. |
@@ -797,14 +801,14 @@ These are native-only components not on the 02-components.md list. 02 owns the s
 ---
 
 ## 31. Open questions
-1. **KMP adoption.** This file recommends a Kotlin Multiplatform core. The lead and the build plan (13-build-plan.md) need to confirm it before kickoff; the fallback (GRDB + Room with shared fixtures) changes staffing, not screens.
+1. **KMP adoption. Resolved: chosen at kickoff (14-decisions.md K1).** Original note: This file recommends a Kotlin Multiplatform core. The lead and the build plan (13-build-plan.md) need to confirm it before kickoff; the fallback (GRDB + Room with shared fixtures) changes staffing, not screens.
 2. **Pull cursor.** The brief mentions "pull by updated_at cursors"; this file keeps the existing `change_log.seq` cursor and uses `updated_at` only as the write concurrency token. 09-data-and-api.md should state the same.
 3. **Queued link creation. Resolved: online-only (09 §5.3); see §6.5.** Original note: Record room links, squawk links and visit bookings are queued with client-generated tokens so they can be made offline. 09 must accept client tokens (store only the hash, as `record_room.token_hash` does today) or declare them online-only.
 4. **Passkeys** depend on server WebAuthn support that issues a Supabase session. Phase 2 until 09 specifies it.
 5. **Account deletion endpoint** does not exist on the server today and blocks App Store submission (guideline 5.1.1(v)). 09 must add it before the iOS release.
 6. **Direct-to-storage uploads** (§7.2) need a new signed-upload route and `page.register`; 09 owns both.
 7. **Certificate pinning**: not planned; confirm with security review.
-8. **Android Auto Backup** only includes `outbox.db` under the 25 MB quota; held page images over the quota are lost if the owner moves to a new phone before they upload. Acceptable? The UPLOAD_STUCK local notification after 24 h mitigates it.
+8. **Android Auto Backup. Resolved: no backup (14-decisions.md K14).** The Android app backs up nothing because its keys are device-bound; the sync line's waiting count and the UPLOAD_STUCK notification are the safeguards. Original note: Android Auto Backup only includes `outbox.db` under the 25 MB quota; held page images over the quota are lost if the owner moves to a new phone before they upload. Acceptable? The UPLOAD_STUCK local notification after 24 h mitigates it.
 9. **Online-only list.** The brief names four online-only actions (AI reading, Ask, enrolling, backups). The current app also has signing an authored entry, Find ADs (FAA search), AD full text and backup import as online-only; this file keeps them online-only. 00-product-principles.md rule 7 may need the longer list.
 10. **Push-to-start Live Activities** for pages uploaded from the web need the owner's opt-in and a server-side token store; confirm the server work is in scope for v1.
 11. **App Actions on Android** depend on what Google's assistant supports at release; treated as best effort.
