@@ -154,7 +154,8 @@ struct StatusModelTests {
         let snap = try fixture()
         let adjusted: StatusSnapshot = { var a = snap; a.onThisPhone = true; return a }()
         let waiting = Flag()
-        let model = StatusModel(loadAircraft: { [aircraft(snap.aircraftId, .owner)] }, loadStatus: { _ in snap },
+        let list = [aircraft(snap.aircraftId, .owner)]
+        let model = StatusModel(loadAircraft: { list }, loadStatus: { _ in snap },
                                 local: { _ in await waiting.value ? adjusted : snap })
         await model.refresh()
         #expect(model.snapshot?.onThisPhone == nil)
