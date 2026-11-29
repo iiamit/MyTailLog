@@ -95,6 +95,12 @@ html[data-ui="v2"] > body {
   }
 }
 
+/* A write control held while offline (lib/v2/offline.ts): it looks unavailable but keeps its tooltip, which says why. */
+[data-ui="v2"] [data-offline-held] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
 /* The board head is drawn first; the OfflineStrip, first in the source, sits under it (03 §16). */
 [data-ui="v2"] .board > .board-head {
   order: -1;

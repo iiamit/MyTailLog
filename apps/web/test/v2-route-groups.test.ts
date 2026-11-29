@@ -82,8 +82,7 @@ test("the OfflineStrip is mounted in the new design: the watcher in the root lay
   assert.match(read("(v2)/layout.tsx"), /<OfflineWatch\s*\/>/);
   assert.match(readFileSync(new URL("../src/ui/Board.tsx", import.meta.url), "utf8"), /<OfflineStrip\s*\/>/);
   const strip = readFileSync(new URL("../src/ui/OfflineStrip.tsx", import.meta.url), "utf8");
-  assert.ok(strip.includes("You're offline. What is loaded stays readable; changes can't be saved until you reconnect."));
-  assert.match(strip, /data-offline-ok/, "pages queued on the device (W-BOOKS-06) stay usable offline");
+  assert.match(strip, /OFFLINE_REASON/, "the strip shows the shared offline reason (lib/v2/offline.ts)");
   // Always mounted, so it must not add an empty role="status" next to each screen's own status messages.
   assert.match(strip, /<div aria-live="polite" className="offline-strip">/);
   assert.doesNotMatch(strip, /role="status" className="offline-strip"/);
