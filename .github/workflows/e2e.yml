@@ -4,11 +4,23 @@ name: E2E
 # reachable test Supabase project (the preflight fails fast if either is off).
 # Fork PRs won't have secrets — this is a single-owner repo, so that's moot.
 # See docs/e2e-regression-plan.md.
+#
+# Two legs. `e2e` (UI_V2_DEFAULT=off) is the required PR check; its job id and name
+# must stay `e2e` so branch protection keeps matching. `e2e-v2` runs the same suite
+# with UI_V2_DEFAULT=on, nightly and on demand only. It is not required yet: its
+# job summary lists the specs that break under the new design (13 §6 makes a green
+# v2 leg a precondition for flipping the production default).
 on:
   pull_request:
   schedule:
     - cron: "23 7 * * *" # nightly ~07:23 UTC (off-peak minute)
   workflow_dispatch:
+    inputs:
+      leg:
+        description: "Which leg to run: both, v1 (UI_V2_DEFAULT=off, the PR gate) or v2 (UI_V2_DEFAULT=on)"
+        type: choice
+        options: [both, v1, v2]
+        default: both
 
 # Least privilege for GITHUB_TOKEN: every step here only reads the repo.
 # Without this the workflow inherits the repository default, which can be
@@ -23,6 +35,7 @@ concurrency:
 
 jobs:
   e2e:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.leg != 'v2' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -44,28 +57,7 @@ jobs:
           TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
           TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
           TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
-        run: |
-          fail=0
-          for v in TEST_SUPABASE_URL TEST_SUPABASE_ANON_KEY TEST_USER_EMAIL TEST_USER_PASSWORD; do
-            [ -n "${!v}" ] || { echo "::error::Secret $v is missing/empty"; fail=1; }
-          done
-          [ "$fail" = 0 ] || exit 1
-          case "$TEST_SUPABASE_URL" in
-            https://*.supabase.co) ;;
-            *) echo "::error::TEST_SUPABASE_URL must be https://<ref>.supabase.co (got a different shape)"; exit 1;;
-          esac
-          code=$(curl -s -o /tmp/h -w '%{http_code}' -H "apikey: $TEST_SUPABASE_ANON_KEY" "$TEST_SUPABASE_URL/auth/v1/health" || echo 000)
-          echo "auth/v1/health -> HTTP $code"; head -c 200 /tmp/h; echo
-          grep -qi "GoTrue" /tmp/h || { echo "::error::$TEST_SUPABASE_URL/auth/v1/health is not a live Supabase auth API (got HTML/other). Check the URL + anon key point at the TEST project."; exit 1; }
-          # Actually log the TEST user in — the browser suite can't authenticate if
-          # this fails, and "Invalid login credentials" here means the URL, anon key,
-          # and user aren't all the same project. jq builds the body so a special
-          # char in the password can't mangle the JSON. Only the error body (never
-          # the token) is printed.
-          body=$(jq -n --arg e "$TEST_USER_EMAIL" --arg p "$TEST_USER_PASSWORD" '{email:$e,password:$p}')
-          lcode=$(curl -s -o /tmp/login -w '%{http_code}' -X POST "$TEST_SUPABASE_URL/auth/v1/token?grant_type=password" -H "apikey: $TEST_SUPABASE_ANON_KEY" -H "Content-Type: application/json" --data "$body" || echo 000)
-          grep -q access_token /tmp/login || { echo "::error::TEST user login failed (HTTP $lcode) against $TEST_SUPABASE_URL — TEST_USER_EMAIL/TEST_USER_PASSWORD don't match a confirmed account in THIS project. The URL, anon key, and user must all be the same Supabase project. Response: $(head -c 200 /tmp/login)"; exit 1; }
-          echo "login preflight -> HTTP $lcode, TEST user authenticates"
+        run: bash ../../scripts/e2e-preflight.sh
       # Regression guard: font compilation must not depend on Google's live CSS.
       - name: Block Google Fonts during the build and browser tests
         run: |
@@ -81,9 +73,68 @@ jobs:
           TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
           TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
           TEST_ENCRYPTION_KEY: ${{ secrets.TEST_ENCRYPTION_KEY }}
+      - name: Failure report
+        if: ${{ !cancelled() }}
+        run: node ../../scripts/e2e-failure-report.mjs e2e-results/results.json "E2E (UI_V2_DEFAULT=off)" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: playwright-report
-          path: apps/web/playwright-report/
+          path: |
+            apps/web/playwright-report/
+            apps/web/e2e-results/
           retention-days: 7
+
+  # The cut-over safety net (TST-01): the same suite with the new design as the default.
+  # Nightly and on demand only, never on PRs, and not a required check until the owner
+  # makes it one before the M4 flip. Failures are expected while v1-era specs remain;
+  # the job summary lists them.
+  e2e-v2:
+    name: e2e-v2 (UI_V2_DEFAULT=on, nightly)
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.leg != 'v1') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npx playwright install chromium
+      - name: Preflight — verify the TEST Supabase env before spending a browser run
+        env:
+          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+        run: bash ../../scripts/e2e-preflight.sh
+      - name: Block Google Fonts during the build and browser tests
+        run: |
+          printf '\n127.0.0.1 fonts.googleapis.com fonts.gstatic.com\n::1 fonts.googleapis.com fonts.gstatic.com\n' | sudo tee -a /etc/hosts
+      - run: npm run e2e
+        env:
+          CI: "true"
+          # New accounts and cookie-less visitors get the new design (the M4 cut-over state).
+          UI_V2_DEFAULT: "on"
+          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_SUPABASE_SECRET_KEY: ${{ secrets.TEST_SUPABASE_SECRET_KEY }}
+          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+          TEST_ENCRYPTION_KEY: ${{ secrets.TEST_ENCRYPTION_KEY }}
+      - name: Failure report (specs that break under the new design)
+        if: ${{ !cancelled() }}
+        run: node ../../scripts/e2e-failure-report.mjs e2e-results/results.json "E2E with UI_V2_DEFAULT=on" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-v2
+          path: |
+            apps/web/playwright-report/
+            apps/web/e2e-results/
+          retention-days: 14

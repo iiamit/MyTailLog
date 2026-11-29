@@ -55,6 +55,7 @@ docs/superpowers/
 # playwright e2e
 test-results/
 playwright-report/
+e2e-results/
 playwright/.cache/
 e2e/.auth/
 /apps/web/e2e/.auth/
