@@ -237,7 +237,7 @@ private struct SeedStandardButton: View {
             if recs.change("mx.seedStandard", "maintenance_item", newId(), "Set up the standard inspections", [:]) == nil { asked = false }
         } label: {
             HStack(spacing: Tokens.Space.s2) {
-                if busy { ProgressView().tint(Tokens.Colors.leaf) }
+                if busy { ProgressView().tint(Tokens.Colors.leaf).accessibilityHidden(true) }
                 Text(busy ? "Adding the standard inspections" : "Add the standard inspections")
             }
         }
