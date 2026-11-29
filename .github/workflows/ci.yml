@@ -143,12 +143,12 @@ jobs:
           ./gradlew --console=plain :app:testDebugUnitTest :core-design:testDebugUnitTest :app:assembleDebug
           :core:domain:testAndroidHostTest :core:api:testAndroidHostTest
           :core:db:testAndroidHostTest :core:sync:testAndroidHostTest
+      - name: Release bundle gate tests
+        run: python3 scripts/test_verify_release.py
       # Android Lint with a baseline (app/lint-baseline.xml): pre-existing issues are recorded,
       # a new error-severity issue fails the job.
       - name: Android Lint
         run: ./gradlew --console=plain :app:lintDebug
-      - name: Release bundle gate tests
-        run: python3 scripts/test_verify_release.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}
         with:
