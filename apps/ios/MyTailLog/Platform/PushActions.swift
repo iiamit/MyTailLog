@@ -18,6 +18,7 @@ enum PushCategory {
         static let remindWeek = "REMIND_WEEK"
         static let remindFriday = "REMIND_FRIDAY"
         static let review = "REVIEW"
+        static let openPage = "OPEN_PAGE"
         static let planVisit = "PLAN_VISIT"
         static let later = "LATER"
     }
@@ -30,10 +31,11 @@ enum PushCategory {
         let week = UNNotificationAction(identifier: Action.remindWeek, title: "Remind me in a week", options: [])
         let friday = UNNotificationAction(identifier: Action.remindFriday, title: "Remind me Friday", options: [])
         let review = UNNotificationAction(identifier: Action.review, title: "Review", options: [.foreground])
+        let openPage = UNNotificationAction(identifier: Action.openPage, title: "Open the page", options: [.foreground])
         let plan = UNNotificationAction(identifier: Action.planVisit, title: "Plan the visit", options: [.foreground])
         let later = UNNotificationAction(identifier: Action.later, title: "Later", options: [])
         return [
-            UNNotificationCategory(identifier: due, actions: [markDone, week], intentIdentifiers: []),
+            UNNotificationCategory(identifier: due, actions: [markDone, week, openPage], intentIdentifiers: []),
             UNNotificationCategory(identifier: dueMany, actions: [week, review], intentIdentifiers: []),
             UNNotificationCategory(identifier: visit, actions: [plan, friday], intentIdentifiers: []),
             UNNotificationCategory(identifier: pagesRead, actions: [review, later], intentIdentifiers: []),
@@ -64,7 +66,7 @@ enum PushActions {
         case PushCategory.Action.remindWeek: .snooze(.week)
         case PushCategory.Action.remindFriday: .snooze(.friday)
         case PushCategory.Action.later, UNNotificationDismissActionIdentifier: .dismiss
-        default: .open // the notification itself, Mark done, Review, Plan the visit
+        default: .open // the notification itself, Mark done, Open the page, Review, Plan the visit
         }
     }
 
@@ -120,21 +122,25 @@ enum PushActions {
     }
 
     /// Remind me: queues one `reminder.snooze` per item in the signed-in user's outbox (it pushes when there is
-    /// signal) and replaces the notification with where the reminder went. Returns whether anything was queued.
+    /// signal) and replaces the notification with where the reminder went. If the store refuses an item partway, the
+    /// note counts only the items actually queued. Returns whether anything was queued.
     @MainActor
     static func snooze(_ f: SnoozeFor, aircraftId: String?, items: [PushItem], requestId: String, thread: String,
                        store: OfflineStore?, now: Date = .now, calendar: Calendar = .current) async -> Bool {
         guard let store, let aircraftId, !items.isEmpty else { return false }
         let until = snoozeUntil(f, now: now, calendar: calendar)
-        do {
-            for payload in snoozePayloads(items, until: until) {
+        var queued = 0
+        for payload in snoozePayloads(items, until: until) {
+            do {
                 try store.enqueue(type: "reminder.snooze", aircraftId: aircraftId, payload: payload, label: "Reminder moved")
+                queued += 1
+            } catch {
+                break
             }
-        } catch {
-            return false
         }
+        guard queued > 0 else { return false }
         let content = UNMutableNotificationContent()
-        content.title = snoozedText(until, count: items.count, zone: calendar.timeZone)
+        content.title = snoozedText(until, count: queued, zone: calendar.timeZone)
         content.threadIdentifier = thread
         // Same identifier: the delivered reminder is replaced, not joined by a second one.
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: requestId, content: content, trigger: nil))

@@ -19,7 +19,7 @@ struct PushTests {
     @Test func everyCategoryTheServerSendsIsRegisteredWithItsActions() {
         let byId = Dictionary(uniqueKeysWithValues: PushCategory.all.map { ($0.identifier, $0) })
         #expect(Set(byId.keys) == ["DUE", "DUE_MANY", "VISIT", "PAGES_READ"])
-        #expect(byId["DUE"]?.actions.map(\.title) == ["Mark done", "Remind me in a week"])
+        #expect(byId["DUE"]?.actions.map(\.title) == ["Mark done", "Remind me in a week", "Open the page"])
         #expect(byId["DUE_MANY"]?.actions.map(\.title) == ["Remind me in a week", "Review"])
         #expect(byId["VISIT"]?.actions.map(\.title) == ["Plan the visit", "Remind me Friday"])
         // M-SCAN-04 (NAT-20): pages read offers Review and Later.
@@ -29,6 +29,7 @@ struct PushTests {
         let options = Dictionary(PushCategory.all.flatMap(\.actions).map { ($0.identifier, $0.options) }, uniquingKeysWith: { a, _ in a })
         #expect(options[PushCategory.Action.markDone]?.contains(.foreground) == true)
         #expect(options[PushCategory.Action.review]?.contains(.foreground) == true)
+        #expect(options[PushCategory.Action.openPage]?.contains(.foreground) == true)
         #expect(options[PushCategory.Action.planVisit]?.contains(.foreground) == true)
         #expect(options[PushCategory.Action.remindWeek]?.contains(.foreground) == false)
         #expect(options[PushCategory.Action.remindFriday]?.contains(.foreground) == false)
@@ -39,6 +40,7 @@ struct PushTests {
         #expect(PushActions.response(UNNotificationDefaultActionIdentifier) == .open)
         #expect(PushActions.response(PushCategory.Action.markDone) == .open)
         #expect(PushActions.response(PushCategory.Action.review) == .open)
+        #expect(PushActions.response(PushCategory.Action.openPage) == .open)
         #expect(PushActions.response(PushCategory.Action.remindWeek) == .snooze(.week))
         #expect(PushActions.response(PushCategory.Action.remindFriday) == .snooze(.friday))
         #expect(PushActions.response(PushCategory.Action.later) == .dismiss)
@@ -86,6 +88,17 @@ struct PushTests {
         #expect(await PushActions.snooze(.friday, aircraftId: "ac1", items: [], requestId: "r", thread: "t", store: nil) == false)
     }
 
+    @Test func remindMeIntoAStoreThatRefusesReportsNothingQueued() async {
+        let root = FileManager.default.temporaryDirectory.appending(path: "push-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = OfflineStore(userId: "push-u2", apiURL: URL(string: "https://example.invalid")!, root: root)
+        store.close()
+        let queued = await PushActions.snooze(.week, aircraftId: "ac1", items: [PushItem(itemKey: "mx:annual", dueSignature: "2026-12-31")],
+                                              requestId: "push-test-\(UUID().uuidString)", thread: "aircraft-ac1", store: store)
+        // Nothing went into the outbox, so the reminder stays as it was rather than claiming it moved.
+        #expect(!queued)
+    }
+
     @Test func theDeviceRecordCarriesVersionLocaleAndZone() {
         let body = NotifyAPI.deviceRecord(token: "apns", appVersion: "2.0.0", locale: Locale(identifier: "en_US"),
                                           zone: TimeZone(identifier: "America/New_York")!)
@@ -97,6 +110,82 @@ struct PushTests {
         // An older build or a missing version: no appVersion key, the server stores null.
         let offset = NotifyAPI.deviceRecord(token: "apns", appVersion: nil, locale: .current, zone: TimeZone(secondsFromGMT: 19800)!)
         #expect(offset["appVersion"] == nil)
+    }
+
+    /// Records what Push asks of the system.
+    @MainActor final class RecordingAuthorizer: PushAuthorizer {
+        var current: UNAuthorizationStatus
+        let answer: UNAuthorizationStatus
+        private(set) var requests = 0
+        private(set) var registrations = 0
+        private(set) var unregistrations = 0
+
+        init(_ current: UNAuthorizationStatus, answer: UNAuthorizationStatus = .authorized) {
+            self.current = current
+            self.answer = answer
+        }
+
+        func status() async -> UNAuthorizationStatus { current }
+        func request() async { requests += 1; current = answer }
+        func registerRemote() { registrations += 1 }
+        func unregisterRemote() { unregistrations += 1 }
+    }
+
+    @Test func sessionStartNeverShowsTheSystemPrompt() async {
+        let defaults = UserDefaults.standard
+        let savedOn = defaults.object(forKey: Push.onKey)
+        defer { defaults.set(savedOn, forKey: Push.onKey) }
+        defaults.removeObject(forKey: Push.onKey)
+
+        // Not asked yet: start() neither asks nor registers.
+        let fresh = RecordingAuthorizer(.notDetermined)
+        let push = Push(authorizer: fresh)
+        await push.start()
+        await push.start()
+        #expect(fresh.requests == 0)
+        #expect(fresh.registrations == 0)
+        #expect(push.authorization == .notDetermined)
+
+        // Answered before (either way): start() registers, still without asking.
+        for answered in [UNAuthorizationStatus.authorized, .denied, .provisional] {
+            let a = RecordingAuthorizer(answered)
+            await Push(authorizer: a).start()
+            #expect(a.requests == 0)
+            #expect(a.registrations == 1)
+        }
+    }
+
+    @Test func thePrimerAsksOnceThenRegisters() async {
+        let defaults = UserDefaults.standard
+        let savedOn = defaults.object(forKey: Push.onKey)
+        let savedSeen = defaults.object(forKey: PermissionPrimer.seenKey)
+        defer {
+            defaults.set(savedOn, forKey: Push.onKey)
+            defaults.set(savedSeen, forKey: PermissionPrimer.seenKey)
+        }
+        defaults.removeObject(forKey: Push.onKey)
+        defaults.removeObject(forKey: PermissionPrimer.seenKey)
+
+        let a = RecordingAuthorizer(.notDetermined, answer: .authorized)
+        let push = Push(authorizer: a)
+        await push.requestPermission()
+        #expect(a.requests == 1)
+        #expect(a.registrations == 1)
+        #expect(push.authorization == .authorized)
+        #expect(defaults.bool(forKey: PermissionPrimer.seenKey))
+    }
+
+    @Test func remindersOffOnThisPhoneAsksAndRegistersNothing() async {
+        let defaults = UserDefaults.standard
+        let savedOn = defaults.object(forKey: Push.onKey)
+        defer { defaults.set(savedOn, forKey: Push.onKey) }
+        defaults.set(false, forKey: Push.onKey)
+        let a = RecordingAuthorizer(.authorized)
+        let push = Push(authorizer: a)
+        await push.start()
+        #expect(a.requests == 0)
+        #expect(a.registrations == 0)
+        #expect(push.state == .off)
     }
 
     @Test func permissionIsNeverAskedAtSessionStart() {

@@ -123,6 +123,25 @@ struct NotifyAPI: Sendable {
     }
 }
 
+/// What Push needs from the system: the permission state, the one prompt, and APNs registration. A protocol so the tests
+/// can see exactly what session start asks for (NAT-12, 06 M-SYS-04).
+@MainActor
+protocol PushAuthorizer: AnyObject {
+    func status() async -> UNAuthorizationStatus
+    /// The system prompt (`.alert, .sound, .badge`, no provisional).
+    func request() async
+    func registerRemote()
+    func unregisterRemote()
+}
+
+@MainActor
+final class SystemPushAuthorizer: PushAuthorizer {
+    func status() async -> UNAuthorizationStatus { await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
+    func request() async { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) }
+    func registerRemote() { UIApplication.shared.registerForRemoteNotifications() }
+    func unregisterRemote() { UIApplication.shared.unregisterForRemoteNotifications() }
+}
+
 /// This phone's APNs registration (05 §10). The device token goes to POST /api/push on sign-in and every launch (a
 /// stale token is a reminder that silently stops arriving), unless "Reminders on this phone" is off.
 @MainActor @Observable
@@ -134,6 +153,10 @@ final class Push {
     enum State: Equatable { case unknown, registered, off, failed(String) }
     private(set) var state: State = .unknown
     var api: NotifyAPI?
+    private let authorizer: any PushAuthorizer
+
+    init() { authorizer = SystemPushAuthorizer() }
+    init(authorizer: any PushAuthorizer) { self.authorizer = authorizer }
 
     /// The system's answer for this app, read at each start; `.notDetermined` until the owner answers the primer.
     private(set) var authorization: UNAuthorizationStatus?
@@ -147,17 +170,17 @@ final class Push {
     /// Sign-in and every launch: registers when the system has answered; never shows the system prompt.
     func start() async {
         guard Self.on else { state = .off; return }
-        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        let status = await authorizer.status()
         authorization = status
         guard Self.registers(status) else { return }
-        UIApplication.shared.registerForRemoteNotifications()
+        authorizer.registerRemote()
     }
 
     /// The primer's "Turn on reminders" and Reminders' button: the system prompt (`.alert, .sound, .badge`, no
     /// provisional: 06 M-SYS-04), then registration. Asked at most once by the app; after a denial Settings is the way.
     func requestPermission() async {
         UserDefaults.standard.set(true, forKey: PermissionPrimer.seenKey)
-        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+        await authorizer.request()
         await start()
     }
 
@@ -179,7 +202,7 @@ final class Push {
     func stop() async {
         if let t = UserDefaults.standard.string(forKey: Self.tokenKey), let api { try? await api.unregisterDevice(t) }
         UserDefaults.standard.removeObject(forKey: Self.tokenKey)
-        UIApplication.shared.unregisterForRemoteNotifications()
+        authorizer.unregisterRemote()
         state = .off
     }
 }

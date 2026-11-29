@@ -1,6 +1,6 @@
 import XCTest
 
-/// NAT-12 (06 M-SYS-04): notification permission is never asked at session start. The primer appears only once the
+/// NAT-12 (06 M-SYS-04): notification permission is never asked at session start (the real Push.start() runs). The primer appears only once the
 /// first tracked item exists, comes before any ask, and "Not now" is final.
 final class PrimerUITests: XCTestCase {
     private let title = "Reminders that carry the whole answer"
@@ -17,8 +17,8 @@ final class PrimerUITests: XCTestCase {
         defer { app.terminate() }
         XCTAssertTrue(app.staticTexts["Session started"].waitForExistence(timeout: 15))
         XCTAssertFalse(app.staticTexts[title].waitForExistence(timeout: 2))
-        // No system permission alert either.
-        XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.exists)
+        // The real Push.start() has run: had it asked, the system's permission alert would be up by now.
+        XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Asked 0"].exists)
 
         // The first item exists: now the primer comes, before any ask.
