@@ -161,18 +161,39 @@ export function AskDesk({ aircraftId, tail, initialQuestion, map }: { aircraftId
   </Leaves>;
 }
 
-/** The entry cropped from its scanned page (W-ASK-01 "page crops"), when the reader recorded where it sits. */
+/**
+ * The entry cropped from its scanned page (W-ASK-01 "page crops"), when the reader recorded where it sits. The crop
+ * is drawn from the page's thumbnail, and only once its row scrolls into view, so a search with 20 matches does not
+ * pull 20 full-resolution scans.
+ */
 function MatchCrop({ pageId, box }: { pageId: string | null; box: Box | null }) {
-  if (!pageId || !box || box.w <= 0 || box.h <= 0) return null;
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(false);
+  const usable = !!pageId && !!box && box.w > 0 && box.h > 0;
+  useEffect(() => {
+    const el = ref.current;
+    // Every browser the app supports has IntersectionObserver; without it the row simply shows no crop.
+    if (!usable || shown || !el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((seen) => {
+      if (seen.some((x) => x.isIntersecting)) {
+        setShown(true);
+        io.disconnect();
+      }
+    }, { rootMargin: "200px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [usable, shown]);
+  if (!usable) return null;
   return (
     <span
+      ref={ref}
       aria-hidden
-      className="mt-2 block h-14 w-full max-w-[420px] rounded-[2px] bg-no-repeat"
-      style={{
-        backgroundImage: `url(/api/page/${pageId}/image)`,
+      className="mt-2 block h-14 w-full max-w-[420px] rounded-[2px] bg-leaf-2 bg-no-repeat"
+      style={shown ? {
+        backgroundImage: `url(/api/page/${pageId}/image?thumb=1)`,
         backgroundSize: `${100 / Math.max(box.w, 0.01)}% auto`,
         backgroundPosition: `${box.w >= 1 ? 0 : (box.x / (1 - box.w)) * 100}% ${box.h >= 1 ? 0 : (box.y / (1 - box.h)) * 100}%`,
-      }}
+      } : undefined}
     />
   );
 }

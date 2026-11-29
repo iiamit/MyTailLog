@@ -48,3 +48,20 @@ test("Recent keeps the last six distinct queries per aircraft, and survives brok
   store.set("mtl_ask_recent:ac3", "{not json");
   assert.deepEqual(readRecent("ac3", storage), []);
 });
+
+test("the Ask page wires Enter and Recent through submitQuery; only the explicit Ask controls call the reader", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/app/(v2)/v2/aircraft/[id]/ask/AskDesk.tsx", import.meta.url), "utf8");
+  const submit = /<form onSubmit=\{([^\n]*?)\} className/.exec(src)?.[1] ?? "";
+  assert.match(submit, /submitQuery\(question, \{ search: runSearch, ask \}\)/, "Enter goes through submitQuery");
+  assert.doesNotMatch(submit, /\bask\(/, "Enter calls the reader directly");
+  // Every direct call to the reader sits on a control that says it asks: the Ask button, a suggested question, or
+  // the first load of a URL whose text reads as a question.
+  const direct = [...src.matchAll(/void ask\(([^)]*)\)/g)].map((m) => m[1]);
+  assert.deepEqual(direct.sort(), ["initialQuestion", "q", "question"].sort());
+  assert.match(src, /onClick=\{\(\) => void ask\(question\)\}>Ask the reader<\/button>/);
+  assert.match(src, /if \(readsAsQuestion\(initialQuestion\)\)/);
+  // Crops come from the page thumbnail, never the full scan.
+  assert.match(src, /url\(\/api\/page\/\$\{pageId\}\/image\?thumb=1\)/);
+  assert.match(src, /new IntersectionObserver/);
+});
