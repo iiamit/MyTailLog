@@ -280,7 +280,7 @@ private fun SearchRow(title: String, meta: String?, onClick: () -> Unit, modifie
 
 @Composable
 private fun HitRow(h: SearchHit, onClick: () -> Unit) {
-    val meta = listOfNotNull(h.date?.let(::shortDate), h.status?.replace('_', ' ')).joinToString(" · ").ifEmpty { null }
+    val meta = listOfNotNull(h.date?.let(::askDate), h.status?.replace('_', ' ')).joinToString(" · ").ifEmpty { null }
     SearchRow(h.title, meta, onClick, Modifier.testTag("hit-${h.id}")) {
         // A TrustMark when the entry isn't confirmed (M-ASK-01).
         if (h.kind == SearchKind.Entry && h.trust == "ai_read") TrustMark(TrustLevel.AiRead, stringResource(R.string.search_ai_read))
@@ -333,12 +333,12 @@ private fun AnswerBlock(ui: SearchAskUi, onOpen: (SearchTarget) -> Unit, vm: Sea
 
 @Composable
 private fun CitationRow(cite: AskCitation, onOpen: (SearchTarget) -> Unit) {
-    val meta = listOfNotNull(cite.label, cite.date?.let(::shortDate), if (cite.pageId != null) stringResource(R.string.ask_open_page) else null).joinToString(" · ")
+    val meta = listOfNotNull(cite.label, cite.date?.let(::askDate), if (cite.pageId != null) stringResource(R.string.ask_open_page) else null).joinToString(" · ")
     SearchRow(cite.snippet, meta, onClick = { onOpen(cite.pageId?.let { SearchTarget.Page(it) } ?: SearchTarget.Entry(cite.id)) }, Modifier.testTag("cite-${cite.id}"))
 }
 
 /** "2005-09-14" → "Sep 14, 2005"; anything else as it came. */
-internal fun shortDate(iso: String): String = runCatching {
+private fun askDate(iso: String): String = runCatching {
     val d = java.time.LocalDate.parse(iso.take(10))
     d.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy", java.util.Locale.getDefault()))
 }.getOrDefault(iso)
