@@ -47,6 +47,38 @@ test("addresses and labels", () => {
   assert.equal(spineDateLabel("2027-03-01", b.today), "Mar 1, 2027");
 });
 
+/**
+ * Each `<Spine ...>` opening tag in full, read up to the `>` that closes it outside braces and quotes, so props
+ * holding `=>` or `>` (an arrow function, a comparison) cannot end the tag early and hide a missing model.
+ */
+function spineTags(src: string): string[] {
+  const tags: string[] = [];
+  for (const m of src.matchAll(/<Spine\b/g)) {
+    let depth = 0;
+    let quote: string | null = null;
+    let i = m.index! + m[0].length;
+    for (; i < src.length; i++) {
+      const c = src[i];
+      if (quote) {
+        if (c === quote) quote = null;
+      } else if (c === '"' || c === "'" || c === "`") quote = c;
+      else if (c === "{") depth++;
+      else if (c === "}") depth--;
+      else if (c === ">" && depth === 0) break;
+    }
+    tags.push(src.slice(m.index!, i + 1));
+  }
+  return tags;
+}
+
+test("the Spine tag scan reads past arrow functions and '>' in props", () => {
+  const tag = '<Spine onPick={(d) => go(d > 1)} label="a>b" />';
+  assert.deepEqual(spineTags(`x ${tag} y`), [tag]);
+  assert.ok(!/\bmodel=/.test(spineTags("<Spine onPick={(d) => d} />")[0]), "a placeholder with an arrow prop is still caught");
+  assert.ok(/\bmodel=/.test(spineTags("<Spine onPick={(d) => d} model={m} />")[0]), "a model after an arrow prop is seen");
+  assert.equal(spineTags("<SpineFor id={id} />").length, 0, "SpineFor is not a bare Spine");
+});
+
 test("the strip is one focusable group with a name, and the placeholder is for loading only", () => {
   const strip = readFileSync(fileURLToPath(new URL("../src/ui/SpineStrip.tsx", import.meta.url)), "utf8");
   assert.match(strip, /role="group"/);
@@ -62,7 +94,7 @@ test("the strip is one focusable group with a name, and the placeholder is for l
       else if (/\.tsx$/.test(name) && name !== "loading.tsx") {
         const src = readFileSync(full, "utf8");
         // A Spine with neither a model nor SpineFor is the permanent placeholder this test forbids.
-        for (const m of src.matchAll(/<Spine\b[^>]*?\/>/gs)) if (!/\bmodel=/.test(m[0])) offenders.push(`${full}: ${m[0].slice(0, 60)}`);
+        for (const tag of spineTags(src)) if (!/\bmodel=/.test(tag)) offenders.push(`${full}: ${tag.slice(0, 60)}`);
         if (/<Spine\b[^>]*\bloading\b/s.test(src)) offenders.push(`${full}: loading`);
       }
     }
