@@ -2,8 +2,8 @@ import Foundation
 
 /// What M-SYS-02 calls "cached pages" on this phone (06 › On this phone: "pages 1.2 GB", Clear cached pages): page
 /// images the app can fetch again. Never the databases, held uploads, document copies, or the aircraft list, Status
-/// snapshots and Logbooks maps under `Cache/` that offline Hangar and Status read (M1, M2). The page-image cache
-/// (NAT-09) keeps its files under `PageCache`; its own LRU may replace `trim`.
+/// snapshots and Logbooks maps under `Cache/` that offline Hangar and Status read (M1, M2). The page image cache
+/// (NAT-09, PageImageCache) keeps its own LRU; this type measures folders and trims the older `PageCache` folder.
 struct DiskCache: Sendable {
     let roots: [URL]
 
@@ -71,6 +71,9 @@ enum CacheCeiling: String, CaseIterable, Identifiable, Sendable {
     }
 
     static var current: CacheCeiling { UserDefaults.standard.string(forKey: key).flatMap(CacheCeiling.init(rawValue:)) ?? .default }
+
+    /// The limit the page image cache (PageImageCache, 05 §7.3) holds unpinned page images to; nil is No limit.
+    static var currentBytes: Int64? { current.bytes.map(Int64.init) }
 }
 
 /// Appearance (14-decisions C8, M6.5): follow the phone, always light (reads best outdoors), or always dark.
@@ -89,16 +92,34 @@ enum Appearance: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension OfflineStore {
-    /// Settings' "Clear cached pages" and the cache limit work on page images only. `Cache/` (aircraft.json,
-    /// status-*.json, map-*.json) is what offline Hangar, Status and Logbooks read, so it is never cleared or trimmed.
-    var cache: DiskCache { DiskCache(roots: [dir.appending(path: "PageCache")]) }
+    /// What Settings counts as cached pages: the page image cache's thumbnails and page images (PageImageCache under
+    /// `Cache/thumbs` and `Cache/pages`, 05 §7.3) and the older `PageCache` folder. The rest of `Cache/` (aircraft.json,
+    /// status-*.json, map-*.json) is what offline Hangar, Status and Logbooks read, so it is never counted or cleared.
+    var cache: DiskCache {
+        DiskCache(roots: [
+            dir.appending(path: "PageCache"),
+            dir.appending(path: "Cache/thumbs", directoryHint: .isDirectory),
+            dir.appending(path: "Cache/pages", directoryHint: .isDirectory),
+        ])
+    }
 
     /// Everything this user keeps on the phone, and the part `cache` may clear.
     func storage() -> (total: Int, cached: Int) { (DiskCache.folderBytes(dir), cache.bytes()) }
 
-    /// After a sync: the cache is held to the limit from Settings.
+    /// After a sync and when the limit changes: the page image cache evicts least recently viewed unpinned images down
+    /// to the limit from Settings (CacheCeiling); the older `PageCache` folder is held to it too.
     func trimCache() {
-        if let ceiling = CacheCeiling.current.bytes { cache.trim(to: ceiling) }
+        if let ceiling = CacheCeiling.current.bytes { DiskCache(roots: [dir.appending(path: "PageCache")]).trim(to: ceiling) }
+        Task { [pageImages] in await pageImages.trim() }
+    }
+
+    /// "Clear cached pages": unpinned page images go through the page image cache (thumbnails and pages cited by what
+    /// is due stay), and the older `PageCache` folder is emptied. Returns the bytes freed.
+    func clearCachedPages() async -> Int {
+        let before = cache.bytes()
+        await pageImages.clearUnpinned()
+        DiskCache(roots: [dir.appending(path: "PageCache")]).clear()
+        return max(0, before - cache.bytes())
     }
 }
 

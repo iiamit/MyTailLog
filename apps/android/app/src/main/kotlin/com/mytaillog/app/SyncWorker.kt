@@ -56,6 +56,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         held.filter { it.id !in left }.groupBy { it.aircraftId }.forEach { (id, sent) ->
             ReadingWorker.start(applicationContext, id, sent.map { it.batchId }.distinct(), sent.first().tail)
         }
+        // Thumbnails and cited pages for offline after each pull, and the full copy where an aircraft keeps one (05 §7.3).
+        if (!retry) OfflineCopyWorker.schedule(applicationContext, store.mirror.mirroredAircraft().any(app.cacheSettings::fullOfflineCopy))
         // Hourly at least, so the widgets' day counts move past midnight (05 §11.2).
         refreshWidgets(applicationContext)
         if (retry && runAttemptCount < 20) Result.retry() else Result.success()

@@ -41,8 +41,18 @@ class MyTailLogApp : Application() {
     val notifyApi by lazy { NotifyApi(http, BuildConfig.API_URL, token) }
     /** POST /api/account/delete (05 §8.6, NAT-01). */
     val accountApi by lazy { AccountApi(http, BuildConfig.API_URL, token) }
-    /** This phone's Settings choices (06 M-SYS-02): appearance and the page cache limit. */
-    val settings by lazy { AppSettings(this) }
+    /**
+     * This phone's Settings choices (06 M-SYS-02): appearance and the page cache limit. The limit is written through to
+     * [cacheSettings], so the page image cache (05 §7.3) and Settings never disagree.
+     */
+    val settings by lazy {
+        AppSettings(getSharedPreferences("settings", MODE_PRIVATE)) { cacheSettings.setCeiling(it) }
+            .also { cacheSettings.setCeiling(it.cacheCeiling.value.bytes) }
+    }
+    /** Ask (06 M-ASK-01) through the web's Ask route. */
+    val askApi by lazy { com.mytaillog.core.api.AskApi(http, BuildConfig.API_URL, token) }
+    /** The page cache's ceiling and full-copy switches (05 §7.3); Settings writes them. */
+    val cacheSettings by lazy { PrefsCacheSettings(this) }
     /** profile.time_zone follows this phone's zone (14-decisions.md K4). */
     val timeZone by lazy { TimeZoneSync(ProfileApi(http, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token)::saveTimeZone) }
 
@@ -84,11 +94,23 @@ class MyTailLogApp : Application() {
         }
     }
 
+    private var cache: PageImageCache? = null
+
+    /** The signed-in user's page images on disk (05 §7.1): `filesDir/{userId}/cache`. */
+    @Synchronized
+    fun pageCache(store: OfflineStore): PageImageCache {
+        val root = File(store.dir, "cache")
+        cache?.takeIf { it.root == root }?.let { return it }
+        return PageImageCache(root, cacheSettings, pinned = { mirrorPinned(store.mirror, cacheSettings) }).also { cache = it }
+    }
+
     suspend fun currentOffline(): OfflineStore? = account.session.first()?.user?.id?.let { offline(it) }
 
     /** Sign-out deletes the user's directory: mirror, outbox, held pages and cached copies (05 §7.1). */
     suspend fun forget(userId: String) = withContext(NonCancellable) { storeLock.withLock {
         SyncWorker.cancel(this@MyTailLogApp)
+        OfflineCopyWorker.cancel(this@MyTailLogApp)
+        cache = null
         if (offline?.userId == userId) { offline?.close(); offline = null }
         File(filesDir, userId).deleteRecursively()
         // Widgets and launcher shortcuts name the aircraft; they go with the account (05 §8.6).

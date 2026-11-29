@@ -23,6 +23,9 @@ import { alertCapHit, budgetUse, callEstimateUsd, sharedDailyUsd, type BudgetUse
 import { EXTRACTION_MODEL } from "./anthropic";
 import { OPENAI_HANDWRITING_MODEL } from "./openai";
 import { sendEmail } from "@/lib/email";
+import { ASK_PENDING_MODEL, ASK_PENDING_STALE_MS, ASK_ROUTE, askAllowance, type AskAllowance } from "./askAllowance";
+
+export { ASK_PENDING_MODEL };
 
 export type AiProvider = "anthropic" | "openai";
 export type AiUsage = { provider: AiProvider; model: string; inputTokens: number; outputTokens: number };
@@ -289,16 +292,7 @@ export async function logAiUsage(
   ownKey: boolean,
 ): Promise<void> {
   try {
-    const row = {
-      user_id: userId,
-      route,
-      model: usage.model,
-      input_tokens: usage.inputTokens,
-      output_tokens: usage.outputTokens,
-      cost_usd: estimateCost(usage.model, usage.inputTokens, usage.outputTokens),
-      used_own_key: ownKey,
-      provider: usage.provider,
-    };
+    const row = { user_id: userId, route, ...usageColumns(usage, ownKey) };
     const { error } = await ledger().from("ai_usage").insert(row);
     if (error?.code === "PGRST204") {
       const { provider: _provider, ...legacyRow } = row;
@@ -307,4 +301,104 @@ export async function logAiUsage(
   } catch (err) {
     console.error("ai_usage insert failed", err);
   }
+}
+
+function usageColumns(usage: AiUsage, ownKey: boolean) {
+  return {
+    model: usage.model,
+    input_tokens: usage.inputTokens,
+    output_tokens: usage.outputTokens,
+    cost_usd: estimateCost(usage.model, usage.inputTokens, usage.outputTokens),
+    used_own_key: ownKey,
+    provider: usage.provider,
+  };
+}
+
+const ASK_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export type AskReservation =
+  | { ok: true; id: string; allowance: AskAllowance }
+  | { ok: false; allowance: AskAllowance | null };
+
+/**
+ * Claim one Ask question (14 D8) before the model runs, so parallel requests can't
+ * get past the 30/day cap. Insert-then-count: the question's ai_usage row (route
+ * "ask") is written first, then every Ask row in the window is counted. Each
+ * request counts after its own insert committed, so the k-th row to land sees at
+ * least k rows, and at most `cap` requests ever pass; a burst over the cap can
+ * only refuse too many, never too few. A refused claim deletes its row.
+ *
+ * `allowance` is what was left BEFORE this question (afterQuestion() gives the
+ * reply's value). Fails closed: a ledger error refuses with `allowance: null`.
+ * On success the row becomes the question's real usage row via askUsageLogger().
+ *
+ * A claim left behind by a killed request (older than ASK_PENDING_STALE_MS) is not
+ * counted and is deleted here, so it neither uses up a question for 24 hours nor
+ * holds one of the shared per-user call slots reserve_ai_call_v2 counts.
+ */
+export async function reserveAskQuestion(userId: string, now = Date.now()): Promise<AskReservation> {
+  try {
+    const { error: sweepError } = await ledger()
+      .from("ai_usage")
+      .delete()
+      .eq("user_id", userId)
+      .eq("route", ASK_ROUTE)
+      .eq("model", ASK_PENDING_MODEL)
+      .lt("created_at", new Date(now - ASK_PENDING_STALE_MS).toISOString());
+    if (sweepError) console.error("ask stale claim sweep failed", sweepError);
+    const { data, error } = await ledger()
+      .from("ai_usage")
+      .insert({ user_id: userId, route: ASK_ROUTE, model: ASK_PENDING_MODEL, cost_usd: 0, created_at: new Date(now).toISOString() })
+      .select("id")
+      .single();
+    if (error || !data) {
+      console.error("ask reservation insert failed", error);
+      return { ok: false, allowance: null };
+    }
+    const id = String(data.id);
+    const { data: rows, error: countError } = await ledger()
+      .from("ai_usage")
+      .select("id, model, created_at")
+      .eq("user_id", userId)
+      .eq("route", ASK_ROUTE)
+      .gt("created_at", new Date(now - ASK_WINDOW_MS).toISOString());
+    if (countError || !rows) {
+      console.error("ask reservation count failed", countError);
+      await releaseAiReservation(id);
+      return { ok: false, allowance: null };
+    }
+    const others = rows.filter((r) => r.id !== id);
+    const before = askAllowance(others, now);
+    if (askAllowance(rows, now).used > before.cap) {
+      await releaseAiReservation(id);
+      return { ok: false, allowance: { ...before, left: 0 } };
+    }
+    return { ok: true, id, allowance: before };
+  } catch (err) {
+    console.error("ask reservation threw", err);
+    return { ok: false, allowance: null };
+  }
+}
+
+/**
+ * The onUsage logger for an Ask question: the first model call fills in the
+ * claimed row (so the question counts once), any later call logs its own row.
+ * `used()` says whether the claim now holds real usage; if not, the route
+ * releases it when the call fails, so a failed question does not count.
+ */
+export function askUsageLogger(reservationId: string, userId: string, ownKey: boolean) {
+  let filled = false;
+  return {
+    used: () => filled,
+    log: async (usage: AiUsage) => {
+      if (filled) return logAiUsage(userId, ASK_ROUTE, usage, ownKey);
+      filled = true;
+      try {
+        const { error } = await ledger().from("ai_usage").update(usageColumns(usage, ownKey)).eq("id", reservationId);
+        if (error) console.error("ask usage update failed", error);
+      } catch (err) {
+        console.error("ask usage update threw", err);
+      }
+    },
+  };
 }

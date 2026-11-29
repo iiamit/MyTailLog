@@ -161,13 +161,21 @@ final class BooksModel {
 
     func entries(on page: PageRow) -> [EntryRow] { MyTailLog.entries(on: page, entries) }
 
-    /// The page image (thumbnail or full scan), cached for the session.
+    /// The page image (thumbnail or full scan): in memory for the session, on disk for offline (05 §7.3). The disk copy
+    /// of the page's current version first; else fetched and kept; with no signal an older copy still shows.
     func image(_ pageId: String, thumb: Bool) async -> UIImage? {
         let key = "\(pageId)|\(thumb)" as NSString
         if let hit = images.object(forKey: key) { return hit }
-        guard let page = page(pageId), let t = try? await token(),
-              let data = try? await api.pageImage(token: t, pageId: pageId, thumb: thumb, version: page.updated_at),
-              let image = UIImage(data: data) else { return nil }
+        let version = page(pageId)?.updated_at
+        let disk = offline?.pageImages
+        var data = await disk?.current(pageId, thumb: thumb, version: version)
+        if data == nil, let version, let t = try? await token(),
+           let fetched = try? await api.pageImage(token: t, pageId: pageId, thumb: thumb, version: version) {
+            await disk?.store(pageId, thumb: thumb, version: version, data: fetched)
+            data = fetched
+        }
+        if data == nil { data = await disk?.any(pageId, thumb: thumb) }
+        guard let data, let image = UIImage(data: data) else { return nil }
         images.setObject(image, forKey: key)
         return image
     }

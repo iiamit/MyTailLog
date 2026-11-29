@@ -79,9 +79,11 @@ struct SettingsScreen: View {
                 GroupHeader(title: "On this phone")
                 if let storage { Lede("\(storageText(storage.total)) on this phone · \(storageText(storage.cached)) cached") }
                 Button("Clear cached pages") {
-                    let freed = offline.cache.clear()
-                    storage = offline.storage()
-                    storageNote = "Cleared \(storageText(freed)). Pages download again when you open them."
+                    Task {
+                        let freed = await offline.clearCachedPages()
+                        storage = offline.storage()
+                        storageNote = "Cleared \(storageText(freed)). Pages download again when you open them."
+                    }
                 }
                 .buttonStyle(.secondary)
                 if let storageNote { Note(storageNote) }

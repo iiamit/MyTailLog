@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
             KeyboardShortcutInfo(getString(R.string.shortcut_flight), KeyEvent.KEYCODE_F, ctrl or KeyEvent.META_SHIFT_ON),
             KeyboardShortcutInfo(getString(R.string.keys_sync), KeyEvent.KEYCODE_R, ctrl),
             KeyboardShortcutInfo(getString(R.string.settings_title), KeyEvent.KEYCODE_COMMA, ctrl),
+            KeyboardShortcutInfo(getString(R.string.keys_search), KeyEvent.KEYCODE_K, ctrl),
             KeyboardShortcutInfo(getString(R.string.keys_back), KeyEvent.KEYCODE_LEFT_BRACKET, ctrl),
             KeyboardShortcutInfo(getString(R.string.keys_back), KeyEvent.KEYCODE_ESCAPE, 0),
         )
@@ -168,12 +169,26 @@ private fun AppRoot(
                     { aircraftId -> lastKnown(java.io.File(store.dir, "cache/books/$aircraftId.json"),
                         { app.booksApi.load(aircraftId) },
                         ::encodeBooks,
-                        ::decodeBooks) }, app.syncApi::push, app.booksApi::evidence, app.booksApi::pageImage,
+                        ::decodeBooks) }, app.syncApi::push, app.booksApi::evidence,
+                    // Page images through the disk cache (05 §7.3): the copy on this phone first, so a page opens offline.
+                    { pageId, thumb ->
+                        val version = withContext(Dispatchers.IO) { (store.mirror.raw("page", pageId)?.get("updated_at") as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                        app.pageCache(store).image(pageId, thumb, version) { app.booksApi.pageImage(pageId, thumb) } ?: error("No copy of this page on the phone")
+                    },
                     queue = { queueBookWrites(store, it); capture.kick() },
                     unqueue = { ids -> ids.forEach(store::discard) },
                     rereadPage = app.booksApi::reread,
                 )
             }
+            // Search runs over this phone's mirror (offline OK); Ask goes to the server (06 M-ASK-01).
+            val searchAsk = viewModel(key = "ask-${user.id}") {
+                SearchAskViewModel(
+                    search = { id, text -> withContext(Dispatchers.IO) { store.mirror.search(id, text) } },
+                    ask = app.askApi::ask,
+                    allowance = app.askApi::allowance,
+                )
+            }
+            val online by app.online.collectAsStateWithLifecycle()
             // Logbooks follows the aircraft Status has open (one switcher, 06 §1.3).
             LaunchedEffect(ui.current) { books.show(ui.current) }
             // Pages scanned on this phone reach Logbooks once their sync lands, not only on pull to refresh.
@@ -230,8 +245,8 @@ private fun AppRoot(
             // M-HANGAR-01/02/03: the hangar while the account has no aircraft of its own, Add an aircraft, first setup.
             HangarGate(ui, app.hangarApi, sync.online, statusApi::status, model::select, model::refresh) { openHangar ->
                 Shell(email = user.email, status = StatusHost(ui, model::refresh, model::select, onPhoneTach, openHangar), books = books, capture = capture,
-                    records = app.recordsApi, notify = app.notifyApi, link = link, onLinkHandled = onLinkHandled, keys = keys, onSignOut = signOut,
-                    settings = settings)
+                    records = app.recordsApi, notify = app.notifyApi, link = link, onLinkHandled = onLinkHandled, keys = keys, searchAsk = searchAsk,
+                    online = online, onSignOut = signOut, settings = settings)
             }
         }
         else -> SignInScreen(account, authReturn, onReturnHandled)

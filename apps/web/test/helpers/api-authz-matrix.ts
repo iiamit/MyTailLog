@@ -143,6 +143,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "GET /api/document/[id]": { gate: "aircraft", min: "viewer", anon: 404, why: "no session reads no row through RLS, so 404, not 401" },
   "GET /api/page/[pageId]/image": { gate: "aircraft", min: "viewer", anon: 404, why: "no session reads no row through RLS, so 404, not 401" },
   "POST /api/signed-entries/[entryId]/print-link": { gate: "aircraft", min: "viewer", why: "anyone who can read the signed entry may print it" },
+  "GET /api/aircraft/[id]/ask": { gate: "aircraft", min: "viewer" },
   "POST /api/aircraft/[id]/ask": { gate: "aircraft", min: "viewer", body: () => json({ question: "When was the last annual?" }) },
 
   // ---------------------------------------------------------------- aircraft: edit

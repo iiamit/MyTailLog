@@ -117,6 +117,8 @@ sealed interface KeyCommand {
     data object LogFlight : KeyCommand
     data object Sync : KeyCommand
     data object Settings : KeyCommand
+    /** Ctrl+K: Search and Ask (06 M-ASK-01, M-SYS-08). */
+    data object Search : KeyCommand
     data object Back : KeyCommand
 }
 
@@ -127,6 +129,7 @@ fun keyCommand(keyCode: Int, ctrl: Boolean, shift: Boolean): KeyCommand? = when 
     keyCode == KeyEvent.KEYCODE_F && shift -> KeyCommand.LogFlight
     keyCode == KeyEvent.KEYCODE_R && !shift -> KeyCommand.Sync
     keyCode == KeyEvent.KEYCODE_COMMA && !shift -> KeyCommand.Settings
+    keyCode == KeyEvent.KEYCODE_K && !shift -> KeyCommand.Search
     keyCode == KeyEvent.KEYCODE_LEFT_BRACKET && !shift -> KeyCommand.Back
     else -> null
 }

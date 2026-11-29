@@ -19,8 +19,9 @@ enum class CacheCeiling(val bytes: Long?) {
 /**
  * This phone's Settings choices, kept in SharedPreferences (they are per device, never synced) and exposed as flows so
  * the theme and the offline store follow a change at once. They survive sign-out: they belong to the phone.
+ * [onCacheCeiling] passes a new page cache limit on to the page image cache (PrefsCacheSettings, 05 §7.3).
  */
-class AppSettings(private val prefs: SharedPreferences) {
+class AppSettings(private val prefs: SharedPreferences, private val onCacheCeiling: ((Long?) -> Unit)? = null) {
     constructor(context: Context) : this(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
 
     private val _appearance = MutableStateFlow(read(APPEARANCE, Appearance.System))
@@ -37,6 +38,7 @@ class AppSettings(private val prefs: SharedPreferences) {
     fun setCacheCeiling(value: CacheCeiling) {
         prefs.edit().putString(CACHE_CEILING, value.name).apply()
         _cacheCeiling.value = value
+        onCacheCeiling?.invoke(value.bytes)
     }
 
     private inline fun <reified E : Enum<E>> read(key: String, default: E): E =

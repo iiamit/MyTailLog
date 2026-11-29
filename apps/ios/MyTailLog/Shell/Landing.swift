@@ -49,7 +49,8 @@ func landing(_ link: AppLink, tablet: Bool) -> Landing {
     }
 }
 
-/// Hardware keyboard commands at the shell (06 M-SYS-08): ⌘1…⌘6 sections, ⇧⌘F log a flight, ⌘R sync, ⌘, Settings.
+/// Hardware keyboard commands at the shell (06 M-SYS-08): ⌘1…⌘6 sections, ⇧⌘F log a flight, ⌘R sync, ⌘, Settings,
+/// ⌘K search and ask.
 /// ⌘N (Add) lives on the AddButton and the rail. The system lists them all when ⌘ is held.
 struct KeyCommands: View {
     let tablet: Bool
@@ -66,6 +67,7 @@ struct KeyCommands: View {
                 .keyboardShortcut("f", modifiers: [.command, .shift])
             Button("Sync now") { Task { await offline?.sync() } }.keyboardShortcut("r", modifiers: .command)
             Button("Settings") { tabs.sheet = .settings }.keyboardShortcut(",", modifiers: .command)
+            Button("Search or ask") { if tabs.canSearch { tabs.searchOpen = true } }.keyboardShortcut("k", modifiers: .command)
         }
         .opacity(0)
         .frame(width: 0, height: 0)

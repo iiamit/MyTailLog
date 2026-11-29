@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { createServiceClient } from "@/lib/supabase/service";
 import { dailyCallCap, callsInLastDay } from "@/lib/extraction/aiContext";
+import { ASK_PENDING_MODEL } from "@/lib/extraction/askAllowance";
 import { BACKUP_PROVIDERS, getProvider } from "@/lib/backup/providers";
 import { formatBytes } from "@/lib/backup/schedule";
 
@@ -50,13 +51,15 @@ export async function loadSettings(supabase: SupabaseClient<Database>, userId: s
   // BYOK: whether the user has their own key, and their usage/cost
   // ledger. Rows are summed here (a personal account's volume is small); move
   // to a SUM RPC only if the ledger ever grows large.
-  const [{ data: key, error: keyError }, { data: usage }] = await Promise.all([
+  const [{ data: key, error: keyError }, { data: usageRows }] = await Promise.all([
     // key_last4 only — the ciphertext lives in a private schema (0039).
     supabase.rpc("my_ai_key_metadata"),
-    supabase.from("ai_usage").select("input_tokens, output_tokens, cost_usd, used_own_key, created_at"),
+    supabase.from("ai_usage").select("model, input_tokens, output_tokens, cost_usd, used_own_key, created_at"),
   ]);
   const legacyLast4 = keyError?.code === "PGRST202" ? (await supabase.rpc("my_ai_key_last4")).data : null;
-  const own = (usage ?? []).filter((r) => r.used_own_key);
+  // An Ask question's claim row (model __ask_pending__) is not a model call yet.
+  const calls = (usageRows ?? []).filter((r) => r.model !== ASK_PENDING_MODEL);
+  const own = calls.filter((r) => r.used_own_key);
   const sum = (rows: typeof own, k: "input_tokens" | "output_tokens" | "cost_usd") =>
     rows.reduce((t, r) => t + (Number(r[k]) || 0), 0);
   const ai = {
@@ -66,12 +69,12 @@ export async function loadSettings(supabase: SupabaseClient<Database>, userId: s
     inputTokens: sum(own, "input_tokens"),
     outputTokens: sum(own, "output_tokens"),
     costUsd: sum(own, "cost_usd"),
-    totalCalls: (usage ?? []).length,
+    totalCalls: calls.length,
     // Everyone has a daily ceiling, but only own-key users could see any usage
     // at all — so people on the shared key hit "Daily AI limit reached" with no
     // warning and no idea what the number counts. Same rolling 24-hour window
     // the cap itself uses (aiContext.ts / reserve_ai_call_v2).
-    callsToday: callsInLastDay(usage ?? []),
+    callsToday: callsInLastDay(calls),
     dailyCap: dailyCallCap(Boolean(key?.last4 ?? legacyLast4)),
   };
 

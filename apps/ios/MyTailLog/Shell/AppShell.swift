@@ -37,6 +37,9 @@ struct RootView: View {
         signedIn && updateRequired != nil && !keptOffline
     }
 
+    /// Search and Ask (06 M-ASK-01): one per signed-in user, kept for the session, cleared when the aircraft changes.
+    @State private var searchAsk: SearchAskModel?
+
     var body: some View {
         GeometryReader { window in
             let layout = ShellLayout.forWindow(width: window.size.width, height: window.size.height, sizeClass: sizeClass)
@@ -69,6 +72,13 @@ struct RootView: View {
         // Settings (06 M-SYS-02), Notifications and Reminders (M-SYS-05) over either shell.
         .sheet(item: Bindable(tabs).sheet) { s in
             AccountSheetView(sheet: s, api: notifyAPI, tails: tails, settings: settingsLinks) { LinkInbox.shared.pending = $0 }
+        }
+        // Search and Ask: the search square on every top-level header, and ⌘K (06 M-ASK-01, M-SYS-08).
+        .fullScreenCover(isPresented: Bindable(tabs).searchOpen) {
+            if let searchAsk {
+                SearchAskView(model: searchAsk, tail: status?.current?.tailNumber, online: !(offline?.isOffline ?? false),
+                              onOpen: { tabs.go($0) }, tablet: windowLayout == .binder || windowLayout == .duo)
+            }
         }
         // Log a flight and Report a squawk asked for by a link, an intent or ⇧⌘F.
         .fullScreenCover(item: Bindable(tabs).addRequest) { a in
@@ -118,6 +128,7 @@ struct RootView: View {
                 if let previous = offline, previous.userId != userId {
                     previous.close()
                     status = nil; books = nil; recs = nil
+                    searchAsk = nil; tabs.searchOpen = false
                     SharedSnapshots.clear()
                     WidgetCenter.shared.reloadAllTimelines()
                     ReadingLive.shared.endAll()
@@ -144,6 +155,7 @@ struct RootView: View {
                 offline?.wipe()
                 offline = nil
                 status = nil
+                searchAsk = nil; tabs.searchOpen = false
                 // The widgets, Spotlight and the Live Activity forget this user too.
                 SharedSnapshots.clear()
                 WidgetCenter.shared.reloadAllTimelines()
@@ -151,8 +163,11 @@ struct RootView: View {
                 await Spotlight.clear()
             }
         }
-        .task(id: status?.current?.id) {
+        .task(id: "\(status?.current?.id ?? "")|\(offline?.userId ?? "")") {
             books = status?.current.map(makeBooks)
+            tabs.canSearch = status?.current != nil && offline != nil
+            if let offline { searchAsk = SearchAskModel.forUser(offline.userId, existing: searchAsk) { makeSearchAsk(offline) } }
+            searchAsk?.show(status?.current?.id)
         }
         .task(id: "\(status?.current?.id ?? "")|\(status?.current?.role == .viewer)|\(offline?.userId ?? "")") {
             recs = status?.current.flatMap { a in offline.map { makeRecs(a, $0) } }
@@ -224,6 +239,12 @@ struct RootView: View {
             l.conflicts = offline.conflicts.count
         }
         return l
+    }
+
+    private func makeSearchAsk(_ offline: OfflineStore) -> SearchAskModel {
+        let store = store
+        let client = AskClient(apiURL: statusAPI.apiURL, token: { try await store.currentSession().accessToken })
+        return SearchAskModel.live(offline, client: client)
     }
 
     private func makeRecs(_ aircraft: AircraftAccess, _ offline: OfflineStore) -> Recs {

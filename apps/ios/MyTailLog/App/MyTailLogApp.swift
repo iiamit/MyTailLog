@@ -35,6 +35,8 @@ struct MyTailLogApp: App {
                     HangarUITestScreen(online: mode != "offline")
                 } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_SEED"] {
                     SeedUITestScreen(viewer: mode == "viewer")
+                } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_SEARCH"] {
+                    SearchUITestScreen(online: mode == "online")
                 } else {
                     RootView(statusAPI: statusAPI)
                 }
