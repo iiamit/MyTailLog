@@ -190,6 +190,34 @@ final class OfflineStore {
         schedule(after: 1.5)
     }
 
+    /// Mark done (NAT-03, 06 M-STATUS-06/07): the core checks and builds the `mx.complete` change from `request` (a
+    /// MarkDoneRequest as JSON) and it is queued under `id` against the item's mirrored row. Returns the reason it can't
+    /// be saved, or nil once it is in the outbox.
+    func markDone(id: String, aircraftId: String, itemId: String, request: String, today: String) -> String? {
+        let failed = "Not saved: that didn't save on this phone. Try again."
+        guard !closed else { return failed }
+        let built = core.markDoneJson(mutationId: id, requestJson: request, today: today)
+        guard let out = (try? JSONSerialization.jsonObject(with: Data(built.utf8))) as? [String: Any] else { return failed }
+        if let problem = out["problem"] as? String { return problem }
+        guard let payload = out["payload"] as? [String: Any], let label = out["label"] as? String else { return failed }
+        let base = rawRow("maintenance_item", id: itemId)?["updated_at"]?.text ?? notOnServer
+        do {
+            try enqueue(id: id, type: "mx.complete", aircraftId: aircraftId, payload: payload, label: label,
+                        target: ("maintenance_item", itemId), base: base, baseRow: raw("maintenance_item", id: itemId))
+            return nil
+        } catch {
+            return failed
+        }
+    }
+
+    /// The item as Status will show it once that change syncs, worked out by the core from this phone's mirror; nil when
+    /// the aircraft or the item isn't on this phone yet.
+    func markDonePreview(aircraftId: String, id: String, request: String, today: String) -> DueItem? {
+        guard !closed else { return nil }
+        let json = core.markDonePreviewJson(aircraftId: aircraftId, mutationId: id, requestJson: request, today: today)
+        return json.isEmpty ? nil : decode(json)
+    }
+
     /// Discard a waiting or refused change (M-SYS-01). A page's registration takes its held files with it.
     func discard(_ id: String) {
         guard !closed else { return }

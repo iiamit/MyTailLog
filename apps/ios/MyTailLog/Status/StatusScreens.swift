@@ -372,14 +372,18 @@ struct FlowLayout: Layout {
     }
 }
 
-/// M-STATUS-05 item detail: the rule, its limits (both, the first named), the last completion and the page that says so.
-/// shortcut: no SourceMat crop, history line or Mark done here; the snapshot carries no page id or box. Add them with
-/// the tappable PageCite, once the snapshot sends the page.
+/// M-STATUS-05 item detail: the rule, its limits (both, the first named), the last completion and the page that says so
+/// (its crop on the SourceMat, and the PageCite opening the page in the ScanViewer, NAT-16), and Mark done (NAT-03).
+/// shortcut: no history line yet.
 struct ItemDetail: View {
     let item: DueItem
     let snapshot: StatusSnapshot
     /// The phone's pushed screen already names the item in its header; the tablet's right leaf does not.
     var titled = true
+    @Environment(Recs.self) private var recs: Recs?
+    @Environment(BooksModel.self) private var books: BooksModel?
+    @State private var marking = false
+    @State private var viewing: SourcePage?
 
     var body: some View {
         let both = item.calendar != nil && item.hours != nil
@@ -399,14 +403,29 @@ struct ItemDetail: View {
             if let about = item.projection(rate: snapshot.rate, today: snapshot.today) { KeyValue(key: "About", value: about) }
             if let done = item.lastDoneText { KeyValue(key: "Last done", value: done) }
             if let signer = item.lastDone?.signer { KeyValue(key: "Usually", value: signer) }
+            if let recs, canMarkDone(recs) {
+                Button("Mark done") { marking = true }
+                    .buttonStyle(.primary)
+                    .padding(.top, Tokens.Space.s4)
+            }
             Text("The page that says so").dFont(.bodyStrong).foregroundStyle(Tokens.Colors.ink)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, Tokens.Space.s5)
             if let done = item.lastDone {
                 let level = trustLevel(done.trust, signer: done.signer)
+                let source = sourcePage(done)
+                if let source, let books {
+                    Button { viewing = source } label: {
+                        PageCrop(model: books, pageId: source.pageId, box: source.box)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(source.box == nil ? "Top of the scanned page" : "The entry on the scanned page")
+                    .accessibilityHint("Opens the page")
+                    .padding(.vertical, Tokens.Space.s2)
+                }
                 FlowLayout(spacing: Tokens.Space.s3) {
                     TrustMark(level: level, label: trustWords(level, signer: done.signer))
-                    PageCite(label: done.pageLabel)
+                    PageCite(label: done.pageLabel, open: source.map { s -> () -> Void in { viewing = s } })
                 }
             } else {
                 Text("No page shows this being done yet.").dFont(.body).foregroundStyle(Tokens.Colors.ink2)
@@ -417,7 +436,37 @@ struct ItemDetail: View {
             }
         }
         .environment(\.section, .status)
+        .sheet(isPresented: $marking) {
+            if let recs { MarkDoneSheet(recs: recs, item: item, logbooks: logbookChoices(recs)) }
+        }
+        .fullScreenCover(item: $viewing) { s in
+            if let books { ScanViewerScreen(model: books, pageIds: [s.pageId], current: s.pageId, highlight: s.box.map { [s.pageId: $0] } ?? [:]) }
+        }
     }
+
+    /// Owners and editors mark a tracked maintenance item done; ADs and documents have their own forms in Maint.
+    private func canMarkDone(_ recs: Recs) -> Bool {
+        recs.canEdit && item.source == "maintenance" && item.key.hasPrefix("mx:") && recs.id == snapshot.aircraftId
+    }
+
+    /// The logbooks on this phone: the mirror's, else the ones Logbooks loaded.
+    private func logbookChoices(_ recs: Recs) -> [LogbookChoice] {
+        let mirrored = recs.records("logbook").map { LogbookChoice(id: $0.id, name: $0.s("title") ?? bookName($0.s("type")) ?? "Logbook", type: $0.s("type")) }
+        return mirrored.isEmpty ? (books?.logbooks ?? []).map { LogbookChoice(id: $0.id, name: $0.name, type: $0.type) } : mirrored
+    }
+
+    /// The page behind the last done, when this phone's Logbooks hold it, with the entry's box for the crop.
+    private func sourcePage(_ done: DueItem.LastDone) -> SourcePage? {
+        guard let books, let pageId = done.pageId, books.page(pageId) != nil else { return nil }
+        return SourcePage(pageId: pageId, box: done.entryId.flatMap { books.entry($0) }?.entryBox)
+    }
+}
+
+/// The page a PageCite opens (NAT-16), with the entry's box highlighted.
+struct SourcePage: Identifiable, Equatable {
+    let pageId: String
+    let box: FieldBox?
+    var id: String { pageId }
 }
 
 /// KeyValueList row (02 §5): key ink-3 at a fixed width, the value in ink; stacked at accessibility sizes.
