@@ -22,7 +22,8 @@ const WHAT: Record<keyof BackupData, string> = {
   logbooks:
     "One row per physical logbook volume (airframe, engine, prop, avionics, other).",
   pages: "One row per scanned logbook page, incl. its file name under scans/.",
-  log_entries: "Every maintenance entry transcribed from those pages.",
+  log_entries:
+    "Every maintenance entry transcribed from those pages. `trust` is ai_read (read by AI, not yet confirmed: it moves no due date), confirmed or signed.",
   components:
     "Installed and removed equipment (avionics, engines, props) with part/serial numbers.",
   ad_compliance:

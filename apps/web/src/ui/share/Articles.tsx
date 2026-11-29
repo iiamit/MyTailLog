@@ -1,4 +1,4 @@
-import type { DossierModel, SummaryModel } from "@/lib/share/model";
+import { PAGE_KEY, type DossierModel, type SummaryModel } from "@/lib/share/model";
 import { buttonClass } from "@/ui/Button";
 import { StatusMark } from "@/ui/Marks";
 import { StaticMap } from "@/ui/map/StaticMap";
@@ -69,7 +69,7 @@ export function SummaryArticle({ m, pdf }: { m: SummaryModel; pdf?: string }) {
           </p>
         </>
       )}
-      <p className="mt-6 text-small text-ink-3">Page column: AF Airframe, EN Engine, PR Propeller, AV Avionics logbook page; Docs a document.</p>
+      <p className="mt-6 text-small text-ink-3">{PAGE_KEY}</p>
       <p className="mt-1 text-small text-ink-3">{m.footer}</p>
     </article>
   );

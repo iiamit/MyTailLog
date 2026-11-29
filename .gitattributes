@@ -45,6 +45,7 @@ gradlew text eol=lf
 *.woff2 binary
 *.jar binary
 *.zip binary
+*.gz binary
 *.keystore binary
 *.jks binary
 *.mp4 binary

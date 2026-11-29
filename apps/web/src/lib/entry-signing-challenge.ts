@@ -13,6 +13,9 @@ const SIGN_KEYS = [
   "p_credential_id", "p_performed_by", "p_supersedes_entry_id", "p_attested",
 ] as const;
 
+/** The refusal for a caller who cannot edit the aircraft; the HTTP route answers it with 403. */
+export const NO_SIGNING_ACCESS = "No edit access to this aircraft.";
+
 export function validateSignRequest(value: unknown): value is SignRequest {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
@@ -34,7 +37,7 @@ export async function issueSigningChallenge(
   if (!validateSignRequest(request)) return { error: "Complete the entry before requesting a signing code." };
   if (!user.email) return { error: "An email address is required to sign an entry." };
   const { data: allowed } = await db.rpc("can_edit_aircraft", { target_aircraft: request.p_aircraft_id });
-  if (!allowed) return { error: "No edit access to this aircraft." };
+  if (!allowed) return { error: NO_SIGNING_ACCESS };
   const [{ data: book }, { data: credential }, { data: profile }] = await Promise.all([
     db.from("logbook").select("id").eq("id", request.p_logbook_id).eq("aircraft_id", request.p_aircraft_id).maybeSingle(),
     db.from("signing_credential").select("id, kind, certificate_number, rating").eq("id", request.p_credential_id).eq("user_id", user.id).maybeSingle(),

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
 
 test("owner inbox preserves originals and atomically approves one private invoice on retries", async ({
   page,
@@ -59,9 +60,7 @@ test("owner inbox preserves originals and atomically approves one private invoic
   expect(
     rows.filter((e: { inbox_id: string }) => e.inbox_id === initial.id),
   ).toHaveLength(1);
-  await page.goto(
-    `/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/inbox`)}`,
-  );
+  await chooseDesign(page, "v2", `${scratch.path}/inbox`);
   await expect(
     page.getByRole("heading", { name: "Document inbox", exact: true }),
   ).toBeVisible();
@@ -117,9 +116,7 @@ test("ownership ledger validates money, keeps draft on errors and detects concur
   expect(invalid.status()).toBe(400);
   const listed = await page.request.get(endpoint);
   expect((await listed.json()).expenses).toHaveLength(1);
-  await page.goto(
-    `/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/costs`)}`,
-  );
+  await chooseDesign(page, "v2", `${scratch.path}/costs`);
   await expect(
     page.getByRole("heading", { name: "Ownership costs", exact: true }),
   ).toBeVisible();
@@ -272,7 +269,7 @@ test("cost estimate matches expenses to actual confirmed reading dates inside th
   expect(result.totals[0]).toMatchObject({ actual_minor: 60000, reserve_minor: 7500, rate_actual_minor: 20000, actual_per_hour_minor: 200 });
   const csv = await page.request.get(`${endpoint}?from=2026-01-01&to=2026-12-31&format=csv`);
   expect(await csv.text()).toContain("2026-01-05");
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(scratch.path + "/costs")}`);
+  await chooseDesign(page, "v2", scratch.path + "/costs");
   await expect(page.getByText("Recorded spending: $600.00", { exact: true })).toBeVisible();
   await page.getByLabel("From", { exact: true }).fill("2026-01-01");
   await page.getByLabel("Through", { exact: true }).fill("2026-12-31");

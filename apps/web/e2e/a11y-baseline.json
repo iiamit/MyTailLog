@@ -1,0 +1,47 @@
+{
+  "$comment": "Serious and critical axe violations that predate the gate (TST-05). Each entry: route (as in v2-route-list.ts), scheme (light, dark, forced or *), axe rule id, optional within (a CSS selector for the region the failing elements sit in; only elements inside it are covered) and a reason naming the backlog item that fixes it. Route * is allowed only with within, for a region of the shared shell. The list only shrinks: v2-a11y.spec.ts fails on anything new, and e2e.yml's job summary lists entries that no longer match. Recorded from the first CI run of the gate (run 46214803759).",
+  "entries": [
+    {
+      "route": "*",
+      "scheme": "*",
+      "rule": "label-content-name-mismatch",
+      "within": "aside.rail",
+      "reason": "The rail's section tabs and the aircraft switcher have an aria-label that does not contain their visible text (WCAG 2.5.3). Shared shell on every aircraft screen; fix with the v2 shell work (WEB-01, WEB-02)."
+    },
+    {
+      "route": "*",
+      "scheme": "forced",
+      "rule": "color-contrast",
+      "within": "aside.rail",
+      "reason": "Under forced colours, the rail's cover text (tail, plate line, switcher, Add button, hangar captions) keeps its own colours against the system background. WEB-17 moves the cover to system colours; its acceptance (axe forced-colours run passes) means removing this entry."
+    },
+    {
+      "route": "*",
+      "scheme": "forced",
+      "rule": "color-contrast",
+      "within": ".bg-mat",
+      "reason": "Under forced colours, the source mat's caption keeps its own colour against the system background. WEB-17 moves the mat to system colours; its acceptance means removing this entry."
+    },
+    {
+      "route": "logbooks/entries/new",
+      "scheme": "*",
+      "rule": "scrollable-region-focusable",
+      "within": "section[aria-label=\"Sticker preview\"]",
+      "reason": "The sticker preview section scrolls but cannot take keyboard focus; needs tabindex and a label (WEB-24 polish)."
+    },
+    {
+      "route": "maintenance/annual",
+      "scheme": "*",
+      "rule": "scrollable-region-focusable",
+      "within": ".bg-mat",
+      "reason": "The source mat scrolls but cannot take keyboard focus; the SourceMat drawer work (WEB-03) makes it focusable."
+    },
+    {
+      "route": "aircraft/new",
+      "scheme": "*",
+      "rule": "scrollable-region-focusable",
+      "within": "section[aria-label=\"What it starts with\"]",
+      "reason": "The 'What it starts with' preview scrolls but cannot take keyboard focus; status-first setup (WEB-05) replaces this screen."
+    }
+  ]
+}

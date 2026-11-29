@@ -24,8 +24,8 @@ export type { Db, WriteCtx, WriteResult, WriteFn } from "./_stubs";
 
 /**
  * Phase 4 push types (09 §5.3) with their base rule, written here because lib/sync/mutations.ts
- * belongs to the sync stream. To switch them on, copy each row into MUTATIONS there (and the
- * Kotlin mirror in apps/core/domain Mutations.kt already lists them). Until then the push route
+ * belongs to the sync stream. To switch them on, copy each row into MUTATIONS there (the Kotlin
+ * catalogue is generated from packages/shared/fixtures/mutations.json, written from MUTATIONS). Until then the push route
  * answers "Unknown change type" for them, while the write functions below are live for the web.
  */
 export const PHASE4_MUTATIONS = {

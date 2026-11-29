@@ -44,8 +44,8 @@ export function HangarShell({
   return (
     <div className="flex h-dvh max-md:flex-col">
       <HangarRail userName={shortName(profile?.full_name, user.email)} aircraft={aircraft} isAdmin={Boolean(profile?.is_admin)} hangarOpen={hangarOpen} />
-      <HangarPhoneBar />
-      <div className="min-h-0 min-w-0 flex-1">{children}</div>
+      <HangarPhoneBar userName={shortName(profile?.full_name, user.email)} isAdmin={Boolean(profile?.is_admin)} />
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
     </div>
   );
 }

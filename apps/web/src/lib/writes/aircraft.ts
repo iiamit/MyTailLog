@@ -169,5 +169,32 @@ export async function enroll(supabase: Db, ctx: WriteCtx, input: unknown): Promi
   // Not fatal: the Maintenance page can still seed them by hand.
   const seeded = await seedStandard(supabase, ctx);
   if (seeded.status !== "ok") console.error("enroll: Part 91 seed failed", seeded);
+  // Not fatal either: setup shows the reminders switch, and Settings can turn it on.
+  await remindersOnAtFirstEnrollment(supabase, ctx.userId, ctx.aircraftId).catch((e) => console.error("enroll: reminders default failed", e));
   return { status: "ok", row };
+}
+
+/**
+ * Reminders on by default (07-flows F01 step 8). profile.preferences starts as `{}` and the reminder cron
+ * sends nothing unless `notify_due === true`, so a new owner would never hear about a due date. The first aircraft
+ * an owner enrolls switches reminders on, unless they already chose either way. Later enrollments, and owners who
+ * already have aircraft, are left as they are. Resolves true when it switched them on.
+ */
+export async function remindersOnAtFirstEnrollment(supabase: Db, userId: string, aircraftId: string): Promise<boolean> {
+  const { count, error } = await supabase
+    .from("aircraft")
+    .select("id", { count: "exact", head: true })
+    .eq("owner_id", userId)
+    .neq("id", aircraftId);
+  if (error || count !== 0) return false;
+  const { data } = await supabase.from("profile").select("preferences").eq("id", userId).maybeSingle();
+  if (!data) return false;
+  const prefs = (data.preferences ?? {}) as Record<string, unknown>;
+  if (typeof prefs.notify_due === "boolean") return false;
+  // Column grant 0028 lets the owner update `preferences`; RLS limits it to their row. Merges what is stored.
+  const { error: upError } = await supabase
+    .from("profile")
+    .update({ preferences: { ...prefs, notify_due: true } as never })
+    .eq("id", userId);
+  return !upError;
 }

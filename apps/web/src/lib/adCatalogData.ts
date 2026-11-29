@@ -2,7 +2,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import type { AdCatalog, AdCatalogModel } from "@/lib/database.types";
 import { createPublicClient } from "@/lib/supabase/public";
-import { makeBySlug, normalizeModel, seriesKeys } from "@/lib/faa/adCatalog";
+import { displayModel, makeBySlug, normalizeModel, seriesKeys } from "@/lib/faa/adCatalog";
 
 // The root layout reads the auth cookie, so every page renders dynamically and a
 // route-level `revalidate` alone wouldn't cache anything. Cache the catalog reads
@@ -62,3 +62,17 @@ export const listCatalogModels = unstable_cache(fetchCatalogModels, ["ad-catalog
 export const getModelAds = unstable_cache(fetchModelAds, ["ad-catalog-model-ads"], {
   revalidate: DAY,
 });
+
+/**
+ * An /ads/{make}/{model} route resolved to its make, model key, display name and ADs, or null when the slugs are
+ * not canonical or no AD names the model. Shared by the page and its preview card (GRO-03).
+ */
+export async function loadModelPage(makeSlug: string, modelSlugParam: string) {
+  const make = makeBySlug(makeSlug);
+  const key = normalizeModel(modelSlugParam);
+  if (!make || !key || modelSlugParam !== key.toLowerCase()) return null;
+  const ads = await getModelAds(make.slug, key);
+  if (ads.exact.length === 0) return null;
+  const first = ads.exact[0];
+  return { make, key, model: displayModel(key, first.title, first.abstract), ads };
+}

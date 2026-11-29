@@ -71,6 +71,45 @@ Email sign-in links on the phones depend on both. Android checks at install time
 
 Apply each new file in `supabase/migrations/` on its own, in order, to test first and then production, and check the result before the next one. Never paste several files into one run: a failure part-way leaves the schema between two files with no record of which ran. Apply a migration before deploying code that uses it; enum-adding migrations in particular must land first. Two current cases: `0126_logbook_gap_unique.sql` must be applied before the web build that upserts gaps on its unique key, or every gap insert fails (logged as `[gaps] refresh insert failed`) until it lands; `0123` (the `hours_reading.oauth_client_id` column) must land before the build whose hours:write API writes it, and `0127` validates 0123's check in its own transaction. Details in [`supabase/README.md`](../supabase/README.md).
 
+Before and after each release's migrations, run the drift check against that project (`python scripts/migration-drift.py --project-ref <ref> --through <last file>`, with a personal access token in `SUPABASE_ACCESS_TOKEN`): it fails when a repository file is missing from the project's migration history or the project records a file the repository doesn't have. After 0131 the change-log prune and receipt expiry stay off until you set their `sync_retention` flags ([`supabase/README.md`](../supabase/README.md#notes-for-01280134)).
+
+### Migrations 0130 and 0131: pre-build the big indexes
+
+Required on any project with real data (test and production). Inside a migration, a plain `CREATE INDEX` holds a SHARE lock on its table until the file commits. Every synced write inserts into `change_log`, so building its indexes inside 0130 or 0131 would stall every synced write for the length of the builds. Build these five first, one statement at a time, **outside a transaction** (psql in its default autocommit mode, or the SQL editor with one statement per run; several statements sent together run as one transaction and `CONCURRENTLY` refuses):
+
+```sql
+create index concurrently if not exists change_log_owner_seq_idx on public.change_log (owner_id, seq) where owner_id is not null;
+create index concurrently if not exists change_log_row_seq_idx on public.change_log (row_id, seq);
+create index concurrently if not exists page_duplicate_of_idx on public.page (duplicate_of_page_id) where duplicate_of_page_id is not null;
+create index concurrently if not exists log_entry_supersedes_idx on public.log_entry (supersedes_entry_id) where supersedes_entry_id is not null;
+create index concurrently if not exists log_entry_authored_superseded_by_idx on public.log_entry (authored_superseded_by) where authored_superseded_by is not null;
+```
+
+A `CONCURRENTLY` build that fails or is cancelled leaves an **invalid** index under the same name, and `if not exists` would then skip it, while 0130 still drops the old `change_log_owner_idx`. So before applying 0130 and 0131, check that all five exist and are valid:
+
+```sql
+select c.relname, i.indisvalid
+  from pg_index i join pg_class c on c.oid = i.indexrelid
+ where c.relname in ('change_log_owner_seq_idx', 'change_log_row_seq_idx', 'page_duplicate_of_idx',
+                     'log_entry_supersedes_idx', 'log_entry_authored_superseded_by_idx');
+```
+
+Expect five rows, all `true`. For any row that says `false`, run `drop index concurrently public.<name>;` and its `create index concurrently` statement again, then re-check. Only then apply 0130 and 0131; they find the indexes and build only the small tables' ones.
+
+Migrations 0128 to 0134 set `lock_timeout` to 5 seconds. If one fails with `canceling statement due to lock timeout`, a long transaction held the table; nothing was applied, so wait for it to finish and run the same file again.
+
+Apply 0131 before the web build whose daily job calls `prune_retention()`. If the build ships first, the job logs that the function is missing and falls back to the old two-year view-log trim until 0131 lands.
+
+### Migrations 0133 and 0134: deploy the RPC callers before closing direct writes
+
+On an existing deployment, use an expand-and-contract rollout:
+
+1. Apply through 0132 and `0132a_prepare_link_and_sync_rpcs.sql`, plus the additive 0150–0152 migrations. Leave **0133 and 0134 pending**. The preparation file adds the replacement functions without changing table grants or policies, so the old web revision can still revoke mechanic links and resolve sync conflicts.
+2. Deploy the web build that calls `revoke_mechanic_link()` and `resolve_sync_conflict()`. Verify that the new revision serves all traffic and the old requests have drained.
+3. Apply 0133 and then 0134, one file at a time. They close direct writes while the deployed API uses the prepared functions. Check the migration history again; both must be recorded before calling the release complete.
+
+A fresh database can apply all files in filename order. On a live database, do not apply the lockdown before its callers deploy, and do not roll back to a web build that uses direct writes after the lockdown.
+
 ## The new design: `UI_V2_DEFAULT`
 
 `UI_V2_DEFAULT` in `apps/web/apphosting.yaml` is the cut-over switch for the new web design (direction D, `apps/web/src/app/v2`).

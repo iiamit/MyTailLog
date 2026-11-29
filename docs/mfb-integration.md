@@ -89,8 +89,11 @@ GET /api/v1/aircraft/{id}/hours  →  {
 }
 ```
 
-`/airworthiness` carries the same `current_tach` / `current_hobbs`; its inspection/
-AD urgency is judged on the (possibly estimated) tach.
+`/airworthiness` carries the same `current_tach` / `current_hobbs`. Its due dates,
+hours limits, urgency and summary come from the due engine (`lib/due/engine.ts`
+`computeStatus`, the rules of the Status screen and the reminders): urgency is
+judged on recorded meter readings, so a tach projected from hobbs is shown but does
+not move urgency, and entries read by AI count only once the owner confirms them.
 
 **Optional legacy path: MTL pulls.** Each MTL user registers their **own** MFB OAuth app under
 Profile → MyFlightBook and MTL pulls recent flights (`src/lib/myflightbook.ts` +
@@ -223,7 +226,7 @@ long-lived, unattended pulls. Access tokens are ~1h; rotate via the refresh toke
 Authorization: Bearer ACCESS_TOKEN
 
 GET /api/v1/aircraft                              # the aircraft this token may see
-GET /api/v1/aircraft/{id}/airworthiness           # AD + inspection status, due, urgency, current hours, summary
+GET /api/v1/aircraft/{id}/airworthiness           # AD + inspection status, due, urgency, current hours, summary, as_of
 GET /api/v1/aircraft/{id}/equipment               # installed components
 GET /api/v1/aircraft/{id}/hours                   # current hours + recent readings
 GET /api/v1/aircraft/{id}/oil                     # oil-analysis samples (trending)
@@ -238,7 +241,7 @@ Full developer guide: `https://mytaillog.com/developers/docs`.
 ### Scopes (per aircraft or account-wide consent)
 | Scope | Data |
 |---|---|
-| `airworthiness:read` ⭐ | AD/SB compliance, inspection forecast, next-due, current hours, airworthy summary |
+| `airworthiness:read` ⭐ | AD/SB compliance, inspection forecast, next-due, current hours, maintenance summary (`nothing_overdue`) |
 | `aircraft:read` | Tail, make/model, serials, home base |
 | `equipment:read` | Installed components (PN/SN, install/removal, life limits) |
 | `hours:read` | Current hobbs/tach + recent readings |
@@ -274,6 +277,16 @@ optional MTL-side pull uses a separate MFB OAuth grant.
 - Refresh `airworthiness` on a cadence (e.g., daily, or on the aircraft's MFB
   page view) — the `summary.overdue` / `summary.due_soon` counts and per-item
   `urgency` (`overdue` | `due_soon` | `upcoming` | `none`) are ready to surface.
+- Read `summary.nothing_overdue`. `summary.airworthy` is **deprecated**: it has the
+  same value and is still returned, with a `Deprecation` response header and a
+  `Link` (`rel="deprecation"`) to the developer docs. A `Sunset` date will be set
+  only after integrators confirm they have moved. The header covers that one field
+  only; the endpoint and every other field stay. `as_of` is the date (owner's time
+  zone) the status was worked out for.
+- `next_due_hours` is on the meter's current face, the same scale as
+  `current_hours`, so `next_due_hours - current_hours` is the hours left. A
+  directive marked `not_applicable` or `superseded` reads `urgency: none` and is
+  not counted in the summary.
 - Treat responses as a snapshot; MTL is the source of truth for airworthiness.
 
 ---
