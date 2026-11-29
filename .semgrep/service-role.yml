@@ -75,3 +75,5 @@ rules:
     pattern-either:
       - pattern-regex: (?m)^\s*import\s+(?!type\s)[^;]*?from\s+["'][^"']*supabase/service["']
       - pattern-regex: (?:require|import)\(\s*["'][^"']*supabase/service["']\s*\)
+      # A re-export hands the client to every importer of this module, which would get around the list.
+      - pattern-regex: (?m)^\s*export\s+(?!type\s)[^;]*?from\s+["'][^"']*supabase/service["']

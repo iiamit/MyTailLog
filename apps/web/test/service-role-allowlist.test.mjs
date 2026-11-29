@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const read = (p) => readFileSync(join(repo, p), "utf8");
-const IMPORT_RE = /(^\s*import\s+(?!type\s)[^;]*?from\s+["'][^"']*supabase\/service["'])|((?:require|import)\(\s*["'][^"']*supabase\/service["']\s*\))/m;
+// An import, a dynamic import or require, or a re-export (which would hand the client on to unlisted importers).
+const IMPORT_RE = /(^\s*(?:import|export)\s+(?!type\s)[^;]*?from\s+["'][^"']*supabase\/service["'])|((?:require|import)\(\s*["'][^"']*supabase\/service["']\s*\))/m;
 
 function walk(dir) {
   const out = [];
@@ -58,6 +59,9 @@ test("the rule scans the app and its seeded fixture, and CI runs the fixture tes
   assert.match(rule, /- "\/\.semgrep\/"/);
   const fixture = read(".semgrep/service-role.ts");
   assert.ok((fixture.match(/ruleid: service-role-import-not-allowlisted/g) ?? []).length >= 4);
+  assert.match(fixture, /ruleid: service-role-import-not-allowlisted\r?\nexport \{[^}]*\} from "@\/lib\/supabase\/service"/, "the fixture seeds a re-export");
+  assert.ok(rule.includes(String.raw`pattern-regex: (?m)^\s*export\s+`), "the rule matches re-exports");
+  assert.ok(IMPORT_RE.test('export * from "@/lib/supabase/service";'), "the drift check counts re-exports as importers");
   assert.match(read(".github/workflows/semgrep.yml"), /semgrep --test --disable-version-check --config \.semgrep\/service-role\.yml \.semgrep\/service-role\.ts/);
 });
 
