@@ -55,7 +55,7 @@ test("onboarding exclusions in source are generic, with no personal addresses or
   // iamit.org appears only as the published reply-to support address, never as an exclusion.
   const domains = [...source.matchAll(/(?:[a-z0-9._%+-]|["'])@([a-z0-9-]+(?:\.[a-z0-9-]+)+|localhost)/gi)]
     .map((m) => m[1].toLowerCase());
-  assert.ok(domains.includes("mytaillog.com"), "the domain scan found nothing; is the regex still right?");
+  assert.ok(new Set(domains).has("mytaillog.com"), "the domain scan found nothing; is the regex still right?");
   for (const domain of domains) assert.ok(allowed.has(domain), `unexpected address or domain in source: @${domain}`);
   assert.doesNotMatch(source, /INTERNAL_EMAILS/);
   const internal = source.match(/const INTERNAL_DOMAINS = \[([^\]]*)\]/);
