@@ -32,6 +32,15 @@ async function seedItems(scratch: ScratchAircraft) {
   expect(error).toBeNull();
 }
 
+/** A confirmed airframe entry three years back, so the Spine's life starts before today and arrows have room. */
+async function seedHistory(scratch: ScratchAircraft) {
+  const db = admin();
+  const { data: book } = await db.from("logbook").select("id").eq("aircraft_id", scratch.id).eq("type", "airframe").single();
+  expect((await db.from("log_entry").insert({
+    aircraft_id: scratch.id, logbook_id: book!.id, entry_date: day(-3 * 365), description: "Oil and filter changed", owner_confirmed: true,
+  })).error).toBeNull();
+}
+
 /** An item whose last completion is an entry with a field box on a stored page, so the mat lights it. */
 async function seedLitItem(scratch: ScratchAircraft) {
   await seedMeter(scratch);
@@ -102,6 +111,7 @@ test("the Spine is one keyboard group: arrows move a dated cursor, Enter opens t
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedItems(scratch);
+  await seedHistory(scratch);
   await chooseDesign(page, "v2", `${scratch.path}/status`);
   const spine = page.getByRole("group", { name: /^Life of / });
   await expect(spine).toBeVisible();
