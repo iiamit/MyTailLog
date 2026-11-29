@@ -155,16 +155,16 @@ checks access before the service client is used.
 | `apps/web/src/app/api/myflightbook/callback/route.ts` | Stores the caller's MyFlightBook tokens in the private schema |
 | `apps/web/src/lib/myflightbook.ts` | Reads and refreshes the caller's MyFlightBook tokens (private schema) |
 | `apps/web/src/app/api/backup/[provider]/callback/route.ts` | Stores the caller's backup destination tokens (state bound to the session) |
-| `apps/web/src/app/api/aircraft/[id]/backup/run/route.ts` | Runs a backup after the caller's owner check on the aircraft |
+| `apps/web/src/app/api/aircraft/[id]/backup/run/route.ts` | Schedules a backup through the service-role RPC, after the caller's access check on the aircraft |
 | `apps/web/src/lib/settings/loadSettings.ts` | Names of OAuth clients and tails for the caller's own grants |
 | `apps/web/src/app/api/sync/v2/pull/route.ts` | Reads the retention watermark (`sync_retention`, service-role only) after the RLS-scoped pull |
 | **Writes that must not be user-writable (access checked first with the user's client)** | |
 | `apps/web/src/lib/storage.ts` | Blob bytes: every caller checks the RLS row (read) or edit access (write) first |
 | `apps/web/src/lib/entry-signing-challenge.ts` | Signed-entry challenges, after the signer and aircraft checks |
 | `apps/web/src/lib/extraction/aiContext.ts` | The AI usage ledger and budget (token counts come from the provider's response) |
-| `apps/web/src/lib/writes/compliance.ts` | Compliance writes that need the service role, after the caller's edit check |
-| `apps/web/src/app/api/aircraft/[id]/transfer/route.ts` | Ownership transfer, after the owner check |
-| `apps/web/src/app/(v2)/v2/aircraft/[id]/details/actions.ts` | Aircraft details actions, after the owner or editor check |
+| `apps/web/src/lib/writes/compliance.ts` | Writes verified AD references (`ad_reference`, server-only), after the caller's edit check |
+| `apps/web/src/app/api/aircraft/[id]/transfer/route.ts` | Ownership transfer or leaving a shared aircraft, after the caller's own access check; revokes the aircraft's live links |
+| `apps/web/src/app/(v2)/v2/aircraft/[id]/details/actions.ts` | The same transfer-or-leave flow from the details page, after the caller's own access check |
 | `apps/web/src/app/(v1)/page.tsx` | The home page's anonymous view counter (no identifiers stored) |
 | `apps/web/src/app/api/cta/create-account/route.ts` | The create-account click counter (no identifiers stored) |
 | **Operator scripts (run by hand, never deployed)** | |
