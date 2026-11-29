@@ -3,8 +3,9 @@ import { createSyncClient } from "@/lib/supabase/sync";
 import { loadAnnualPacket } from "@/lib/annualPacketLoad";
 import { PACKET_MAX_BYTES } from "@/lib/annualPacket";
 import { annualArchive } from "@/lib/annualArchive";
-import { handoffFiles, handoffPreface, isHandoffAudience, presetEvidence } from "@/lib/handoff";
-import { buildDossier, buildSummary } from "@/lib/share/model";
+import type { PacketEvidence } from "@/lib/annualPacket";
+import { handoffFiles, handoffPreface, handoffSummaryOptions, isHandoffAudience, presetEvidence } from "@/lib/handoff";
+import { buildDossier, buildSummary, summaryText } from "@/lib/share/model";
 import { dossierPdf, summaryPdf } from "@/lib/pdf/render";
 import { blobSize, getBlob } from "@/lib/storage";
 
@@ -18,6 +19,22 @@ export const maxDuration = 300;
 const headers = { "Cache-Control": "private, no-store" };
 /** Room left in the ZIP for the PDF, README and manifest. */
 const OVERHEAD = 5 * 1024 * 1024;
+/** Storage stats run this many at a time. Each one also proves the blob is there, so a gone file is counted, not fatal. */
+const SIZE_CHECKS = 8;
+
+/** Each source's stored size, in order (null when the blob is gone). */
+async function sizes(sources: PacketEvidence[], path: (e: PacketEvidence) => string, aircraftId: string) {
+  const out: (number | null)[] = new Array(sources.length).fill(null);
+  let next = 0;
+  async function worker() {
+    while (next < sources.length) {
+      const i = next++;
+      out[i] = await blobSize(path(sources[i]), aircraftId);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(SIZE_CHECKS, sources.length) }, worker));
+  return out;
+}
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -35,22 +52,27 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (!loaded) return NextResponse.json({ error: "Aircraft not found.", code: "not_found" }, { status: 404, headers });
     const { packet, paths, share } = loaded;
     const picked = presetEvidence(audience, packet.evidence);
+    const pathOf = (source: PacketEvidence) => paths.get(`${source.kind}:${source.id}`)!;
     // Keep the download under the packet limit: files past it are left out and named in the README, not failed.
-    const chosen = [];
+    const chosen: PacketEvidence[] = [];
     let bytes = 0;
     let overLimit = 0;
     let missing = 0;
-    for (const source of picked.chosen) {
-      const size = await blobSize(paths.get(`${source.kind}:${source.id}`)!, id);
-      if (size == null) { missing++; continue; }
-      if (bytes + size > PACKET_MAX_BYTES - OVERHEAD) { overLimit++; continue; }
+    const known = await sizes(picked.chosen, pathOf, id);
+    picked.chosen.forEach((source, i) => {
+      const size = known[i];
+      if (size == null) { missing++; return; }
+      if (bytes + size > PACKET_MAX_BYTES - OVERHEAD) { overLimit++; return; }
       bytes += size;
       chosen.push(source);
-    }
+    });
+    // The preset's own summary, not the annual packet's: no squawks unless the preset's link shows them, no reporters,
+    // no annual warnings or AD rationale, and no names of pages or documents outside the preset.
+    const summary = buildSummary(share, handoffSummaryOptions(audience));
     const pdf =
       audience === "buyer"
         ? await dossierPdf(buildDossier(share))
-        : await summaryPdf(buildSummary(share, { includeReporters: false }));
+        : await summaryPdf(summary);
     const files = handoffFiles(audience, packet.tail);
     const preface = handoffPreface(audience, packet.tail, {
       included: chosen.length,
@@ -58,11 +80,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       unavailable: picked.unavailable + missing,
     });
     return new Response(
-      // The index and manifest list only this preset's files, so an insurer's ZIP doesn't name every page and document.
-      annualArchive({ ...packet, evidence: chosen }, pdf, chosen, async (source) => {
-        const blob = await getBlob(paths.get(`${source.kind}:${source.id}`)!, id);
+      annualArchive(packet, pdf, chosen, async (source) => {
+        const blob = await getBlob(pathOf(source), id);
         return blob?.data ?? null;
-      }, { pdfName: files.pdf, preface }),
+      }, {
+        pdfName: files.pdf,
+        preface,
+        body: [summaryText(summary), "", `Generated: ${packet.generatedAt}`, `Records evaluated on: ${packet.cutoff}`].join("\n"),
+        manifest: { tail: packet.tail, generatedAt: packet.generatedAt, cutoff: packet.cutoff, audience, pdf: files.pdf },
+      }),
       {
         headers: {
           ...headers,

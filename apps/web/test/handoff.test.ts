@@ -14,12 +14,13 @@ import {
   handoffPreface,
   handoffs,
   isHandoffAudience,
+  handoffSummaryOptions,
   presetEvidence,
 } from "../src/lib/handoff";
 import { PACKET_MAX_FILES, type PacketEvidence } from "../src/lib/annualPacket";
 import { roomExpiry } from "../src/lib/recordRoom";
 import { sessionCookie, setCookies } from "./helpers/route-harness";
-import { A, BLOB, USERS, buildWorld } from "./helpers/authz-world";
+import { A, BLOB, CANARY, USERS, buildWorld } from "./helpers/authz-world";
 import type { DocumentType } from "../src/lib/database.types";
 
 const ID = "a0000000-0000-4000-8000-000000000001";
@@ -63,13 +64,15 @@ describe("hand-off presets", () => {
     assert.deepEqual(presetEvidence("ia", [doc(1, "registration"), page(1)]), { chosen: [], omitted: 0, unavailable: 0 });
   });
 
-  test("For a buyer: whole-life link with the dossier for 30 days; dossier PDF; every stored document in the ZIP", () => {
+  test("For a buyer: whole-life link with the dossier for 30 days; dossier PDF; every stored document but insurance in the ZIP", () => {
     assert.deepEqual(ROOM_PRESETS.buyer, { window: "whole_life", summary: true, dossier: true, scans: false, squawks: false, books: true, ends: "30" });
     const buyer = handoffs(ID, 2)[1];
     assert.equal(buyer.pdf.href, `/api/aircraft/${ID}/dossier`);
     assert.equal(buyer.zip.href, `/api/aircraft/${ID}/handoff?audience=buyer`);
     assert.equal(buyer.zip.direct, true);
-    for (const t of ["form_337", "stc", "insurance", "other", null] as const) assert.ok(documentInPreset("buyer", t), `buyer takes ${t}`);
+    for (const t of ["form_337", "stc", "other", null] as const) assert.ok(documentInPreset("buyer", t), `buyer takes ${t}`);
+    assert.ok(!documentInPreset("buyer", "insurance"), "the owner's insurance policy is not ticked or zipped for a buyer");
+    assert.match(buyer.zip.detail, /except insurance/);
     const r = presetEvidence("buyer", [doc(1, "form_337"), doc(2, null), doc(3, "stc", false), page(1)]);
     assert.deepEqual(r.chosen.map((e) => e.label), ["Doc 1", "Doc 2"], "documents only; scans are not in a direct ZIP");
     assert.equal(r.unavailable, 1);
@@ -86,6 +89,11 @@ describe("hand-off presets", () => {
     const r = presetEvidence("insurer", [doc(1, "registration"), doc(2, "form_337"), doc(3, "insurance"), page(1)]);
     assert.deepEqual(r.chosen.map((e) => e.label), ["Doc 1", "Doc 3"]);
     assert.deepEqual(handoffFiles("insurer", "N 1/2"), { pdf: "maintenance-summary.pdf", zip: "N_1_2-insurer-evidence.zip" });
+  });
+
+  test("a hand-off's summary shows squawks only when its link would, and never who reported them", () => {
+    assert.deepEqual(handoffSummaryOptions("buyer"), { includeSquawks: false, includeReporters: false });
+    assert.deepEqual(handoffSummaryOptions("insurer"), { includeSquawks: false, includeReporters: false });
   });
 
   test("the link presets end where the record room's own presets do", () => {
@@ -132,12 +140,16 @@ describe("GET /api/aircraft/[id]/handoff", () => {
     { id: "a0000000-0000-4000-8000-000000000903", type: "insurance", file_name: "policy.pdf" },
   ];
 
+  /** A Form 337 on file with no stored copy: its label must not reach an insurer's (or anyone's) ZIP. */
+  const UNSTORED = { id: "a0000000-0000-4000-8000-000000000904", type: "form_337", title: "UNSTORED-337 prop STC", file_name: "gone.pdf" };
+
   async function get(audience: string) {
     const db = buildWorld();
     for (const d of DOCS) {
       db.insert("document", { aircraft_id: A, title: d.file_name, storage_path: `${A}/docs/${d.file_name}`, mime_type: "application/pdf", created_at: "2026-11-01T00:00:00Z", ...d });
       db.blobs.set(`${A}/docs/${d.file_name}`, BLOB);
     }
+    db.insert("document", { aircraft_id: A, storage_path: null, mime_type: "application/pdf", created_at: "2026-11-01T00:00:00Z", ...UNSTORED });
     db.install();
     try {
       setCookies([sessionCookie(USERS.owner)]);
@@ -154,7 +166,7 @@ describe("GET /api/aircraft/[id]/handoff", () => {
     }
   }
 
-  test("the buyer ZIP holds the dossier PDF and every stored document", async () => {
+  test("the buyer ZIP holds the dossier PDF and every stored document except insurance", async () => {
     const { res, bytes } = await get("buyer");
     assert.equal(res.status, 200);
     assert.match(res.headers.get("content-disposition") ?? "", /N1CANARY-buyer-evidence\.zip/);
@@ -163,7 +175,8 @@ describe("GET /api/aircraft/[id]/handoff", () => {
     assert.ok(names.includes("pre-buy-dossier.pdf"));
     assert.ok(!names.includes("annual-summary.pdf"));
     assert.equal(strFromU8(files["pre-buy-dossier.pdf"].slice(0, 5)), "%PDF-");
-    for (const d of DOCS) assert.ok(names.some((n) => n.startsWith(`documents/${d.id}`)), `${d.file_name} in the buyer ZIP`);
+    for (const d of DOCS.filter((x) => x.type !== "insurance")) assert.ok(names.some((n) => n.startsWith(`documents/${d.id}`)), `${d.file_name} in the buyer ZIP`);
+    assert.ok(!names.some((n) => n.startsWith(`documents/${DOCS[2].id}`)), "no insurance policy for a buyer");
     assert.ok(!names.some((n) => n.startsWith("scans/")), "no page scans in a direct ZIP");
     assert.match(strFromU8(files["README.txt"]), /^N1CANARY: records for a buyer/);
   });
@@ -177,9 +190,26 @@ describe("GET /api/aircraft/[id]/handoff", () => {
     assert.ok(names.some((n) => n.startsWith(`documents/${DOCS[0].id}`)), "registration");
     assert.ok(names.some((n) => n.startsWith(`documents/${DOCS[2].id}`)), "insurance");
     assert.ok(!names.some((n) => n.startsWith(`documents/${DOCS[1].id}`)), "no Form 337 for an insurer");
-    const manifest = JSON.parse(strFromU8(files["manifest.json"])) as { evidence: { id: string }[] };
-    assert.deepEqual(manifest.evidence.map((e) => e.id).sort(), [DOCS[0].id, DOCS[2].id]);
+    const manifest = JSON.parse(strFromU8(files["manifest.json"])) as { selectedEvidence: { id: string }[]; audience: string };
+    assert.equal(manifest.audience, "insurer");
+    assert.deepEqual(manifest.selectedEvidence.map((e) => e.id).sort(), [DOCS[0].id, DOCS[2].id]);
     assert.doesNotMatch(strFromU8(files["README.txt"]), /f337\.pdf|p\. 1/);
+  });
+
+  test("neither hand-off ZIP carries the annual packet's text, open squawks or out-of-preset document names", async () => {
+    for (const audience of ["insurer", "buyer"]) {
+      const files = unzipSync((await get(audience)).bytes);
+      for (const name of ["README.txt", "manifest.json"]) {
+        const text = strFromU8(files[name]);
+        assert.doesNotMatch(text, new RegExp(`${CANARY}-A squawk`), `${audience} ${name}: open squawk`);
+        assert.doesNotMatch(text, /UNSTORED-337/, `${audience} ${name}: unavailable document label`);
+        assert.doesNotMatch(text, /annual preparation packet|Unresolved before the annual|AD review details|Meter provenance/, `${audience} ${name}: annual text`);
+        assert.doesNotMatch(text, /"warnings"|"directives"|"evidence"/, `${audience} ${name}: packet fields`);
+      }
+      assert.match(strFromU8(files["README.txt"]), /maintenance summary/);
+      // The buyer's preset takes Form 337s, so the unstored one is counted (never named); an insurer's doesn't.
+      if (audience === "buyer") assert.match(strFromU8(files["README.txt"]), /1 document on file without a stored copy/);
+    }
   });
 
   test("the IA and unknown audiences are refused; the IA's ZIP is the annual packet", async () => {

@@ -31,12 +31,17 @@ export const ROOM_PRESETS: Record<RoomAudience, RoomPreset> = {
   other: { window: "whole_life", summary: true, dossier: false, scans: false, squawks: false, books: false, ends: "30" },
 };
 
-/** Documents an insurer usually asks for; a buyer's link and ZIP take every document. */
+/** Documents an insurer usually asks for. */
 export const INSURER_DOC_TYPES: ReadonlySet<DocumentType> = new Set<DocumentType>(["registration", "airworthiness_cert", "weight_balance", "insurance"]);
+/**
+ * Documents a buyer's link and ZIP leave out: the owner's insurance policy holds personal and premium details a buyer
+ * doesn't need, and the direct ZIP has no pick step. The owner can still tick one on the link's form.
+ */
+export const BUYER_SKIPPED_DOC_TYPES: ReadonlySet<DocumentType> = new Set<DocumentType>(["insurance"]);
 
 /** Whether a document of [type] is ticked by default for [audience] (link) and goes into its evidence ZIP. */
 export function documentInPreset(audience: RoomAudience, type: DocumentType | null | undefined): boolean {
-  if (audience === "buyer") return true;
+  if (audience === "buyer") return !type || !BUYER_SKIPPED_DOC_TYPES.has(type);
   if (audience === "insurer") return !!type && INSURER_DOC_TYPES.has(type);
   return false;
 }
@@ -71,9 +76,9 @@ export function handoffs(aircraftId: string, nBooks: number): Handoff[] {
     {
       audience: "buyer",
       title: "For a buyer",
-      line: "Pre-buy dossier, confirmed entries, documents · opens on the whole-life map · 30 days",
+      line: "Pre-buy dossier, confirmed entries, documents except insurance · opens on the whole-life map · 30 days",
       pdf: { label: "Pre-buy dossier PDF", href: `${api}/dossier`, detail: "Ownership, history, ADs and gaps on US Letter" },
-      zip: { label: "Evidence ZIP", href: `${api}/handoff?audience=buyer`, detail: "The dossier PDF and every document on file", direct: true },
+      zip: { label: "Evidence ZIP", href: `${api}/handoff?audience=buyer`, detail: "The dossier PDF and every document on file except insurance policies", direct: true },
     },
     {
       audience: "insurer",
@@ -88,6 +93,14 @@ export function handoffs(aircraftId: string, nBooks: number): Handoff[] {
       },
     },
   ];
+}
+
+/**
+ * How a direct hand-off builds its summary (the insurer's PDF and every hand-off README): open squawks only when the
+ * preset's link would show them, and never who reported them.
+ */
+export function handoffSummaryOptions(audience: Exclude<HandoffAudience, "ia">): { includeSquawks: boolean; includeReporters: false } {
+  return { includeSquawks: ROOM_PRESETS[audience].squawks, includeReporters: false };
 }
 
 export function isHandoffAudience(v: unknown): v is HandoffAudience {

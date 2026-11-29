@@ -13,12 +13,13 @@ const admin = () => createClient(process.env.TEST_SUPABASE_URL!, process.env.TES
 const BUCKET = process.env.LOGBOOK_STORAGE_BUCKET || "logbook-pages";
 const PDF = new TextEncoder().encode("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n");
 
-/** A registration and a Form 337 with stored files, so the presets have documents to tick and to zip. */
+/** A registration, a Form 337 and an insurance policy with stored files, so the presets have documents to tick and to zip. */
 async function seedDocuments(scratch: ScratchAircraft) {
   const db = admin();
   const docs = [
     { id: randomUUID(), type: "registration", title: `E2E registration ${scratch.tail}` },
     { id: randomUUID(), type: "form_337", title: `E2E Form 337 ${scratch.tail}` },
+    { id: randomUUID(), type: "insurance", title: `E2E insurance ${scratch.tail}` },
   ];
   const paths: string[] = [];
   for (const d of docs) {
@@ -93,7 +94,7 @@ test("hand-off: For my IA links the annual packet and makes a line-ahead link wi
   expect(room.logbook_ids).toHaveLength(5);
 });
 
-test("hand-off: For a buyer gives the dossier PDF, a ZIP with every document and a whole-life link", async ({ page, scratch }) => {
+test("hand-off: For a buyer gives the dossier PDF, a ZIP with every document but insurance and a whole-life link", async ({ page, scratch }) => {
   test.setTimeout(90_000);
   const seeded = await seedDocuments(scratch);
   try {
@@ -104,21 +105,25 @@ test("hand-off: For a buyer gives the dossier PDF, a ZIP with every document and
 
     const files = await zipFiles(page, await buyer.getByRole("link", { name: /Evidence ZIP/ }).getAttribute("href"));
     expect(Object.keys(files)).toContain("pre-buy-dossier.pdf");
-    for (const d of seeded.docs) expect(Object.keys(files).some((n) => n.startsWith(`documents/${d.id}`)), d.type).toBe(true);
+    const [registration, form337, insurance] = seeded.docs;
+    for (const d of [registration, form337]) expect(Object.keys(files).some((n) => n.startsWith(`documents/${d.id}`)), d.type).toBe(true);
+    expect(Object.keys(files).some((n) => n.startsWith(`documents/${insurance.id}`)), "no insurance policy for a buyer").toBe(false);
     expect(strFromU8(files["README.txt"])).toContain(`${scratch.tail}: records for a buyer`);
+    expect(strFromU8(files["README.txt"])).not.toContain("annual preparation packet");
 
     const label = `E2E buyer ${scratch.tail}`;
     await makeLink(page, "buyer", label);
     await expect(page.getByRole("radio", { name: "The whole-life map" })).toBeChecked();
     await expect(page.getByRole("checkbox", { name: /^Pre-buy dossier/ })).toBeChecked();
-    for (const d of seeded.docs) await expect(page.getByRole("checkbox", { name: new RegExp(d.title) })).toBeChecked();
+    for (const d of [registration, form337]) await expect(page.getByRole("checkbox", { name: new RegExp(d.title) })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: new RegExp(insurance.title) })).not.toBeChecked();
     await page.getByRole("button", { name: "Make the link" }).click();
     await expect(page.getByText("Link made. Copy it and send it yourself.")).toBeVisible();
 
     const room = await roomFor(scratch, label);
     expect(room).toMatchObject({ audience: "buyer", map_window: "whole_life", include_dossier: true, include_scans: false });
     expect(room.logbook_ids).toHaveLength(5);
-    expect([...room.document_ids].sort()).toEqual(seeded.docs.map((d) => d.id).sort());
+    expect([...room.document_ids].sort()).toEqual([registration.id, form337.id].sort());
   } finally {
     await seeded.cleanup();
   }
@@ -127,7 +132,7 @@ test("hand-off: For a buyer gives the dossier PDF, a ZIP with every document and
 test("hand-off: For my insurer gives the summary PDF, a ZIP with the insurer's documents and a five-year link", async ({ page, scratch }) => {
   test.setTimeout(90_000);
   const seeded = await seedDocuments(scratch);
-  const [registration, form337] = seeded.docs;
+  const [registration, form337, insurance] = seeded.docs;
   try {
     await chooseDesign(page, "v2", `${scratch.path}/share`);
     const insurer = card(page, "insurer");
@@ -138,7 +143,12 @@ test("hand-off: For my insurer gives the summary PDF, a ZIP with the insurer's d
     const names = Object.keys(files);
     expect(names).toContain("maintenance-summary.pdf");
     expect(names.some((n) => n.startsWith(`documents/${registration.id}`)), "registration").toBe(true);
+    expect(names.some((n) => n.startsWith(`documents/${insurance.id}`)), "insurance").toBe(true);
     expect(names.some((n) => n.startsWith(`documents/${form337.id}`)), "no Form 337 for an insurer").toBe(false);
+    const readme = strFromU8(files["README.txt"]);
+    expect(readme).toContain(`${scratch.tail}: records for an insurer`);
+    expect(readme).not.toContain(form337.title);
+    expect(readme).not.toContain("Unresolved before the annual");
 
     const label = `E2E insurer ${scratch.tail}`;
     await makeLink(page, "insurer", label);
@@ -151,7 +161,7 @@ test("hand-off: For my insurer gives the summary PDF, a ZIP with the insurer's d
     const room = await roomFor(scratch, label);
     expect(room).toMatchObject({ audience: "insurer", map_window: "last_5_years", include_summary: true, include_dossier: false });
     expect(room.logbook_ids).toEqual([]);
-    expect(room.document_ids).toEqual([registration.id]);
+    expect([...room.document_ids].sort()).toEqual([registration.id, insurance.id].sort());
   } finally {
     await seeded.cleanup();
   }
