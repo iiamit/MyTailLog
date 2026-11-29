@@ -174,6 +174,9 @@ private fun AppRoot(
             LaunchedEffect(sync.lastSync) { if (sync.lastSync != openedAt) books.refresh() }
             // This device gets reminders once signed in; the permission is asked in Reminders, not at launch (05 §10.2).
             LaunchedEffect(user.id) { Push.register(context.applicationContext, app.notifyApi) }
+            // The account's time zone is this phone's (14-decisions.md K4): at sign-in, on each launch, on return to the
+            // foreground if it moved, and at once when the system zone changes while the app is open.
+            FollowTimeZone(user.id, { id, zone -> app.timeZone.sync(id, zone) })
             // Widgets and the launcher's aircraft shortcut follow the aircraft Status has open (05 §11.2, §13.3).
             LaunchedEffect(ui.current, ui.snapshot) {
                 val a = ui.current?.aircraft ?: return@LaunchedEffect
@@ -187,6 +190,7 @@ private fun AppRoot(
                 scope.launch {
                     Push.unregister(context.applicationContext, app.notifyApi) // with the session, before it goes (05 §8.6)
                     account.signOut()
+                    app.timeZone.forget() // doesn't wait for a send in flight
                     app.forget(user.id)
                     clearGoogleChoice(context)
                 }

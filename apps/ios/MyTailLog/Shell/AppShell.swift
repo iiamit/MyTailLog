@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import WidgetKit
 
@@ -85,12 +86,18 @@ struct RootView: View {
             switch scenePhase {
             case .active:
                 await store.refreshIfNeeded()
+                if let userId = store.session?.userId { Task { await syncTimeZone(userId) } }
                 // Foreground: push, then pull, when the last sync is over a minute old (05 §6.7).
                 if let offline, (offline.lastSyncAt?.timeIntervalSinceNow ?? -.infinity) < -60 { offline.schedule(after: 0) }
             case .background:
                 AppDelegate.schedule()
             default: break
             }
+        }
+        // The system zone changed while the app is open (travel, or Settings): send the new one at once (K4).
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            NSTimeZone.resetSystemTimeZone()
+            if let userId = store.session?.userId { Task { await syncTimeZone(userId) } }
         }
         .onChange(of: store.needsSignIn) { _, required in
             if !required { offline?.schedule(after: 0) }
@@ -116,10 +123,13 @@ struct RootView: View {
                 offline = o
                 status = makeStatus(userId: userId, offline: o)
                 o.schedule(after: 0) // launch: push, then pull
+                // Sign-in and launch: the account's time zone is this phone's (K4). Not awaited, so push isn't held up.
+                Task { await syncTimeZone(userId) }
                 Push.shared.api = notifyAPI
                 await Push.shared.start()
             } else {
                 // Signed out (05 §8.6): this user's device copy goes.
+                await TimeZoneSync.shared.forget() // the next sign-in sends the zone again
                 offline?.wipe()
                 offline = nil
                 status = nil
@@ -146,6 +156,13 @@ struct RootView: View {
     private var notifyAPI: NotifyAPI {
         let store = store
         return NotifyAPI(apiURL: statusAPI.apiURL, token: { try await store.currentSession().accessToken })
+    }
+
+    /// profile.time_zone follows this phone's zone (14-decisions.md K4); TimeZoneSync skips a zone already sent.
+    private func syncTimeZone(_ userId: String) async {
+        let store = store
+        let api = ProfileAPI(supabaseURL: statusAPI.supabaseURL, apiKey: statusAPI.apiKey, token: { try await store.currentSession().accessToken })
+        await TimeZoneSync.shared.sync(userId: userId, deviceZone: TimeZone.current.identifier) { try await api.saveTimeZone(userId: $0, zone: $1) }
     }
 
     private var tails: [String: String] {
