@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { entriesThatMoved, panelClears, parseOverride, situationMenu, situationPanel } from "../src/lib/v2/situation";
+import { annualVisitParam, entriesThatMoved, panelClears, parseOverride, situationMenu, situationPanel } from "../src/lib/v2/situation";
 import { setSituation } from "../src/lib/writes/aircraft";
 import type { DueItem } from "../src/lib/due/engine";
 
@@ -83,4 +83,13 @@ test("all clear lists only entries that moved a due date in the last 30 days, ne
     ["Annual inspection", "2026-11-20", "2027-11-20", "e-annual"],
   ]);
   assert.deepEqual(entriesThatMoved([], today), [], "an oil top-off with no item behind it is never listed");
+});
+
+test("annual month books the suggested visit the annual rides in, or none", () => {
+  const visit = (key: string, items: string[]) => ({ suggestionKey: key, items: items.map((k) => ({ key: k, earlyBy: null, status: "current" as const, done: false })) });
+  const snap = { visits: { suggested: [visit("v1", ["mx:elt"]), visit("v2", ["mx:elt", "mx:annual"])] } };
+  assert.equal(annualVisitParam(snap, "mx:annual"), "sugg:v2");
+  assert.equal(annualVisitParam(snap, "mx:transponder"), null);
+  assert.equal(annualVisitParam(snap, undefined), null);
+  assert.equal(annualVisitParam({ visits: { suggested: [] } }, "mx:annual"), null);
 });

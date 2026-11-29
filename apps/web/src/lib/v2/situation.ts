@@ -1,7 +1,7 @@
 // W-STATUS-02 situations and the board-head More menu (14 D4, 04 W-STATUS-01 Interactions). Pure, so the node tests
 // pin which overrides the owner is offered and which panel each situation draws.
 
-import type { DueItem, Situation } from "@/lib/due/engine";
+import type { DueItem, Situation, VisitView } from "@/lib/due/engine";
 
 export type Override = "in_shop" | "preparing_sale" | null;
 export type MenuItem = { label: string; value: Override };
@@ -67,4 +67,14 @@ export function entriesThatMoved(
     })
     .sort((x, y) => (x.doneDate < y.doneDate ? 1 : x.doneDate > y.doneDate ? -1 : x.label.localeCompare(y.label)))
     .slice(0, limit);
+}
+
+/**
+ * The `?visit=` value of the suggested visit the annual rides in, for annual month's "Book this visit"
+ * (W-STATUS-02), or null when the engine suggested none. Planned visits are already booked.
+ */
+export function annualVisitParam(snap: { visits: { suggested: Pick<VisitView, "suggestionKey" | "items">[] } }, annualKey: string | undefined): string | null {
+  if (!annualKey) return null;
+  const v = snap.visits.suggested.find((x) => x.suggestionKey && x.items.some((i) => i.key === annualKey));
+  return v ? `sugg:${v.suggestionKey}` : null;
 }

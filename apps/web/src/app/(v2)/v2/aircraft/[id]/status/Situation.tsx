@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { fmtDate, type DueInput, type DueItem, type StatusBody } from "@/lib/due/engine";
-import { entriesThatMoved, panelClears, situationMenu, type Override } from "@/lib/v2/situation";
+import { annualVisitParam, entriesThatMoved, panelClears, situationMenu, type Override } from "@/lib/v2/situation";
 import { CiteLink } from "@/ui/SourceView";
-import { Button } from "@/ui/Button";
+import { Button, buttonClass } from "@/ui/Button";
 import { MenuDisclosure } from "@/ui/MenuDisclosure";
-import { setSituationOverride } from "./actions";
+import { ConfirmSubmit } from "@/ui/Form";
+import { setSituationOverride, setVisitStatus } from "./actions";
 
 /**
  * The board head's More menu for the owner's overrides (14 D4, W-STATUS-01 Interactions): a disclosure of plain
@@ -65,15 +66,22 @@ export function SituationLeaf({ s, a, aircraftId, canEdit, isOwner }: { s: Loade
   const { snap, input } = s;
   const open = (input.squawk ?? []).filter((q) => q.status === "open");
   const override = input.aircraft.situation_override ?? null;
-  const squawks = (
+  const squawks = (send: boolean) => (
     <div>
       <h3 className="text-section">Open squawks</h3>
       {open.length ? (
         <ul className="mt-2 divide-y divide-rule border-y border-rule">
           {open.slice(0, 5).map((q) => (
-            <li key={q.id} className="py-2 text-body">
-              {q.description}
-              {q.severity === "high" ? <span className="ml-2 text-small font-bold">Ground</span> : null}
+            <li key={q.id} className="flex items-center justify-between gap-3 py-2 text-body">
+              <span className="min-w-0">
+                {q.description}
+                {q.severity === "high" ? <span className="ml-2 text-small font-bold">Ground</span> : null}
+              </span>
+              {send && canEdit && (
+                <Link href={`${a}/maintenance/squawks?squawk=${encodeURIComponent(q.id)}&panel=send`} className={`shrink-0 ${buttonClass("quiet", "s")}`}>
+                  Send to mechanic
+                </Link>
+              )}
             </li>
           ))}
         </ul>
@@ -99,7 +107,7 @@ export function SituationLeaf({ s, a, aircraftId, canEdit, isOwner }: { s: Loade
     const v = snap.visits.planned.find((x) => x.status === "in_shop");
     return (
       <Panel id="in_shop" title="While it's in the shop">
-        {squawks}
+        {squawks(true)}
         <div>
           <h3 className="text-section">When the work is signed</h3>
           <p className="mt-1 text-body text-ink-2">Add the pages the shop signed. Nothing counts until you confirm them.</p>
@@ -111,12 +119,25 @@ export function SituationLeaf({ s, a, aircraftId, canEdit, isOwner }: { s: Loade
           )}
         </div>
         {v && (
-          <p className="text-small text-ink-2">
-            In the shop for the week of {fmtDate(v.weekOf)}.{" "}
-            <Link href={`${a}/status?visit=${encodeURIComponent(v.id ?? "")}`} className={linkCls}>
-              Open the visit
-            </Link>
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="text-small text-ink-2">
+              In the shop for the week of {fmtDate(v.weekOf)}.{" "}
+              <Link href={`${a}/status?visit=${encodeURIComponent(v.id ?? "")}`} className={linkCls}>
+                Open the visit
+              </Link>
+            </p>
+            {canEdit && v.id && (
+              <form action={setVisitStatus.bind(null, aircraftId, v.id, "done", v.updatedAt ?? "", "status")}>
+                <ConfirmSubmit
+                  label="Close this visit"
+                  size="m"
+                  variant="secondary"
+                  danger={false}
+                  question="Close this visit? Items not marked done go back to the suggestions."
+                />
+              </form>
+            )}
+          </div>
         )}
         {clear("Not in the shop any more")}
       </Panel>
@@ -157,16 +178,25 @@ export function SituationLeaf({ s, a, aircraftId, canEdit, isOwner }: { s: Loade
 
   if (snap.situation === "annual_month") {
     const annual = snap.items.find((i) => i.kind === "annual") as DueItem | undefined;
+    // The suggested visit the annual rides in, if the engine bundled one (W-STATUS-02 "Book this visit").
+    const annualVisit = annualVisitParam(snap, annual?.key);
     return (
       <Panel id="annual_month" title="Getting ready for the annual">
         {annual?.lastDone?.date && (
-          <p className="text-body">Last year&apos;s was signed on {fmtDate(annual.lastDone.date)}.</p>
+          <p className="text-body">
+            {annual.lastDone.signer ? `${annual.lastDone.signer} signed last year's on ${fmtDate(annual.lastDone.date)}.` : `Last year's was signed on ${fmtDate(annual.lastDone.date)}.`}
+          </p>
         )}
         <p className="text-body text-ink-2">Booking the visit adds it to the map as a planned stop, and reminders follow it.</p>
-        {squawks}
+        {squawks(false)}
         <div className="flex flex-wrap gap-2">
-          {canEdit && <Button variant="primary" href={`${a}/maintenance/annual`}>Prepare the annual</Button>}
-          {isOwner && <Button href={`${a}/share`}>Share with your IA</Button>}
+          {canEdit && annualVisit && (
+            <Button variant="primary" href={`${a}/status?visit=${encodeURIComponent(annualVisit)}&panel=book`}>
+              Book this visit
+            </Button>
+          )}
+          {canEdit && <Button variant={annualVisit ? "secondary" : "primary"} href={`${a}/maintenance/annual`}>Prepare the annual</Button>}
+          {isOwner && <Button href={`${a}/share?audience=ia`}>Share with your IA</Button>}
         </div>
       </Panel>
     );
