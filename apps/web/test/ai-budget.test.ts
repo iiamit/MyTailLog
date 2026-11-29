@@ -120,11 +120,31 @@ test("OpenAI calls retry a rate limit or overload, honour Retry-After, and never
   assert.deepEqual(waits, [3000]);
   waits.length = 0;
   assert.equal((await fetchWithRetry("u", {}, { sleep, fetchImpl: seq([401, 200]) })).status, 401, "a refused key is returned at once");
-  assert.equal((await fetchWithRetry("u", {}, { sleep, fetchImpl: seq([500, 500, 500, 200]) })).status, 500, "two retries, then the failure");
-  let thrown = 0;
-  const flaky = (async () => {
-    if (thrown++ === 0) throw new Error("reset");
-    return res(200);
-  }) as typeof fetch;
-  assert.equal((await fetchWithRetry("u", {}, { sleep, fetchImpl: flaky })).status, 200, "a dropped connection is retried");
+  assert.equal((await fetchWithRetry("u", {}, { sleep, fetchImpl: seq([429, 429, 429, 200]) })).status, 429, "two retries, then the failure");
+  // A server error may come after the model ran (and billed): never retried, so the shared key is never charged twice.
+  for (const status of [500, 502, 504]) {
+    let calls = 0;
+    const counted = (async () => (calls++, res(status))) as typeof fetch;
+    assert.equal((await fetchWithRetry("u", {}, { sleep, fetchImpl: counted })).status, status);
+    assert.equal(calls, 1, `${status} is not retried`);
+  }
+  const failing = (code: string) => {
+    let calls = 0;
+    const f = (async () => {
+      if (calls++ === 0) throw Object.assign(new TypeError("fetch failed"), { cause: { code } });
+      return res(200);
+    }) as typeof fetch;
+    return { f, calls: () => calls };
+  };
+  const refused = failing("ECONNREFUSED");
+  assert.equal((await fetchWithRetry("u", {}, { sleep, fetchImpl: refused.f })).status, 200, "a connection that never opened is retried");
+  const reset = failing("ECONNRESET");
+  await assert.rejects(fetchWithRetry("u", {}, { sleep, fetchImpl: reset.f }), /fetch failed/, "a reset after sending is not retried");
+  assert.equal(reset.calls(), 1);
+  // An aborted request stops at once instead of sleeping through every retry.
+  const ac = new AbortController();
+  let aborted = 0;
+  const abortAfter = (async () => (aborted++, ac.abort(), res(429))) as typeof fetch;
+  assert.equal((await fetchWithRetry("u", { signal: ac.signal }, { sleep, fetchImpl: abortAfter })).status, 429);
+  assert.equal(aborted, 1, "no retry after the caller aborted");
 });

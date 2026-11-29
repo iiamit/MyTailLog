@@ -39,12 +39,25 @@ function outputText(payload: ResponsePayload): string {
     .join("");
 }
 
-const RETRY_STATUS = new Set([408, 409, 429, 500, 502, 503, 504]);
+// Only refusals the provider sends before doing (and billing) the work: a rate limit, an overload, a request
+// timeout. A 500, 502 or 504 may come after the model ran, so a retry could charge the shared key twice.
+const RETRY_STATUS = new Set([408, 429, 503]);
+// Connection errors where the request never reached the provider. A reset or a closed socket may come after it
+// was sent, so those are not retried either.
+const NOT_SENT = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]);
+
+function neverSent(err: unknown): boolean {
+  const cause = (err as { cause?: { code?: unknown } } | null)?.cause;
+  const code = cause?.code ?? (err as { code?: unknown } | null)?.code;
+  return typeof code === "string" && NOT_SENT.has(code);
+}
 
 /**
- * POST with up to `retries` more tries on a rate limit, an overload or a dropped connection (GRO-13): the Anthropic
- * SDK already retries twice; this gives the OpenAI transport the same. Waits for Retry-After when the provider
- * sends one (capped at 10 s), else 1 s then 2 s. A refused key or a bad request is never retried.
+ * POST with up to `retries` more tries when the provider refused before doing the work (GRO-13): a rate limit,
+ * an overload, or a connection that never opened. The Anthropic SDK already retries; this gives the OpenAI
+ * transport the same, without risking a second billed run of a non-idempotent POST. Waits for Retry-After when
+ * the provider sends one (capped at 10 s), else 1 s then 2 s. A refused key, a bad request, a server error and an
+ * aborted request are never retried.
  */
 export async function fetchWithRetry(
   url: string,
@@ -59,12 +72,16 @@ export async function fetchWithRetry(
     try {
       res = await doFetch(url, init);
     } catch (err) {
-      if (attempt >= retries) throw err;
+      if (attempt >= retries || init.signal?.aborted || !neverSent(err)) throw err;
     }
-    if (res && (!RETRY_STATUS.has(res.status) || attempt >= retries)) return res;
+    if (res && (!RETRY_STATUS.has(res.status) || attempt >= retries || init.signal?.aborted)) return res;
     const header = res?.headers.get("retry-after");
     const after = header ? Number(header) : NaN;
     await sleep(Number.isFinite(after) && after >= 0 ? Math.min(after, 10) * 1000 : 1000 * 2 ** attempt);
+    if (init.signal?.aborted) {
+      if (res) return res;
+      throw init.signal.reason ?? new Error("aborted");
+    }
   }
 }
 
