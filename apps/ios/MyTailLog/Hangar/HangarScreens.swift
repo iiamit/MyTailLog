@@ -56,6 +56,7 @@ struct HangarGate<Content: View>: View {
                                      close: currentTail != nil ? { tabs.hangarOpen = false } : nil,
                                      open: { id in tabs.hangarOpen = false; lookingAround = true; select(id) },
                                      add: { adding = true })
+                            .accessibilityAddTraits(.isModal)
                     }
                 }
             }

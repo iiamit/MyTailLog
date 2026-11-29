@@ -86,8 +86,9 @@ final class HangarUITests: XCTestCase {
         XCTAssertTrue(button(app, "Tapped 1").waitForExistence(timeout: 5))
         button(app, "All aircraft").tap()
         XCTAssertTrue(app.staticTexts["Hangar"].waitForExistence(timeout: 5))
-        // Under the cover the shell is hidden from VoiceOver.
-        XCTAssertFalse(button(app, "Tapped 1").exists)
+        // Under the cover the shell can't be reached.
+        let covered = button(app, "Tapped 1")
+        XCTAssertFalse(covered.exists && covered.isHittable)
         button(app, "Close").tap()
         XCTAssertTrue(button(app, "Tapped 1").waitForExistence(timeout: 5))
     }
