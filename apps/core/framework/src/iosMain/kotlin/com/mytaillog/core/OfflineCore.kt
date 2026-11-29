@@ -41,7 +41,8 @@ class OfflineCore(dir: String, baseUrl: String) {
     val mirror = MirrorStore(mirrorDriver)
     private val outbox = OutboxDatabase(outboxDriver)
     private val q = outbox.outboxQueries
-    val engine = SyncEngine(HttpSyncApi(http, baseUrl) { accessToken }, mirror, outbox)
+    // iOS's uploader starts every "held" job, so a lost aircraft's files are marked "failed" (they keep the access message).
+    val engine = SyncEngine(HttpSyncApi(http, baseUrl) { accessToken }, mirror, outbox, givenUpFileStatus = "failed")
 
     // --- Sync -------------------------------------------------------------------------------
 

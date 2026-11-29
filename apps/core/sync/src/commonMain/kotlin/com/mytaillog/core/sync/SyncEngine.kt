@@ -29,7 +29,10 @@ data class PushReport(
     val conflicts: Int = 0,
     val refused: Int = 0,
     val offline: Boolean = false,
-    /** Aircraft whose access ended in this sync, by tail number: shown once as "You no longer have access to N4321J." */
+    /**
+     * Aircraft whose access ended in this sync, by tail number ("an aircraft" when the mirror had no aircraft row): shown
+     * once as "You no longer have access to N4321J."
+     */
     val lostAccess: List<String> = emptyList(),
     /** Aircraft that became accessible and were pulled from cursor 0 in this sync. */
     val gainedAccess: Int = 0,
@@ -48,6 +51,12 @@ class SyncEngine(
     private val mirror: MirrorStore,
     outbox: OutboxDatabase,
     private val now: () -> Long = ::epochMillis,
+    /**
+     * The status a lost aircraft's unsent file jobs get, beside [ACCESS_ENDED_ATTEMPTS] attempts. Null keeps their
+     * status: Android's uploader goes by attempts and lists only held/uploading jobs. iOS passes "failed", because its
+     * uploader starts every "held" job and only "failed" ones show the error with Remove.
+     */
+    private val givenUpFileStatus: String? = null,
 ) {
     private val q = outbox.outboxQueries
 
@@ -232,11 +241,12 @@ class SyncEngine(
             val reason = "You no longer have access to ${tail ?: "this aircraft"}. These changes can't be uploaded."
             for (m in q.byAircraft(id).executeAsList()) if (m.status != REFUSED) refuse(m.id, reason)
             for (f in q.filesByAircraft(id).executeAsList()) if (f.status != "registered") {
-                q.setFileStatus(f.status, f.progress, reason, ACCESS_ENDED_ATTEMPTS, f.id)
+                q.setFileStatus(givenUpFileStatus ?: f.status, f.progress, reason, ACCESS_ENDED_ATTEMPTS, f.id)
             }
             mirror.purgeAircraft(id)
             log("access", "You no longer have access to ${tail ?: "an aircraft"}.", id)
-            lost += tail ?: id
+            // The notice reads "You no longer have access to <this>": never a raw id (no aircraft row after a partial pull).
+            lost += tail ?: "an aircraft"
         }
         when {
             known != null -> mirror.setKnownAircraft(known - gone)

@@ -66,11 +66,11 @@ class SyncEngineTest {
         }
     }
 
-    private class Rig(val api: FakeApi = FakeApi()) {
+    private class Rig(val api: FakeApi = FakeApi(), givenUpFileStatus: String? = null) {
         var clock = 1_000L
         val mirror = MirrorStore(inMemoryDriver(MirrorDatabase.Schema))
         val outbox = OutboxDatabase(inMemoryDriver(OutboxDatabase.Schema))
-        val engine = SyncEngine(api, mirror, outbox) { clock }
+        val engine = SyncEngine(api, mirror, outbox, { clock }, givenUpFileStatus)
         fun status(id: String) = outbox.outboxQueries.byId(id).executeAsOneOrNull()?.status
         fun queue(id: String, type: String = "oil.create", aircraft: String = "a1", target: RowRef? = null, base: String? = null, dependsOn: String? = null, payload: JsonObject = JsonObject(emptyMap()), baseRow: JsonObject? = null) {
             clock += 1
@@ -299,6 +299,40 @@ class SyncEngineTest {
         assertTrue(tach.clash)
     }
 
+    /**
+     * mx.complete at the same hours as last time (the aircraft hasn't flown), then a co-owner renames the item. The
+     * server treats a missing `hours` as null, so Keep both must still send hours (SyncColumns.ALWAYS_SEND); before
+     * the fix onlyMine dropped it and the push cleared last_done_hours while the phone said both changes were kept.
+     */
+    @Test
+    fun keepBothOnMxCompleteStillSendsHoursThatEqualTheBase() = runTest {
+        val rig = Rig()
+        fun item(label: String, hours: Double, updatedAt: String) = buildJsonObject {
+            put("id", "mx1"); put("aircraft_id", "a1"); put("label", label)
+            put("last_done_date", "2025-11-14"); put("last_done_hours", hours); put("updated_at", updatedAt)
+        }
+        val payload = buildJsonObject { put("itemId", "mx1"); put("date", "2026-11-15"); put("hours", 4100.2) }
+        rig.queue("m1", type = "mx.complete", target = RowRef("maintenance_item", "mx1"), base = "t0",
+            payload = payload, baseRow = item("Annual", 4100.2, "t0"))
+        rig.api.answer = { PushResult(it.id, PushResult.Status.Conflict, row = item("Annual inspection", 4100.2, "t1")) }
+        rig.engine.push()
+        assertTrue(Conflicts.canKeepBoth(rig.engine.diff("m1")))
+        rig.engine.resolve("m1", Resolution.KeepBoth)
+        rig.api.answer = { PushResult(it.id, PushResult.Status.Ok, row = item("Annual inspection", 4100.2, "t2")) }
+        rig.engine.push()
+        val sent = rig.api.batches[1].single()
+        assertEquals(setOf("itemId", "date", "hours"), sent.payload.keys)
+        assertEquals(buildJsonObject { put("date", "2025-11-14"); put("hours", 4100.2) }, sent.baseFields)
+
+        // Had they recorded other hours, Keep both is not offered: my unchanged hours would still overwrite theirs.
+        val other = Rig()
+        other.queue("m1", type = "mx.complete", target = RowRef("maintenance_item", "mx1"), base = "t0",
+            payload = payload, baseRow = item("Annual", 4100.2, "t0"))
+        other.api.answer = { PushResult(it.id, PushResult.Status.Conflict, row = item("Annual", 4213.5, "t1")) }
+        other.engine.push()
+        assertFalse(Conflicts.canKeepBoth(other.engine.diff("m1")))
+    }
+
     @Test
     fun takeTheirsWhileOfflineReportsOnTheNextSync() = runTest {
         val rig = Rig()
@@ -328,8 +362,8 @@ class SyncEngineTest {
     private fun refusal(rig: Rig, id: String) = rig.outbox.outboxQueries.byId(id).executeAsOne().error
 
     /** A phone that has synced N734DM (a1) and N4321J (a2) to cursor 50, with a component kept as an unknown row. */
-    private fun syncedWithTwo(): Rig {
-        val rig = Rig()
+    private fun syncedWithTwo(givenUpFileStatus: String? = null): Rig {
+        val rig = Rig(givenUpFileStatus = givenUpFileStatus)
         rig.api.access = listOf("a1", "a2")
         rig.api.pages = mutableListOf({
             PullPage(listOf(
@@ -394,6 +428,44 @@ class SyncEngineTest {
         assertTrue(file.attempts >= SyncEngine.ACCESS_ENDED_ATTEMPTS)
         assertEquals(setOf("a1"), rig.mirror.knownAircraft())
         assertTrue(rig.outbox.outboxQueries.recentActivity(10).executeAsList().any { it.text == "You no longer have access to N4321J." })
+    }
+
+    /**
+     * iOS's uploader starts every "held" job and ignores attempts, so on iOS (givenUpFileStatus = "failed") a lost
+     * aircraft's files must leave "held": otherwise each was uploaded once more, refused, and ended with the server's
+     * error instead of the access message. Android keeps the status and goes by attempts.
+     */
+    @Test
+    fun onIosALostAircraftsFilesAreFailedWithTheAccessMessage() = runTest {
+        val rig = syncedWithTwo(givenUpFileStatus = "failed")
+        rig.engine.sync()
+        rig.outbox.outboxQueries.addFile("f2", "page", "a2", "/outbox/pages/f2.jpg", 10, null, "{}", 1)
+        rig.outbox.outboxQueries.addFile("f3", "page", "a2", "/outbox/pages/f3.jpg", 10, null, "{}", 2)
+        rig.outbox.outboxQueries.setFileStatus("registered", 1.0, null, 0, "f3")
+        rig.outbox.outboxQueries.addFile("f1", "page", "a1", "/outbox/pages/f1.jpg", 10, null, "{}", 3)
+
+        rig.api.access = listOf("a1")
+        rig.engine.sync()
+
+        val f2 = rig.outbox.outboxQueries.fileById("f2").executeAsOne()
+        assertEquals("failed", f2.status, "not \"held\": the iOS uploader won't start it")
+        assertEquals("You no longer have access to N4321J. These changes can't be uploaded.", f2.error)
+        assertEquals("registered", rig.outbox.outboxQueries.fileById("f3").executeAsOne().status)
+        assertEquals("held", rig.outbox.outboxQueries.fileById("f1").executeAsOne().status, "the other aircraft's file is untouched")
+        assertEquals(listOf("f1"), rig.outbox.outboxQueries.filesToUpload().executeAsList().map { it.id })
+    }
+
+    @Test
+    fun aLostAircraftWithoutARowIsNamedAsAnAircraftNotByItsId() = runTest {
+        val rig = syncedWithTwo()
+        rig.engine.sync()
+        rig.mirror.purgeAircraft("a2")
+        rig.queue("theirs", type = "squawk.create", aircraft = "a2") // still mirrored through its outbox row's aircraft
+        rig.mirror.setKnownAircraft(setOf("a1", "a2"))
+        rig.api.access = listOf("a1")
+        val report = rig.engine.sync()
+        assertEquals(listOf("an aircraft"), report.lostAccess)
+        assertEquals("You no longer have access to this aircraft. These changes can't be uploaded.", refusal(rig, "theirs"))
     }
 
     @Test
