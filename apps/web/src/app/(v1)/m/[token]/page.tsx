@@ -147,7 +147,7 @@ export default async function MechanicLinkPage({ params }: { params: Promise<{ t
                         <span className="font-semibold text-ink">{fmtDate(e.entry_date!)} · {entryTitle(e)}</span>
                         <span className="text-ink-3"> · {bookOf.get(e.logbook_id) ?? "Logbook"}</span>
                         {(e.work_performed || e.description) && (
-                          <span className="block font-paper text-ink-2">&ldquo;{clip((e.work_performed || e.description)!, 180)}&rdquo;</span>
+                          <span className="block font-paper text-ink-2">{clip((e.work_performed || e.description)!, 180)}</span>
                         )}
                       </li>
                     ))}

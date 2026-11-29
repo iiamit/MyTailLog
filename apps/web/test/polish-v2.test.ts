@@ -48,7 +48,8 @@ test("KeyHint is weight 600 (14 A4)", () => {
 });
 
 test("Literata (paper voice) text is shown without quotation marks (12 §2)", () => {
-  const files = [...walk(join(web, "src/app/(v2)")), join(web, "src/ui/share/Articles.tsx")];
+  // The mechanic link (v1 route group) also sets its excerpts in the D paper face (fontsV2), so it is held to the same rule.
+  const files = [...walk(join(web, "src/app/(v2)")), join(web, "src/ui/share/Articles.tsx"), join(web, "src/app/(v1)/m/[token]/page.tsx")];
   const quoted = files.flatMap((f) =>
     read(relative(web, f))
       .split("\n")
@@ -57,6 +58,13 @@ test("Literata (paper voice) text is shown without quotation marks (12 §2)", ()
       .map(({ at }) => at),
   );
   assert.deepEqual(quoted, []);
+});
+
+test("tablet IconRail tab labels wrap inside the 72px tab instead of overflowing it (WEB-19)", () => {
+  const rail = read("src/ui/Rail.tsx");
+  const label = /<span className="(text-tab [^"]*)">\s*\{t\.label\}/.exec(rail)?.[1];
+  assert.ok(label, "the SectionTab label span");
+  for (const c of ["md:max-lg:max-w-full", "md:max-lg:text-center", "md:max-lg:break-words", "md:max-lg:hyphens-auto"]) assert.ok(label!.split(" ").includes(c), c);
 });
 
 test("the hangar offers Add and Import once: header buttons with aircraft, dash-free cards only when empty", () => {

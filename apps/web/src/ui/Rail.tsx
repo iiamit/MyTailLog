@@ -167,7 +167,10 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
               }`}
             >
               <Icon aria-hidden size={20} className="hidden md:max-lg:block" />
-              <span className="text-tab md:max-lg:text-[12px] md:max-lg:leading-none md:max-lg:font-semibold">{t.label}</span>
+              {/* 72px tab: a long label ("Maintenance") hyphenates onto a second line inside the tab instead of overflowing it. */}
+              <span className="text-tab md:max-lg:max-w-full md:max-lg:px-0.5 md:max-lg:text-center md:max-lg:text-[12px] md:max-lg:leading-none md:max-lg:font-semibold md:max-lg:break-words md:max-lg:hyphens-auto">
+                {t.label}
+              </span>
               {t.lines.map((l) => (
                 <span key={l} className="text-tab-sub truncate max-lg:max-w-[130px] md:max-lg:hidden">
                   {l}

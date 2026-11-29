@@ -23,6 +23,14 @@ test("new design: tablet width shows the 72px icon rail", async ({ page, scratch
     expect(box.width, "tab fills the rail").toBeCloseTo(72, 0);
     expect(box.height, "56px tab").toBeCloseTo(56, 0);
     await expect(tab.locator("svg").first(), "section icon").toBeVisible();
+    // The label stays inside the 72px tab ("Maintenance" wraps rather than running into the board).
+    const fit = await tab.locator("span").first().evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const t = el.closest("a")!.getBoundingClientRect();
+      return { scroll: el.scrollWidth, client: el.clientWidth, inside: r.left >= t.left - 0.5 && r.right <= t.right + 0.5 };
+    });
+    expect(fit.scroll, "label does not overflow").toBeLessThanOrEqual(fit.client);
+    expect(fit.inside, "label sits inside its tab").toBe(true);
   }
   // Tail only: the plate line and the tab lines are hidden; the names still carry them for screen readers.
   await expect(tabs.first()).toHaveAccessibleName(/^Status/);
