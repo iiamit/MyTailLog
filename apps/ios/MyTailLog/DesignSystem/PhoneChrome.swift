@@ -42,12 +42,6 @@ struct PhoneHeader: View {
     @Environment(\.aircraftLine) private var line
     @Environment(\.dismiss) private var dismiss
     @Environment(TabModel.self) private var tabs: TabModel?
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    /// The Menu label is laid out narrower than its words need, so the audit found "N734DM" and "synced 9:11 PM"
-    /// truncated on a header with room to spare (REL-01). Both keep their full size up to the accessibility sizes,
-    /// where the line may truncate rather than push the search square off the header.
-    private var keepsWidth: Bool { typeSize < .accessibility1 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.s1) {
@@ -68,14 +62,12 @@ struct PhoneHeader: View {
                     AccountButton(switchesAircraft: true) {
                         HStack(spacing: Tokens.Space.s1) {
                             Text(line.tailText).dFont(.small).fontWeight(.semibold).lineLimit(1).layoutPriority(1)
-                                .fixedSize(horizontal: keepsWidth, vertical: true)
                             Icon("chevron-down", size: 16)
                             Text("·").dFont(.small)
                             if line.syncing { ProgressView().controlSize(.mini).tint(section.onBoard2) }
                             if line.offline && !line.alarm && line.waiting == 0 { Icon("wifi-off", size: 14) }
                             if line.waiting > 0 && !line.alarm { Icon("cloud-upload", size: 14) }
                             Text(line.syncText).dFont(.small).lineLimit(1)
-                                .fixedSize(horizontal: keepsWidth, vertical: true)
                                 .foregroundStyle(line.alarm ? Tokens.Colors.onAlarm : section.onBoard2)
                                 .padding(.horizontal, line.alarm ? 4 : 0)
                                 .background(line.alarm ? Tokens.Colors.alarm : .clear, in: RoundedRectangle(cornerRadius: 3))

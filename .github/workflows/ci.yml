@@ -335,9 +335,13 @@ jobs:
           eval "$(bash scripts/ci-simulators.sh)"
           limits=(-test-timeouts-enabled YES -default-test-execution-time-allowance 300 -retry-tests-on-failure -test-iterations 2)
           xcodebuild build-for-testing -scheme MyTailLog -destination "id=$IPHONE" -destination "id=$IPAD"
-          xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPHONE" "${limits[@]}"
+          # The iPad runs even when the iPhone fails, so one CI round reports both; either failing fails the step.
+          phone=0 pad=0
+          xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPHONE" "${limits[@]}" || phone=$?
           xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPAD" "${limits[@]}" \
-            -only-testing:MyTailLogUITests/RootFlowUITests -only-testing:MyTailLogUITests/AccessibilityAuditUITests
+            -only-testing:MyTailLogUITests/RootFlowUITests -only-testing:MyTailLogUITests/AccessibilityAuditUITests || pad=$?
+          echo "iPhone exit $phone, iPad exit $pad"
+          [[ $phone -eq 0 && $pad -eq 0 ]]
       - name: Unsigned Release archive
         if: needs.changes.outputs.release_apple == 'true'
         working-directory: apps/ios

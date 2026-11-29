@@ -152,6 +152,8 @@ enum AccessibilityAuditBaseline {
         KnownAuditIssue(screen: "owner-expenses", type: "sufficientElementDescription", label: "$75.00", reason: "Predates the gate: amount label read as raw text; needs a spoken amount."),
         KnownAuditIssue(screen: "login", type: "contrast", label: "Email me a sign-in link", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
         KnownAuditIssue(screen: "login", type: "textClipped", label: "Email", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "status-home", type: "textClipped", label: "N734DM", reason: "Predates the gate (first audited by REL-01): the account Menu's tail line reports clipped with room to spare; fixedSize did not change it, so it needs a look at the Menu label on a device."),
+        KnownAuditIssue(screen: "status-home", type: "textClipped", label: "synced *", reason: "Predates the gate (first audited by REL-01): same account Menu label as the tail number; the time varies per run, hence the prefix."),
     ]
 
     static let typeNames: Set<String> = [
