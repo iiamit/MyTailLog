@@ -19,7 +19,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { sectionFor, type Section } from "@/lib/uiV2";
+import { sectionFor } from "@/lib/uiV2";
 import { inField, openShortcutSheet, singleKeysOn } from "@/ui/Shortcuts";
 import { NotificationInbox, useUnread } from "@/ui/NotificationInbox";
 import type { RailTab } from "@/lib/v2/rail";

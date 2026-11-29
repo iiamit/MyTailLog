@@ -167,7 +167,7 @@ export function sectionFor(segment: string | null | undefined): Section | null {
 // Per-aircraft paths the v2 tree serves. The section landings exist for every section from phase 0; deeper
 // screens are added here as their phase lands, so an unbuilt screen keeps working in v1.
 const V2_AIRCRAFT =
-  /^\/aircraft\/([^/]+)(?:\/(?:status|setup|logbooks|ask|maintenance|hours|oil|equipment|weight-balance|details|documents|inbox|costs|engine-history|share)|\/status\/(?:plan|item\/[^/]+)|\/share\/(?:dossier|summary)|\/logbooks\/(?:map|list|pages|add|review(?:\/[^/]+)?|entries\/[^/]+)|\/maintenance\/(?:items|ads(?:\/find)?|squawks|annual|records-check)|\/maintenance\/annual\/packet)?\/?$/;
+  /^\/aircraft\/([^/]+)(?:\/(?:status|setup|logbooks|ask|maintenance|hours|oil|equipment|weight-balance|details|documents|inbox|costs|engine-history|share)|\/status\/(?:plan|item\/[^/]+)|\/share\/(?:dossier|summary)|\/logbooks\/(?:map|list|pages|add|first-read|review(?:\/[^/]+)?|entries\/[^/]+)|\/maintenance\/(?:items|ads(?:\/find)?|squawks|annual|records-check)|\/maintenance\/annual\/packet)?\/?$/;
 
 // Account-level screens (03 §9.2), new in the v2 tree.
 const V2_ACCOUNT = /^\/(?:hangar|account(?:\/(?:settings|data))?|aircraft\/new)\/?$/;
@@ -303,6 +303,7 @@ const V2_TO_V1_AIRCRAFT: Record<string, string> = {
   "status/plan": "status",
   logbooks: "timeline",
   "logbooks/pages": "pages",
+  "logbooks/first-read": "pages",
   "logbooks/review": "review",
   "maintenance/items": "maintenance",
   "maintenance/ads": "compliance",

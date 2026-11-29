@@ -168,3 +168,9 @@ test("neither route tree imports the other (shared code lives in lib/ or compone
   }
   assert.deepEqual(offenders, []);
 });
+
+test("W-BOOKS-09 First read is a new-design page with a way back for the current design", async () => {
+  const { v2Rewrite } = await import("../src/lib/uiV2");
+  assert.equal(v2Rewrite("/aircraft/a/logbooks/first-read"), "/v2/aircraft/a/logbooks/first-read");
+  assert.equal(v2ToV1("/aircraft/a/logbooks/first-read", q("book=engine")), "/aircraft/a/pages");
+});
