@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { test, expect, type ScratchAircraft } from "./fixtures";
+import { test, expect as baseExpect, type ScratchAircraft } from "./fixtures";
+// The shared TEST project can be slow under load and these boards stream in behind loading.tsx skeletons, so waits
+// on rendered content get more room than the 5 s default.
+const expect = baseExpect.configure({ timeout: 15_000 });
+
 
 // WEB-03: the source page is reachable at every width (03 §15). From 768 to 1279 a PageCite (or "Show page") opens the
 // SourceMat as a Drawer whose open state the browser remembers; below 768 it pushes a full-screen page view with
@@ -54,6 +58,8 @@ for (const width of [800, 1024]) {
 
     test("a PageCite on Status opens the page in the Drawer, which the browser remembers", async ({ page, scratch }) => {
       test.setTimeout(60_000);
+      // Reduced motion: the Drawer appears without its slide, so nothing is measured mid-transition.
+      await page.emulateMedia({ reducedMotion: "reduce" });
       const { pageId, cleanup } = await seedCitedItem(scratch);
       try {
         await openStatus(page, scratch);
@@ -104,6 +110,8 @@ test.describe("new design at 390px", () => {
 
   test("a PageCite on Status pushes a full-screen page view with Back to the screen", async ({ page, scratch }) => {
     test.setTimeout(60_000);
+    // Reduced motion: the Drawer appears without its slide, so nothing is measured mid-transition.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     const { pageId, cleanup } = await seedCitedItem(scratch);
     try {
       await openStatus(page, scratch);

@@ -1,6 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Page, TestInfo } from "@playwright/test";
-import { test, expect } from "./fixtures";
+import { test, expect as baseExpect } from "./fixtures";
+// The shared TEST project can be slow under load and these boards stream in behind loading.tsx skeletons, so waits
+// on rendered content get more room than the 5 s default.
+const expect = baseExpect.configure({ timeout: 15_000 });
+
 
 // WEB-02: the phone-width shell (03 §15). At 390 and 430 every action the rail offers on wider screens is reachable
 // (switcher and the way back to the hangar, Search or ask, account menu with Switch back, the five tabs with Documents
@@ -126,7 +130,8 @@ for (const width of WIDTHS) {
 
       const go = async (n: string, path: string) => {
         await tab(n).click();
-        await expect.poll(() => new URL(page.url()).pathname, n).toMatch(new RegExp(`^${scratch.path}/${path}`));
+        await page.waitForURL((u) => u.pathname.startsWith(`${scratch.path}/${path}`), { timeout: 30_000 });
+        await expect(page.locator('main.board:not([aria-busy="true"]) h1').first()).toBeVisible();
         await expect(tab(n)).toHaveAttribute("aria-current", "page");
         await expect(page.getByText("Application error")).toHaveCount(0);
       };
@@ -139,7 +144,7 @@ for (const width of WIDTHS) {
       const docs = page.locator("nav.sub-tabs").getByRole("link", { name: "Documents" });
       await docs.scrollIntoViewIfNeeded();
       await docs.click();
-      await expect.poll(() => new URL(page.url()).pathname).toBe(`${scratch.path}/documents`);
+      await page.waitForURL((u) => u.pathname === `${scratch.path}/documents`, { timeout: 30_000 });
       await expect(tab("Aircraft")).toHaveAttribute("aria-current", "page");
       await go("Status", "status");
 
@@ -156,7 +161,7 @@ for (const width of WIDTHS) {
 
       // Search or ask.
       await search.click();
-      await expect.poll(() => new URL(page.url()).pathname).toBe(`${scratch.path}/ask`);
+      await page.waitForURL((u) => u.pathname === `${scratch.path}/ask`, { timeout: 30_000 });
       await go("Status", "status");
 
       // Account: settings, Switch back and sign out (03 §5.3).
@@ -176,7 +181,7 @@ for (const width of WIDTHS) {
       await expect(switchSheet.getByRole("link", { name: new RegExp(scratch.tail) })).toHaveAttribute("aria-current", "true");
       await expect(switchSheet.getByRole("link", { name: "Add an aircraft" })).toBeVisible();
       await switchSheet.getByRole("link", { name: "Hangar" }).click();
-      await expect.poll(() => new URL(page.url()).pathname).toBe("/hangar");
+      await page.waitForURL((u) => u.pathname === "/hangar", { timeout: 30_000 });
 
       // The hangar's phone bar keeps the account menu (and with it Switch back).
       const hangarBar = page.getByRole("navigation", { name: "Hangar" });
@@ -199,7 +204,22 @@ for (const width of WIDTHS) {
       await expect(page.locator(".due-table thead"), "column heads stay for screen readers only").toHaveCSS("position", "absolute");
 
       await expectNothingClipped(page, testInfo, `status-${width}`);
-      await expect(page.getByRole("link", { name: "Phone shell check 14", exact: true }), "the last row can be reached").toBeInViewport();
+      // The last due row scrolls fully into view, clear of the AddButton that floats over the board.
+      const lastRow = page.locator("tr.due-row").last();
+      await lastRow.scrollIntoViewIfNeeded();
+      await expect(lastRow).toBeInViewport({ ratio: 1 });
+      const rowBox = (await lastRow.boundingBox())!;
+      const addBox = (await page.locator(".phone-add").boundingBox())!;
+      const tabsBox = (await page.locator("nav.phone-tabs").boundingBox())!;
+      expect(rowBox.y + rowBox.height, "the last row ends above the tab bar").toBeLessThanOrEqual(tabsBox.y + 1);
+      await lastRow.evaluate((el) => {
+        // Scroll as far as the board goes: the row must then sit above the AddButton, not under it.
+        let s: HTMLElement | null = el.parentElement;
+        while (s && !(s.scrollHeight > s.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
+        if (s) s.scrollTop = s.scrollHeight;
+      });
+      const endBox = (await lastRow.boundingBox())!;
+      expect(endBox.y + endBox.height, "at the end of the board the last row is clear of the AddButton").toBeLessThanOrEqual(addBox.y + 1);
 
       for (const path of ["logbooks", "maintenance", "hours", "share"]) {
         await page.goto(`${scratch.path}/${path}`);

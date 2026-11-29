@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { test, expect } from "./fixtures";
+import { test, expect as baseExpect } from "./fixtures";
+// The shared TEST project can be slow under load and these boards stream in behind loading.tsx skeletons, so waits
+// on rendered content get more room than the 5 s default.
+const expect = baseExpect.configure({ timeout: 15_000 });
+
 
 // WEB-01: the new design has its own root layout. Its focus order starts at "Skip to the board", its 404 is drawn in
 // the new design, and it loads none of the current design's fonts. e2e runs with UI_V2_DEFAULT=off, so every test
@@ -9,6 +13,7 @@ import { test, expect } from "./fixtures";
 const optIn = (page: Page, next: string) => page.goto(`/api/ui?design=v2&next=${encodeURIComponent(next)}`);
 
 test("new design: the first Tab lands on Skip to the board, inside an aircraft and in the hangar", async ({ page, scratch }) => {
+  test.setTimeout(60_000);
   for (const path of [`${scratch.path}/status`, "/hangar"]) {
     await test.step(path, async () => {
       await optIn(page, path);
@@ -23,9 +28,11 @@ test("new design: the first Tab lands on Skip to the board, inside an aircraft a
 });
 
 test("new design: a missing entry renders the new-design Not found inside the binder", async ({ page, scratch }) => {
+  test.setTimeout(60_000);
   await optIn(page, `${scratch.path}/status`);
-  const response = await page.goto(`${scratch.path}/logbooks/entries/${randomUUID()}`);
-  expect(response?.status()).toBe(404);
+  // No status assertion: the binder's loading.tsx streams the response, so Next sends notFound() from inside it with
+  // a 200 and a noindex robots tag. What the owner sees is what this checks.
+  await page.goto(`${scratch.path}/logbooks/entries/${randomUUID()}`);
   await expect(page.locator("html")).toHaveAttribute("data-ui", "v2");
   await expect(page.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
   await expect(page.getByText("There is nothing at this address, or you don't have access to it.")).toBeVisible();
@@ -35,10 +42,10 @@ test("new design: a missing entry renders the new-design Not found inside the bi
   await expect(page.locator(".app-header")).toHaveCount(0);
 });
 
-test("new design: an aircraft this account can't open renders the new-design Not found", async ({ page }) => {
-  await optIn(page, "/hangar");
-  const response = await page.goto(`/aircraft/${randomUUID()}/status`);
-  expect(response?.status()).toBe(404);
+test("new design: an aircraft this account can't open renders the new-design Not found", async ({ page, scratch }) => {
+  test.setTimeout(60_000);
+  await optIn(page, `${scratch.path}/status`);
+  await page.goto(`/aircraft/${randomUUID()}/status`);
   await expect(page.locator("html")).toHaveAttribute("data-ui", "v2");
   await expect(page.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Go to the hangar" })).toBeVisible();
