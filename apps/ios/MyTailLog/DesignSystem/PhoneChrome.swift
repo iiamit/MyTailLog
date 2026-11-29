@@ -177,8 +177,8 @@ struct PhoneTabBar: View {
 
     private func tab(_ section: Section, index: Int) -> some View {
         let selected = tabs.selected == section
-        // 06 §1.3: Status carries an alarm badge with the overdue count.
-        let overdue = section == .status ? status?.snapshot?.counts.overdue ?? 0 : 0
+        // 06 §1.3: Status carries an alarm badge with the overdue count; Logbooks an ink one with pages to review (WEB-21).
+        let badge = TabBadge.forTab(section, counts: status?.snapshot?.counts, access: status?.current)
         let shape = UnevenRoundedRectangle(topLeadingRadius: selected || vertical ? Tokens.Radius.l : 0,
                                            bottomLeadingRadius: Tokens.Radius.l,
                                            bottomTrailingRadius: Tokens.Radius.l,
@@ -186,7 +186,7 @@ struct PhoneTabBar: View {
         return Button { tabs.tap(section) } label: {
             VStack(spacing: 3) {
                 Icon(section.icon, size: 21)
-                    .overlay(alignment: .topTrailing) { if overdue > 0 { OverdueBadge(count: overdue).offset(x: 12, y: -6) } }
+                    .overlay(alignment: .topTrailing) { if let badge { TabBadgeView(badge: badge).offset(x: 12, y: -6) } }
                 if !typeSize.isAccessibilitySize {
                     Text(section.tabLabel).dFont(.tabLabel).lineLimit(1).minimumScaleFactor(0.8)
                 }
@@ -197,7 +197,7 @@ struct PhoneTabBar: View {
         }
         .buttonStyle(FillButtonStyle(fill: section.board, content: section.onBoard, shape: shape))
         .opacity(selected ? 1 : 0.92)
-        .accessibilityLabel("\(section.title), tab \(index + 1) of \(Section.phoneTabs.count)" + (overdue > 0 ? ", \(overdue) overdue" : ""))
+        .accessibilityLabel("\(section.title), tab \(index + 1) of \(Section.phoneTabs.count)" + (badge.map { ", \($0.spoken)" } ?? ""))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityShowsLargeContentViewer {
             Icon(section.icon, size: 21)
@@ -222,15 +222,45 @@ struct FillButtonStyle<S: Shape>: ButtonStyle {
     }
 }
 
-/// The overdue count on the Status tab: alarm fill, on-alarm figures (06 §1.3).
-private struct OverdueBadge: View {
+/// A phone tab's badge (02 §9.4, 06 §1.3). Alarm is kept for overdue; pages to review are ink with leaf figures, since
+/// unconfirmed pages change nothing (00 §4.7, 01 §10.3: vermilion only for overdue, due soon and errors).
+struct TabBadge: Equatable {
+    enum Tone: Equatable { case alarm, ink }
     let count: Int
+    let tone: Tone
+
+    var fill: Color { tone == .alarm ? Tokens.Colors.alarm : Tokens.Colors.ink }
+    var figures: Color { tone == .alarm ? Tokens.Colors.onAlarm : Tokens.Colors.leaf }
+    var spoken: String {
+        switch tone {
+        case .alarm: "\(count) overdue"
+        case .ink: count == 1 ? "1 page to review" : "\(count) pages to review"
+        }
+    }
+
+    /// Status: the overdue count. Logbooks: pages waiting for review, hidden for viewers and the demo.
+    static func forTab(_ section: Section, counts: StatusSnapshot.Counts?, access: AircraftAccess?) -> TabBadge? {
+        guard let counts else { return nil }
+        switch section {
+        case .status:
+            return counts.overdue > 0 ? TabBadge(count: counts.overdue, tone: .alarm) : nil
+        case .books:
+            guard counts.pagesToReview > 0, let access, access.role != .viewer, !access.isDemo else { return nil }
+            return TabBadge(count: counts.pagesToReview, tone: .ink)
+        default:
+            return nil
+        }
+    }
+}
+
+private struct TabBadgeView: View {
+    let badge: TabBadge
     var body: some View {
-        Text("\(count)").dFont(.tabLabel)
-            .foregroundStyle(Tokens.Colors.onAlarm)
+        Text("\(badge.count)").dFont(.tabLabel)
+            .foregroundStyle(badge.figures)
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 18)
-            .background(Tokens.Colors.alarm, in: RoundedRectangle(cornerRadius: Tokens.Radius.s))
+            .background(badge.fill, in: RoundedRectangle(cornerRadius: Tokens.Radius.s))
             .fixedSize()
     }
 }

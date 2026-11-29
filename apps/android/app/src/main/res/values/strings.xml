@@ -94,6 +94,10 @@
         <item quantity="one">%d page waits for review.</item>
         <item quantity="other">%d pages wait for review.</item>
     </plurals>
+    <plurals name="books_tab_review">
+        <item quantity="one">%d page to review</item>
+        <item quantity="other">%d pages to review</item>
+    </plurals>
     <plurals name="status_tab_overdue">
         <item quantity="one">%d overdue</item>
         <item quantity="other">%d overdue</item>

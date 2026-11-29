@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -109,8 +110,27 @@ fun PhoneHeader(
 /** SyncLine (06 §1.1, §1.3): "N734DM ⌄ · synced 9:38", one button that opens the aircraft switcher. */
 data class SyncLine(val tail: String, val state: String?, val spoken: String, val onClick: () -> Unit)
 
-/** One tab of the PhoneTabBar. [badge] above zero shows as an alarm count, read after the label as [badgeSpoken] (06 §1.3). */
-data class TabItem(val section: Section, val label: String, val icon: ImageVector, val badge: Int = 0, val badgeSpoken: String? = null)
+/**
+ * A tab badge's tone. Alarm is kept for overdue (06 §1.3); a count of things that change nothing,
+ * such as pages to review, is Ink (00 §4.7, 01 §10.3: vermilion only for overdue, due soon and errors).
+ */
+enum class BadgeTone { Alarm, Ink }
+
+/** Fill and figure colours of a tab badge in [tone]. */
+fun badgeColors(tone: BadgeTone, colors: MyTailLogColors): Pair<Color, Color> = when (tone) {
+    BadgeTone.Alarm -> colors.alarm to colors.onAlarm
+    BadgeTone.Ink -> colors.ink to colors.leaf
+}
+
+/** One tab of the PhoneTabBar. [badge] above zero shows as a count in [badgeTone], read after the label as [badgeSpoken] (06 §1.3). */
+data class TabItem(
+    val section: Section,
+    val label: String,
+    val icon: ImageVector,
+    val badge: Int = 0,
+    val badgeSpoken: String? = null,
+    val badgeTone: BadgeTone = BadgeTone.Alarm,
+)
 
 /**
  * PhoneTabBar (02 §9.4): coloured tabs hanging from the cover ground; the open tab is 58dp
@@ -162,19 +182,19 @@ private fun RowScope.PhoneTab(item: TabItem, selected: Boolean, onClick: () -> U
         Box {
             Icon(item.icon, contentDescription = null, tint = s.onBoard, modifier = Modifier.size(21.dp))
             if (item.badge > 0) {
-                val c = MyTailLogTheme.colors
+                val (fill, figures) = badgeColors(item.badgeTone, MyTailLogTheme.colors)
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
                         .offset(x = 10.dp, y = (-6).dp)
                         .heightIn(min = 18.dp)
                         .clip(RoundedCornerShape(Tokens.Radius.s))
-                        .background(c.alarm)
+                        .background(fill)
                         .padding(horizontal = 5.dp)
                         .clearAndSetSemantics { item.badgeSpoken?.let { contentDescription = it } },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(item.badge.toString(), color = c.onAlarm, style = MaterialTheme.typography.labelSmall)
+                    Text(item.badge.toString(), color = figures, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
