@@ -4,7 +4,8 @@
 //   node packages/shared/scripts/check-strings.mjs --list     also print every allowlisted hit
 //
 // Scans the strings people read, not identifiers or comments:
-//   web      apps/web/src/**/*.tsx          JSX text and string/template literals (TypeScript parser)
+//   web      apps/web/src/**/*.{tsx,ts}     JSX text and string/template literals (TypeScript parser);
+//                                           .ts holds copy too (summary text, status words, digests)
 //   iOS      apps/ios/{MyTailLog,MyTailLogWidgets}/**/*.swift, *.xcstrings, *.strings
 //   Android  apps/android/**/src/main/res/values*/strings*.xml and app/src/main/**/*.kt literals
 //
@@ -62,7 +63,7 @@ function walk(dir, keep, out = []) {
 }
 
 export function sourceFiles(root) {
-  const web = walk(join(root, "apps/web/src"), (p) => p.endsWith(".tsx"));
+  const web = walk(join(root, "apps/web/src"), (p) => p.endsWith(".tsx") || (p.endsWith(".ts") && !p.endsWith(".d.ts")));
   const ios = ["MyTailLog", "MyTailLogWidgets"].flatMap((d) =>
     walk(join(root, "apps/ios", d), (p) => /\.(swift|xcstrings|strings)$/.test(p)));
   const androidRes = walk(join(root, "apps/android"), (p) => {
@@ -80,10 +81,11 @@ function typescript() {
   return tsModule;
 }
 
-/** User-visible strings of a TSX file as [{ line, text }]. Imports, type literals and comments are skipped. */
+/** User-visible strings of a TSX or TS file as [{ line, text }]. Imports, type literals and comments are skipped. */
 export function tsxStrings(source, fileName = "file.tsx") {
   const ts = typescript();
-  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const kind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, kind);
   const out = [];
   const add = (node, text) => {
     if (text.trim()) out.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, text });
@@ -144,7 +146,7 @@ export function xcstringsStrings(source) {
 }
 
 export function stringsOf(file, source) {
-  if (file.endsWith(".tsx")) return tsxStrings(source, file);
+  if (file.endsWith(".tsx") || file.endsWith(".ts")) return tsxStrings(source, file);
   if (file.endsWith(".xml")) return androidResourceStrings(source);
   if (file.endsWith(".xcstrings")) return xcstringsStrings(source);
   return quotedStrings(source); // .swift, .kt, .strings

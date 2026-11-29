@@ -98,3 +98,17 @@ test("today's tree passes with the committed allowlist", () => {
   assert.deepEqual(r.violations, [], r.violations.map((v) => `${v.file}:${v.line} ${v.term}: ${v.text}`).join("\n"));
   assert.deepEqual(r.stale, [], "remove allowlist entries nothing matches");
 });
+
+test("copy built in web .ts files is scanned too; comments, types and .d.ts are not", () => {
+  const root = tree({
+    ...CLEAN,
+    "apps/web/src/lib/share/seed.ts": `// airworthy in a comment\ntype Word = "airworthy";\nexport const summaryText = (n: number) => \`\${n} items, all compliant\`;\nexport const generic = <T,>(x: T) => x;\nexport const cast = <string>"Status";\n`,
+    "apps/web/src/types/seed.d.ts": `declare const label: "Safe to fly";\n`,
+  });
+  try {
+    const got = checkStrings({ root, allowlist: [] }).violations.map((v) => `${v.file}:${v.line}:${v.term}`);
+    assert.deepEqual(got, ["apps/web/src/lib/share/seed.ts:3:compliant"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -30,6 +30,16 @@
       "file": "apps/web/src/app/aircraft/[id]/",
       "text": "^\\s*Airworthiness\\s*$",
       "reason": "Baseline: the v1 screens' section label (status, maintenance, compliance, audit). Those screens are removed at the v2 cut-over; v2 uses Status."
+    },
+    {
+      "file": "apps/web/src/lib/duplicates.ts",
+      "text": "^annual inspection completed airworthy$",
+      "reason": "Sample logbook text inside the module's own duplicate-detection self-check (paper voice, never rendered)."
+    },
+    {
+      "file": "apps/web/src/lib/v2/docs.ts",
+      "text": "^Airworthiness$",
+      "reason": "The A of the AROW carry-aboard list, as 04 W-DOCS names the row; it names the certificate, not a verdict. Mobile (06) says 'Airworthiness certificate'; aligning the web row is a copy decision."
     }
   ]
 }
