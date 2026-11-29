@@ -179,7 +179,7 @@ export function PhoneTabBar({ tabs }: { tabs: RailTab[] }) {
                 <Icon aria-hidden size={21} />
                 {t.label}
                 {t.badge ? (
-                  <span aria-hidden className="absolute top-1 right-1 min-w-4 rounded-full bg-alarm px-1 text-center text-[12px] leading-4 font-bold text-on-alarm">
+                  <span aria-hidden data-review-flag className="absolute top-1 right-1 min-w-4 rounded-full bg-ink px-1 text-center text-[12px] leading-4 font-bold text-leaf">
                     {t.badge}
                   </span>
                 ) : null}
