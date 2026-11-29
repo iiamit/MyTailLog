@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.sp
  * The open tab runs flush into the board. Tab heights are equal until there are counts to weigh them by.
  */
 @Composable
-fun Rail(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun Rail(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, footer: (@Composable () -> Unit)? = null) {
     val colors = MyTailLogTheme.colors
     Column(
         modifier
@@ -67,7 +67,26 @@ fun Rail(items: List<TabItem>, selected: Int, onSelect: (Int) -> Unit, modifier:
                 }
             } else SectionTab(item, i == selected) { onSelect(i) }
         }
+        footer?.let { androidx.compose.foundation.layout.Box(Modifier.padding(top = Tokens.Space.s4)) { it() } }
     }
+}
+
+/** A RailFoot link (06 §9): on-cover text, 48dp tall, its own element to TalkBack. */
+@Composable
+fun RailLink(label: String, open: Boolean = false, onClick: () -> Unit) {
+    val colors = MyTailLogTheme.colors
+    Text(
+        label,
+        color = colors.onCover,
+        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(if (open) 800 else 700), fontSize = 16.sp),
+        modifier = Modifier
+            .padding(end = 12.dp)
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .focusRing(Tokens.Radius.s)
+            .selectable(open, interactionSource = null, indication = StateLayerIndication(colors.onCover), role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+    )
 }
 
 @Composable

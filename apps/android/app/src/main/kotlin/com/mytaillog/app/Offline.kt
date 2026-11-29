@@ -49,6 +49,11 @@ data class SyncState(
     val version: Long = 0,
     /** Tail numbers whose access ended at the last sync: "You no longer have access to N4321J.", shown until M-SYS-01 is opened. */
     val lostAccess: List<String> = emptyList(),
+    /**
+     * The server's minAppVersion when this build is older (05 §6.8, NAT-06): nothing is pushed or uploaded and the app
+     * shows "Update MyTailLog to keep syncing". Writes stay queued; reading and writing offline still work.
+     */
+    val updateRequired: String? = null,
 )
 
 /** One captured page waiting on this phone (a `file_job` of kind page, 05 §7.2). */
@@ -91,16 +96,29 @@ class OfflineStore(
     /** Squawk photos and documents (phase 4); null in tests that only scan pages. */
     private val records: RecordUploads? = null,
     private val now: () -> Long = System::currentTimeMillis,
+    /** This build's versionName, held against the pull's minAppVersion (05 §6.8). Null (tests) never gates. */
+    appVersion: String? = null,
 ) {
     val mirror = MirrorStore(mirrorDriver)
     val outbox = OutboxDatabase(outboxDriver)
-    val engine = SyncEngine(api, mirror, outbox, now)
+    val engine = SyncEngine(api, mirror, outbox, now, appVersion = appVersion)
     private val q = outbox.outboxQueries
     private val lock = Mutex()
     private val state = MutableStateFlow(SyncState(lastSync = mirror.db.mirrorQueries.stateValue(LAST_SYNC).executeAsOneOrNull()?.toLongOrNull()))
     val sync: StateFlow<SyncState> = state.asStateFlow()
     val pagesDir = File(dir, "outbox/pages").apply { mkdirs() }
     val thumbsDir = File(dir, "cache/thumbs").apply { mkdirs() }
+
+    /**
+     * What Settings may clear (06 M-SYS-02 › On this phone): snapshot and Logbooks copies, thumbnails of pages already
+     * on the server, and the page-image cache. A thumbnail whose page is still held stays: it uploads with the page.
+     */
+    val cache = DiskCache(listOf(File(dir, "cache/snapshots"), File(dir, "cache/books"), thumbsDir, File(dir, "cache/pages"))) { f ->
+        f.parentFile == thumbsDir && pageJobs().any { j -> !j.uploaded && j.pageId == f.nameWithoutExtension }
+    }
+
+    /** The page cache limit from Settings, applied after every sync; null is "No limit". */
+    @Volatile var cacheCeiling: Long? = null
 
     init {
         // A scan the app was killed during (or cancelled with "Keep them"): its pages still upload.
@@ -141,8 +159,9 @@ class OfflineStore(
         val s = engine.summary()
         val jobs = pageJobs()
         val originals = recordFiles()
+        val gate = engine.updateRequired()
         state.update {
-            it.copy(waiting = s.waiting, conflicts = s.conflicts, refused = s.refused, pages = jobs.count { j -> !j.uploaded } + originals.size, failedPages = jobs.count { j -> j.gaveUp } + originals.count { f -> f.attempts >= MAX_TRIES }, version = it.version + 1)
+            it.copy(waiting = s.waiting, conflicts = s.conflicts, refused = s.refused, pages = jobs.count { j -> !j.uploaded } + originals.size, failedPages = jobs.count { j -> j.gaveUp } + originals.count { f -> f.attempts >= MAX_TRIES }, version = it.version + 1, updateRequired = gate)
         }
     }
 
@@ -157,13 +176,14 @@ class OfflineStore(
         state.update { it.copy(syncing = true) }
         var retry = false
         try {
-            retry = uploadPages()
+            // An older build than the server's minimum uploads nothing (05 §6.8); the sync below only asks again.
+            if (engine.updateRequired() == null) retry = uploadPages()
             var r = engine.sync()
             noteLostAccess(r.lostAccess)
             // A squawk photo needs its squawk on the server, so files go after the first push; their rows after them.
-            if (!r.offline) uploadRecordFiles().let { (sent, left) -> retry = retry || left; if (sent) { r = engine.sync(); noteLostAccess(r.lostAccess) } }
-            retry = retry || r.offline
-            if (!r.offline) {
+            if (!r.offline && r.updateRequired == null) uploadRecordFiles().let { (sent, left) -> retry = retry || left; if (sent) { r = engine.sync(); noteLostAccess(r.lostAccess) } }
+            retry = (retry || r.offline) && r.updateRequired == null
+            if (!r.offline && r.updateRequired == null) {
                 val t = now()
                 mirror.db.mirrorQueries.setState(LAST_SYNC, t.toString())
                 state.update { it.copy(lastSync = t, failed = false) }
@@ -177,10 +197,23 @@ class OfflineStore(
             retry = true // no connection
         } finally {
             state.update { it.copy(syncing = false, uploading = null) }
+            cacheCeiling?.let { runCatching { cache.trimTo(it) } }
             refresh()
         }
         retry
     }
+
+    /**
+     * "Rebuild from the server" (06 M-SYS-02 › Sync, 05 §6.8): the mirror is dropped and pulled again from cursor 0.
+     * The outbox is untouched, so changes on this phone are kept. Returns the rows pulled; throws when offline.
+     */
+    suspend fun rebuild(): Int = lock.withLock {
+        check(!closing) { "closed" }
+        try { engine.rebuild() } finally { refresh() }
+    }
+
+    /** Settings' storage line: everything this user keeps on the phone, and the part [cache] may clear. */
+    fun storage(): Pair<Long, Long> = folderBytes(dir) to cache.bytes()
 
     /** Uploads every held page; true when some are left for a retry. Stops at the first network failure. */
     private suspend fun uploadPages(): Boolean {

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M-SYS-02 Settings, account deletion (05 §8.6) and the minAppVersion gate (05 §6.8). -->
+<resources>
+    <string name="settings_account">Account</string>
+    <string name="settings_sign_in_methods">Sign in with: %1$s</string>
+    <string name="settings_connect_on_web">To connect Apple or Google, sign in on mytaillog.com and open Settings.</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_match_system">Match system</string>
+    <string name="settings_light">Light</string>
+    <string name="settings_dark">Dark</string>
+    <string name="settings_appearance_hint">Match system follows your phone. Light reads best outdoors. Text follows your phone\'s size setting.</string>
+    <string name="settings_on_this_phone">On this phone</string>
+    <string name="settings_storage">%1$s on this phone · %2$s cached</string>
+    <string name="settings_clear_cache">Clear cached pages</string>
+    <string name="settings_cleared">Cleared %1$s. Pages download again when you open them.</string>
+    <string name="settings_cache_limit">Page cache limit</string>
+    <string name="settings_no_limit">No limit</string>
+    <string name="settings_sync">Sync</string>
+    <string name="settings_last_synced">Last synced %1$s</string>
+    <string name="settings_never_synced">Not synced yet</string>
+    <string name="settings_nothing_waiting">nothing waiting</string>
+    <plurals name="settings_waiting">
+        <item quantity="one">%1$d change waiting</item>
+        <item quantity="other">%1$d changes waiting</item>
+    </plurals>
+    <string name="settings_rebuild">Rebuild from the server</string>
+    <string name="settings_rebuilding">Rebuilding</string>
+    <string name="settings_rebuild_title">Rebuild this phone\'s copy?</string>
+    <string name="settings_rebuild_hint">Downloads every record again. Changes on this phone are kept.</string>
+    <string name="settings_rebuild_offline">Rebuilding needs signal.</string>
+    <string name="settings_rebuild_confirm">Rebuild</string>
+    <string name="settings_rebuilt">Rebuilt from the server.</string>
+    <string name="settings_rebuild_failed">The rebuild didn\'t finish. Your records are still on the server. Try again when you have signal.</string>
+    <string name="settings_help">Help</string>
+    <string name="settings_help_docs">Help and docs</string>
+    <string name="settings_whats_new">What\'s new</string>
+    <string name="settings_privacy">Privacy policy</string>
+    <string name="settings_licences">Licences</string>
+    <string name="settings_diagnostics">About this app</string>
+    <string name="settings_version">MyTailLog %1$s</string>
+    <string name="settings_device">Android %1$s (API %2$d)</string>
+    <string name="settings_copy_diagnostics">Copy diagnostics</string>
+    <string name="settings_copied">Copied. Paste it into your email to MyTailLog support. It holds no records or email address.</string>
+
+    <string name="delete_account">Delete my account</string>
+    <string name="delete_title">Delete your account?</string>
+    <string name="delete_body">This deletes your account, every aircraft you own with its pages, entries and documents, and your phone sign-ins. Aircraft shared with you are not touched. It can\'t be undone. Download a backup first on mytaillog.com.</string>
+    <plurals name="delete_unsent">
+        <item quantity="one">%1$d change hasn\'t reached the server. Sync it first, or it is deleted with your account.</item>
+        <item quantity="other">%1$d changes haven\'t reached the server. Sync them first, or they are deleted with your account.</item>
+    </plurals>
+    <string name="delete_them_too">Delete them with my account</string>
+    <string name="delete_offline">Deleting your account needs signal.</string>
+    <string name="delete_type">Type delete to confirm</string>
+    <string name="delete_deleting">Deleting</string>
+    <string name="delete_keep">Keep my account</string>
+    <string name="delete_failed_offline">Couldn\'t reach MyTailLog. Nothing was deleted.</string>
+    <string name="delete_failed_signed_out">Sign in again, then delete your account. Nothing was deleted.</string>
+    <string name="delete_failed">Your account wasn\'t deleted. Try again in a minute.</string>
+    <string name="auth_account_deleted">Your account was deleted.</string>
+
+    <string name="update_title">Update MyTailLog to keep syncing</string>
+    <string name="update_body">This version can no longer sync. Your records are safe. Until you update, you can keep working: changes stay on this phone and upload after the update.</string>
+    <string name="update_open_store">Update MyTailLog</string>
+    <string name="update_keep_offline">Keep working offline</string>
+    <string name="update_required_note">Update MyTailLog to keep syncing. Changes stay on this phone until then.</string>
+</resources>

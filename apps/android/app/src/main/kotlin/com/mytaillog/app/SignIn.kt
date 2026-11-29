@@ -119,6 +119,10 @@ class SignInModel(private val account: Account) : ViewModel() {
         if (step == AuthStep.Email) notice = R.string.auth_signed_out
     }
 
+    fun showDeletedNotice() {
+        if (step == AuthStep.Email) notice = R.string.auth_account_deleted
+    }
+
     fun go(to: AuthStep) {
         if (busy != null) return
         step = to
@@ -262,6 +266,7 @@ fun SignInScreen(account: Account, authReturn: String? = null, onReturnHandled: 
     SystemBarIcons(darkStatusIcons = false)
     BackHandler(enabled = model.step != AuthStep.Email) { model.back() }
     LaunchedEffect(Unit) { account.endedNotice.collect { if (it) model.showSignedOutNotice() } }
+    LaunchedEffect(Unit) { account.deletedNotice.collect { if (it) { model.showDeletedNotice(); account.deletedNotice.value = false } } }
     LaunchedEffect(authReturn) {
         if (authReturn != null) {
             model.handleReturn(authReturn)
