@@ -185,19 +185,24 @@ export default async function ShareHub({
                       >
                         Make a link
                       </Link>
-                      <a href={h.pdf.href} download title={h.pdf.detail} className={buttonClass("secondary")}>
+                      <a href={h.pdf.href} download aria-describedby={`handoff-${h.audience}-pdf`} className={buttonClass("secondary")}>
                         <FileText aria-hidden size={16} /> {h.pdf.label}
                       </a>
                       {h.zip.direct ? (
-                        <a href={h.zip.href} download title={h.zip.detail} className={buttonClass("secondary")}>
+                        <a href={h.zip.href} download aria-describedby={`handoff-${h.audience}-zip`} className={buttonClass("secondary")}>
                           <FileArchive aria-hidden size={16} /> {h.zip.label}
                         </a>
                       ) : (
-                        <Link href={h.zip.href} title={h.zip.detail} className={buttonClass("secondary")}>
+                        <Link href={h.zip.href} aria-describedby={`handoff-${h.audience}-zip`} className={buttonClass("secondary")}>
                           <FileArchive aria-hidden size={16} /> {h.zip.label}
                         </Link>
                       )}
                     </div>
+                    {/* What each download holds, visible to everyone and tied to its link for screen readers. */}
+                    <ul className="mt-2 space-y-0.5 text-small text-ink-3">
+                      <li id={`handoff-${h.audience}-pdf`}>{h.pdf.label}: {h.pdf.detail}.</li>
+                      <li id={`handoff-${h.audience}-zip`}>{h.zip.label}: {h.zip.detail}.</li>
+                    </ul>
                   </section>
                 </li>
               );
