@@ -32,19 +32,6 @@ export function itemsByKey(snap: StatusBody): Map<string, DueItem> {
   return new Map(snap.items.map((i) => [i.key, i]));
 }
 
-/**
- * AD statuses that mean "this directive does not apply here" (the owner marked it Does not apply or Superseded).
- * The v1 screens never listed them and the public API never let them be overdue. 09 §3.2 reads "recurring = true
- * or status = open" without a status test, so the engine still makes a recurring one a due item; until the spec
- * says otherwise, the v1 adapter keeps the v1 meaning for these rows (not due, urgency `none`).
- */
-export const AD_NOT_APPLYING: ReadonlySet<string> = new Set(["not_applicable", "superseded"]);
-
-/** Engine keys (`ad:<id>`) of the directives that do not apply, which the v1 lists and counts leave out. */
-export function notApplyingKeys(input: DueInput): Set<string> {
-  return new Set((input.ad_compliance ?? []).filter((a) => AD_NOT_APPLYING.has(a.status)).map((a) => `ad:${a.id}`));
-}
-
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
 /**
@@ -113,7 +100,7 @@ export function v1StatusItems(snap: StatusBody, input: DueInput): StatusItem[] {
   }
   for (const a of (input.ad_compliance ?? []) as AdRow[]) {
     const i = byKey.get(`ad:${a.id}`);
-    if (!i || AD_NOT_APPLYING.has(a.status)) continue;
+    if (!i) continue;
     out.push({
       id: a.id,
       source: "ad",
@@ -186,8 +173,8 @@ export type ApiDueBody = {
 
 /**
  * The due part of the airworthiness response, from the engine. Every AD row is listed as before;
- * one the engine does not track (complied once, not open) or that does not apply (Does not apply,
- * Superseded) has the urgency `none` and its stored next due. Hours limits are on the meter's
+ * one the engine does not track (complied once and not open, or marked Does not apply or Superseded,
+ * 09 §3.2) has the urgency `none` and its stored next due. Hours limits are on the meter's
  * current face, the scale of current_hours. `airworthy` keeps its old meaning, "nothing in this
  * response is overdue", which is exactly `nothing_overdue`. Counts cover the directives and
  * inspections in the response.
@@ -195,7 +182,7 @@ export type ApiDueBody = {
 export function apiDueBody(snap: StatusBody, input: DueInput): ApiDueBody {
   const byKey = itemsByKey(snap);
   const directives: ApiDirective[] = ((input.ad_compliance ?? []) as ApiAdRow[]).map((a) => {
-    const i = AD_NOT_APPLYING.has(a.status) ? undefined : byKey.get(`ad:${a.id}`);
+    const i = byKey.get(`ad:${a.id}`);
     return {
       reference: a.reference,
       title: a.title ?? null,
@@ -246,10 +233,8 @@ export function v1Summary(items: Pick<StatusItem, "urgency">[]) {
 }
 
 /**
- * The same counts straight from a snapshot, over the v1 list's scope: every due item but documents and the
- * directives that do not apply.
+ * The same counts straight from a snapshot, over the v1 list's scope: every due item but documents.
  */
-export function v1SummaryOf(snap: StatusBody, input: DueInput) {
-  const skip = notApplyingKeys(input);
-  return v1Summary(snap.items.filter((i) => i.source !== "document" && !skip.has(i.key)).map((i) => ({ urgency: URGENCY_OF[i.status] })));
+export function v1SummaryOf(snap: StatusBody) {
+  return v1Summary(snap.items.filter((i) => i.source !== "document").map((i) => ({ urgency: URGENCY_OF[i.status] })));
 }

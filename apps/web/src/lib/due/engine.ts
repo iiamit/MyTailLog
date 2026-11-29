@@ -11,7 +11,13 @@
 // ===========================================================================
 
 /** Bump when any rule here changes (09 §2.15 `algo_version`). */
-export const ALGO_VERSION = 2;
+export const ALGO_VERSION = 3;
+
+/**
+ * AD statuses that mean the directive does not apply to this aircraft (Does not apply, Superseded).
+ * Such a row is never a due item, recurring or not (09 §3.2; owner decision 2026-11-29, algoVersion 3).
+ */
+export const AD_NOT_APPLYING: ReadonlySet<string> = new Set(["not_applicable", "superseded"]);
 
 // --- Input: database row shapes (snake_case, as stored) ---------------------
 
@@ -617,7 +623,7 @@ export function computeStatus(input: DueInput, today: string, visitOpts: VisitOp
   }
 
   for (const ad of input.ad_compliance ?? []) {
-    if (!(ad.recurring || ad.status === "open")) continue;
+    if (AD_NOT_APPLYING.has(ad.status) || !(ad.recurring || ad.status === "open")) continue;
     const { last, waiting, hadRows } = lastDoneOf(
       completions.filter((c) => c.ad_compliance_id === ad.id),
       { date: ad.complied_date, hours: ad.complied_hours, entryId: ad.reference_entry_id ?? null });
