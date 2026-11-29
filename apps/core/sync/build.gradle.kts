@@ -55,7 +55,7 @@ kotlin {
     }
 }
 
-// KMP lint does not inherit the generated common-test source dependency.
-tasks.matching { it.name == "lintAnalyzeAndroidHostTest" }.configureEach {
+// KMP lint does not inherit dependencies of generated common sources.
+tasks.matching { it.name.contains("lint", ignoreCase = true) }.configureEach {
     dependsOn(generateFixturesDir)
 }
