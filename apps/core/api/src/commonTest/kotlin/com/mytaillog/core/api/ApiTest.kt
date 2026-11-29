@@ -5,12 +5,17 @@ import com.mytaillog.core.domain.PushResult
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpTimeoutCapability
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.get
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -33,6 +38,26 @@ class ApiTest {
 
     private fun MockRequestHandleScope.json(status: HttpStatusCode, body: String): HttpResponseData =
         respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+
+    @Test
+    fun slowSyncHasABoundedBudgetAndPerRequestTimeoutsStillWork() = runTest {
+        val http = createHttpClient(MockEngine { req ->
+            if (req.url.encodedPath == "/stalled") delay(500)
+            else {
+                val budget = req.getCapabilityOrNull(HttpTimeoutCapability)!!
+                assertEquals(15_000L, budget.connectTimeoutMillis)
+                assertEquals(60_000L, budget.socketTimeoutMillis)
+                assertEquals(120_000L, budget.requestTimeoutMillis)
+            }
+            json(HttpStatusCode.OK, "{}")
+        })
+        try {
+            http.get("https://x/sync")
+            assertFailsWith<HttpRequestTimeoutException> {
+                http.get("https://x/stalled") { timeout { requestTimeoutMillis = 50 } }
+            }
+        } finally { http.close() }
+    }
 
     @Test
     fun verifyReturnsTheSession() = runTest {
