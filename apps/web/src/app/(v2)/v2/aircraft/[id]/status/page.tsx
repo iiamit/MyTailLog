@@ -14,6 +14,7 @@ import { StatusSpread } from "@/ui/StatusSpread";
 import { Verdict } from "@/ui/Verdict";
 import { capLabel, findVisit, monD, visitLines, visitNotices, visitParam, visitRowNotes, visitTitle } from "@/lib/v2/visits";
 import { Notice } from "@/ui/Form";
+import { entryBox, type Box } from "@/lib/v2/books";
 import { pagesIn, usesSetupLayout, whatWeKnow } from "@/lib/v2/setupStatus";
 import { moveVisitTo, seedStandardFromStatus, setVisitStatus } from "./actions";
 import { VisitPanel, type VisitContext } from "./VisitPanel";
@@ -205,6 +206,15 @@ export default async function StatusPage({
   });
   const errNote = sp.err && !open ? <Notice tone="alarm">{sp.err}</Notice> : null;
 
+  // WEB-18: the entry behind each item's last completion is lit on its page in the mat.
+  const entryIds = [...new Set(snap.items.map((i) => i.lastDone?.entryId).filter((x): x is string => !!x))];
+  const { data: boxRows } = entryIds.length
+    ? await supabase.from("log_entry").select("id, field_boxes").eq("aircraft_id", id).in("id", entryIds)
+    : { data: [] as { id: string; field_boxes: unknown }[] };
+  const boxes = Object.fromEntries(
+    (boxRows ?? []).map((e) => [e.id, entryBox({ field_boxes: (e.field_boxes ?? null) as Record<string, Box | null> | null }) ?? null]),
+  );
+
   const setupLayout = usesSetupLayout(snap.situation, snap.items, loaded.input.log_entry ?? []);
   const verdict = (
     <>
@@ -278,12 +288,15 @@ export default async function StatusPage({
           open ? (
             <VisitPanel visit={open} c={vc} panel={sp.panel} booked={sp.booked === "1"} err={sp.err} />
           ) : (
-            setupNext ||
-            (situationPanel(snap.situation) ? (
-              <SituationLeaf s={{ snap, input: loaded.input }} a={a} aircraftId={id} canEdit={context.canEdit} isOwner={context.isOwner} />
-            ) : undefined)
+            setupNext || undefined
           )
         }
+        aside={
+          situationPanel(snap.situation) ? (
+            <SituationLeaf s={{ snap, input: loaded.input }} a={a} aircraftId={id} canEdit={context.canEdit} isOwner={context.isOwner} />
+          ) : undefined
+        }
+        boxes={boxes}
         rowNotes={visitRowNotes(snap.visits.planned)}
         foot={
           <>
