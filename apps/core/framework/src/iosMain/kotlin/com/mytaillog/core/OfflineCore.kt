@@ -16,6 +16,7 @@ import com.mytaillog.core.domain.markdone.MarkDoneRequest
 import com.mytaillog.core.domain.markdone.buildMarkDone
 import com.mytaillog.core.db.MarkDonePreviewer
 import com.mytaillog.core.db.markDonePreviewer
+import com.mytaillog.core.db.offlineStatus
 import com.mytaillog.core.sync.Conflicts
 import com.mytaillog.core.sync.LegacyFound
 import com.mytaillog.core.sync.LegacyImport
@@ -211,6 +212,28 @@ class OfflineCore(dir: String, baseUrl: String) {
         val item = p.preview(mutationId, req, today)
         previewJson?.takeIf { it.first === item }?.second
             ?: (item?.let { Json.encodeToString(DueItem.serializer(), it) }.orEmpty()).also { previewJson = item to it }
+    }.getOrDefault("")
+
+    // --- Offline Status (NAT-07, 09 §3.12) -----------------------------------------------------
+
+    private val statusOut = Json { encodeDefaults = true; explicitNulls = true }
+
+    /**
+     * The server's status JSON ([statusJson], GET /api/aircraft/{id}/status as fetched or kept) with this phone's waiting
+     * changes laid over it by the core: the same result Android's Status and widgets show. Returns the adjusted
+     * snapshot in the same shape, plus `"onThisPhone": true` and `"localItems"`, or "" when nothing waiting moves Status
+     * (show the server's as it is).
+     */
+    fun offlineStatusJson(statusJson: String): String = runCatching {
+        val server = com.mytaillog.core.api.parseStatus(statusJson)
+        val local = mirror.offlineStatus(server.body, q.all().executeAsList())
+        if (!local.onThisPhone) return@runCatching ""
+        val body = statusOut.encodeToJsonElement(com.mytaillog.core.domain.due.StatusBody.serializer(), local.body).jsonObject
+        kotlinx.serialization.json.JsonObject(body + mapOf(
+            "computedAt" to (server.computedAt?.let { JsonPrimitive(it) } ?: JsonNull),
+            "onThisPhone" to JsonPrimitive(true),
+            "localItems" to JsonArray(local.items.sorted().map { JsonPrimitive(it) }),
+        )).toString()
     }.getOrDefault("")
 
     // --- Mirror reads -----------------------------------------------------------------------

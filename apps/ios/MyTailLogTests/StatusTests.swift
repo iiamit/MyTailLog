@@ -149,6 +149,23 @@ struct StatusModelTests {
         #expect(model.snapshot == snap) // from the cache at once
     }
 
+    /// NAT-07: Status reads the kept snapshot with the outbox laid over it, at load and whenever the outbox changes.
+    @Test func theOutboxChangingShowsTheSnapshotWithItsWaitingChanges() async throws {
+        let snap = try fixture()
+        let adjusted: StatusSnapshot = { var a = snap; a.onThisPhone = true; return a }()
+        let waiting = Flag()
+        let model = StatusModel(loadAircraft: { [aircraft(snap.aircraftId, .owner)] }, loadStatus: { _ in snap },
+                                local: { _ in await waiting.value ? adjusted : snap })
+        await model.refresh()
+        #expect(model.snapshot?.onThisPhone == nil)
+        await waiting.set(true)
+        await model.outboxChanged()?.value
+        #expect(model.snapshot?.onThisPhone == true)
+        await waiting.set(false)
+        await model.outboxChanged()?.value
+        #expect(model.snapshot == snap)
+    }
+
     @Test func noAircraftIsTheEmptyState() async {
         let model = StatusModel(loadAircraft: { [] }, loadStatus: { _ in throw URLError(.badURL) })
         await model.refresh()
