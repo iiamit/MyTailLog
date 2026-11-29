@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
-import { decryptSecret, encryptSecret } from "./crypto";
+import { decryptLinkToken, encryptLinkToken } from "./crypto";
 
 // ===========================================================================
 // The public sample record room (GRO-06, G-09): a buyer's room on the demo aircraft N734DM, so anyone can see what an
@@ -76,7 +76,7 @@ export async function ensureSampleRoom(svc: Db, now = new Date()): Promise<Sampl
         created_by: ac.owner_id,
         label: SAMPLE_LABEL,
         token_hash: createHash("sha256").update(token).digest("hex"),
-        token_enc: encryptSecret(token),
+        token_enc: encryptLinkToken(token),
         include_summary: true,
         include_dossier: true,
         logbook_ids: (books ?? []).map((b) => b.id),
@@ -103,7 +103,7 @@ export async function sampleRoomPath(svc: Db, now = new Date()): Promise<string 
   const ac = await sampleAircraft(svc);
   if (!ac || "missing" in ac) return null;
   for (const room of await liveRooms(svc, ac.id, now)) {
-    const token = room.token_enc ? decryptSecret(room.token_enc) : null;
+    const token = room.token_enc ? decryptLinkToken(room.token_enc) : null;
     if (token) return `/r/${token}`;
   }
   return null;

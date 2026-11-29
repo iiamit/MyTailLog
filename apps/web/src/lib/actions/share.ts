@@ -7,7 +7,7 @@ import { deleteAircraftAndFiles } from "@/lib/accountDeletion";
 import { sendEmail } from "@/lib/email";
 import { cancelPendingTransfer, createPendingTransfer } from "@/lib/pendingTransfer";
 import type { ShareRole } from "@/lib/database.types";
-import { encryptSecret } from "@/lib/crypto";
+import { encryptLinkToken } from "@/lib/crypto";
 import { hashRoomToken, newRoomToken, roomUrl, ROOM_MAX_DAYS } from "@/lib/recordRoom";
 
 const NONE = "00000000-0000-0000-0000-000000000000"; // stands in for an empty .in() list
@@ -172,7 +172,7 @@ export async function createRoom(aircraftId: string, input: RoomInput): Promise<
     created_by: user!.id,
     label,
     token_hash: hashRoomToken(token),
-    token_enc: encryptSecret(token),
+    token_enc: encryptLinkToken(token),
     include_summary: input.includeSummary,
     logbook_ids: logbookIds,
     include_scans: input.includeScans,

@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, RecordRoom } from "@/lib/database.types";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createClient } from "@/lib/supabase/server";
-import { encryptSecret } from "@/lib/crypto";
+import { encryptLinkToken, ipHashSalt } from "@/lib/crypto";
 import { hit } from "@/lib/rateLimit";
 
 type Db = SupabaseClient<Database>;
@@ -178,7 +178,7 @@ export function visitorOf(h: { get(name: string): string | null }): Visitor {
 export function ipHashOf(ip: string | null, now = new Date()): string | null {
   if (!ip) return null;
   const day = now.toISOString().slice(0, 10);
-  return createHash("sha256").update(`${ip}|${day}|${process.env.ENCRYPTION_KEY ?? ""}`).digest("hex").slice(0, 32);
+  return createHash("sha256").update(`${ip}|${day}|${ipHashSalt()}`).digest("hex").slice(0, 32);
 }
 
 /** sha256(ip_hash || user_agent || floor(epoch / 1800)) (09 §2.12): one browser in one 30-minute window. */
@@ -334,7 +334,7 @@ export async function createRoom(
   const token = newRoomToken();
   const { data: row, error } = await supabase.from("record_room").insert({
     aircraft_id: o.aircraftId, created_by: o.userId, label: input.label,
-    token_hash: hashRoomToken(token), token_enc: encryptSecret(token),
+    token_hash: hashRoomToken(token), token_enc: encryptLinkToken(token),
     audience: input.audience, cover: input.cover, map_window: input.mapWindow,
     include_summary: input.includeSummary, include_dossier: input.includeDossier, include_scans: input.includeScans,
     include_squawks: input.includeSquawks, include_reporters: input.includeReporters, include_gaps_note: input.includeGapsNote,

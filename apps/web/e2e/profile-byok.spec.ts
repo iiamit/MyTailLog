@@ -35,7 +35,7 @@ test("BYOK: saving an Anthropic key stores it encrypted (0039) and shows only th
     const { data: cipher } = await admin.rpc("ai_key_cipher", { p_user_id: userId });
     expect(cipher, "ciphertext should be stored").toBeTruthy();
     expect(String(cipher)).not.toContain("sk-ant");
-    expect(String(cipher).startsWith("v1:"), "stored value should be AES-GCM ciphertext").toBeTruthy();
+    expect(String(cipher).startsWith("v2:"), "stored value should be AES-GCM ciphertext with a key id").toBeTruthy();
   } finally {
     await admin.rpc("delete_ai_key", { p_user_id: userId });
   }

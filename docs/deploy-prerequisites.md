@@ -37,6 +37,31 @@ Without the reader job, pages upload and then wait in "Waiting to be read" forev
 
 Three more jobs run on GitHub Actions and need `CRON_SECRET` as a repository secret: the ADS-B sweep (`.github/workflows/adsb-sweep.yml`, calls `/api/cron/adsb`; OpenSky blocks Google Cloud egress, so it can't run from Cloud Run), onboarding email (`.github/workflows/onboarding-emails.yml`, `/api/cron/onboarding`) and the nightly gap pass (`.github/workflows/gaps-nightly.yml`, 03:00 UTC, calls `POST /api/cron/gaps` until it answers `next: null`; it re-runs logbook gap detection for every aircraft).
 
+## Encryption keys
+
+`ENCRYPTION_KEY` is the master secret for everything the server stores encrypted: MyFlightBook and backup tokens, users' own AI keys, OAuth client secrets and the copyable record room and mechanic link tokens. Each purpose uses its own key derived from the master (HKDF-SHA256), and every new value is written as `v2:<kid>:...`, where the kid names the master that sealed it. Values written before this change (`v1:`) still decrypt and are rewritten on their next save.
+
+| Variable | Required | What it is |
+|---|---|---|
+| `ENCRYPTION_KEY` | yes | The current master, `openssl rand -base64 32` |
+| `ENCRYPTION_KEY_ID` | no (default `k1`) | The current master's id, 1 to 16 letters, digits, `-` or `_` |
+| `ENCRYPTION_KEYS_PREVIOUS` | only during a rotation | Retired masters, decrypt only, as `kid:secret` pairs separated by commas |
+
+To rotate: create the new secret, set it as `ENCRYPTION_KEY` with a new `ENCRYPTION_KEY_ID` (for example `k2`), and put the old pair in `ENCRYPTION_KEYS_PREVIOUS` (`k1:<old secret>`). Deploy. Old values keep decrypting and new writes use `k2`. Remove the old pair only after nothing sealed under `k1` remains. Store all three as App Hosting secrets, never as plain values.
+
+## OAuth cookie secret
+
+`OIDC_COOKIE_SECRET` is **required** for the OAuth provider (`/api/oidc/*`). It signs the provider's interaction and session cookies. It no longer falls back to `ENCRYPTION_KEY`: when it is missing, shorter than 32 characters or equal to `ENCRYPTION_KEY`, the OAuth routes answer 503 and log why, and the rest of the app is unaffected. To rotate it, put the new value first and keep the old one after a comma until existing sessions expire.
+
+Owner step, once per project, before the release that requires it is deployed:
+
+```sh
+firebase apphosting:secrets:set OIDC_COOKIE_SECRET --project <project-id>        # production
+firebase apphosting:secrets:set MFB_TEST_OIDC_COOKIE_SECRET --project <project-id> # test backend
+```
+
+Paste `openssl rand -base64 32`, then uncomment the `OIDC_COOKIE_SECRET` entry in `apps/web/apphosting.yaml` (or `apphosting.mfb_test.yaml`). App Hosting fails a deploy that names a secret that doesn't exist, so create the secret before uncommenting. For local development, add a value to `.env.local`.
+
 ## Public sample record room
 
 `/sample-room` (linked from the home page and `/demo`) redirects to a read-only buyer's record room on the demo aircraft N734DM, so visitors can see what an owner sends a buyer or an IA. Set it up once per project with `apps/web/scripts/seed-sample-room.ts` (its header lists the environment it needs). It creates the system account, can give it ownership of the demo aircraft (`--assign-owner`), records the aircraft in `app_setting.sample_room_aircraft` and makes the first room. The daily job then makes a new room when the live one has under 30 days left of its 180, and revokes the old one. Until the script has run, `/sample-room` sends visitors to `/demo`.

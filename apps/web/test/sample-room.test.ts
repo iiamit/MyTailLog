@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { FakeSupabase } from "./helpers/fake-supabase";
 import { createServiceClient } from "../src/lib/supabase/service";
-import { decryptSecret } from "../src/lib/crypto";
+import { decryptLinkToken } from "../src/lib/crypto";
 import { ensureSampleRoom, isSampleRoom, sampleRoomPath, RENEW_BEFORE_DAYS, SAMPLE_LABEL, SAMPLE_SETTING } from "../src/lib/sampleRoom";
 import { GET as sampleRoute } from "../src/app/(v1)/sample-room/route";
 
@@ -59,7 +59,7 @@ test("the first run makes a 180-day buyer's room with every logbook and no docum
   assert.equal(room.include_scans, true);
   assert.equal(Date.parse(String(room.expires_at)) - NOW.getTime(), 180 * DAY, "within D18's limit");
   // Only the hash and the ciphertext are stored; the link is rebuilt from the ciphertext.
-  const token = decryptSecret(String(room.token_enc))!;
+  const token = decryptLinkToken(String(room.token_enc))!;
   assert.equal(room.token_hash, createHash("sha256").update(token).digest("hex"));
   assert.equal(await sampleRoomPath(createServiceClient(), NOW), `/r/${token}`);
 
@@ -86,7 +86,7 @@ test("a room with more than 30 days left is kept; one nearer its end is replaced
   assert.ok(first.revoked_at, "the old link is revoked once the new one exists");
   const live = rooms().find((x) => !x.revoked_at)!;
   assert.equal(Date.parse(String(live.expires_at)) - later.getTime(), 180 * DAY);
-  assert.equal(await sampleRoomPath(svc, later), `/r/${decryptSecret(String(live.token_enc))}`);
+  assert.equal(await sampleRoomPath(svc, later), `/r/${decryptLinkToken(String(live.token_enc))}`);
 });
 
 test("an expired room is replaced, and a missing aircraft is reported rather than invented", async () => {
