@@ -100,5 +100,26 @@ test("new design: every status word survives forced colours", async ({ page, scr
   await page.goto(`${scratch.path}/logbooks/map`);
   await expect(page.getByText("Application error")).toHaveCount(0);
   await expect(page.locator("aside.rail")).toBeVisible();
+  // WEB-17: hollow map shapes (leaf-filled stops, current and due-soon rings, resolved squawk diamonds) stay hollow,
+  // and the overdue ring stays solid, so filled versus hollow survives forced colours.
+  const fills = await page.evaluate(() => {
+    const probe = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    const host = document.querySelector('[data-ui="v2"] svg');
+    if (!host) return null;
+    host.appendChild(probe);
+    const canvasText = getComputedStyle(probe).fill;
+    probe.remove();
+    const of = (sel: string) => [...document.querySelectorAll(sel)].map((el) => getComputedStyle(el).fill);
+    return {
+      canvasText,
+      hollow: of('[data-ui="v2"] svg :is(circle, rect)[fill*="leaf"]'),
+      solid: of('[data-ui="v2"] svg circle[fill*="alarm"]'),
+    };
+  });
+  if (fills) {
+    testInfo.annotations.push({ type: "forced-map-shapes", description: `${fills.hollow.length} hollow, ${fills.solid.length} solid` });
+    for (const f of fills.hollow) expect(f, "a hollow map shape is not filled with CanvasText").not.toBe(fills.canvasText);
+    for (const f of fills.solid) expect(f, "the overdue ring stays solid").toBe(fills.canvasText);
+  }
   await testInfo.attach("forced-logbooks-map.png", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
 });

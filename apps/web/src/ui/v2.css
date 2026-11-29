@@ -350,13 +350,16 @@ html[data-ui="v2"] > body {
   [data-ui="v2"] svg [stroke]:not([stroke="none"]):not([stroke="transparent"]) {
     stroke: CanvasText;
   }
-  [data-ui="v2"] svg :is(circle, path, polygon)[fill]:not([fill="none"]):not([fill="transparent"]),
-  [data-ui="v2"] svg rect[transform][fill]:not([fill="none"]):not([fill="transparent"]) {
+  /* Solid shapes (the overdue ring, an open squawk diamond, the visit dots) fill with CanvasText. Shapes filled with
+     leaf or paper are hollow by design (a stop, a current or due-soon ring, a resolved squawk), so they are excluded
+     here and take Canvas below: filled versus hollow survives forced colours (11 §8). */
+  [data-ui="v2"] svg :is(circle, path, polygon)[fill]:not([fill="none"]):not([fill="transparent"]):not([fill*="leaf"]):not([fill*="paper"]),
+  [data-ui="v2"] svg rect[transform][fill]:not([fill="none"]):not([fill="transparent"]):not([fill*="leaf"]):not([fill*="paper"]) {
     fill: CanvasText;
   }
   [data-ui="v2"] svg rect:not([transform])[fill]:not([fill="none"]):not([fill="transparent"]),
-  [data-ui="v2"] svg [fill*="leaf"],
-  [data-ui="v2"] svg [fill*="paper"] {
+  [data-ui="v2"] svg :is(circle, path, polygon, rect)[fill*="leaf"],
+  [data-ui="v2"] svg :is(circle, path, polygon, rect)[fill*="paper"] {
     fill: Canvas;
   }
 }

@@ -72,3 +72,75 @@ test("the selected Status filter chip keeps its own StatusMark visible (no ink f
   assert.doesNotMatch(chip!, /\bbg-ink\b/);
   assert.match(chip!, /\bborder-2\b/);
 });
+
+// A tiny cascade for the forced-colours SVG fill rules: enough selector syntax (tag, :is(tags), [attr], [attr="v"],
+// [attr*="v"], :not([attr...])) to tell which fill wins for a map shape, by specificity then source order.
+type El = { tag: string; attrs: Record<string, string> };
+type Spec = [number, number, number];
+const add = (a: Spec, b: Spec): Spec => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const cmp = (a: Spec, b: Spec) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+function attrMatch(el: El, body: string): boolean {
+  const m = /^([\w-]+)(?:(\*?=)"([^"]*)")?$/.exec(body);
+  assert.ok(m, `attribute selector ${body}`);
+  const v = el.attrs[m[1]];
+  if (v === undefined) return false;
+  if (!m[2]) return true;
+  return m[2] === "=" ? v === m[3] : v.includes(m[3]);
+}
+/** Matches one compound (the part after `svg `) against the element; returns its specificity or null. */
+function compound(el: El, sel: string): Spec | null {
+  let spec: Spec = [0, 0, 0];
+  let i = 0;
+  while (i < sel.length) {
+    const rest = sel.slice(i);
+    let m: RegExpExecArray | null;
+    if ((m = /^:is\(([^)]*)\)/.exec(rest))) {
+      const tags = m[1].split(",").map((t) => t.trim());
+      if (!tags.includes(el.tag)) return null;
+      spec = add(spec, [0, 0, 1]);
+    } else if ((m = /^:not\(\[([^\]]*)\]\)/.exec(rest))) {
+      if (attrMatch(el, m[1])) return null;
+      spec = add(spec, [0, 1, 0]);
+    } else if ((m = /^\[([^\]]*)\]/.exec(rest))) {
+      if (!attrMatch(el, m[1])) return null;
+      spec = add(spec, [0, 1, 0]);
+    } else if ((m = /^[a-z]+/.exec(rest))) {
+      if (m[0] !== el.tag) return null;
+      spec = add(spec, [0, 0, 1]);
+    } else throw new Error(`unparsed selector part: ${rest}`);
+    i += m[0].length;
+  }
+  return spec;
+}
+function forcedFill(el: El): string | null {
+  const forced = block("forced-colors: active").replace(/\/\*[\s\S]*?\*\//g, "");
+  let best: { spec: Spec; fill: string } | null = null;
+  for (const [, sels, body] of forced.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const fill = /(?:^|[;\s])fill:\s*([^;]+);/.exec(body)?.[1].trim();
+    if (!fill) continue;
+    for (const raw of sels.split(/,(?![^(]*\))/).map((s) => s.trim())) {
+      const m = /^\[data-ui="v2"\] svg (.+)$/.exec(raw);
+      if (!m) continue;
+      const c = compound(el, m[1]);
+      if (!c) continue;
+      const spec = add(c, [0, 1, 1]);
+      if (!best || cmp(spec, best.spec) >= 0) best = { spec, fill };
+    }
+  }
+  return best?.fill ?? null;
+}
+
+test("forced colours: hollow map shapes stay hollow and solid ones stay solid (11 §8 marks keep their shapes)", () => {
+  const leaf = "var(--color-leaf)";
+  // RouteMap/StaticMap stops and current or due-soon rings are leaf-filled circles: hollow.
+  assert.equal(forcedFill({ tag: "circle", attrs: { fill: leaf, stroke: "var(--color-ink)" } }), "Canvas");
+  // The overdue ring is alarm-filled: solid.
+  assert.equal(forcedFill({ tag: "circle", attrs: { fill: "var(--color-alarm)", stroke: "var(--color-alarm)" } }), "CanvasText");
+  // Squawk diamonds are rotated rects: resolved (leaf) hollow, open (ink) solid.
+  assert.equal(forcedFill({ tag: "rect", attrs: { transform: "rotate(45)", fill: leaf, stroke: "var(--color-ink)" } }), "Canvas");
+  assert.equal(forcedFill({ tag: "rect", attrs: { transform: "rotate(45)", fill: "var(--color-ink)" } }), "CanvasText");
+  // The selected gap band (leaf-2) and other plain rects are background.
+  assert.equal(forcedFill({ tag: "rect", attrs: { fill: "var(--color-leaf-2)" } }), "Canvas");
+  // Hit targets stay transparent.
+  assert.equal(forcedFill({ tag: "circle", attrs: { fill: "transparent" } }), null);
+});
