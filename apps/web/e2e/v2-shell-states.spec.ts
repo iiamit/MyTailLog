@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { chooseDesign } from "./design";
+import { LEAF_COLOR } from "../src/lib/uiV2";
 import type { Page } from "@playwright/test";
 import { test, expect as baseExpect } from "./fixtures";
 // The shared TEST project can be slow under load and these boards stream in behind loading.tsx skeletons, so waits
@@ -111,5 +112,6 @@ test("new design: no fonts of the current design load on a new-design page, and 
   expect([...v2].filter((f) => v1.has(f)), "current-design fonts requested on a new-design page").toEqual([]);
 
   await expect(page.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
-  await expect(page.locator('meta[name="theme-color"]')).toHaveCount(0);
+  await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: light)"]')).toHaveAttribute("content", LEAF_COLOR.light);
+  await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: dark)"]')).toHaveAttribute("content", LEAF_COLOR.dark);
 });

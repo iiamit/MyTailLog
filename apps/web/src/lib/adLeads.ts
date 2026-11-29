@@ -45,7 +45,8 @@ export type LeadTarget = { role: "airframe" | "engine" | "propeller"; makeSlug: 
 export function catalogMakeFor(text: string | null | undefined): CatalogMake | undefined {
   const t = text?.trim();
   if (!t) return undefined;
-  return CATALOG_MAKES.find((m) => m.slug !== "textron" && (m.pattern.test(t) || new RegExp(`\\b${m.slug}\\b`, "i").test(t)));
+  const words = t.toLowerCase().split(/\W+/);
+  return CATALOG_MAKES.find((m) => m.slug !== "textron" && (m.pattern.test(t) || words.includes(m.slug)));
 }
 
 type Part = { component_kind?: string | null; make: string | null; model: string | null; is_installed?: boolean | null };
