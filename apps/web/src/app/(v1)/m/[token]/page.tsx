@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { openLink, viewIpHash } from "@/lib/mechanicLink";
+import { clientIp } from "@/lib/clientIp";
 import { loadDueInput } from "@/lib/due/load";
 import { computeStatus, fmtDate, type DueItem } from "@/lib/due/engine";
 import { BOOK_NAME, clip, entryTitle } from "@/lib/v2/books";
@@ -20,7 +21,9 @@ const SEVERITY_LINE: Record<string, string> = {
 
 // The mechanic link page (W-MAINT-03 "Mechanic link page", 09 §4.12): no account, read-only, only what
 // the owner chose. The service client bypasses RLS, so every read is scoped to the link's aircraft
-// and to the squawks or visit the link names. Each open is counted (not the creator's own previews).
+// and to the squawks or visit the link names. Each open is counted (not the creator's own previews). src/proxy.ts
+// (lib/publicLinkGate.ts) answers ended links with 410 and runs the rate limit before this page renders; the
+// <Ended /> answers below cover a link that ends between the two.
 // shortcut: related entries show their text and page label, no page crops yet (08 "related entries"); add the crop
 // when a mechanic says the label alone isn't enough to find the entry.
 export default async function MechanicLinkPage({ params }: { params: Promise<{ token: string }> }) {
@@ -35,7 +38,7 @@ export default async function MechanicLinkPage({ params }: { params: Promise<{ t
   if (user?.id !== link.created_by) {
     const h = await headers();
     await svc.from("mechanic_link_view").insert({
-      link_id: link.id, ip_hash: viewIpHash(h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null),
+      link_id: link.id, ip_hash: viewIpHash(clientIp(h)),
       user_agent: h.get("user-agent")?.slice(0, 200) ?? null,
     });
   }

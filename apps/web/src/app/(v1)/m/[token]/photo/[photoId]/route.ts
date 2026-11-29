@@ -2,6 +2,7 @@ import { getBlob } from "@/lib/storage";
 import { userFileResponse } from "@/lib/userFile";
 import { createServiceClient } from "@/lib/supabase/service";
 import { linkPhoto, openLink } from "@/lib/mechanicLink";
+import { mechanicLinkRateLimited } from "@/lib/publicLinkGate";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,9 @@ export const runtime = "nodejs";
 // revoking a link must stop the next request (as /r/[token]/page/[pageId]).
 export async function GET(req: Request, { params }: { params: Promise<{ token: string; photoId: string }> }) {
   const { token, photoId } = await params;
+  // The same per-visitor limit as the page (lib/publicLinkGate.ts), before the token lookup.
+  const wait = await mechanicLinkRateLimited(req.headers);
+  if (wait) return new Response("Too many requests", { status: 429, headers: { "retry-after": String(wait), "cache-control": "private, no-store" } });
   const svc = createServiceClient();
   const link = await openLink(svc, token);
   const photo = link && (await linkPhoto(svc, link, photoId));

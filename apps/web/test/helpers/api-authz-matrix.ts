@@ -254,6 +254,10 @@ export const MATRIX: Record<string, MatrixRow> = {
     gate: "public", body: () => ({ form: { design: "v2", next: "/hangar" } }), status: 303,
     why: "saves the caller's own design choice (their own profile row, or a cookie when signed out) and redirects to a same-origin page; a cross-site form is refused by the Fetch Metadata / Origin check",
   },
+  "POST /api/csp-report": {
+    gate: "public", body: () => ({ raw: JSON.stringify({ "csp-report": { "effective-directive": "script-src-elem", "blocked-uri": "inline" } }), type: "application/csp-report" }), status: 204,
+    why: "where browsers post CSP violation reports (csp.config.mjs); it writes only a redacted log line and answers 204 to everyone",
+  },
   "GET /api/calendar/[token]": {
     gate: "public", status: 404,
     why: "a private calendar feed: the token is the only key (lib/calendarFeed.ts). A's feed token here is revoked, so it answers like an unknown token, with a 404 and nothing of A's",
