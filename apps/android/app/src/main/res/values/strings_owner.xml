@@ -206,4 +206,32 @@
     <string name="owner_logbook_note">Choose the destination logbook. Its pages will enter the existing extraction and verification queue; this does not confirm entries.</string>
     <string name="owner_unclassified_note">Choose a destination or leave this document unclassified for later.</string>
     <string name="owner_chart_cylinder">Chart cylinder</string>
+    <!-- PageIdentityReview.kt: page contents and aircraft details on a logbook page -->
+    <string name="identity_make">Manufacturer</string>
+    <string name="identity_model">Model</string>
+    <string name="identity_serial">Serial number</string>
+    <string name="identity_part">Part number</string>
+    <string name="identity_registration">Registration</string>
+    <string name="identity_toggle">Page contents and aircraft details</string>
+    <string name="identity_save_failed">Could not save. Check the sync message and try again.</string>
+    <string name="identity_saved_phone">Saved on this phone. Sync before reviewing more details on this page.</string>
+    <string name="identity_saved_linked">Saved with a link to this source page.</string>
+    <string name="identity_contents">Page contents</string>
+    <string name="identity_contents_note">Identification and reference pages belong here too. No maintenance entry is required.</string>
+    <string name="identity_page_type">Page type: %1$s</string>
+    <string name="identity_not_classified">Not classified</string>
+    <string name="identity_identification">Identification</string>
+    <string name="identity_accepted">%1$s · Details accepted</string>
+    <string name="identity_dismissed">%1$s · Suggestion dismissed</string>
+    <string name="identity_find">Find aircraft details in this page</string>
+    <string name="identity_queued">Queued for reading. Confirmed entries and review decisions will be kept.</string>
+    <string name="identity_uncertain">Uncertain — check every detail against the scan.</string>
+    <string name="identity_read_by_ai">Read by AI. Check against the scan before accepting.</string>
+    <string name="identity_apply_to">Apply details to</string>
+    <string name="identity_new_record">New historical equipment record</string>
+    <string name="identity_currently">Currently: %1$s</string>
+    <string name="identity_not_recorded">Not recorded</string>
+    <string name="identity_installed">I have checked that this equipment is installed today. Otherwise keep it as historical equipment.</string>
+    <string name="identity_accept">Accept details</string>
+    <string name="identity_dismiss">Dismiss suggestion</string>
 </resources>

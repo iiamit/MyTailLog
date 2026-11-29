@@ -9,7 +9,7 @@ import { androidResourceStrings, sourceFiles } from "../../../packages/shared/sc
 // banned-word lint (TST-05) scans; no English sentence is left as a literal in the Compose code.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const APP = "apps/android/app/src/main";
-const SCREENS = [`${APP}/kotlin/com/mytaillog/app/OwnerRecordsScreens.kt`, `${APP}/kotlin/com/mytaillog/app/Hangar.kt`];
+const SCREENS = ["OwnerRecordsScreens.kt", "PageIdentityReview.kt", "Hangar.kt"].map((f) => `${APP}/kotlin/com/mytaillog/app/${f}`);
 
 /** String literals that read as English copy (a capitalised word, or two words), outside comments and imports. */
 function copyLiterals(source) {
