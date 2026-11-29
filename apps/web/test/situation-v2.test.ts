@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { annualVisitParam, entriesThatMoved, panelClears, parseOverride, situationMenu, situationPanel } from "../src/lib/v2/situation";
+import { annualVisitParam, entriesThatMoved, openGaps, panelClears, parseOverride, situationMenu, situationPanel } from "../src/lib/v2/situation";
 import { setSituation } from "../src/lib/writes/aircraft";
 import type { DueItem } from "../src/lib/due/engine";
 
@@ -92,4 +92,12 @@ test("annual month books the suggested visit the annual rides in, or none", () =
   assert.equal(annualVisitParam(snap, "mx:transponder"), null);
   assert.equal(annualVisitParam(snap, undefined), null);
   assert.equal(annualVisitParam({ visits: { suggested: [] } }, "mx:annual"), null);
+});
+
+test("open gaps: only unexplained ones count, and the longest is named", () => {
+  const gap = (id: string, from: string, to: string, status = "open") => ({ id, logbook_id: "b", from_date: from, to_date: to, status });
+  const r = openGaps([gap("a", "2001-01-01", "2002-01-01"), gap("b", "1990-01-01", "1999-01-01", "explained"), gap("c", "2005-01-01", "2009-06-01")]);
+  assert.equal(r.count, 2);
+  assert.equal(r.longest?.id, "c");
+  assert.deepEqual(openGaps(undefined), { count: 0, longest: null });
 });

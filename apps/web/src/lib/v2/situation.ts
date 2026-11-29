@@ -78,3 +78,16 @@ export function annualVisitParam(snap: { visits: { suggested: Pick<VisitView, "s
   const v = snap.visits.suggested.find((x) => x.suggestionKey && x.items.some((i) => i.key === annualKey));
   return v ? `sugg:${v.suggestionKey}` : null;
 }
+
+export type OpenGap = { id: string; logbook_id: string; from_date: string; to_date: string; status: string };
+
+/**
+ * Logbook gaps nobody has explained yet (status open), and the longest of them: preparing a sale counts them, annual
+ * month names the longest ("Your IA may ask about the gap", W-STATUS-02).
+ */
+export function openGaps(gaps: OpenGap[] | undefined): { count: number; longest: OpenGap | null } {
+  const open = (gaps ?? []).filter((g) => g.status === "open");
+  const span = (g: OpenGap) => Date.parse(g.to_date) - Date.parse(g.from_date);
+  const longest = open.reduce<OpenGap | null>((best, g) => (!best || span(g) > span(best) ? g : best), null);
+  return { count: open.length, longest };
+}

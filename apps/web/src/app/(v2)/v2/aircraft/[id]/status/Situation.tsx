@@ -1,6 +1,11 @@
 import Link from "next/link";
-import { fmtDate, type DueInput, type DueItem, type StatusBody } from "@/lib/due/engine";
-import { annualVisitParam, entriesThatMoved, panelClears, situationMenu, type Override } from "@/lib/v2/situation";
+import { fmtDate, type DueItem, type StatusBody } from "@/lib/due/engine";
+import type { MapInput } from "@/lib/mapModel";
+import { createClient } from "@/lib/supabase/server";
+import { computeTimeChecks, type TimeCheckInput } from "@/lib/timeCheck";
+import { staleWBChanges, type EquipChange } from "@/lib/weightBalance";
+import { BOOK } from "@/lib/v2/status";
+import { annualVisitParam, entriesThatMoved, openGaps, panelClears, situationMenu, type Override } from "@/lib/v2/situation";
 import { CiteLink } from "@/ui/SourceView";
 import { Button, buttonClass } from "@/ui/Button";
 import { MenuDisclosure } from "@/ui/MenuDisclosure";
@@ -54,7 +59,7 @@ function Panel({ id, title, children }: { id: string; title: string; children: R
   );
 }
 
-export type LoadedStatus = { snap: StatusBody; input: DueInput };
+export type LoadedStatus = { snap: StatusBody; input: MapInput };
 
 const linkCls = "font-semibold text-board-ink underline decoration-dotted";
 
@@ -146,6 +151,7 @@ export function SituationLeaf({ s, a, aircraftId, canEdit, isOwner }: { s: Loade
 
   if (snap.situation === "preparing_sale") {
     const waiting = snap.counts.pagesToReview;
+    const gaps = openGaps(input.logbook_gap);
     return (
       <Panel id="preparing_sale" title="Before a buyer looks">
         <ul className="divide-y divide-rule border-y border-rule">
@@ -154,13 +160,10 @@ export function SituationLeaf({ s, a, aircraftId, canEdit, isOwner }: { s: Loade
             {waiting > 0 && canEdit && <Link href={`${a}/logbooks/review`} className={linkCls}>Review</Link>}
           </li>
           <li className="flex justify-between gap-3 py-2 text-body">
-            <span>Logbook gaps and what is known about them</span>
+            <span>{gaps.count === 0 ? "No logbook gaps without a status" : gaps.count === 1 ? "1 logbook gap without a status" : `${gaps.count} logbook gaps without a status`}</span>
             <Link href={`${a}/logbooks/map`} className={linkCls}>On the map</Link>
           </li>
-          <li className="flex justify-between gap-3 py-2 text-body">
-            <span>Weight and balance</span>
-            <Link href={`${a}/weight-balance`} className={linkCls}>Check it</Link>
-          </li>
+          <SaleChecks aircraftId={aircraftId} a={a} input={input} />
           <li className="flex justify-between gap-3 py-2 text-body">
             <span>Documents</span>
             <Link href={`${a}/documents`} className={linkCls}>Open</Link>
@@ -180,6 +183,7 @@ export function SituationLeaf({ s, a, aircraftId, canEdit, isOwner }: { s: Loade
     const annual = snap.items.find((i) => i.kind === "annual") as DueItem | undefined;
     // The suggested visit the annual rides in, if the engine bundled one (W-STATUS-02 "Book this visit").
     const annualVisit = annualVisitParam(snap, annual?.key);
+    const { longest } = openGaps(input.logbook_gap);
     return (
       <Panel id="annual_month" title="Getting ready for the annual">
         {annual?.lastDone?.date && (
@@ -189,6 +193,17 @@ export function SituationLeaf({ s, a, aircraftId, canEdit, isOwner }: { s: Loade
         )}
         <p className="text-body text-ink-2">Booking the visit adds it to the map as a planned stop, and reminders follow it.</p>
         {squawks(false)}
+        {longest && (
+          <div>
+            <h3 className="text-section">Your IA may ask about the gap</h3>
+            <p className="mt-1 text-body text-ink-2">
+              No {(BOOK[input.logbook?.find((b) => b.id === longest.logbook_id)?.type ?? "other"] ?? "logbook").toLowerCase()} pages from {fmtDate(longest.from_date)} to {fmtDate(longest.to_date)}.
+            </p>
+            <Link href={`${a}/logbooks/map?gap=${encodeURIComponent(longest.id)}`} className={`mt-2 inline-block text-small ${linkCls}`}>
+              Show on the map
+            </Link>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           {canEdit && annualVisit && (
             <Button variant="primary" href={`${a}/status?visit=${encodeURIComponent(annualVisit)}&panel=book`}>
@@ -231,4 +246,57 @@ export function SituationLeaf({ s, a, aircraftId, canEdit, isOwner }: { s: Loade
     );
   }
   return null;
+}
+
+const row = "flex justify-between gap-3 py-2 text-body";
+
+/**
+ * Preparing a sale's written-versus-calculated and W&B rows (W-STATUS-02), with counts. They need reads the Status
+ * snapshot does not make, so only this panel makes them; if a read fails the row keeps its link without a count.
+ */
+async function SaleChecks({ aircraftId, a, input }: { aircraftId: string; a: string; input: MapInput }) {
+  const db = await createClient();
+  const [wb, components, stated, dismissals] = await Promise.all([
+    db.from("weight_balance").select("revision_date").eq("aircraft_id", aircraftId).order("revision_date", { ascending: false }).limit(1),
+    db.from("component").select("name, install_date, removal_date").eq("aircraft_id", aircraftId),
+    db.from("log_entry").select("id, stated_times").eq("aircraft_id", aircraftId).not("stated_times", "is", null),
+    db.from("time_check_dismissal").select("component, log_entry_id, written_value, calculated_value").eq("aircraft_id", aircraftId),
+  ]);
+  let apart: number | null = null;
+  if (!stated.error && !dismissals.error) {
+    const statedById = new Map((stated.data ?? []).map((e) => [e.id, e.stated_times]));
+    apart = computeTimeChecks({
+      maintenance_item: input.maintenance_item ?? [],
+      item_completion: input.item_completion ?? [],
+      log_entry: (input.log_entry ?? []).map((e) => ({ ...e, stated_times: statedById.get(e.id) ?? null })),
+      logbook: input.logbook ?? [],
+      page: input.page ?? [],
+      meter_reset: input.meter_reset ?? [],
+      time_check_dismissal: dismissals.data ?? [],
+    } as TimeCheckInput).filter((c) => c.result === "apart" && !c.dismissed).length;
+  }
+  let wbLine = "Weight and balance";
+  if (!wb.error && !components.error) {
+    const latest = wb.data?.[0]?.revision_date ?? null;
+    const changes: EquipChange[] = [];
+    for (const c of components.data ?? []) {
+      if (c.install_date) changes.push({ name: c.name, date: c.install_date, kind: "install" });
+      if (c.removal_date) changes.push({ name: c.name, date: c.removal_date, kind: "removal" });
+    }
+    wbLine = !latest ? "No weight and balance on file" : staleWBChanges(latest, changes).length ? "Weight and balance may be stale" : "Weight and balance is current";
+  }
+  return (
+    <>
+      <li className={row}>
+        <span>
+          {apart === null ? "Written and calculated times" : apart === 0 ? "Written and calculated times agree" : apart === 1 ? "1 place where written and calculated times disagree" : `${apart} places where written and calculated times disagree`}
+        </span>
+        <Link href={`${a}/hours`} className={linkCls}>Check them</Link>
+      </li>
+      <li className={row}>
+        <span>{wbLine}</span>
+        <Link href={`${a}/weight-balance`} className={linkCls}>Check it</Link>
+      </li>
+    </>
+  );
 }
