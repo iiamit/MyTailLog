@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { syncUserHours } from "@/lib/mfbSync";
 import { sendEmail } from "@/lib/email";
 import { runOnboardingEmails } from "@/lib/onboardingEmails";
+import { ensureSampleRoom } from "@/lib/sampleRoom";
 import { loadDueInput } from "@/lib/due/load";
 import { computeStatus } from "@/lib/due/engine";
 import { todayIn, type MapInput } from "@/lib/mapModel";
@@ -79,6 +80,10 @@ export async function POST(req: Request) {
     console.error(`[cron] visits failed: ${(error as Error).message}`);
   }
 
+  // The public sample record room (GRO-06): renewed before its 180-day limit. Unconfigured is a quiet no-op.
+  const sampleRoom = await ensureSampleRoom(supabase);
+  if (sampleRoom.status === "failed" || sampleRoom.status === "missing_aircraft") console.error(`[cron] sample room: ${JSON.stringify(sampleRoom)}`);
+
   // Retention (09 §5.4, §6): view logs older than 2 years; change_log and push receipts once their flags are on.
   const retention = await runRetention(supabase);
   const viewsTrimmed = retention?.views ?? 0;
@@ -88,7 +93,7 @@ export async function POST(req: Request) {
     if (error) console.error(`[cron] notification trim failed: ${error.message}`);
   }
 
-  return json({ usersSynced, emailsSent, onboardingSent, visitsAwaitingRecords, viewsTrimmed, retention });
+  return json({ usersSynced, emailsSent, onboardingSent, visitsAwaitingRecords, viewsTrimmed, retention, sampleRoom: sampleRoom.status });
 }
 
 // --- Sync pass -------------------------------------------------------------

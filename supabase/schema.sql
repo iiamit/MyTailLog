@@ -3741,8 +3741,7 @@ CREATE TABLE public.announcement_dismissal (
 CREATE TABLE public.app_setting (
     key text NOT NULL,
     value text NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT app_setting_value_check CHECK ((value = ANY (ARRAY['anthropic'::text, 'openai'::text, 'disabled'::text])))
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 --
@@ -4806,6 +4805,13 @@ ALTER TABLE ONLY public.announcement
 
 ALTER TABLE ONLY public.app_setting
     ADD CONSTRAINT app_setting_pkey PRIMARY KEY (key);
+
+--
+-- Name: app_setting app_setting_value_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.app_setting
+    ADD CONSTRAINT app_setting_value_check CHECK ((((key = 'shared_ai_provider'::text) AND (value = ANY (ARRAY['anthropic'::text, 'openai'::text, 'disabled'::text]))) OR ((key = 'sample_room_aircraft'::text) AND (value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text)))) NOT VALID;
 
 --
 -- Name: background_job_lease background_job_lease_pkey; Type: CONSTRAINT; Schema: public; Owner: -
