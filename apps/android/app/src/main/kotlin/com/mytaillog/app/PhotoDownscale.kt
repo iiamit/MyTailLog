@@ -36,7 +36,8 @@ object PhotoDownscale {
      */
     fun decode(open: () -> InputStream?, longEdge: Int = PhotoLimits.LONG_EDGE): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        open()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        // A bounds-only decode always returns null; the sizes land in [bounds].
+        (open() ?: return null).use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val sample = sampleFor(bounds.outWidth, bounds.outHeight, longEdge)
         val raw = open()?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null

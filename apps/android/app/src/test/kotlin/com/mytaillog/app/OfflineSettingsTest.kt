@@ -44,10 +44,15 @@ class OfflineSettingsTest {
         override suspend fun put(target: UploadTarget, bytes: ByteArray) { puts++ }
     }
 
+    private fun memory(): JdbcSqliteDriver {
+        Class.forName("org.sqlite.JDBC") // DriverManager may not have it when a Robolectric test ran first
+        return JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    }
+
     private fun store(server: SyncApi, storage: PageUploads = Storage(), version: String? = "2.0.0") = OfflineStore(
         "u1", tmp.root,
-        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { MirrorDatabase.Schema.create(it) },
-        JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { OutboxDatabase.Schema.create(it) },
+        memory().also { MirrorDatabase.Schema.create(it) },
+        memory().also { OutboxDatabase.Schema.create(it) },
         server, storage, appVersion = version,
     )
 
@@ -124,8 +129,8 @@ class OfflineSettingsTest {
     @Test
     fun theGateHoldsAcrossALaunchAndAnUpdateLiftsIt() = runTest {
         val server = Server().apply { minAppVersion = "2.1.0" }
-        val mirror = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { MirrorDatabase.Schema.create(it) }
-        val outbox = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY).also { OutboxDatabase.Schema.create(it) }
+        val mirror = memory().also { MirrorDatabase.Schema.create(it) }
+        val outbox = memory().also { OutboxDatabase.Schema.create(it) }
         OfflineStore("u1", tmp.root, mirror, outbox, server, Storage(), appVersion = "2.0.0").syncNow()
         val relaunched = OfflineStore("u1", tmp.root, mirror, outbox, server, Storage(), appVersion = "2.0.0")
         assertEquals("the gate shows at launch, before any sync", "2.1.0", relaunched.sync.value.updateRequired)
