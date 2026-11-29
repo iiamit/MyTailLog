@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NAT-03 and NAT-16: 06 M-STATUS-06 Mark done, M-STATUS-07 the VOR check log, M-STATUS-05 the page that says so; 12 voice. -->
+<resources>
+    <string name="markdone_button">Mark done</string>
+    <string name="markdone_title">Mark done</string>
+    <string name="markdone_vor_title">VOR check</string>
+    <string name="markdone_last_done">Last done %1$s</string>
+    <string name="markdone_never">Never recorded</string>
+    <string name="markdone_date">Done on</string>
+    <string name="markdone_meter_tach">Tach</string>
+    <string name="markdone_meter_hobbs">Hobbs</string>
+    <string name="markdone_meter_airframe">Airframe</string>
+    <string name="markdone_meter_placeholder">Meter reading</string>
+    <string name="markdone_latest">Latest reading %1$s. Leave it as is if the aircraft hasn\'t flown since.</string>
+    <string name="markdone_before_last">That\'s before the last time it was done, %1$s. Status will count this date.</string>
+    <string name="markdone_lower">That\'s lower than the last reading, %1$s. Check the meter.</string>
+    <string name="markdone_vor_heading">The 91.171(d) record</string>
+    <string name="markdone_place">Place</string>
+    <string name="markdone_place_hint">KBED VOT, or a radial and fix</string>
+    <string name="markdone_bearing">Bearing error</string>
+    <string name="markdone_bearing_hint">+2°</string>
+    <string name="markdone_logbook">Logbook</string>
+    <string name="markdone_no_logbook">Add a logbook on the web first: the check is written as a logbook entry.</string>
+    <string name="markdone_signature">Your name</string>
+    <string name="markdone_signature_hint">Type your name to sign</string>
+    <string name="markdone_signature_note">Typing your name signs the entry, as 91.171(d) asks.</string>
+    <string name="markdone_notes">Notes</string>
+    <string name="markdone_after">After this</string>
+    <string name="markdone_no_limit">No limit to count from</string>
+    <string name="markdone_save">Save</string>
+    <string name="markdone_save_vor">Save the VOR check</string>
+    <string name="markdone_online_note">Status moves once this reaches the server.</string>
+    <string name="markdone_offline_note">Saved on this phone. Status moves once it uploads.</string>
+    <string name="markdone_failed">That didn\'t save on this phone. Try again.</string>
+    <string name="markdone_saved">%1$s marked done %2$s.</string>
+    <string name="markdone_saved_vor">A log entry was saved with the place, the bearing error and your name, as 91.171(d) requires.</string>
+    <string name="markdone_sending">Sending now. Status moves once it lands.</string>
+    <string name="markdone_waiting">On this phone. It uploads when you have signal, then Status moves.</string>
+    <string name="markdone_landed">On the server. Status is up to date.</string>
+    <string name="markdone_refused">Refused by the server.</string>
+    <string name="markdone_undo">Undo</string>
+    <string name="markdone_done">Done</string>
+    <string name="markdone_undone">Mark done taken back.</string>
+    <string name="page_open">Open the page</string>
+    <string name="page_crop_entry">The entry on the scanned page</string>
+</resources>

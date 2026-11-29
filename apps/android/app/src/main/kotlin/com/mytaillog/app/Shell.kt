@@ -254,6 +254,7 @@ fun PhoneShell(
                             StatusPhone(
                                 status, onSeeAll = { nav.navigate(STATUS_ALL_ITEMS) }, onReview = { nav.selectTab(Destination.Logbooks, reselect = false) },
                                 onPlan = { nav.navigate(STATUS_PLAN) }, onVisit = { nav.navigate("$STATUS_VISIT/$it") },
+                                recs = recs, onSource = statusSource(nav, books),
                             )
                             return@composable
                         }
@@ -285,7 +286,16 @@ fun PhoneShell(
                         }
                     }
                     if (tab == Destination.Status && status != null) {
-                        composable(STATUS_ALL_ITEMS) { AllItemsPhone(status, onBack = { nav.popBackStack() }) }
+                        composable(STATUS_ALL_ITEMS) { AllItemsPhone(status, onBack = { nav.popBackStack() }, recs = recs, onSource = statusSource(nav, books)) }
+                        // NAT-16: the page a PageCite cites, in the Logbooks viewers, inside the Status tab.
+                        if (books != null) {
+                            val sourceNav = BooksNav(
+                                openEntry = { nav.navigate("$STATUS_SOURCE_ENTRY/$it") }, openPage = { nav.navigate("$STATUS_SOURCE_PAGE/$it") },
+                                openReview = { nav.selectTab(Destination.Logbooks, reselect = false) }, back = { nav.popBackStack() },
+                            )
+                            composable("$STATUS_SOURCE_ENTRY/{id}") { e -> EntryScreen(books, e.arguments?.getString("id") ?: "", sourceNav) }
+                            composable("$STATUS_SOURCE_PAGE/{id}") { e -> PageScreen(books, e.arguments?.getString("id") ?: "", sourceNav) }
+                        }
                         composable(STATUS_PLAN) { PlanAheadPhone(status, recs, onBack = { nav.popBackStack() }, onVisit = { nav.navigate("$STATUS_VISIT/$it") }) }
                         composable("$STATUS_VISIT/{key}") { e ->
                             val fromPlan = nav.previousBackStackEntry?.destination?.route == STATUS_PLAN
@@ -550,7 +560,7 @@ fun TabletShell(
                         }
                     }
                 },
-                detailPane = { AnimatedPane { TabletLeaf { statusHere?.let { StatusTabletDetail(it, selectedItem) } } } },
+                detailPane = { AnimatedPane { TabletLeaf { statusHere?.let { StatusTabletDetail(it, selectedItem, recs) } } } },
                 modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
             )
         }
@@ -670,3 +680,9 @@ private fun TabletLeaf(content: @Composable () -> Unit) {
             .padding(horizontal = 30.dp, vertical = 26.dp),
     ) { content() }
 }
+
+/** Opens a cited page from Status (NAT-16): the entry with its outline when Logbooks hold it, else the page. */
+private fun statusSource(nav: NavHostController, books: BooksViewModel?): ((String, String?) -> Unit)? =
+    if (books == null) null else { pageId, entryId ->
+        if (entryId != null) nav.navigate("$STATUS_SOURCE_ENTRY/$entryId") else nav.navigate("$STATUS_SOURCE_PAGE/$pageId")
+    }

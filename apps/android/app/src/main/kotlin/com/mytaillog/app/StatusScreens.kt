@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -100,7 +102,10 @@ private enum class Mode { Home, All, Tablet }
 /** M-STATUS-01/02: the phone home. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatusPhone(host: StatusHost, onSeeAll: () -> Unit, onReview: () -> Unit, onPlan: () -> Unit = {}, onVisit: (String) -> Unit = {}) {
+fun StatusPhone(
+    host: StatusHost, onSeeAll: () -> Unit, onReview: () -> Unit, onPlan: () -> Unit = {}, onVisit: (String) -> Unit = {},
+    recs: Recs? = null, onSource: ((pageId: String, entryId: String?) -> Unit)? = null,
+) {
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     StatusBoard(stringResource(R.string.section_status), host) {
         PullToRefreshBox(isRefreshing = host.ui.loading && host.ui.snapshot != null, onRefresh = host.refresh) {
@@ -109,12 +114,12 @@ fun StatusPhone(host: StatusHost, onSeeAll: () -> Unit, onReview: () -> Unit, on
             }
         }
     }
-    ItemSheet(host.ui, openKey) { openKey = null }
+    ItemSheet(host.ui, openKey, recs = recs, refresh = host.refresh, onSource = onSource) { openKey = null }
 }
 
 /** M-STATUS-08: every tracked item by horizon, with the limit's icon. */
 @Composable
-fun AllItemsPhone(host: StatusHost, onBack: () -> Unit) {
+fun AllItemsPhone(host: StatusHost, onBack: () -> Unit, recs: Recs? = null, onSource: ((pageId: String, entryId: String?) -> Unit)? = null) {
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     val n = host.ui.snapshot?.body?.items?.size ?: 0
     StatusBoard(pluralStringResource(R.plurals.status_all_items, n, n), host, back = stringResource(R.string.section_status) to onBack) {
@@ -122,7 +127,7 @@ fun AllItemsPhone(host: StatusHost, onBack: () -> Unit) {
             host.ui.snapshot?.body?.let { body -> dueGroups(body.items, body.today, Mode.All, onOpen = { openKey = it }) }
         }
     }
-    ItemSheet(host.ui, openKey) { openKey = null }
+    ItemSheet(host.ui, openKey, recs = recs, refresh = host.refresh, onSource = onSource) { openKey = null }
 }
 
 /** T-STATUS-01 left leaf: the Verdict, the line ahead and the due list; a row selects, it does not navigate. */
@@ -138,10 +143,14 @@ fun StatusTabletList(host: StatusHost, selected: String?, onSelect: (String) -> 
 
 /** T-STATUS-01 right leaf: the selected item, or the first one. */
 @Composable
-fun StatusTabletDetail(host: StatusHost, selected: String?) {
+fun StatusTabletDetail(host: StatusHost, selected: String?, recs: Recs? = null) {
     val items = host.ui.snapshot?.body?.items.orEmpty()
     val item = items.firstOrNull { it.key == selected } ?: items.firstOrNull() ?: return
-    Column(Modifier.verticalScroll(rememberScrollState())) { ItemDetail(item, host.ui) }
+    var marking by rememberSaveable(item.key) { mutableStateOf(false) }
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        if (marking && recs != null) MarkDoneForm(recs, item, logbookChoices(recs), onClose = { marking = false }, onLanded = host.refresh)
+        else ItemDetail(item, host.ui, onMarkDone = if (canMarkDone(recs, item, host.ui.snapshot?.body?.aircraftId)) ({ marking = true }) else null)
+    }
 }
 
 @Composable
@@ -535,20 +544,44 @@ fun LineAheadView(
 /** M-STATUS-05 as a sheet on phones (the brief's call); the same content fills the tablet's right leaf. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ItemSheet(ui: StatusUi, key: String?, onDismiss: () -> Unit) {
+internal fun ItemSheet(
+    ui: StatusUi, key: String?, recs: Recs? = null, refresh: () -> Unit = {},
+    onSource: ((pageId: String, entryId: String?) -> Unit)? = null, onDismiss: () -> Unit,
+) {
     val item = ui.snapshot?.body?.items?.firstOrNull { it.key == key } ?: return
     val colors = MyTailLogTheme.colors
+    var marking by rememberSaveable(key) { mutableStateOf(false) }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.leaf) {
         Column(Modifier.padding(horizontal = Tokens.Space.s4).padding(bottom = Tokens.Space.s8).verticalScroll(rememberScrollState())) {
-            ItemDetail(item, ui)
-            DButton(stringResource(R.string.close), onDismiss, kind = ButtonKind.Secondary, modifier = Modifier.padding(top = Tokens.Space.s6))
+            if (marking && recs != null) {
+                MarkDoneForm(recs, item, logbookChoices(recs), onClose = { marking = false }, onLanded = refresh)
+            } else {
+                ItemDetail(
+                    item, ui,
+                    onMarkDone = if (canMarkDone(recs, item, ui.snapshot?.body?.aircraftId)) ({ marking = true }) else null,
+                    onSource = onSource?.let { open -> { pageId: String, entryId: String? -> onDismiss(); open(pageId, entryId) } },
+                )
+                DButton(stringResource(R.string.close), onDismiss, kind = ButtonKind.Secondary, modifier = Modifier.padding(top = Tokens.Space.s6))
+            }
         }
     }
 }
 
+/** This phone's logbooks for the VOR entry: the mirror's, else the ones Logbooks loaded. */
+@Composable
+internal fun logbookChoices(recs: Recs): List<LogbookChoice> {
+    val mirrored = recs.watch { recs.store.records("logbook", recs.id).map { LogbookChoice(it.id, bookName(it.s("type") ?: "logbook", it.s("title")), it.s("type")) } }
+    val books = LocalOwnerBooks.current?.ui?.collectAsStateWithLifecycleCompat()?.value?.books
+    if (mirrored.isNotEmpty()) return mirrored
+    return books?.logbooks.orEmpty().map { LogbookChoice(it.id, bookName(it.type, it.title), it.type) }
+}
+
 /** M-STATUS-05 item detail: the rule, its limits (both, the first named), the last completion and the page that says so. */
 @Composable
-fun ItemDetail(item: DueItem, ui: StatusUi) {
+fun ItemDetail(
+    item: DueItem, ui: StatusUi, onMarkDone: (() -> Unit)? = null,
+    onSource: ((pageId: String, entryId: String?) -> Unit)? = null,
+) {
     val c = MyTailLogTheme.colors
     val body = ui.snapshot?.body ?: return
     val both = item.calendar != null && item.hours != null
@@ -564,6 +597,7 @@ fun ItemDetail(item: DueItem, ui: StatusUi) {
         projection(item, body.rate, body.today)?.let { KeyValue(stringResource(R.string.item_about), it) }
         lastDoneText(item)?.let { KeyValue(stringResource(R.string.item_last_done), it) }
         item.lastDone?.signer?.let { KeyValue(stringResource(R.string.item_usually), it) }
+        onMarkDone?.let { DButton(stringResource(R.string.markdone_button), it, modifier = Modifier.padding(top = Tokens.Space.s4)) }
         Text(
             stringResource(R.string.item_page_heading),
             color = c.ink,
@@ -575,9 +609,27 @@ fun ItemDetail(item: DueItem, ui: StatusUi) {
             Text(stringResource(R.string.item_no_completion), color = c.ink2, style = MaterialTheme.typography.bodyLarge)
         } else {
             val level = trustLevel(done.trust, done.signer)
+            // NAT-16: the page this phone's Logbooks hold opens in the page viewer, the entry outlined.
+            val vm = LocalOwnerBooks.current
+            val books = vm?.ui?.collectAsStateWithLifecycleCompat()?.value?.books
+            val pageId = done.pageId?.takeIf { id -> books?.pages?.any { it.id == id } == true }
+            val entry = done.entryId?.let { id -> books?.entries?.firstOrNull { it.id == id } }
+            val open: (() -> Unit)? = if (pageId != null && onSource != null) ({ onSource(pageId, entry?.id) }) else null
+            val openLabel = stringResource(R.string.page_open)
+            if (open != null && vm != null) {
+                ScanCrop(
+                    rememberScan(vm, pageId), stringResource(R.string.page_crop_entry),
+                    Modifier.fillMaxWidth().height(120.dp).padding(vertical = Tokens.Space.s2).clip(RoundedCornerShape(Tokens.Radius.s))
+                        .clickable(role = Role.Button, onClickLabel = openLabel, onClick = open),
+                    crop = entry?.let(::entryBox)?.grown(0.02), outline = entry?.let(::entryBox),
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
                 TrustMark(level, trustWords(level, done.signer))
-                PageCite(done.pageLabel, stringResource(R.string.your_note), Section.Status)
+                PageCite(
+                    done.pageLabel, stringResource(R.string.your_note), Section.Status,
+                    if (open != null) Modifier.heightIn(min = Tokens.Size.phoneTouchMin).clickable(role = Role.Button, onClickLabel = openLabel, onClick = open) else Modifier,
+                )
             }
         }
         if (item.waitingEntryId != null) {
