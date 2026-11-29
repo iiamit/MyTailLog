@@ -1,0 +1,114 @@
+import Foundation
+import Testing
+import UserNotifications
+@testable import MyTailLog
+
+/// NAT-12 / NAT-20 on iOS: the categories the server names, what each action does, "Remind me" queued in the outbox
+/// with no signal, the silent-push pull, the device record, and the permission never asked at session start.
+@MainActor
+@Suite(.serialized)
+struct PushTests {
+    private var ny: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "America/New_York")!
+        return c
+    }
+
+    private func at(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso)! }
+
+    @Test func everyCategoryTheServerSendsIsRegisteredWithItsActions() {
+        let byId = Dictionary(uniqueKeysWithValues: PushCategory.all.map { ($0.identifier, $0) })
+        #expect(Set(byId.keys) == ["DUE", "DUE_MANY", "VISIT", "PAGES_READ"])
+        #expect(byId["DUE"]?.actions.map(\.title) == ["Mark done", "Remind me in a week"])
+        #expect(byId["DUE_MANY"]?.actions.map(\.title) == ["Remind me in a week", "Review"])
+        #expect(byId["VISIT"]?.actions.map(\.title) == ["Plan the visit", "Remind me Friday"])
+        // M-SCAN-04 (NAT-20): pages read offers Review and Later.
+        #expect(byId["PAGES_READ"]?.actions.map(\.title) == ["Review", "Later"])
+        // Opening actions bring the app forward; Remind me and Later stay in the background.
+        let options = Dictionary(uniqueKeysWithValues: PushCategory.all.flatMap(\.actions).map { ($0.identifier, $0.options) })
+        #expect(options[PushCategory.Action.markDone]?.contains(.foreground) == true)
+        #expect(options[PushCategory.Action.review]?.contains(.foreground) == true)
+        #expect(options[PushCategory.Action.planVisit]?.contains(.foreground) == true)
+        #expect(options[PushCategory.Action.remindWeek]?.contains(.foreground) == false)
+        #expect(options[PushCategory.Action.remindFriday]?.contains(.foreground) == false)
+        #expect(options[PushCategory.Action.later]?.contains(.foreground) == false)
+    }
+
+    @Test func actionsMapToWhatTheAppDoes() {
+        #expect(PushActions.response(UNNotificationDefaultActionIdentifier) == .open)
+        #expect(PushActions.response(PushCategory.Action.markDone) == .open)
+        #expect(PushActions.response(PushCategory.Action.review) == .open)
+        #expect(PushActions.response(PushCategory.Action.remindWeek) == .snooze(.week))
+        #expect(PushActions.response(PushCategory.Action.remindFriday) == .snooze(.friday))
+        #expect(PushActions.response(PushCategory.Action.later) == .dismiss)
+    }
+
+    @Test func snoozeEndsAt0900AWeekOutOrTheComingFriday() {
+        let wednesday = at("2026-11-18T15:00:00Z") // 10:00 in New York
+        #expect(PushActions.snoozeUntil(.week, now: wednesday, calendar: ny) == at("2026-11-25T14:00:00Z"))
+        #expect(PushActions.snoozeUntil(.friday, now: wednesday, calendar: ny) == at("2026-11-20T14:00:00Z"))
+        // On a Friday it is next week's, as the server's "Remind me Friday".
+        #expect(PushActions.snoozeUntil(.friday, now: at("2026-11-20T13:00:00Z"), calendar: ny) == at("2026-11-27T14:00:00Z"))
+        // Across the end of daylight time (Nov 1): 09:00 local stays 09:00.
+        #expect(PushActions.snoozeUntil(.week, now: at("2026-10-28T16:00:00Z"), calendar: ny) == at("2026-11-04T14:00:00Z"))
+        #expect(PushActions.snoozedText(at("2026-11-25T14:00:00Z"), count: 1, zone: ny.timeZone) == "Reminder moved to Nov 25.")
+        #expect(PushActions.snoozedText(at("2026-11-25T14:00:00Z"), count: 3, zone: ny.timeZone) == "3 reminders moved to Nov 25.")
+    }
+
+    @Test func itemsAndThePullAreReadFromThePush() {
+        let info: [AnyHashable: Any] = ["items": #"[{"itemKey":"mx:annual","dueSignature":"2026-12-31"},{"itemKey":"x"}]"#]
+        #expect(PushActions.items(info) == [PushItem(itemKey: "mx:annual", dueSignature: "2026-12-31")])
+        #expect(PushActions.items(["items": "not json"]).isEmpty)
+        #expect(PushActions.shouldPull(["kind": "sync"]))
+        #expect(PushActions.shouldPull(["aps": ["content-available": 1]]))
+        #expect(!PushActions.shouldPull(["kind": "test", "aps": ["alert": ["title": "t"]]]))
+    }
+
+    @Test func remindMeQueuesTheSnoozeWithNoSignal() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "push-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { UserDefaults.standard.removeObject(forKey: "MTLForceOffline"); try? FileManager.default.removeItem(at: root) }
+        let store = OfflineStore(userId: "push-u1", apiURL: URL(string: "https://example.invalid")!, root: root)
+        store.forcedOffline = true
+        let queued = await PushActions.snooze(.week, aircraftId: "ac1", items: [PushItem(itemKey: "mx:annual", dueSignature: "2026-12-31")],
+                                              requestId: "push-test-\(UUID().uuidString)", thread: "aircraft-ac1", store: store,
+                                              now: at("2026-11-18T15:00:00Z"), calendar: ny)
+        #expect(queued)
+        let change = try #require(store.items.first { $0.type == "reminder.snooze" })
+        #expect(change.aircraftId == "ac1")
+        #expect(change.payload["itemKey"] == .string("mx:annual"))
+        #expect(change.payload["dueSignature"] == .string("2026-12-31"))
+        #expect(change.payload["until"] == .string("2026-11-25T14:00:00Z"))
+        #expect(change.status == "pending")
+    }
+
+    @Test func remindMeWithNothingToSnoozeQueuesNothing() async {
+        #expect(await PushActions.snooze(.friday, aircraftId: "ac1", items: [], requestId: "r", thread: "t", store: nil) == false)
+    }
+
+    @Test func theDeviceRecordCarriesVersionLocaleAndZone() {
+        let body = NotifyAPI.deviceRecord(token: "apns", appVersion: "2.0.0", locale: Locale(identifier: "en_US"),
+                                          zone: TimeZone(identifier: "America/New_York")!)
+        #expect(body["token"] as? String == "apns")
+        #expect(body["platform"] as? String == "ios")
+        #expect(body["appVersion"] as? String == "2.0.0")
+        #expect(body["locale"] as? String == "en-US")
+        #expect(body["timeZone"] as? String == "America/New_York")
+        // An older build or a missing version: no appVersion key, the server stores null.
+        let offset = NotifyAPI.deviceRecord(token: "apns", appVersion: nil, locale: .current, zone: TimeZone(secondsFromGMT: 19800)!)
+        #expect(offset["appVersion"] == nil)
+    }
+
+    @Test func permissionIsNeverAskedAtSessionStart() {
+        // Session start registers only once the system has answered; until then nothing asks.
+        #expect(!Push.registers(.notDetermined))
+        #expect(Push.registers(.authorized))
+        #expect(Push.registers(.denied))
+        // The primer, and only after the first tracked item exists.
+        #expect(!PermissionPrimer.shows(signedIn: true, phoneOn: true, authorization: .notDetermined, seen: false, hasItem: false))
+        #expect(PermissionPrimer.shows(signedIn: true, phoneOn: true, authorization: .notDetermined, seen: false, hasItem: true))
+        #expect(!PermissionPrimer.shows(signedIn: true, phoneOn: true, authorization: .notDetermined, seen: true, hasItem: true))
+        #expect(!PermissionPrimer.shows(signedIn: true, phoneOn: true, authorization: .authorized, seen: false, hasItem: true))
+        #expect(!PermissionPrimer.shows(signedIn: true, phoneOn: false, authorization: .notDetermined, seen: false, hasItem: true))
+        #expect(!PermissionPrimer.shows(signedIn: true, phoneOn: true, authorization: nil, seen: false, hasItem: true))
+    }
+}

@@ -37,6 +37,8 @@ struct MyTailLogApp: App {
                     SeedUITestScreen(viewer: mode == "viewer")
                 } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_SEARCH"] {
                     SearchUITestScreen(online: mode == "online")
+                } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_PRIMER"] {
+                    PrimerUITestScreen(hasItem: mode == "item")
                 } else {
                     RootView(statusAPI: statusAPI)
                 }

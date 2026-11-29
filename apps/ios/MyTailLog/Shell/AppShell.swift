@@ -30,6 +30,9 @@ struct RootView: View {
     @State private var recs: Recs?
     /// "Keep working offline" on the update gate, for this launch.
     @State private var keepWorkingOffline = false
+    /// The notification primer was answered on this phone (06 M-SYS-04); it never comes back on its own.
+    @AppStorage(PermissionPrimer.seenKey) private var primerSeen = false
+    @AppStorage(Push.onKey) private var pushOn = true
 
     /// Whether the minAppVersion gate covers the shell: signed in, the store says this build is too old, and the owner
     /// hasn't chosen "Keep working offline" this launch.
@@ -67,6 +70,14 @@ struct RootView: View {
                                             keptOffline: keepWorkingOffline) },
                 set: { if !$0 { keepWorkingOffline = true } })) {
                 UpdateGateView { keepWorkingOffline = true }
+            }
+            // M-SYS-04: the notification primer once the first tracked item exists, never at session start; the system
+            // prompt only from its "Turn on reminders".
+            .fullScreenCover(isPresented: Binding(get: { showsPrimer }, set: { if !$0 { primerSeen = true } })) {
+                PermissionPrimerView(allow: {
+                    primerSeen = true
+                    Task { await Push.shared.requestPermission() }
+                }, notNow: { primerSeen = true })
             }
         }
         // Settings (06 M-SYS-02), Notifications and Reminders (M-SYS-05) over either shell.
@@ -178,6 +189,14 @@ struct RootView: View {
     }
 
     private var links: LinkInbox { LinkInbox.shared }
+
+    private var showsPrimer: Bool {
+        let signedIn = store.session != nil && !store.needsSignIn
+        let gated = Self.showsUpdateGate(signedIn: signedIn, updateRequired: offline?.updateRequired, keptOffline: keepWorkingOffline)
+        let hasItem = status?.current?.isDemo == false && !(status?.snapshot?.items.isEmpty ?? true)
+        return !gated && !tabs.searchOpen && PermissionPrimer.shows(signedIn: signedIn, phoneOn: pushOn, authorization: Push.shared.authorization,
+                                                                   seen: primerSeen, hasItem: hasItem)
+    }
 
     /// Settings for the signed-in user: deletion through the app API, the wipe through SessionStore (05 §8.6).
     private var settingsLinks: SettingsLinks {

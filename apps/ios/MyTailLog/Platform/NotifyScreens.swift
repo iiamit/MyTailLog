@@ -159,6 +159,8 @@ struct RemindersScreen: View {
     @State private var said: String?
     @State private var test: String?
     @State private var osOff = false
+    /// The system hasn't asked yet (06 M-SYS-04): Reminders offers the ask instead of the primer.
+    @State private var osUnasked = false
     @AppStorage(Push.onKey) private var phoneOn = true
     @AppStorage(ReadingLive.enabledKey) private var reading = true
     @AppStorage(Spotlight.enabledKey) private var search = true
@@ -177,6 +179,18 @@ struct RemindersScreen: View {
             SwitchRow(label: "Reminders on this phone", on: $phoneOn)
                 .onChange(of: phoneOn) { _, on in Task { if on { await push.start() } else { await push.stop() } } }
             if let line = phoneLine { Note(line, alarm: phoneOn && (osOff || isFailed)).accessibilityAddTraits(.updatesFrequently) }
+            if phoneOn && osUnasked {
+                Note("Notifications aren't turned on for MyTailLog yet.")
+                Button("Turn on reminders") {
+                    Task {
+                        await push.requestPermission()
+                        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                        osUnasked = status == .notDetermined
+                        osOff = status == .denied
+                    }
+                }
+                .buttonStyle(.primary).padding(.vertical, Tokens.Space.s2)
+            }
             if phoneOn && osOff {
                 Button("Open Settings") { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) } }
                     .buttonStyle(.secondary).padding(.vertical, Tokens.Space.s2)
@@ -199,7 +213,11 @@ struct RemindersScreen: View {
         .task {
             do { prefs = try await api.preferences() } catch { failed = true }
         }
-        .task(id: scenePhase) { osOff = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied }
+        .task(id: scenePhase) {
+            let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+            osOff = status == .denied
+            osUnasked = status == .notDetermined
+        }
     }
 
     private var isFailed: Bool { if case .failed = push.state { true } else { false } }
