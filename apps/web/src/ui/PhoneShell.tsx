@@ -10,6 +10,7 @@ import { phoneTabs, type PhoneTab } from "@/lib/v2/shell";
 import { NotificationInbox, useUnread } from "@/ui/NotificationInbox";
 import { useOnline } from "@/ui/OfflineStrip";
 import { ADD_ITEMS, AccountMenu, type RailAircraft } from "@/ui/Rail";
+import { openLogFlight } from "@/ui/LogFlightDialog";
 
 /**
  * The phone-width web shell (below 768, 03 §15; 02 §9): PhoneHeader on the section colour, the board in between,
@@ -179,7 +180,7 @@ export function PhoneTabBar({ tabs }: { tabs: RailTab[] }) {
                 <Icon aria-hidden size={21} />
                 {t.label}
                 {t.badge ? (
-                  <span aria-hidden className="absolute top-1 right-1 min-w-4 rounded-full bg-alarm px-1 text-center text-[12px] leading-4 font-bold text-on-alarm">
+                  <span aria-hidden data-review-flag className="absolute top-1 right-1 min-w-4 rounded-full bg-ink px-1 text-center text-[12px] leading-4 font-bold text-leaf">
                     {t.badge}
                   </span>
                 ) : null}
@@ -215,7 +216,16 @@ export function AddButton({ aircraftId, tail }: { aircraftId: string; tail: stri
         <ul className="pb-2">
           {ADD_ITEMS.map((item) => (
             <li key={item.key}>
-              <Link href={`${a}/${item.path}`} className="state-layer grid min-h-14 grid-cols-[44px_1fr] items-center gap-3 px-4 py-2">
+              <Link
+                href={`${a}/${item.path}`}
+                onClick={(e) => {
+                  if (!item.dialog) return;
+                  e.preventDefault();
+                  setOpen(false);
+                  openLogFlight(item.dialog);
+                }}
+                className="state-layer grid min-h-14 grid-cols-[44px_1fr] items-center gap-3 px-4 py-2"
+              >
                 <span data-section={item.section} className="flex size-11 items-center justify-center rounded-control bg-board text-on-board">
                   <item.icon aria-hidden size={20} />
                 </span>

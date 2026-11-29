@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { AircraftPrefill } from "@/lib/adLeads";
 import { enrollAircraft } from "./actions";
 
 function Field({
@@ -11,6 +12,7 @@ function Field({
   placeholder,
   hint,
   step,
+  defaultValue,
 }: {
   label: string;
   name: string;
@@ -19,6 +21,7 @@ function Field({
   placeholder?: string;
   hint?: string;
   step?: string;
+  defaultValue?: string;
 }) {
   return (
     <label className="flex flex-col gap-1">
@@ -32,6 +35,7 @@ function Field({
         step={step}
         required={required}
         placeholder={placeholder}
+        defaultValue={defaultValue}
         className="rounded-md border border-line bg-panel2 px-3 py-2 text-ink outline-hidden focus:border-accent"
       />
       {hint && (
@@ -41,7 +45,7 @@ function Field({
   );
 }
 
-export function EnrollForm() {
+export function EnrollForm({ prefill = null }: { prefill?: AircraftPrefill | null }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
@@ -121,8 +125,8 @@ export function EnrollForm() {
         <p className="-mt-2 text-xs text-faint">{lookupNote}</p>
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Make" name="make" placeholder="Cessna" />
-        <Field label="Model" name="model" placeholder="172N" />
+        <Field label="Make" name="make" placeholder="Cessna" defaultValue={prefill?.make} hint={prefill ? "From the AD list" : undefined} />
+        <Field label="Model" name="model" placeholder="172N" defaultValue={prefill?.model} hint={prefill ? "From the AD list" : undefined} />
       </div>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Year" name="year" type="number" placeholder="1978" />

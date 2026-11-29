@@ -11,6 +11,7 @@ import com.mytaillog.core.api.AircraftAccess
 import com.mytaillog.core.api.AircraftRole
 import com.mytaillog.core.domain.due.DueItem
 import com.mytaillog.core.domain.due.StatusBody
+import com.mytaillog.core.sync.SyncEngine
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -36,6 +37,10 @@ class Recs(
     val online get() = store.sync.value.online
 
     var toast by mutableStateOf<Toast?>(null)
+
+    /** Whether a change of [type] for this aircraft still waits in the outbox (not yet sent, refused or in conflict). */
+    fun waiting(type: String): Boolean =
+        store.queued().any { it.aircraft_id == id && it.type == type && it.status in WAITING_STATUSES }
 
     fun change(type: String, table: String, rowId: String, label: String, payload: JsonObject, dependsOn: String? = null): String =
         store.change(type, id, table, rowId, label, payload, dependsOn).also { kick() }
@@ -138,3 +143,5 @@ fun RecordsRoute(recs: Recs, route: String) {
         "aircraft/sourcepage" -> OwnerSourceScreen(recs, arg, page = true)
     }
 }
+
+private val WAITING_STATUSES = setOf(SyncEngine.PENDING, SyncEngine.SENDING, SyncEngine.BLOCKED)

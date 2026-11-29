@@ -18,7 +18,7 @@ export const SITE = "https://mytaillog.com";
 const C = {
   cover: "#17191e", onCover: "#f2f1ec", onCover2: "#a9adb6",
   leaf: "#ffffff", leaf2: "#f4f4f1", ink: "#15171b", ink2: "#454a52", ink3: "#636973", rule: "#d9dad5", current: "#2f7533",
-  lines: ["#23318f", "#a8326b", "#4a4f57", "#0f7fa6", "#8a8f97"], // airframe, engine, propeller, avionics, other
+  lines: ["#23318f", "#a8326b", "#4a4f57", "#0f7fa6", "#6b7078"], // airframe, engine, propeller, avionics, other
 };
 
 export type OgCard = {
@@ -163,16 +163,26 @@ export function adModelMetadata(o: { makeSlug: string; modelKey: string; name: s
   return {
     title,
     description,
-    alternates: { canonical },
+    // The model's RSS feed (GRO-05), discoverable by feed readers from the page.
+    alternates: { canonical, types: { "application/rss+xml": [{ url: `${canonical}/rss.xml`, title: `New ADs naming the ${o.name}` }] } },
     ...previewMetadata({ title, description, path: canonical, image: adModelImagePath(o.makeSlug, o.modelKey), alt: `${title}: ${o.count} AD${o.count === 1 ? "" : "s"}` }),
   };
 }
 
-/** A guide's metadata (title, description, card). */
-export function guideMetadata(slug: string, g: { title: string; description: string }): Metadata {
+/** A guide's metadata: title, description, a self-referencing canonical (sign-up links add ?ref=), and an article card. */
+export function guideMetadata(slug: string, g: { title: string; description: string; published?: string; updated?: string }): Metadata {
+  const path = `/guides/${slug}`;
+  const card = previewMetadata({ title: g.title, description: g.description, path, image: guideImagePath(slug), alt: g.title });
   return {
     title: g.title,
     description: g.description,
-    ...previewMetadata({ title: g.title, description: g.description, path: `/guides/${slug}`, image: guideImagePath(slug), alt: g.title }),
+    alternates: { canonical: path },
+    ...card,
+    openGraph: {
+      ...card.openGraph,
+      type: "article",
+      ...(g.published ? { publishedTime: g.published } : {}),
+      ...(g.updated ? { modifiedTime: g.updated } : {}),
+    },
   };
 }

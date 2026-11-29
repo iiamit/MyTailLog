@@ -16,7 +16,8 @@ import { aircraftTail } from "@/lib/v2/landing";
 import { maintTabs } from "@/lib/v2/tabs";
 import { fmtMeter } from "@/lib/v2/status";
 import { deletePageQuestion, gapTitle, readingReason, settledWord, splitGaps } from "@/lib/v2/records";
-import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { RowNav } from "@/ui/RowNav";
+import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice, fieldClass } from "@/ui/Form";
 import { deleteDuplicateEntry, deleteDuplicatePage, fixReading, reopenGap } from "./actions";
@@ -67,13 +68,14 @@ export default async function RecordsCheckPage({ params, searchParams }: { param
         title="Maintenance"
         subTabs={maintTabs(id, "records-check", { squawks: squawks.count, findings })}
         actions={<span>Checked after every review</span>}
+        spine={false}
       />
-      <Spine tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />
     </>
   );
   if (failed) {
     return (
       <Board section="maint">
+        <RowNav />
         {head()}
         <Leaves split="1.9fr 1fr">
           <Leaf label="Records check">
@@ -203,13 +205,14 @@ export default async function RecordsCheckPage({ params, searchParams }: { param
   }
 
   const pick = (key: string, label: string) => (
-    <Link href={sel(key)} replace scroll={false} aria-current={sp.finding === key ? "true" : undefined} className="text-body-strong hover:underline aria-[current]:underline">
+    <Link data-row-nav href={sel(key)} replace scroll={false} aria-current={sp.finding === key ? "true" : undefined} className="text-body-strong hover:underline aria-[current]:underline">
       {label}
     </Link>
   );
 
   return (
     <Board section="maint">
+      <RowNav />
       {head(total)}
       <Leaves split="1.9fr 1fr">
         <Leaf label="Records check">
@@ -239,7 +242,7 @@ export default async function RecordsCheckPage({ params, searchParams }: { param
                     <span className="flex flex-wrap gap-1">
                       {edit && <Link href={`${a}/capture`} className={buttonClass("secondary", "s")}>Scan these pages</Link>}
                       <Link href={`${a}/logbooks/map?gap=${g.id}`} className={buttonClass("quiet", "s")}>Show on the map</Link>
-                      {edit && <Link href={`${self}?finding=gap:${g.id}&panel=explain`} replace scroll={false} className={buttonClass("quiet", "s")}>Explain the gap</Link>}
+                      {edit && <Link href={`${self}?finding=gap:${g.id}&panel=explain`} scroll={false} className={buttonClass("quiet", "s")}>Explain the gap</Link>}
                     </span>
                   </li>
                 ))}
@@ -397,7 +400,7 @@ export default async function RecordsCheckPage({ params, searchParams }: { param
                     <span className="min-w-0 flex-1">
                       {pick(`gap:${g.id}`, gapName(g))}
                       <span className="block text-small">
-                        {settledWord(g.status)} {g.note && <span className="font-paper">“{g.note}”</span>}
+                        {settledWord(g.status)} {g.note && <span className="font-paper"><span className="sr-only">Note: </span>{g.note}</span>}
                       </span>
                     </span>
                     {edit && (

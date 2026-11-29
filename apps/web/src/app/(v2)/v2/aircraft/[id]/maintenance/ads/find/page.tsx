@@ -7,7 +7,8 @@ import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { dueSnapshot } from "@/lib/due/load";
 import { aircraftTail } from "@/lib/v2/landing";
 import { maintTabs } from "@/lib/v2/tabs";
-import { Board, BoardHead, Spine } from "@/ui/Board";
+import { Board, BoardHead } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { FindClient } from "./FindClient";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -34,7 +35,7 @@ export default async function FindAdsPage({ params }: { params: Promise<{ id: st
   return (
     <Board section="maint">
       <BoardHead title="Maintenance" subTabs={maintTabs(id, "ads", { squawks: due?.snap.counts.openSquawks })} />
-      <Spine tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />
+      <SpineFor aircraftId={id} tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />
       <Link href={`${a}/maintenance/ads`} className="mb-2 inline-flex items-center gap-1 px-1 text-small font-semibold text-on-board">
         <ChevronLeft aria-hidden size={16} /> ADs and SBs
       </Link>

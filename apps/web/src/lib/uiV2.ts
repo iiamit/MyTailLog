@@ -156,7 +156,6 @@ const SEGMENT_SECTION: Record<string, Section> = {
   documents: "docs",
   inbox: "docs",
   costs: "aircraft",
-  "engine-history": "aircraft",
   share: "share",
 };
 
@@ -167,7 +166,7 @@ export function sectionFor(segment: string | null | undefined): Section | null {
 // Per-aircraft paths the v2 tree serves. The section landings exist for every section from phase 0; deeper
 // screens are added here as their phase lands, so an unbuilt screen keeps working in v1.
 const V2_AIRCRAFT =
-  /^\/aircraft\/([^/]+)(?:\/(?:status|setup|logbooks|ask|maintenance|hours|oil|equipment|weight-balance|details|documents|inbox|costs|engine-history|share)|\/status\/(?:plan|item\/[^/]+)|\/share\/(?:dossier|summary)|\/logbooks\/(?:map|list|pages|add|review(?:\/[^/]+)?|entries\/[^/]+)|\/maintenance\/(?:items|ads(?:\/find)?|squawks|annual|records-check)|\/maintenance\/annual\/packet)?\/?$/;
+  /^\/aircraft\/([^/]+)(?:\/(?:status|setup|logbooks|ask|maintenance|hours|oil|equipment|weight-balance|details|documents|inbox|costs|share)|\/hours\/engine|\/status\/(?:plan|item\/[^/]+)|\/share\/(?:dossier|summary)|\/logbooks\/(?:map|list|pages|add|first-read|review(?:\/[^/]+)?|entries\/[^/]+)|\/maintenance\/(?:items|ads(?:\/find)?|squawks|annual|records-check)|\/maintenance\/annual\/packet)?\/?$/;
 
 // Account-level screens (03 §9.2), new in the v2 tree.
 const V2_ACCOUNT = /^\/(?:hangar|account(?:\/(?:settings|data))?|aircraft\/new)\/?$/;
@@ -197,6 +196,7 @@ const V2_INDEX: Record<string, string> = { "": "status", logbooks: "logbooks/map
 
 /** Where a new-design index address sends the owner (a 307 in the proxy), or null. */
 export function v2IndexRedirect(pathname: string): string | null {
+  if (pathname === "/account" || pathname === "/account/") return "/account/settings";
   const m = /^\/aircraft\/([^/]+)(?:\/(logbooks|maintenance))?\/?$/.exec(pathname);
   if (!m || m[1] === "enroll" || m[1] === "new") return null;
   return `/aircraft/${m[1]}/${V2_INDEX[m[2] ?? ""]}`;
@@ -226,11 +226,14 @@ const AIRCRAFT_MOVES: Record<string, string> = {
   annual: "maintenance/annual",
   summary: "share/summary",
   prebuy: "share/dossier",
+  "engine-history": "hours/engine", // 14 D21: Engine history is a view of Hours and engine
 };
 
 /** Where a v1 URL lives in the new design (308), or null when it is unchanged or not covered yet. */
 export function v1ToV2(pathname: string, search: URLSearchParams): string | null {
   const path = pathname.replace(/\/$/, "") || "/";
+  // Add an aircraft keeps its query: an AD page's make and model ride along (GRO-05).
+  if (path === "/aircraft/enroll" && search.toString()) return `/aircraft/new?${search}`;
   if (ACCOUNT_MOVES[path]) return ACCOUNT_MOVES[path];
   const m = /^\/aircraft\/([^/]+)\/(.+)$/.exec(path);
   if (!m || m[1] === "enroll" || m[1] === "new") return null;
@@ -253,18 +256,91 @@ export function v1ToV2(pathname: string, search: URLSearchParams): string | null
 export function v2ToV1(pathname: string, search: URLSearchParams): string | null {
   const path = pathname.replace(/\/$/, "") || "/";
   if (path === "/hangar") return "/dashboard";
-  if (path === "/aircraft/new") return "/aircraft/enroll";
+  if (path === "/aircraft/new") return search.toString() ? `/aircraft/enroll?${search}` : "/aircraft/enroll";
   if (path === "/account" || path === "/account/settings") return "/profile";
   if (path === "/account/data") {
     const id = search.get("aircraft");
     return id ? `/aircraft/${encodeURIComponent(id)}/export` : "/profile";
   }
-  const setup = /^\/aircraft\/([^/]+)\/setup$/.exec(path);
-  return setup ? `/aircraft/${setup[1]}/start` : null;
+  if (/^\/(?:hangar|account)\//.test(path)) return "/dashboard";
+  const m = /^\/aircraft\/([^/]+)\/(.+)$/.exec(path);
+  if (!m || m[1] === "enroll" || m[1] === "new") return null;
+  // A page the current design serves itself keeps rendering it.
+  if (V1_AIRCRAFT.test(path)) return null;
+  const a = `/aircraft/${m[1]}`;
+  const rest = m[2];
+  if (V2_TO_V1_AIRCRAFT[rest] !== undefined) return V2_TO_V1_AIRCRAFT[rest] ? `${a}/${V2_TO_V1_AIRCRAFT[rest]}` : a;
+  if (rest === "logbooks/map" || rest === "logbooks/list") {
+    const stop = search.get("stop");
+    return stop ? `${a}/timeline?entry=${encodeURIComponent(stop)}` : `${a}/timeline`;
+  }
+  if (rest === "logbooks/add") return search.get("capture") === "1" ? `${a}/capture` : `${a}/upload`;
+  if (rest === "logbooks/entries/new") {
+    const corrects = search.get("corrects");
+    return corrects ? `${a}/entries/new?corrects=${encodeURIComponent(corrects)}` : `${a}/entries/new`;
+  }
+  let r: RegExpExecArray | null;
+  if ((r = /^logbooks\/review\/([^/]+)$/.exec(rest))) return `${a}/pages/${r[1]}/review`;
+  if ((r = /^logbooks\/entries\/([^/]+)$/.exec(rest))) return `${a}/entries/${r[1]}`;
+  if ((r = /^status\/item\/([^/]+)$/.exec(rest))) {
+    let key = r[1];
+    try {
+      key = decodeURIComponent(key);
+    } catch {
+      // a malformed escape: match the raw text
+    }
+    if (key.startsWith("mx:")) return `${a}/maintenance#item-${key.slice(3)}`;
+    if (key.startsWith("ad:")) return `${a}/compliance#item-${key.slice(3)}`;
+    return `${a}/status`;
+  }
+  // Any other new-design page of an aircraft (a typo, or a screen with no counterpart): the aircraft's overview, not a 404.
+  return a;
 }
+
+/**
+ * New-design pages of an aircraft with no page of the same address in the current design, and the current design's
+ * closest page ("" is the aircraft overview). The rest are mapped in v2ToV1.
+ */
+const V2_TO_V1_AIRCRAFT: Record<string, string> = {
+  setup: "start",
+  "status/plan": "status",
+  logbooks: "timeline",
+  "logbooks/pages": "pages",
+  "logbooks/first-read": "pages",
+  "logbooks/review": "review",
+  "maintenance/items": "maintenance",
+  "maintenance/ads": "compliance",
+  "maintenance/ads/find": "compliance/explore",
+  "maintenance/squawks": "squawks",
+  "maintenance/annual": "annual",
+  "maintenance/annual/packet": "annual",
+  "maintenance/records-check": "audit",
+  hours: "meters",
+  "engine-history": "meters",
+  oil: "oil-analysis",
+  costs: "",
+  inbox: "documents",
+  "share/dossier": "prebuy",
+  "share/summary": "summary",
+};
 
 export function parseTheme(value: string | undefined): Theme {
   return value === "light" || value === "dark" ? value : "system";
+}
+
+/**
+ * The leaf colour (color.leaf in tokens.json, light and com.mytaillog.dark) of each theme: the browser chrome matches
+ * the binder's paper, not v1's fixed cockpit #0a0d13.
+ */
+export const LEAF_COLOR = { light: "#ffffff", dark: "#1c1e23" } as const;
+
+/** `<meta name="theme-color">` for a theme: one colour when the owner chose one, a light/dark pair for "Match system". */
+export function themeColorFor(theme: Theme): string | { media: string; color: string }[] {
+  if (theme !== "system") return LEAF_COLOR[theme];
+  return [
+    { media: "(prefers-color-scheme: light)", color: LEAF_COLOR.light },
+    { media: "(prefers-color-scheme: dark)", color: LEAF_COLOR.dark },
+  ];
 }
 
 /** A same-origin relative path, or the fallback. Guards the opt-in redirect against open redirects. */

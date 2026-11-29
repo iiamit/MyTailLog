@@ -7,14 +7,16 @@ import { sendEmail } from "../src/lib/email.ts";
 
 // Execute the real server action with only its Next/Supabase boundaries mocked.
 // Keep the real email transport, intercepting fetch so no messages leave tests.
-const source = readFileSync(new URL("../src/app/(v1)/aircraft/[id]/share/actions.ts", import.meta.url), "utf8");
+const source = readFileSync(new URL("../src/lib/actions/share.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function actions({ signedIn = true, owner = true, dbError = null } = {}) {
+function actions({ signedIn = true, owner = true, dbError = null, rpcError = null } = {}) {
   const grants = [];
+  const calls = [];
   const supabase = {
+    rpc: async (name, args) => (calls.push({ name, args }), { error: rpcError }),
     auth: { getUser: async () => ({ data: { user: signedIn ? { id: "owner", email: "owner@example.com" } : null } }) },
     from: (table) => table === "aircraft" ? {
       select: () => ({ eq: () => ({ single: async () => ({ data: { owner_id: owner ? "owner" : "someone-else", tail_number: 'N123<&"' } }) }) }),
@@ -34,12 +36,16 @@ function actions({ signedIn = true, owner = true, dbError = null } = {}) {
     "@/lib/email": { sendEmail },
     "@/lib/crypto": {},
     "@/lib/recordRoom": {},
+    "@/lib/pendingTransfer": {
+      createPendingTransfer: async (_db, user, aircraftId, body) => (calls.push({ name: "createPendingTransfer", user: user.id, aircraftId, body }), { ok: true, pending: true, expiresAt: "2026-12-13T00:00:00Z", emailSent: true }),
+      cancelPendingTransfer: async (_db, userId, aircraftId) => (calls.push({ name: "cancelPendingTransfer", userId, aircraftId }), { ok: true, cancelled: true }),
+    },
   };
   runInNewContext(compiled, { exports, process, require: (id) => {
     assert.ok(id in dependencies, `Unexpected dependency: ${id}`);
     return dependencies[id];
   } });
-  return { addShare: exports.addShare, grants };
+  return { addShare: exports.addShare, transferAircraft: exports.transferAircraft, cancelTransfer: exports.cancelTransfer, grants, calls };
 }
 
 test("share invitations send for both roles, retain access on mail failure, and reject unauthorized writes", async (t) => {
@@ -103,4 +109,30 @@ test("share invitations send for both roles, retain access on mail failure, and 
     assert.equal(grants.length, 0);
   }
   assert.equal(requests.length, sentBefore, "failed/unauthorized grants must never send email");
+});
+
+// The action runs in another realm: compare plain copies.
+const plain = (v) => JSON.parse(JSON.stringify(v));
+
+test("v1 transfer: an email with no account leaves a pending transfer; any other refusal is shown as is", async () => {
+  const none = actions({ rpcError: { message: "No MyTailLog account for buyer@example.com" } });
+  assert.deepEqual(plain(await none.transferAircraft("ac1", " Buyer@Example.com ")), { pending: { emailSent: true } });
+  assert.deepEqual(plain(none.calls.map((c) => c.name)), ["transfer_aircraft", "createPendingTransfer"]);
+  assert.deepEqual(plain(none.calls[1].body), { newOwnerEmail: "buyer@example.com", keepAccessAs: "none" });
+
+  const other = actions({ rpcError: { message: "Only the owner can transfer this aircraft" } });
+  assert.deepEqual(plain(await other.transferAircraft("ac1", "b@example.com")), { error: "Only the owner can transfer this aircraft" });
+  assert.deepEqual(plain(other.calls.map((c) => c.name)), ["transfer_aircraft"]);
+
+  const moved = actions();
+  assert.deepEqual(plain(await moved.transferAircraft("ac1", "b@example.com")), {});
+  assert.deepEqual(plain(moved.calls.map((c) => c.name)), ["transfer_aircraft"]);
+
+  const stranger = actions({ owner: false });
+  assert.ok((await stranger.transferAircraft("ac1", "b@example.com")).error);
+  assert.ok((await stranger.cancelTransfer("ac1")).error);
+  assert.deepEqual(plain(stranger.calls), [], "a non-owner reaches neither the transfer nor the cancel");
+  const owner = actions();
+  assert.deepEqual(plain(await owner.cancelTransfer("ac1")), {});
+  assert.deepEqual(plain(owner.calls.map((c) => c.name)), ["cancelPendingTransfer"]);
 });

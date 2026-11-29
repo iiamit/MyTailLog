@@ -8,11 +8,12 @@ import { decryptSecret } from "@/lib/crypto";
 import { addDays, daysBetween, fmtDate } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
 import { documentTypeLabel } from "@/lib/documents";
-import { buildMapModel } from "@/lib/mapModel";
 import { roomActive, roomOpens, roomUrl, ROOM_LIST_COLS, type Room } from "@/lib/recordRoom";
 import { aircraftTail } from "@/lib/v2/landing";
 import { BOOK } from "@/lib/v2/status";
 import { monD } from "@/lib/v2/visits";
+import { HashRedirect } from "@/ui/HashRedirect";
+import { legacyRoomAudience } from "@/lib/legacyLinks";
 import { Board, BoardHead, HungSection, Leaf, Leaves, Spine } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, FormLeaf, Notice, fieldClass } from "@/ui/Form";
@@ -21,6 +22,7 @@ import { changeRoom, invite, removePerson, removeRoom, setRole } from "./actions
 import { CopyLink, CreateRoomForm, type Audience, type Choice } from "./ShareForms";
 import { CalendarFeed } from "./CalendarFeed";
 import { shareTabs } from "./tabs";
+import { pendingTransferFor } from "@/lib/pendingTransfer";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -48,8 +50,11 @@ export default async function ShareHub({
   if (!context || !auth.user) notFound();
   const a = `/aircraft/${id}`;
   if (!context.isOwner) redirect(`${a}/share/dossier`);
+  // The old dossier link, /share?room=Buyer#record-room: a room that is not an id names an audience (03 §10.2).
+  const legacyAudience = legacyRoomAudience(sp.room);
+  if (legacyAudience) redirect(`${a}/share?audience=${legacyAudience}`);
 
-  const [{ data: rooms }, { data: books }, { data: docs }, { data: shares }, { data: profile }, due, { data: feed }] = await Promise.all([
+  const [{ data: rooms }, { data: books }, { data: docs }, { data: shares }, { data: profile }, due, { data: feed }, transferPending] = await Promise.all([
     supabase.from("record_room").select(ROOM_LIST_COLS).eq("aircraft_id", id).order("created_at", { ascending: false }),
     supabase.from("logbook").select("id, type, title").eq("aircraft_id", id).order("created_at"),
     supabase.from("document").select("id, type, title, file_name, document_date").eq("aircraft_id", id).not("storage_path", "is", null).order("created_at"),
@@ -59,6 +64,8 @@ export default async function ShareHub({
     // M12.1: the live calendar feed, if any. A missing table (migration not applied yet) reads as none.
     Promise.resolve(supabase.from("calendar_feed").select("created_at, last_fetched_at").eq("aircraft_id", id).is("revoked_at", null).maybeSingle())
       .catch(() => ({ data: null })),
+    // Owner decision 3: a transfer waiting for the buyer to accept. A missing table (0195 not applied) reads as none.
+    pendingTransferFor(supabase, id).catch(() => null),
   ]);
   const roomIds = (rooms ?? []).map((r) => r.id);
   const [{ data: views }, confirmed] = await Promise.all([
@@ -150,13 +157,13 @@ export default async function ShareHub({
 
   return (
     <Board section="share">
+      <HashRedirect board="share" aircraftId={id} />
       <BoardHead title="Share" subTabs={shareTabs(id, "links", true)} />
       <Spine
         tail={context.reg}
         context="whole record"
         href={`${a}/logbooks/map`}
-        model={due ? buildMapModel(due.loaded.input, due.loaded.today) : null}
-        statusHref={`${a}/status`}
+        model={due ? due.model() : null}
       />
       <Leaves split="1.5fr 1fr">
         <Leaf label="Links and people">
@@ -271,6 +278,15 @@ export default async function ShareHub({
                 </form>
               </HungSection>
             </div>
+
+            {transferPending && (
+              <HungSection title="Transfer waiting">
+                <p className="text-small text-ink-2">
+                  {transferPending.buyer_email} has until {fmtDate(transferPending.expires_at.slice(0, 10))} to accept {context.reg}. It stays yours until then.{" "}
+                  <Link href={`${a}/details#transfer`} className="font-semibold text-board-ink underline decoration-dotted">Manage the transfer</Link>
+                </p>
+              </HungSection>
+            )}
 
             <div id="calendar" className="scroll-mt-4">
               <HungSection title="Calendar feed">

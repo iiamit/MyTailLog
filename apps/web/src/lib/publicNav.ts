@@ -18,9 +18,9 @@ export const PUBLIC_GROUPS: { id: PublicGroup; section: Section; label: string; 
   {
     id: "guides", section: "maint", label: "Guides & ADs", sub: "Owner guides, AD lists",
     pages: [
+      { href: "/guides", label: "All guides" },
+      { href: "/guides/annual-inspection-prep", label: "Annual prep" },
       { href: "/guides/digitize-aircraft-logbooks", label: "Digitize your logbooks" },
-      { href: "/guides/aircraft-maintenance-tracking", label: "Maintenance tracking" },
-      { href: "/guides/airworthiness-directive-tracking", label: "AD tracking" },
       { href: "/ads", label: "ADs by model" },
     ],
   },

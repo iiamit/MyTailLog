@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import type { MapModel } from "@/lib/mapModel";
 import { dateAt, layoutMap, type Layout } from "@/ui/map/map-layout";
 import { LINE_TOKEN } from "@/lib/v2/status";
-import { BOOK_NAME, addYears, markName, navigate, withParams, zoomAround, zoomWindow, type Mark, type MapParams } from "@/lib/v2/books";
+import { BOOK_NAME, addYears, litStopIds, markName, navigate, withParams, zoomAround, zoomWindow, type Mark, type MapParams } from "@/lib/v2/books";
 
 export type StopInfo = { title: string | null; page: number | null };
 
@@ -32,6 +32,8 @@ export function RouteMap({
   stopInfo,
   ringNames,
   height,
+  lit,
+  push = false,
 }: {
   model: MapModel;
   tail: string;
@@ -44,6 +46,10 @@ export function RouteMap({
   stopInfo: Record<string, StopInfo>;
   ringNames: Record<string, string>;
   height?: "tall";
+  /** Entry ids to light (W-ASK-01 map of matches, `/logbooks/map?q=`): their stops get a ring, the rest drop to 40%. */
+  lit?: string[];
+  /** Selection navigates with push instead of replace: the map is embedded in another screen (Ask), so Back returns there. */
+  push?: boolean;
 }) {
   const router = useRouter();
   const wrap = useRef<HTMLDivElement>(null);
@@ -69,6 +75,7 @@ export function RouteMap({
   const lineBook = new Map(model.lines.map((l) => [l.lineId, l.logbook]));
   const lineOrder = model.lines.map((l) => l.lineId);
   const stopById = new Map(model.stops.map((s) => [s.id, s]));
+  const litIds = useMemo(() => (lit ? litStopIds(model.stops, lit) : null), [model, lit]);
 
   // Every focusable mark with its time position and accessible name (10 §10).
   const marks: Mark[] = useMemo(() => {
@@ -109,7 +116,7 @@ export function RouteMap({
   const entry = navigate(marks, lineOrder, null, "");
   const tabKey = selected && byKey.has(selected) ? selected : focus?.key ?? entry?.key ?? null;
 
-  const go = (q: string, push = false) => (push ? router.push(`${base}${q}`) : router.replace(`${base}${q}`, { scroll: false }));
+  const go = (q: string, pushIt = push) => (pushIt ? router.push(`${base}${q}`) : router.replace(`${base}${q}`, { scroll: false }));
   const clear = { stop: undefined, visit: undefined, gap: undefined };
   function select(key: string | null) {
     if (!key) return go(withParams(params, clear));
@@ -291,11 +298,12 @@ export function RouteMap({
           {L.stops.map((s) => {
             const key = `stop:${s.id}`;
             const isSel = selected === key || (s.count > 1 && selected != null && s.ids.some((id) => selected === `stop:${id}`));
+            const isLit = litIds ? [s.id, ...s.ids].some((id) => litIds.has(id)) : false;
             return (
-              <g key={key} {...markProps(key)} opacity={dim(s.lineId)}>
+              <g key={key} {...markProps(key)} data-lit={litIds ? String(isLit) : undefined} opacity={dim(s.lineId) * (litIds && !isLit ? 0.4 : 1)}>
                 <circle cx={s.x} cy={s.y} r={12} fill="transparent" />
                 <circle className="focus invisible" cx={s.x} cy={s.y} r={s.r + 6} fill="none" stroke="var(--color-focus)" style={sw("2px")} />
-                {isSel && <circle cx={s.x} cy={s.y} r={s.r + 4} fill="none" stroke="var(--color-board-ink)" style={sw("2px")} />}
+                {(isSel || isLit) && <circle cx={s.x} cy={s.y} r={s.r + 4} fill="none" stroke="var(--color-board-ink)" style={sw("2px")} />}
                 <circle cx={s.x} cy={s.y} r={hover === key ? s.r + 1 : s.r} fill="var(--color-leaf)" stroke="var(--color-ink)" strokeDasharray={s.dotted ? "2 2.5" : undefined} style={sw(isSel ? "3.5px" : "var(--map-stop-stroke)")} />
               </g>
             );

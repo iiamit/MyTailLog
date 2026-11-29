@@ -10,12 +10,15 @@ import { fmtDate } from "@/lib/due/engine";
 import { DEFAULT_SEED_KINDS } from "@/lib/maintenance";
 import { aircraftTail } from "@/lib/v2/landing";
 import { SOURCE_WORD } from "@/lib/v2/hours";
+import { AdLeads } from "@/ui/AdLeads";
 import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { StatusMark } from "@/ui/Marks";
 import { Qr } from "@/ui/Qr";
 import { Verdict } from "@/ui/Verdict";
 import { ItemDateForm, KnownAnnual, LastAnnual, MetersForm, RemindersToggle } from "./SetupClient";
+import { sharedBudgetUse } from "@/lib/extraction/aiContext";
+import { typeDateFirst } from "@/lib/extraction/aiBudget";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   return { title: `Set up ${await aircraftTail((await params).id)}` };
@@ -36,10 +39,15 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
   const a = `/aircraft/${id}`;
   if (!context.canEdit) redirect(`${a}/status`);
 
-  const [due, { data: profile }] = await Promise.all([
+  const [due, { data: profile }, { data: ownKey }, budget] = await Promise.all([
     dueSnapshot(id, auth.user.id).catch(() => null),
     supabase.from("profile").select("preferences").eq("id", auth.user.id).maybeSingle(),
+    supabase.rpc("my_ai_key_metadata"),
+    sharedBudgetUse(supabase),
   ]);
+  // M8 / G-06: once 70% of the shared AI budget is spent, typing the date leads; reading may pause before the page
+  // is read. An owner with their own key isn't affected.
+  const readingBusy = !ownKey?.last4 && typeDateFirst(budget);
   const pages: { id: string; label: string }[] = [];
   const { data: books } = await supabase.from("logbook").select("id,type,title").eq("aircraft_id", id);
   for (let offset = 0; ; offset += 1000) {
@@ -88,7 +96,7 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
                 itemHref={annual!.key ? `${a}/status/item/${encodeURIComponent(annual!.key)}` : null}
               />
             ) : (
-              <LastAnnual aircraftId={id} airframeLogbookId={airframe?.id ?? null} today={today} />
+              <LastAnnual aircraftId={id} airframeLogbookId={airframe?.id ?? null} today={today} readingBusy={readingBusy} />
             )}
           </HungSection>
           <HungSection title="Reminders">
@@ -124,6 +132,8 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
               <p className="text-body text-ink-2">Status could not be worked out yet. Your answers are saved; open Status to check.</p>
             )}
           </HungSection>
+          {/* GRO-05: catalog ADs naming the airframe, engine and propeller, worded as leads. */}
+          <AdLeads aircraftId={id} canEdit={context.canEdit} />
           <div className="flex flex-wrap items-center gap-3 border-t-2 border-ink pt-4">
             <Link href={`${a}/status`} className={buttonClass("primary", "l")}>Done, show my status</Link>
           </div>

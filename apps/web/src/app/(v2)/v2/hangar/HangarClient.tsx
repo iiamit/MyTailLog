@@ -6,11 +6,15 @@ import { Upload } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { importBackup } from "@/lib/backup/import";
 import { HEARD_ABOUT, type HeardAbout } from "@/lib/signupSource";
-import { leaveSharedAircraft } from "@/app/(v1)/dashboard/actions";
+import { leaveSharedAircraft } from "@/lib/actions/dashboard";
 import { buttonClass } from "@/ui/Button";
 
-/** Import card (W-HANGAR-01): restore a .zip as a new aircraft; progress and errors stay inside the card. */
-export function ImportCard() {
+/**
+ * Import a backup (W-HANGAR-01): restore a .zip as a new aircraft. On an empty hangar it is a card beside "Add an
+ * aircraft"; with aircraft on the shelf it is the board head's secondary button, so the action appears once per view
+ * (00 §4.4). Progress and errors stay next to it.
+ */
+export function ImportCard({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLButtonElement>(null);
@@ -57,21 +61,38 @@ export function ImportCard() {
           e.target.value = "";
         }}
       />
-      <button
-        ref={card}
-        id="import"
-        type="button"
-        disabled={busy}
-        onClick={() => input.current?.click()}
-        className="state-layer flex min-h-[112px] w-full flex-col items-start justify-center gap-1 rounded-leaf border-2 border-dashed border-on-board-2 px-6 py-4 text-left text-on-board disabled:cursor-progress"
-      >
-        <span className="flex items-center gap-2 text-heading">
-          <Upload aria-hidden size={20} /> {busy ? "Importing…" : "Import a backup"}
+      {compact ? (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {progress && <span role="status" className="text-small font-semibold text-on-board">{progress}</span>}
+          {error && <span role="alert" className="rounded-[3px] bg-leaf px-2 py-0.5 text-small font-semibold text-alarm-text">{error}</span>}
+          <button
+            ref={card}
+            id="import"
+            type="button"
+            disabled={busy}
+            onClick={() => input.current?.click()}
+            className={`${buttonClass("on-board", "m")} disabled:cursor-progress`}
+          >
+            <Upload aria-hidden size={18} /> {busy ? "Importing…" : "Import a backup"}
+          </button>
         </span>
-        <span className="text-body text-on-board-2">Restore an aircraft from a MyTailLog .zip archive: scans, entries and status, as they were.</span>
-        {progress && <span role="status" className="text-small font-semibold">{progress}</span>}
-        {error && <span role="alert" className="rounded-[3px] bg-leaf px-2 py-0.5 text-small font-semibold text-alarm-text">{error}</span>}
-      </button>
+      ) : (
+        <button
+          ref={card}
+          id="import"
+          type="button"
+          disabled={busy}
+          onClick={() => input.current?.click()}
+          className="state-layer flex min-h-[112px] w-full flex-col items-start justify-center gap-1 rounded-leaf bg-leaf px-6 py-4 text-left text-ink shadow-leaf disabled:cursor-progress"
+        >
+          <span className="flex items-center gap-2 text-heading">
+            <Upload aria-hidden size={20} /> {busy ? "Importing…" : "Import a backup"}
+          </span>
+          <span className="text-body text-ink-2">Restore an aircraft from a MyTailLog .zip archive: scans, entries and status, as they were.</span>
+          {progress && <span role="status" className="text-small font-semibold">{progress}</span>}
+          {error && <span role="alert" className="text-small font-semibold text-alarm-text">{error}</span>}
+        </button>
+      )}
     </>
   );
 }

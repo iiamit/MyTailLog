@@ -8,6 +8,7 @@ import com.mytaillog.core.db.mirror.MirrorDatabase
 import com.mytaillog.core.db.outbox.OutboxDatabase
 import com.mytaillog.core.domain.PullPage
 import com.mytaillog.core.domain.SyncChange
+import com.mytaillog.core.domain.markdone.MarkDoneRequest
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -133,4 +134,39 @@ class DatabaseTest {
 
         override fun migrate(driver: SqlDriver, oldVersion: Long, newVersion: Long, vararg callbacks: AfterVersion) = QueryResult.Unit
     }
+
+    /** NAT-03: Mark done's preview reads the mirror's rows for the aircraft and shows the item after the change. */
+    @Test
+    fun markDonePreviewWorksFromTheMirroredRows() {
+        val store = MirrorStore(inMemoryDriver(MirrorDatabase.Schema))
+        val req = MarkDoneRequest("mx1", "Annual", "2026-11-18", 2166.0, "tach")
+        assertNull(store.markDonePreview("a1", "m1", req, "2026-11-18"), "no aircraft mirrored")
+        store.apply(PullPage(listOf(
+            upsert("aircraft", "a1", 1, row("id" to "a1", "tail_number" to "N734DM", "year" to 1978)),
+            upsert("maintenance_item", "mx1", 2, row("id" to "mx1", "aircraft_id" to "a1", "kind" to "annual", "label" to "Annual",
+                "regulatory" to true, "interval_months" to 12, "last_done_date" to "2025-10-02", "updated_at" to "2025-10-02T10:00:00Z")),
+            upsert("hours_reading", "hr1", 3, row("id" to "hr1", "aircraft_id" to "a1", "reading_date" to "2026-11-10", "tach" to 2165.3,
+                "hobbs" to null, "source" to "manual")),
+        ), nextCursor = 3, hasMore = false))
+        assertEquals("overdue", store.markDoneInput("a1")?.let { com.mytaillog.core.domain.due.computeStatus(it, "2026-11-18") }
+            ?.items?.single { it.key == "mx:mx1" }?.status)
+        val after = store.markDonePreview("a1", "m1", req, "2026-11-18")!!
+        assertEquals("current", after.status)
+        assertEquals("2027-11-30", after.calendar?.dueDate)
+        assertEquals(2166.0, after.lastDone?.hours)
+        assertNull(store.markDonePreview("a1", "m1", req.copy(itemId = "gone"), "2026-11-18"))
+
+        // One sheet reads the mirror once and re-runs the engine only when the preview key changes.
+        val previewer = store.markDonePreviewer("a1")
+        assertEquals(after, previewer.preview("m1", req, "2026-11-18"))
+        val vor = req.copy(vor = com.mytaillog.core.domain.markdone.VorLog("K", "+1", "lb", "Pat"))
+        previewer.preview("m1", vor, "2026-11-18")
+        previewer.preview("m1", vor.copy(vor = vor.vor!!.copy(place = "KBED VOT", bearingError = "+2")), "2026-11-18")
+        assertEquals(2, previewer.loads, "typing in the VOR place and error doesn't re-run the preview")
+        val earlier = previewer.preview("m1", req.copy(date = "2026-11-10"), "2026-11-18")!!
+        assertEquals(3, previewer.loads)
+        assertEquals("2027-11-30", earlier.calendar?.dueDate)
+        assertNull(store.markDonePreviewer("nope").preview("m1", req, "2026-11-18"), "no aircraft mirrored")
+    }
+
 }

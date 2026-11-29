@@ -15,13 +15,14 @@ export function AdListDisclaimer() {
   );
 }
 
-export function TrackCta() {
+/** The sign-up call. A model page passes its own href, which carries the make and model into Add an aircraft (GRO-05). */
+export function TrackCta({ href = "/login?mode=create&ref=ad-page", note = "Free and open source. The AD list for your aircraft lives under Maintenance." }: { href?: string; note?: string }) {
   return (
     <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-rule pt-5">
-      <Link href="/login?mode=create&ref=ad-page" className={buttonClass("primary", "l")}>
+      <Link href={href} className={buttonClass("primary", "l")}>
         Track these for your aircraft
       </Link>
-      <span className="text-small text-ink-2">Free and open source. The AD list for your aircraft lives under Maintenance.</span>
+      <span className="max-w-[54ch] text-small text-ink-2">{note}</span>
     </div>
   );
 }

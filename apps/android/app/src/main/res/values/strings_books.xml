@@ -127,4 +127,8 @@
         <item quantity="one">%1$d entry</item>
         <item quantity="other">%1$d entries</item>
     </plurals>
+    <string name="review_document_on_web">Review this document on the website before applying it to aircraft records. Sign in there if asked.</string>
+    <string name="review_page_no_entries">No maintenance entries on this page. Review its details, then mark it reviewed.</string>
+    <string name="review_document_on_website">Review document on website</string>
+    <string name="review_back_to">Back to %1$s</string>
 </resources>

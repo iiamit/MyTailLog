@@ -6,7 +6,7 @@ import { ZoomableImage } from "@/components/ZoomableImage";
 import { useToast } from "@/components/Toast";
 import { isEntryClean, type FieldBox } from "@/lib/extraction/schema";
 import { EntryCard, type ReviewEntry } from "../pages/[pageId]/review/ReviewClient";
-import type { EntryAttachment } from "../pages/[pageId]/review/EntryExtras";
+import type { EntryAttachment } from "@/components/review/EntryExtras";
 import { mergeContinuation, type EntryFields } from "../pages/[pageId]/review/actions";
 import { confirmClean } from "./actions";
 

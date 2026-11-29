@@ -78,6 +78,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "GET /api/me/notifications": { gate: "signed-in" },
   "POST /api/me/notifications/[id]": { gate: "owner-row", body: () => json({ read: true }) },
   "POST /api/me/notifications/[id]/action": { gate: "owner-row", body: () => json({ actionId: "later" }) },
+  "GET /api/me/fleet": { gate: "signed-in", why: "verdicts of the aircraft the caller can already see (RLS)" },
   "GET /api/me/preferences": { gate: "signed-in" },
   "PATCH /api/me/preferences": { gate: "signed-in", body: () => json({ notify_due: true }) },
   "POST /api/me/reminders/test": { gate: "signed-in", why: "sends to the caller's own devices" },
@@ -121,6 +122,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "GET /api/aircraft/[id]/dossier": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/map": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/visits": { gate: "aircraft", min: "viewer" },
+  "GET /api/aircraft/[id]/rail": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/time-checks": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/providers/proposals": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/reading-queue": { gate: "aircraft", min: "viewer" },
@@ -141,6 +143,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "GET /api/document/[id]": { gate: "aircraft", min: "viewer", anon: 404, why: "no session reads no row through RLS, so 404, not 401" },
   "GET /api/page/[pageId]/image": { gate: "aircraft", min: "viewer", anon: 404, why: "no session reads no row through RLS, so 404, not 401" },
   "POST /api/signed-entries/[entryId]/print-link": { gate: "aircraft", min: "viewer", why: "anyone who can read the signed entry may print it" },
+  "GET /api/aircraft/[id]/ask": { gate: "aircraft", min: "viewer" },
   "POST /api/aircraft/[id]/ask": { gate: "aircraft", min: "viewer", body: () => json({ question: "When was the last annual?" }) },
 
   // ---------------------------------------------------------------- aircraft: edit
@@ -166,6 +169,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "PATCH /api/aircraft/[id]/engine-history/components/[component]/position": { gate: "aircraft", min: "editor", body: () => json({ position: "left", base: BASE }), cross: [400, ...STALE], why: ENGINE_CROSS },
   "POST /api/aircraft/[id]/equipment/scan": { gate: "aircraft", min: "editor" },
   "POST /api/aircraft/[id]/maintenance/scan": { gate: "aircraft", min: "editor" },
+  "POST /api/aircraft/[id]/setup": { gate: "aircraft", min: "editor", body: () => json({ meters: { tach: 4214.8 } }) },
   "POST /api/aircraft/[id]/oil-analysis/import": { gate: "aircraft", min: "editor", body: () => ({ form: { file: pdf() } }) },
   "POST /api/aircraft/[id]/import/csv": { gate: "aircraft", min: "editor", body: (t) => ({ form: { file: csv("date,description\n2020-01-01,Oil change\n"), logbookId: t.ids.logbook } }) },
   "POST /api/aircraft/[id]/inbox": { gate: "aircraft", min: "editor", body: () => ({ form: { file: pdf(), id: NEW_ID } }) },
@@ -201,6 +205,8 @@ export const MATRIX: Record<string, MatrixRow> = {
     why: "the owner check comes first (a shared editor or viewer is 403, a stranger 404); A holds a signed entry, which blocks deletion for the owner too (409, a documented business refusal after the gate)",
   },
   "POST /api/aircraft/[id]/transfer": { gate: "aircraft", min: "owner", body: () => json({ newOwnerEmail: "outsider@example.test", keepAccessAs: "none" }) },
+  "POST /api/aircraft/[id]/transfer/pending": { gate: "aircraft", min: "owner", body: () => json({ newOwnerEmail: "buyer-no-account@example.test", keepAccessAs: "none" }) },
+  "DELETE /api/aircraft/[id]/transfer/pending": { gate: "aircraft", min: "owner" },
 
   // ---------------------------------------------------------------- OAuth hand-offs (cookie session, redirect flows)
   "GET /api/backup/[provider]/authorize": { gate: "public", why: "redirects to /login without a session, else to the provider; no data read" },
@@ -239,6 +245,10 @@ export const MATRIX: Record<string, MatrixRow> = {
   "OPTIONS /api/oidc/[...path]": { gate: "public", why: "the OAuth authorization server's own endpoints (oidc-provider)" },
   "GET /api/onboarding/unsubscribe": { gate: "public", query: () => "?token=forged", why: "a signed unsubscribe token from the email, verified before any write" },
   "POST /api/onboarding/unsubscribe": { gate: "public", query: () => "?token=forged", why: "one-click unsubscribe (RFC 8058) with the signed token" },
+  "GET /api/cta/create-account": {
+    gate: "public", query: () => "?from=home", status: 303,
+    why: "the home page's create-account link (GRO-10): redirects to /login?mode=create and adds one to a daily first-party total; it reads and returns nothing of anyone's",
+  },
   "GET /api/ui": { gate: "public", query: () => "?design=v2&next=/hangar", status: 405, why: "inert: answers 405 and changes nothing, so a link on another site cannot flip anyone's design" },
   "POST /api/ui": {
     gate: "public", body: () => ({ form: { design: "v2", next: "/hangar" } }), status: 303,

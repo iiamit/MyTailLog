@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { loadSettings } from "@/app/(v1)/profile/loadSettings";
+import { loadSettings } from "@/lib/settings/loadSettings";
 import { extractionConfigured } from "@/lib/extraction/anthropic";
 import { logbookLabel } from "@/lib/logbooks";
 import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
@@ -33,7 +33,7 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
   const [{ backups }, role, counts] = await Promise.all([
     loadSettings(supabase, user.id),
     current && !owner
-      ? supabase.from("aircraft_share").select("role").eq("aircraft_id", current.id).ilike("invited_email", user.email ?? "").maybeSingle().then((r) => r.data?.role ?? "viewer")
+      ? supabase.from("aircraft_share").select("role").eq("aircraft_id", current.id).eq("invited_email", (user.email ?? "").toLowerCase()).maybeSingle().then((r) => r.data?.role ?? "viewer")
       : Promise.resolve(owner ? "owner" : null),
     current
       ? Promise.all(

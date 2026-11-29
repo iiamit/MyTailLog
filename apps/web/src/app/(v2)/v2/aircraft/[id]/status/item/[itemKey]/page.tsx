@@ -5,16 +5,18 @@ import { ChevronLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { computeStatus, fmtDate, type DueItem, type MeterName, type Trust } from "@/lib/due/engine";
-import { loadDueInput } from "@/lib/due/load";
+import { dueSnapshot } from "@/lib/due/load";
 import { aircraftTail } from "@/lib/v2/landing";
 import {
   BOOK, calendarCell, firstBadge, fmtMeter, historyRows, hoursCell, leftText, primaryAction, splitPageLabel, type HistoryInput,
 } from "@/lib/v2/status";
-import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { Button, buttonClass } from "@/ui/Button";
 import { FirstBadge, StatusMark, TrustMark, YourNote } from "@/ui/Marks";
 import { ItemMat } from "@/ui/StatusSpread";
 import { MarkDoneDrawer } from "./MarkDoneDrawer";
+import { KeyAction } from "@/ui/KeyAction";
 
 type Params = { id: string; itemKey: string };
 
@@ -40,11 +42,12 @@ export default async function ItemPage({
   const a = `/aircraft/${id}`;
   const self = `${a}/status/item/${itemKey}`;
 
-  const loaded = await loadDueInput(supabase, id, auth.user.id).catch(() => undefined);
+  const due = await dueSnapshot(id, auth.user.id).catch(() => undefined);
+  const loaded = due === undefined ? undefined : (due?.loaded ?? null);
   const shell = (children: React.ReactNode, actions?: React.ReactNode) => (
     <Board section="status">
       <BoardHead title="Status" subTabs={[{ label: "What's due", href: `${a}/status` }]} actions={actions} />
-      <Spine tail={context.reg} context="This item's history" href={`${a}/logbooks`} />
+      <SpineFor aircraftId={id} tail={context.reg} context="This item's history" href={`${a}/logbooks`} />
       {children}
     </Board>
   );
@@ -65,9 +68,9 @@ export default async function ItemPage({
       </Leaves>,
     );
   }
-  if (!loaded) notFound();
+  if (!loaded || !due) notFound();
 
-  const snap = computeStatus(loaded.input, loaded.today);
+  const snap = due.snap;
   const item = snap.items.find((i) => i.key === itemKey);
   if (!item) {
     // 03 §11.5: a deleted or unknown item says so instead of a bare 404 inside the binder.
@@ -305,9 +308,12 @@ export default async function ItemPage({
     </Leaves>,
     <>
       {context.canEdit && (
-        <Link href={actionHref} replace={generic} scroll={false} className={buttonClass("on-board", "m")}>
-          {primaryAction(item)}
-        </Link>
+        <>
+          <Link href={actionHref} replace={generic} scroll={false} aria-keyshortcuts="m" className={buttonClass("on-board", "m")}>
+            {primaryAction(item)}
+          </Link>
+          <KeyAction keyName="m" href={actionHref} replace={generic} />
+        </>
       )}
     </>,
   );

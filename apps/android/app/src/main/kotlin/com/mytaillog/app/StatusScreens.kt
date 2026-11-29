@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -93,14 +96,30 @@ import java.time.Instant
 import java.time.ZoneId
 
 /** What the shell hands the Status screens: the state and the two things they can ask for. */
-class StatusHost(val ui: StatusUi, val refresh: () -> Unit, val select: (String) -> Unit, val onPhoneTach: Double? = null)
+class StatusHost(
+    val ui: StatusUi,
+    val refresh: () -> Unit,
+    val select: (String) -> Unit,
+    val onPhoneTach: Double? = null,
+    /** The switcher's "All aircraft" (06 M-SWITCH-01 → M-HANGAR-01). */
+    val openHangar: (() -> Unit)? = null,
+    /** Empty Status's "Add the standard inspections" (12 §9; the server's mx.seedStandard, the web's seeding); editors only. */
+    val seedStandard: (() -> Unit)? = null,
+    /** A queued mx.seedStandard for this aircraft is still waiting in the outbox (pending, sending or blocked). */
+    val seedWaiting: Boolean = false,
+) {
+    fun withSeed(seed: (() -> Unit)?, waiting: Boolean = false) = StatusHost(ui, refresh, select, onPhoneTach, openHangar, seed, waiting)
+}
 
 private enum class Mode { Home, All, Tablet }
 
 /** M-STATUS-01/02: the phone home. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatusPhone(host: StatusHost, onSeeAll: () -> Unit, onReview: () -> Unit, onPlan: () -> Unit = {}, onVisit: (String) -> Unit = {}) {
+fun StatusPhone(
+    host: StatusHost, onSeeAll: () -> Unit, onReview: () -> Unit, onPlan: () -> Unit = {}, onVisit: (String) -> Unit = {},
+    recs: Recs? = null, onSource: ((pageId: String, entryId: String?) -> Unit)? = null,
+) {
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     StatusBoard(stringResource(R.string.section_status), host) {
         PullToRefreshBox(isRefreshing = host.ui.loading && host.ui.snapshot != null, onRefresh = host.refresh) {
@@ -109,12 +128,12 @@ fun StatusPhone(host: StatusHost, onSeeAll: () -> Unit, onReview: () -> Unit, on
             }
         }
     }
-    ItemSheet(host.ui, openKey) { openKey = null }
+    ItemSheet(host.ui, openKey, recs = recs, refresh = host.refresh, onSource = onSource) { openKey = null }
 }
 
 /** M-STATUS-08: every tracked item by horizon, with the limit's icon. */
 @Composable
-fun AllItemsPhone(host: StatusHost, onBack: () -> Unit) {
+fun AllItemsPhone(host: StatusHost, onBack: () -> Unit, recs: Recs? = null, onSource: ((pageId: String, entryId: String?) -> Unit)? = null) {
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
     val n = host.ui.snapshot?.body?.items?.size ?: 0
     StatusBoard(pluralStringResource(R.plurals.status_all_items, n, n), host, back = stringResource(R.string.section_status) to onBack) {
@@ -122,7 +141,7 @@ fun AllItemsPhone(host: StatusHost, onBack: () -> Unit) {
             host.ui.snapshot?.body?.let { body -> dueGroups(body.items, body.today, Mode.All, onOpen = { openKey = it }) }
         }
     }
-    ItemSheet(host.ui, openKey) { openKey = null }
+    ItemSheet(host.ui, openKey, recs = recs, refresh = host.refresh, onSource = onSource) { openKey = null }
 }
 
 /** T-STATUS-01 left leaf: the Verdict, the line ahead and the due list; a row selects, it does not navigate. */
@@ -138,10 +157,14 @@ fun StatusTabletList(host: StatusHost, selected: String?, onSelect: (String) -> 
 
 /** T-STATUS-01 right leaf: the selected item, or the first one. */
 @Composable
-fun StatusTabletDetail(host: StatusHost, selected: String?) {
+fun StatusTabletDetail(host: StatusHost, selected: String?, recs: Recs? = null) {
     val items = host.ui.snapshot?.body?.items.orEmpty()
     val item = items.firstOrNull { it.key == selected } ?: items.firstOrNull() ?: return
-    Column(Modifier.verticalScroll(rememberScrollState())) { ItemDetail(item, host.ui) }
+    var marking by rememberSaveable(item.key) { mutableStateOf(false) }
+    Column(Modifier.verticalScroll(rememberScrollState())) {
+        if (marking && recs != null) MarkDoneForm(recs, item, logbookChoices(recs), onClose = { marking = false }, onLanded = host.refresh)
+        else ItemDetail(item, host.ui, onMarkDone = if (canMarkDone(recs, item, host.ui.snapshot?.body?.aircraftId)) ({ marking = true }) else null)
+    }
 }
 
 @Composable
@@ -165,10 +188,11 @@ private fun StatusBoard(title: String, host: StatusHost, back: Pair<String, () -
     }
 }
 
-/** shortcut: a menu of tail numbers until the AircraftSwitcher sheet (M-SWITCH-01) lands with the hangar. */
+/** shortcut: a menu of tail numbers until the AircraftSwitcher sheet (M-SWITCH-01) lands with the hangar. Settings last (06 M-SYS-02 entry). */
 @Composable
 fun AircraftMenu(host: StatusHost, expanded: Boolean, onDismiss: () -> Unit) {
     val colors = MyTailLogTheme.colors
+    val openSettings = LocalOpenSettings.current
     DropdownMenu(expanded, onDismiss, containerColor = colors.leaf) {
         host.ui.aircraft.forEach { a ->
             DropdownMenuItem(
@@ -176,8 +200,25 @@ fun AircraftMenu(host: StatusHost, expanded: Boolean, onDismiss: () -> Unit) {
                 onClick = { onDismiss(); host.select(a.aircraft.id) },
             )
         }
+        host.openHangar?.let { open ->
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.hangar_all_aircraft), color = colors.ink, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(600))) },
+                leadingIcon = { Icon(LucideIcons.Plane, contentDescription = null, tint = colors.ink) },
+                onClick = { onDismiss(); open() },
+            )
+        }
+        if (openSettings != null) {
+            androidx.compose.material3.HorizontalDivider(color = colors.rule)
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.settings_title), color = colors.ink, style = MaterialTheme.typography.bodyLarge) },
+                onClick = { onDismiss(); openSettings() },
+            )
+        }
     }
 }
+
+/** Shell's way to open Settings from the switcher; null outside the shell (previews, isolated tests). */
+val LocalOpenSettings = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 
 /** The tablet's tail line on the leaf (the RailPlate carries it once the rail plate lands). */
 @Composable
@@ -238,6 +279,7 @@ private fun LazyListScope.statusContent(
     // 09 §3.12: a reading saved on this phone shows with its marker until the next pull brings the server's.
     host.onPhoneTach?.let { t -> item { Small(stringResource(R.string.status_on_phone_tach, hours1(t)), Modifier.padding(top = Tokens.Space.s2)) } }
     if (nothingTracked) item { Small(stringResource(R.string.status_scan_hint), Modifier.padding(top = Tokens.Space.s2)) }
+    if (nothingTracked) host.seedStandard?.let { seed -> item(key = "seed") { SeedStandardButton(body.aircraftId, seed, host.seedWaiting) } }
     freshness(snap.computedAt, Instant.now(), ZoneId.systemDefault())?.let { item { Small(it, Modifier.padding(top = Tokens.Space.s2)) } }
     if (ui.failed) item { StatusError(host.refresh, compact = true) }
     if (body.situation != "setup" && body.items.isNotEmpty()) {
@@ -281,6 +323,23 @@ private fun LazyListScope.statusContent(
             )
         }
     }
+}
+
+/** The one action that fills an empty Status (12 §9): queued like any change, so it works offline and syncs. */
+@Composable
+private fun SeedStandardButton(aircraftId: String, seed: () -> Unit, waiting: Boolean) {
+    // Busy from the tap while the change waits in the outbox. When it leaves (sent, refused or dropped) the button
+    // comes back, so a refused change never strands the owner on a disabled button; seeding again is harmless.
+    var asked by remember(aircraftId) { mutableStateOf(false) }
+    var sawWaiting by remember(aircraftId) { mutableStateOf(false) }
+    LaunchedEffect(waiting) {
+        if (waiting) sawWaiting = true else if (sawWaiting) { asked = false; sawWaiting = false }
+    }
+    DButton(
+        stringResource(R.string.status_seed), { asked = true; seed() },
+        modifier = Modifier.padding(top = Tokens.Space.s4),
+        busyText = if (asked || waiting) stringResource(R.string.status_seeding) else null,
+    )
 }
 
 /** How many rows the phone home lists: all but Later, of which only the first (06 M-STATUS-01). */
@@ -535,20 +594,44 @@ fun LineAheadView(
 /** M-STATUS-05 as a sheet on phones (the brief's call); the same content fills the tablet's right leaf. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ItemSheet(ui: StatusUi, key: String?, onDismiss: () -> Unit) {
+internal fun ItemSheet(
+    ui: StatusUi, key: String?, recs: Recs? = null, refresh: () -> Unit = {},
+    onSource: ((pageId: String, entryId: String?) -> Unit)? = null, onDismiss: () -> Unit,
+) {
     val item = ui.snapshot?.body?.items?.firstOrNull { it.key == key } ?: return
     val colors = MyTailLogTheme.colors
+    var marking by rememberSaveable(key) { mutableStateOf(false) }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.leaf) {
         Column(Modifier.padding(horizontal = Tokens.Space.s4).padding(bottom = Tokens.Space.s8).verticalScroll(rememberScrollState())) {
-            ItemDetail(item, ui)
-            DButton(stringResource(R.string.close), onDismiss, kind = ButtonKind.Secondary, modifier = Modifier.padding(top = Tokens.Space.s6))
+            if (marking && recs != null) {
+                MarkDoneForm(recs, item, logbookChoices(recs), onClose = { marking = false }, onLanded = refresh)
+            } else {
+                ItemDetail(
+                    item, ui,
+                    onMarkDone = if (canMarkDone(recs, item, ui.snapshot?.body?.aircraftId)) ({ marking = true }) else null,
+                    onSource = onSource?.let { open -> { pageId: String, entryId: String? -> onDismiss(); open(pageId, entryId) } },
+                )
+                DButton(stringResource(R.string.close), onDismiss, kind = ButtonKind.Secondary, modifier = Modifier.padding(top = Tokens.Space.s6))
+            }
         }
     }
 }
 
+/** This phone's logbooks for the VOR entry: the mirror's, else the ones Logbooks loaded. */
+@Composable
+internal fun logbookChoices(recs: Recs): List<LogbookChoice> {
+    val mirrored = recs.watch { recs.store.records("logbook", recs.id).map { LogbookChoice(it.id, bookName(it.s("type") ?: "logbook", it.s("title")), it.s("type")) } }
+    val books = LocalOwnerBooks.current?.ui?.collectAsStateWithLifecycleCompat()?.value?.books
+    if (mirrored.isNotEmpty()) return mirrored
+    return books?.logbooks.orEmpty().map { LogbookChoice(it.id, bookName(it.type, it.title), it.type) }
+}
+
 /** M-STATUS-05 item detail: the rule, its limits (both, the first named), the last completion and the page that says so. */
 @Composable
-fun ItemDetail(item: DueItem, ui: StatusUi) {
+fun ItemDetail(
+    item: DueItem, ui: StatusUi, onMarkDone: (() -> Unit)? = null,
+    onSource: ((pageId: String, entryId: String?) -> Unit)? = null,
+) {
     val c = MyTailLogTheme.colors
     val body = ui.snapshot?.body ?: return
     val both = item.calendar != null && item.hours != null
@@ -564,6 +647,7 @@ fun ItemDetail(item: DueItem, ui: StatusUi) {
         projection(item, body.rate, body.today)?.let { KeyValue(stringResource(R.string.item_about), it) }
         lastDoneText(item)?.let { KeyValue(stringResource(R.string.item_last_done), it) }
         item.lastDone?.signer?.let { KeyValue(stringResource(R.string.item_usually), it) }
+        onMarkDone?.let { DButton(stringResource(R.string.markdone_button), it, modifier = Modifier.padding(top = Tokens.Space.s4)) }
         Text(
             stringResource(R.string.item_page_heading),
             color = c.ink,
@@ -575,9 +659,27 @@ fun ItemDetail(item: DueItem, ui: StatusUi) {
             Text(stringResource(R.string.item_no_completion), color = c.ink2, style = MaterialTheme.typography.bodyLarge)
         } else {
             val level = trustLevel(done.trust, done.signer)
+            // NAT-16: the page this phone's Logbooks hold opens in the page viewer, the entry outlined.
+            val vm = LocalOwnerBooks.current
+            val books = vm?.ui?.collectAsStateWithLifecycleCompat()?.value?.books
+            val pageId = done.pageId?.takeIf { id -> books?.pages?.any { it.id == id } == true }
+            val entry = done.entryId?.let { id -> books?.entries?.firstOrNull { it.id == id } }
+            val open: (() -> Unit)? = if (pageId != null && onSource != null) ({ onSource(pageId, entry?.id) }) else null
+            val openLabel = stringResource(R.string.page_open)
+            if (open != null && vm != null) {
+                ScanCrop(
+                    rememberScan(vm, pageId), stringResource(R.string.page_crop_entry),
+                    Modifier.fillMaxWidth().height(120.dp).padding(vertical = Tokens.Space.s2).clip(RoundedCornerShape(Tokens.Radius.s))
+                        .clickable(role = Role.Button, onClickLabel = openLabel, onClick = open),
+                    crop = entry?.let(::entryBox)?.grown(0.02), outline = entry?.let(::entryBox),
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
                 TrustMark(level, trustWords(level, done.signer))
-                PageCite(done.pageLabel, stringResource(R.string.your_note), Section.Status)
+                PageCite(
+                    done.pageLabel, stringResource(R.string.your_note), Section.Status,
+                    if (open != null) Modifier.heightIn(min = Tokens.Size.phoneTouchMin).clickable(role = Role.Button, onClickLabel = openLabel, onClick = open) else Modifier,
+                )
             }
         }
         if (item.waitingEntryId != null) {

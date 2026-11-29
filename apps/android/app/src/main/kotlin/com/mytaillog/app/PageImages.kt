@@ -46,11 +46,12 @@ object PageImages {
 
     fun prepare(page: Bitmap): PreparedPage {
         val big = scaled(page, PAGE_EDGE)
-        return PreparedPage(jpeg(big, 85), jpeg(scaled(big, THUMB_EDGE), 80), dHash(gray9x8(big)), big)
+        // The page itself goes through the shared upload rules (owner decision #5): q85, no EXIF, under the byte cap.
+        return PreparedPage(PhotoDownscale.encode(big, PAGE_EDGE), jpeg(scaled(big, THUMB_EDGE), 80), dHash(gray9x8(big)), big)
     }
 
     /** A squawk photo (C-SQ-02): long edge 2048, re-encoded so no EXIF (location) survives. */
-    fun photo(b: Bitmap): ByteArray = jpeg(scaled(b, 2048), 85)
+    fun photo(b: Bitmap): ByteArray = PhotoDownscale.encode(b, 2048)
 
     fun rotate(b: Bitmap, degrees: Int): Bitmap =
         if (degrees % 360 == 0) b else Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)

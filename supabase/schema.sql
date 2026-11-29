@@ -383,6 +383,19 @@ CREATE FUNCTION public.backup_due_runs(p_now timestamp with time zone) RETURNS T
 $$;
 
 --
+-- Name: bump_public_count(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.bump_public_count(p_metric text) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  insert into public_page_count (day, metric, n)
+  values ((now() at time zone 'utc')::date, p_metric, 1)
+  on conflict (day, metric) do update set n = public_page_count.n + 1;
+$$;
+
+--
 -- Name: can_edit_aircraft(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -418,6 +431,25 @@ CREATE FUNCTION public.can_read_inbox_blob(p_path text) RETURNS boolean
   )
  );
 $$;
+
+--
+-- Name: cancel_pending_transfer(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cancel_pending_transfer(p_aircraft uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare n integer;
+begin
+  if auth.uid() is null or not exists (select 1 from aircraft where id = p_aircraft and owner_id = auth.uid()) then
+    raise exception 'Only the owner can cancel this transfer' using errcode = '42501';
+  end if;
+  update pending_transfer set status = 'cancelled', closed_at = now()
+   where aircraft_id = p_aircraft and status = 'pending';
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
 
 --
 -- Name: change_pages(uuid, uuid[], text, uuid); Type: FUNCTION; Schema: public; Owner: -
@@ -506,6 +538,63 @@ begin
   return found;
 end;
 $$;
+
+--
+-- Name: claim_pending_transfer(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.claim_pending_transfer(p_token_hash text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  t pending_transfer%rowtype;
+  v_me uuid := auth.uid();
+  v_email text;
+  v_owner uuid;
+  v_tail text;
+  v_old_email text;
+begin
+  if v_me is null then
+    raise exception 'Sign in to claim this transfer' using errcode = '42501';
+  end if;
+  select * into t from pending_transfer where token_hash = p_token_hash for update;
+  if t.id is null then
+    raise exception 'This transfer link isn''t valid' using errcode = 'P0002';
+  end if;
+  if t.status = 'claimed' then
+    raise exception 'This transfer was already claimed' using errcode = 'PT409';
+  elsif t.status = 'cancelled' then
+    raise exception 'The owner cancelled this transfer' using errcode = 'PT410';
+  elsif t.status = 'expired' or t.expires_at <= now() then
+    raise exception 'This transfer link has expired' using errcode = 'PT410';
+  end if;
+  -- Only a confirmed address proves the buyer controls it.
+  select lower(email) into v_email from auth.users where id = v_me and email_confirmed_at is not null;
+  if v_email is distinct from t.buyer_email then
+    raise exception 'This transfer is for a different email address' using errcode = '42501';
+  end if;
+  select owner_id, tail_number into v_owner, v_tail from aircraft where id = t.aircraft_id for update;
+  if v_owner is distinct from t.from_owner then
+    raise exception 'This aircraft changed hands after the link was made' using errcode = 'PT409';
+  end if;
+  if v_me = v_owner then
+    raise exception 'You already own this aircraft' using errcode = '22023';
+  end if;
+
+  update aircraft set owner_id = v_me where id = t.aircraft_id;
+  delete from aircraft_share where aircraft_id = t.aircraft_id and lower(invited_email) = v_email;
+  if t.keep_access_as = 'viewer' then
+    select lower(email) into v_old_email from auth.users where id = t.from_owner;
+    if v_old_email is not null then
+      insert into aircraft_share (aircraft_id, invited_email, role, invited_by)
+        values (t.aircraft_id, v_old_email, 'viewer', v_me)
+        on conflict (aircraft_id, invited_email) do update set role = 'viewer';
+    end if;
+  end if;
+  update pending_transfer set status = 'claimed', claimed_by = v_me, closed_at = now() where id = t.id;
+  return jsonb_build_object('aircraft_id', t.aircraft_id, 'tail', v_tail);
+end $$;
 
 SET default_table_access_method = heap;
 
@@ -850,6 +939,51 @@ begin
 end $_$;
 
 --
+-- Name: create_pending_transfer(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.create_pending_transfer(p_aircraft uuid, p_buyer_email text, p_token_hash text, p_keep_access text DEFAULT 'none'::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  v_email text := lower(btrim(coalesce(p_buyer_email, '')));
+  v_tail text;
+  made pending_transfer%rowtype;
+begin
+  select tail_number into v_tail from aircraft where id = p_aircraft and owner_id = auth.uid() for update;
+  if auth.uid() is null or v_tail is null then
+    raise exception 'Only the owner can transfer this aircraft' using errcode = '42501';
+  end if;
+  if v_email = (select lower(email) from auth.users where id = auth.uid()) then
+    raise exception 'You already own this aircraft' using errcode = '22023';
+  end if;
+  if coalesce(p_keep_access, '') not in ('viewer', 'none') then
+    raise exception 'keep_access must be viewer or none' using errcode = '22023';
+  end if;
+  update pending_transfer set status = 'expired', closed_at = now()
+   where aircraft_id = p_aircraft and status = 'pending' and expires_at <= now();
+  -- A link left by a former owner can never be claimed (the claim checks from_owner); close it so it can't block
+  -- the current owner, who can't see or cancel it.
+  update pending_transfer set status = 'cancelled', closed_at = now()
+   where aircraft_id = p_aircraft and status = 'pending' and from_owner <> auth.uid();
+  if exists (select 1 from pending_transfer where aircraft_id = p_aircraft and status = 'pending') then
+    raise exception 'A transfer of this aircraft is already pending. Cancel it first.' using errcode = '23505';
+  end if;
+  -- The same creation cap as record rooms and calendar links (09 §4.14): 20 a day per aircraft.
+  if (select count(*) from pending_transfer where aircraft_id = p_aircraft and created_at > now() - interval '1 day') >= 20 then
+    raise exception 'That''s 20 transfer links today for this aircraft. Try again tomorrow.' using errcode = 'PT429';
+  end if;
+  -- And 5 a day per owner across every aircraft, so one account can't send the buyer email to many addresses.
+  if (select count(*) from pending_transfer where from_owner = auth.uid() and created_at > now() - interval '1 day') >= 5 then
+    raise exception 'That''s 5 transfer links today. Try again tomorrow.' using errcode = 'PT429';
+  end if;
+  insert into pending_transfer (aircraft_id, from_owner, buyer_email, token_hash, keep_access_as)
+    values (p_aircraft, auth.uid(), v_email, p_token_hash, p_keep_access) returning * into made;
+  return jsonb_build_object('id', made.id, 'expires_at', made.expires_at, 'tail', v_tail);
+end $$;
+
+--
 -- Name: create_planned_visit(uuid, jsonb, text[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1170,6 +1304,22 @@ CREATE FUNCTION public.is_complete_engine(c public.component) RETURNS boolean
 $$;
 
 --
+-- Name: keep_updated_at_on_status_stamp(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.keep_updated_at_on_status_stamp() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+begin
+  if old.status_ready_at is null and new.status_ready_at is not null
+     and (to_jsonb(old) - 'status_ready_at' - 'updated_at') = (to_jsonb(new) - 'status_ready_at' - 'updated_at') then
+    new.updated_at := old.updated_at;
+  end if;
+  return new;
+end $$;
+
+--
 -- Name: lock_change_publication(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1227,6 +1377,13 @@ begin
     if not exists(select 1 from logbook where id=entry.logbook_id and aircraft_id=p_aircraft) then raise exception 'Logbook is not on aircraft'; end if;
     if entry.tach<0 or entry.hobbs<0 then raise exception 'Readings cannot be negative'; end if;
   end if;
+  if p_completion is not null then
+    select * into completion from jsonb_populate_record(null::item_completion,p_completion);
+    if p_entry is null and completion.log_entry_id is not null
+      and not exists(select 1 from log_entry where id=completion.log_entry_id and aircraft_id=p_aircraft) then
+      raise exception 'Entry is not on aircraft';
+    end if;
+  end if;
   result := write_record('maintenance_item',p_aircraft,p_item,p_base,p_patch,false);
   if result->>'status'<>'ok' then return result; end if;
   if p_reading is not null then
@@ -1242,9 +1399,9 @@ begin
       on conflict(id) do nothing;
   end if;
   if p_completion is not null then
-    select * into completion from jsonb_populate_record(null::item_completion,p_completion);
     insert into item_completion(id,aircraft_id,maintenance_item_id,done_date,done_hours,meter,source,log_entry_id,created_by)
-      values(completion.id,p_aircraft,p_item,completion.done_date,completion.done_hours,completion.meter,completion.source,entry.id,auth.uid());
+      values(completion.id,p_aircraft,p_item,completion.done_date,completion.done_hours,completion.meter,completion.source,
+        case when p_entry is not null then entry.id else completion.log_entry_id end,auth.uid());
     select * into visit_item from planned_visit_item where aircraft_id=p_aircraft and item_key='mx:' || p_item and done_completion_id is null for update;
     if found then
       update planned_visit_item set done_completion_id=completion.id where id=visit_item.id;
@@ -1399,10 +1556,13 @@ CREATE FUNCTION public.onboarding_email_candidates(p_preview boolean DEFAULT fal
   with progress as (
     select p.id, p.email, p.full_name, p.onboarding_unsubscribe_token,
       p.created_at, p.created_at < campaign.launched_at as catchup,
+      coalesce((p.preferences->>'notify_due')::boolean, false) as reminders_on,
       first_aircraft.id as first_id, first_aircraft.tail_number as first_tail,
       first_aircraft.created_at as first_created,
       pending_aircraft.id as pending_id, pending_aircraft.tail_number as pending_tail,
       unextracted_aircraft.id as unextracted_id, unextracted_aircraft.tail_number as unextracted_tail,
+      ready_aircraft.id as ready_id, ready_aircraft.tail_number as ready_tail,
+      annual_aircraft.id as annual_id, annual_aircraft.tail_number as annual_tail,
       exists (
         select 1 from public.aircraft a join public.page pg on pg.aircraft_id = a.id
         where a.owner_id = p.id and not a.is_demo
@@ -1439,51 +1599,91 @@ CREATE FUNCTION public.onboarding_email_candidates(p_preview boolean DEFAULT fal
         and pg.created_at <= now() - interval '24 hours'
       order by pg.created_at, pg.id limit 1
     ) unextracted_aircraft on true
+    left join lateral (
+      select a.id, a.tail_number from public.aircraft a
+      where a.owner_id = p.id and not a.is_demo
+        and a.status_ready_at <= now() - interval '24 hours'
+      order by a.status_ready_at, a.id limit 1
+    ) ready_aircraft on true
+    left join lateral (
+      select a.id, a.tail_number from public.aircraft a
+      join public.maintenance_item m on m.aircraft_id = a.id and m.kind = 'annual' and m.last_done_date is not null
+      where a.owner_id = p.id and not a.is_demo
+        and coalesce(m.next_due_date, (date_trunc('month', m.last_done_date) + interval '13 months' - interval '1 day')::date)
+            between current_date and current_date + 60
+      order by coalesce(m.next_due_date, (date_trunc('month', m.last_done_date) + interval '13 months' - interval '1 day')::date), a.id
+      limit 1
+    ) annual_aircraft on true
     where (campaign.enabled or p_preview) and not p.is_admin and not p.onboarding_opt_out
       and p.email is not null
-  )
-  select progress.id, progress.email, progress.full_name,
-    progress.onboarding_unsubscribe_token, chosen.stage, progress.catchup,
-    case when chosen.stage = 'review' then progress.pending_id
-      when chosen.stage = 'extract' then progress.unextracted_id else progress.first_id end,
-    case when chosen.stage = 'review' then progress.pending_tail
-      when chosen.stage = 'extract' then progress.unextracted_tail else progress.first_tail end
-  from progress
-  cross join lateral (
-    select case
-      when progress.catchup then case
-        when progress.first_id is null and progress.created_at <= now() - interval '24 hours' then 'aircraft'
-        when not progress.has_page and not progress.has_entry
+  ),
+  logged as (
+    select l.user_id,
+      array_agg(l.stage) as stages,
+      bool_or(l.is_catchup) as had_catchup,
+      count(*) filter (where l.stage not in ('success', 'reminders_off', 'annual_handoff')) as setup_sent,
+      bool_or(l.sent_at > now() - interval '3 days') as recent
+    from public.onboarding_email_log l
+    group by l.user_id
+  ),
+  -- The setup choice of 0065, unchanged.
+  setup as (
+    select progress.id, chosen.stage, progress.catchup,
+      case when chosen.stage = 'review' then progress.pending_id
+        when chosen.stage = 'extract' then progress.unextracted_id else progress.first_id end as aircraft_id,
+      case when chosen.stage = 'review' then progress.pending_tail
+        when chosen.stage = 'extract' then progress.unextracted_tail else progress.first_tail end as tail
+    from progress
+    left join logged on logged.user_id = progress.id
+    cross join lateral (
+      select case
+        when progress.catchup then case
+          when progress.first_id is null and progress.created_at <= now() - interval '24 hours' then 'aircraft'
+          when not progress.has_page and not progress.has_entry
+            and progress.first_created <= now() - interval '7 days' then 'logbooks'
+          when progress.pending_id is not null and not progress.has_confirmed then 'review'
+          when progress.unextracted_id is not null and not progress.has_confirmed then 'extract'
+        end
+        when progress.has_confirmed then 'success'
+        when progress.pending_id is not null then 'review'
+        when progress.unextracted_id is not null then 'extract'
+        when progress.first_id is not null and not progress.has_page and not progress.has_entry
           and progress.first_created <= now() - interval '7 days' then 'logbooks'
-        when progress.pending_id is not null and not progress.has_confirmed then 'review'
-        when progress.unextracted_id is not null and not progress.has_confirmed then 'extract'
-      end
-      when progress.has_confirmed then 'success'
-      when progress.pending_id is not null then 'review'
-      when progress.unextracted_id is not null then 'extract'
-      when progress.first_id is not null and not progress.has_page and not progress.has_entry
-        and progress.first_created <= now() - interval '7 days' then 'logbooks'
-      when progress.first_id is null and progress.created_at <= now() - interval '24 hours'
-        then 'aircraft'
-    end as stage
-  ) chosen
-  where chosen.stage is not null
-    and not exists (
-      select 1 from public.onboarding_email_log l
-      where l.user_id = progress.id and l.stage = chosen.stage
-    )
-    and (not progress.catchup or not exists (
-      select 1 from public.onboarding_email_log l
-      where l.user_id = progress.id and l.is_catchup
-    ))
-    and (chosen.stage = 'success' or (
-      (select count(*) from public.onboarding_email_log l
-       where l.user_id = progress.id and l.stage <> 'success') < 3
-      and not exists (
-        select 1 from public.onboarding_email_log l
-        where l.user_id = progress.id and l.sent_at > now() - interval '3 days'
-      )
-    ));
+        when progress.first_id is null and progress.created_at <= now() - interval '24 hours'
+          then 'aircraft'
+      end as stage
+    ) chosen
+    where chosen.stage is not null
+      and not (chosen.stage = any (coalesce(logged.stages, '{}')))
+      and (not progress.catchup or not coalesce(logged.had_catchup, false))
+      and (chosen.stage = 'success' or (coalesce(logged.setup_sent, 0) < 3 and not coalesce(logged.recent, false)))
+  ),
+  -- After setup: the first unsent lifecycle stage that applies (the annual is time-bound, so it comes first).
+  lifecycle as (
+    select progress.id, life.stage, false as catchup, life.aircraft_id, life.tail
+    from progress
+    left join logged on logged.user_id = progress.id
+    cross join lateral (
+      select l.stage, l.aircraft_id, l.tail
+      from (values
+        (1, 'annual_handoff', progress.annual_id, progress.annual_tail),
+        (2, 'reminders_off', case when not progress.reminders_on then progress.ready_id end, progress.ready_tail)
+      ) as l(prio, stage, aircraft_id, tail)
+      where l.aircraft_id is not null and not (l.stage = any (coalesce(logged.stages, '{}')))
+      order by l.prio
+      limit 1
+    ) life
+    where not coalesce(logged.recent, false)
+  ),
+  chosen as (
+    select distinct on (c.id) c.*
+    from (select setup.*, 0 as prio from setup union all select lifecycle.*, 1 from lifecycle) c
+    order by c.id, c.prio
+  )
+  select progress.id, progress.email, progress.full_name, progress.onboarding_unsubscribe_token,
+    chosen.stage, chosen.catchup, chosen.aircraft_id, chosen.tail
+  from progress
+  join chosen on chosen.id = progress.id;
 $$;
 
 --
@@ -1637,6 +1837,26 @@ begin
   insert into item_completion(id,aircraft_id,ad_compliance_id,done_date,done_hours,meter,log_entry_id,source,created_by)
     values(completion_id,p_aircraft,p_ad,p_date,p_hours,case when p_hours is not null then 'tach' else null end,p_entry,case when p_entry is null then 'mark_done' else 'owner_link' end,auth.uid());
   return result;
+end $$;
+
+--
+-- Name: record_ai_cap_hit(text, numeric, numeric); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.record_ai_cap_hit(p_kind text, p_spent numeric DEFAULT NULL::numeric, p_ceiling numeric DEFAULT NULL::numeric) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare first_today boolean;
+begin
+  insert into ai_cap_event (day, kind, spent_usd, ceiling_usd)
+    values ((now() at time zone 'utc')::date, p_kind, p_spent, p_ceiling)
+  on conflict (day, kind) do update
+    set hits = ai_cap_event.hits + 1, last_at = now(),
+        spent_usd = coalesce(excluded.spent_usd, ai_cap_event.spent_usd),
+        ceiling_usd = coalesce(excluded.ceiling_usd, ai_cap_event.ceiling_usd)
+  returning (xmax = 0) into first_today;
+  return first_today;
 end $$;
 
 --
@@ -2067,6 +2287,18 @@ begin
     values (p_aircraft, auth.uid(), encode(sha256(convert_to(token, 'UTF8')), 'hex')) returning * into made;
   return jsonb_build_object('id', made.id, 'created_at', made.created_at, 'token', token);
 end $$;
+
+--
+-- Name: sample_room_aircraft(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.sample_room_aircraft() RETURNS uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $_$
+  select value::uuid from app_setting
+   where key = 'sample_room_aircraft' and value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+$_$;
 
 --
 -- Name: save_planned_visit(uuid, uuid, timestamp with time zone, jsonb, text[], text[]); Type: FUNCTION; Schema: public; Owner: -
@@ -2533,6 +2765,50 @@ CREATE FUNCTION public.stamp_mfb_synced(p_user_id uuid) RETURNS void
 $$;
 
 --
+-- Name: stamp_status_ready(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stamp_status_ready(p_aircraft uuid) RETURNS void
+    LANGUAGE sql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  update aircraft a set status_ready_at = now()
+   where a.id = p_aircraft
+     and a.status_ready_at is null
+     and exists (select 1 from maintenance_item m where m.aircraft_id = a.id and m.kind = 'annual' and m.last_done_date is not null)
+     and (a.enrollment_tach is not null or a.enrollment_hobbs is not null
+          or exists (select 1 from hours_reading h where h.aircraft_id = a.id));
+$$;
+
+--
+-- Name: stamp_status_ready_aircraft_trigger(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stamp_status_ready_aircraft_trigger() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  if exists (select 1 from maintenance_item m where m.aircraft_id = new.id and m.kind = 'annual' and m.last_done_date is not null) then
+    new.status_ready_at := now();
+  end if;
+  return new;
+end $$;
+
+--
+-- Name: stamp_status_ready_trigger(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.stamp_status_ready_trigger() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+begin
+  perform stamp_status_ready(new.aircraft_id);
+  return null;
+end $$;
+
+--
 -- Name: start_backup_run(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2543,6 +2819,57 @@ CREATE FUNCTION public.start_backup_run(p_schedule_id uuid, p_user_id uuid, p_ai
   insert into public.backup_run (schedule_id, user_id, aircraft_id, status)
   values (p_schedule_id, p_user_id, p_aircraft_id, 'running')
   returning id;
+$$;
+
+--
+-- Name: aircraft; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.aircraft (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    owner_id uuid NOT NULL,
+    tail_number text NOT NULL,
+    make text,
+    model text,
+    serial_number text,
+    year integer,
+    engine_serials text[] DEFAULT '{}'::text[] NOT NULL,
+    prop_serials text[] DEFAULT '{}'::text[] NOT NULL,
+    home_base text,
+    enrollment_date date DEFAULT CURRENT_DATE NOT NULL,
+    enrollment_hobbs numeric(10,1),
+    enrollment_tach numeric(10,1),
+    notes text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    is_demo boolean DEFAULT false NOT NULL,
+    enrollment_airframe numeric(10,1),
+    icao24 text,
+    adsb_enabled boolean DEFAULT false NOT NULL,
+    expected_hours_per_week numeric(4,1),
+    situation_override text,
+    status_ready_at timestamp with time zone,
+    identity_sources jsonb DEFAULT '{}'::jsonb NOT NULL,
+    CONSTRAINT aircraft_expected_hours_per_week_check CHECK (((expected_hours_per_week >= (0)::numeric) AND (expected_hours_per_week <= (60)::numeric))),
+    CONSTRAINT aircraft_situation_override_check CHECK ((situation_override = ANY (ARRAY['preparing_sale'::text, 'in_shop'::text])))
+);
+
+--
+-- Name: status_ready_estimate(public.aircraft); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.status_ready_estimate(a public.aircraft) RETURNS timestamp with time zone
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce(a.status_ready_at, (
+    select greatest(
+      (select min(m.created_at) from maintenance_item m where m.aircraft_id = a.id and m.kind = 'annual' and m.last_done_date is not null),
+      case when a.enrollment_tach is not null or a.enrollment_hobbs is not null then a.created_at
+           else (select min(h.created_at) from hours_reading h where h.aircraft_id = a.id) end)
+    where exists (select 1 from maintenance_item m where m.aircraft_id = a.id and m.kind = 'annual' and m.last_done_date is not null)
+      and (a.enrollment_tach is not null or a.enrollment_hobbs is not null
+           or exists (select 1 from hours_reading h where h.aircraft_id = a.id))));
 $$;
 
 --
@@ -2972,50 +3299,6 @@ CREATE TABLE public.ad_reference (
 );
 
 --
--- Name: aircraft; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.aircraft (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    owner_id uuid NOT NULL,
-    tail_number text NOT NULL,
-    make text,
-    model text,
-    serial_number text,
-    year integer,
-    engine_serials text[] DEFAULT '{}'::text[] NOT NULL,
-    prop_serials text[] DEFAULT '{}'::text[] NOT NULL,
-    home_base text,
-    enrollment_date date DEFAULT CURRENT_DATE NOT NULL,
-    enrollment_hobbs numeric(10,1),
-    enrollment_tach numeric(10,1),
-    notes text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    is_demo boolean DEFAULT false NOT NULL,
-    enrollment_airframe numeric(10,1),
-    icao24 text,
-    adsb_enabled boolean DEFAULT false NOT NULL,
-    expected_hours_per_week numeric(4,1),
-    situation_override text,
-    status_ready_at timestamp with time zone,
-    identity_sources jsonb DEFAULT '{}'::jsonb NOT NULL,
-    CONSTRAINT aircraft_expected_hours_per_week_check CHECK (((expected_hours_per_week >= (0)::numeric) AND (expected_hours_per_week <= (60)::numeric))),
-    CONSTRAINT aircraft_situation_override_check CHECK ((situation_override = ANY (ARRAY['preparing_sale'::text, 'in_shop'::text])))
-);
-
---
--- Name: growth_event; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.growth_event (
-    user_id uuid NOT NULL,
-    event text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT growth_event_event_check CHECK ((event = ANY (ARRAY['summary_shared'::text, 'summary_exported'::text])))
-);
-
---
 -- Name: profile; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3034,7 +3317,51 @@ CREATE TABLE public.profile (
     heard_about text,
     time_zone text,
     CONSTRAINT profile_heard_about_check CHECK ((heard_about = ANY (ARRAY['reddit'::text, 'facebook_group'::text, 'forum'::text, 'type_club'::text, 'search'::text, 'app_store'::text, 'friend_or_mechanic'::text, 'myflightbook'::text, 'other'::text, 'dismissed'::text]))),
+    CONSTRAINT profile_notify_due_boolean CHECK ((((preferences -> 'notify_due'::text) IS NULL) OR (jsonb_typeof((preferences -> 'notify_due'::text)) = ANY (ARRAY['boolean'::text, 'null'::text])))),
     CONSTRAINT profile_time_zone_check CHECK (((length(time_zone) >= 1) AND (length(time_zone) <= 64)))
+);
+
+--
+-- Name: admin_owner_activation; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_owner_activation AS
+ SELECT id AS user_id,
+    created_at AS signed_up_at,
+    signup_source,
+    ( SELECT min(public.status_ready_estimate(a.*)) AS min
+           FROM public.aircraft a
+          WHERE ((a.owner_id = p.id) AND (NOT a.is_demo))) AS status_ready_at,
+    (EXISTS ( SELECT 1
+           FROM public.aircraft a
+          WHERE ((a.owner_id = p.id) AND (NOT a.is_demo) AND (a.status_ready_at IS NULL) AND (public.status_ready_estimate(a.*) IS NOT NULL)))) AS estimated
+   FROM public.profile p
+  WHERE (NOT is_admin);
+
+--
+-- Name: admin_activation_cohorts; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_activation_cohorts AS
+ SELECT (date_trunc('week'::text, signed_up_at))::date AS week,
+    (count(*))::integer AS signed_up,
+    (count(*) FILTER (WHERE (status_ready_at <= (signed_up_at + '01:00:00'::interval))))::integer AS ready_1h,
+    (count(*) FILTER (WHERE (status_ready_at <= (signed_up_at + '24:00:00'::interval))))::integer AS ready_24h,
+    (count(*) FILTER (WHERE (status_ready_at <= (signed_up_at + '7 days'::interval))))::integer AS ready_7d,
+    (count(*) FILTER (WHERE (status_ready_at IS NOT NULL)))::integer AS ready_ever,
+    (count(*) FILTER (WHERE estimated))::integer AS estimated
+   FROM public.admin_owner_activation
+  GROUP BY ((date_trunc('week'::text, signed_up_at))::date);
+
+--
+-- Name: growth_event; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.growth_event (
+    user_id uuid NOT NULL,
+    event text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT growth_event_event_check CHECK ((event = ANY (ARRAY['summary_shared'::text, 'summary_exported'::text])))
 );
 
 --
@@ -3058,6 +3385,210 @@ CREATE VIEW public.admin_growth_funnel AS
     ( SELECT count(*) AS count
            FROM public.profile p
           WHERE public.owner_status_ready(p.id)) AS status_ready;
+
+--
+-- Name: public_page_count; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.public_page_count (
+    day date NOT NULL,
+    metric text NOT NULL,
+    n bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT public_page_count_metric_check CHECK ((metric = ANY (ARRAY['home_view'::text, 'home_create_click'::text]))),
+    CONSTRAINT public_page_count_n_check CHECK ((n >= 0))
+);
+
+--
+-- Name: admin_home_cta; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_home_cta AS
+ SELECT day,
+    (COALESCE(sum(n) FILTER (WHERE (metric = 'home_view'::text)), (0)::numeric))::bigint AS home_views,
+    (COALESCE(sum(n) FILTER (WHERE (metric = 'home_create_click'::text)), (0)::numeric))::bigint AS create_clicks
+   FROM public.public_page_count
+  GROUP BY day;
+
+--
+-- Name: onboarding_email_log; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.onboarding_email_log (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    stage text NOT NULL,
+    is_catchup boolean DEFAULT false NOT NULL,
+    claimed_at timestamp with time zone DEFAULT now() NOT NULL,
+    sent_at timestamp with time zone,
+    CONSTRAINT onboarding_email_log_stage_check CHECK ((stage = ANY (ARRAY['aircraft'::text, 'logbooks'::text, 'extract'::text, 'review'::text, 'success'::text, 'reminders_off'::text, 'annual_handoff'::text])))
+);
+
+--
+-- Name: record_room; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.record_room (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    aircraft_id uuid NOT NULL,
+    created_by uuid NOT NULL,
+    label text NOT NULL,
+    token_hash text NOT NULL,
+    token_enc text NOT NULL,
+    include_summary boolean DEFAULT true NOT NULL,
+    logbook_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    include_scans boolean DEFAULT true NOT NULL,
+    document_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    audience text DEFAULT 'other'::text NOT NULL,
+    cover text DEFAULT 'map'::text NOT NULL,
+    map_window text DEFAULT 'whole_life'::text NOT NULL,
+    include_dossier boolean DEFAULT false NOT NULL,
+    include_squawks boolean DEFAULT false NOT NULL,
+    include_reporters boolean DEFAULT false NOT NULL,
+    include_gaps_note boolean DEFAULT true NOT NULL,
+    CONSTRAINT record_room_audience_check CHECK ((audience = ANY (ARRAY['ia'::text, 'buyer'::text, 'insurer'::text, 'other'::text]))),
+    CONSTRAINT record_room_check CHECK ((expires_at <= (created_at + '181 days'::interval))),
+    CONSTRAINT record_room_cover_check CHECK ((cover = ANY (ARRAY['map'::text, 'summary'::text]))),
+    CONSTRAINT record_room_label_check CHECK (((length(label) >= 1) AND (length(label) <= 80))),
+    CONSTRAINT record_room_map_window_check CHECK ((map_window = ANY (ARRAY['whole_life'::text, 'line_ahead'::text, 'last_5_years'::text])))
+);
+
+--
+-- Name: admin_onboarding_stage_outcomes; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_onboarding_stage_outcomes AS
+ SELECT stage,
+    (count(*))::integer AS sent,
+    (count(*) FILTER (WHERE
+        CASE stage
+            WHEN 'aircraft'::text THEN (EXISTS ( SELECT 1
+               FROM public.aircraft a
+              WHERE ((a.owner_id = l.user_id) AND (NOT a.is_demo) AND ((a.created_at >= l.sent_at) AND (a.created_at <= (l.sent_at + '72:00:00'::interval))))))
+            WHEN 'logbooks'::text THEN (EXISTS ( SELECT 1
+               FROM (public.page pg
+                 JOIN public.aircraft a ON ((a.id = pg.aircraft_id)))
+              WHERE ((a.owner_id = l.user_id) AND ((pg.created_at >= l.sent_at) AND (pg.created_at <= (l.sent_at + '72:00:00'::interval))))))
+            WHEN 'extract'::text THEN (EXISTS ( SELECT 1
+               FROM (public.page pg
+                 JOIN public.aircraft a ON ((a.id = pg.aircraft_id)))
+              WHERE ((a.owner_id = l.user_id) AND (pg.extraction_status = 'extracted'::public.extraction_status) AND ((pg.updated_at >= l.sent_at) AND (pg.updated_at <= (l.sent_at + '72:00:00'::interval))))))
+            WHEN 'review'::text THEN (EXISTS ( SELECT 1
+               FROM (public.log_entry e
+                 JOIN public.aircraft a ON ((a.id = e.aircraft_id)))
+              WHERE ((a.owner_id = l.user_id) AND e.owner_confirmed AND ((e.updated_at >= l.sent_at) AND (e.updated_at <= (l.sent_at + '72:00:00'::interval))))))
+            WHEN 'success'::text THEN (EXISTS ( SELECT 1
+               FROM public.aircraft a
+              WHERE ((a.owner_id = l.user_id) AND (NOT a.is_demo) AND ((a.status_ready_at >= l.sent_at) AND (a.status_ready_at <= (l.sent_at + '72:00:00'::interval))))))
+            WHEN 'reminders_off'::text THEN COALESCE(( SELECT ((p.preferences ->> 'notify_due'::text))::boolean AS bool
+               FROM public.profile p
+              WHERE (p.id = l.user_id)), false)
+            WHEN 'annual_handoff'::text THEN (EXISTS ( SELECT 1
+               FROM (public.record_room r
+                 JOIN public.aircraft a ON ((a.id = r.aircraft_id)))
+              WHERE ((a.owner_id = l.user_id) AND ((r.created_at >= l.sent_at) AND (r.created_at <= (l.sent_at + '14 days'::interval))))))
+            ELSE NULL::boolean
+        END))::integer AS reached_next,
+        CASE stage
+            WHEN 'aircraft'::text THEN 'added an aircraft within 72 h'::text
+            WHEN 'logbooks'::text THEN 'uploaded a page within 72 h'::text
+            WHEN 'extract'::text THEN 'a page read within 72 h'::text
+            WHEN 'review'::text THEN 'confirmed an entry within 72 h'::text
+            WHEN 'success'::text THEN 'Status ready within 72 h'::text
+            WHEN 'reminders_off'::text THEN 'reminders on now'::text
+            WHEN 'annual_handoff'::text THEN 'made a record room within 14 days'::text
+            ELSE NULL::text
+        END AS next_milestone,
+    max(sent_at) AS last_sent_at
+   FROM public.onboarding_email_log l
+  WHERE (sent_at IS NOT NULL)
+  GROUP BY stage;
+
+--
+-- Name: record_room_view; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.record_room_view (
+    id bigint NOT NULL,
+    room_id uuid NOT NULL,
+    path text NOT NULL,
+    ip_hash text,
+    user_agent text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    session_key text,
+    section text
+);
+
+--
+-- Name: admin_room_funnel; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_room_funnel AS
+ SELECT (( SELECT count(*) AS count
+           FROM public.record_room r
+          WHERE (r.aircraft_id IS DISTINCT FROM public.sample_room_aircraft())))::integer AS rooms_created,
+    (( SELECT count(*) AS count
+           FROM public.record_room r
+          WHERE ((r.aircraft_id IS DISTINCT FROM public.sample_room_aircraft()) AND (r.created_at > (now() - '30 days'::interval)))))::integer AS rooms_created_30d,
+    (( SELECT count(DISTINCT v.room_id) AS count
+           FROM public.record_room_view v
+          WHERE (v.room_id IN ( SELECT r.id
+                   FROM public.record_room r
+                  WHERE (r.aircraft_id IS DISTINCT FROM public.sample_room_aircraft())))))::integer AS rooms_viewed,
+    (( SELECT count(DISTINCT v.room_id) AS count
+           FROM public.record_room_view v
+          WHERE ((v.room_id IN ( SELECT r.id
+                   FROM public.record_room r
+                  WHERE (r.aircraft_id IS DISTINCT FROM public.sample_room_aircraft()))) AND (v.created_at > (now() - '30 days'::interval)))))::integer AS rooms_viewed_30d,
+    (( SELECT count(DISTINCT COALESCE(v.session_key, v.ip_hash, (v.id)::text)) AS count
+           FROM public.record_room_view v
+          WHERE ((v.room_id IN ( SELECT r.id
+                   FROM public.record_room r
+                  WHERE (r.aircraft_id IS DISTINCT FROM public.sample_room_aircraft()))) AND (v.created_at > (now() - '30 days'::interval)))))::integer AS room_visitors_30d,
+    (( SELECT count(*) AS count
+           FROM public.profile
+          WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) ~~ 'record-room%'::text))))::integer AS room_signups,
+    (( SELECT count(*) AS count
+           FROM public.profile
+          WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) ~~ 'record-room%'::text) AND (profile.created_at > (now() - '30 days'::interval)))))::integer AS room_signups_30d,
+    (( SELECT count(*) AS count
+           FROM public.profile
+          WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) = 'mechanic-link'::text))))::integer AS mechanic_link_signups,
+    (( SELECT count(DISTINCT COALESCE(v.session_key, v.ip_hash, (v.id)::text)) AS count
+           FROM public.record_room_view v
+          WHERE ((v.room_id IN ( SELECT r.id
+                   FROM public.record_room r
+                  WHERE (r.aircraft_id = public.sample_room_aircraft()))) AND (v.created_at > (now() - '30 days'::interval)))))::integer AS sample_visitors_30d,
+    (( SELECT count(*) AS count
+           FROM public.profile
+          WHERE ((NOT profile.is_admin) AND ((profile.signup_source ->> 'ref'::text) = 'sample-room'::text))))::integer AS sample_signups;
+
+--
+-- Name: admin_signups_by_landing; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_signups_by_landing AS
+ SELECT COALESCE(
+        CASE
+            WHEN (((signup_source ->> 'landing'::text) IS NULL) OR ((signup_source ->> 'landing'::text) = ''::text)) THEN NULL::text
+            WHEN ((signup_source ->> 'landing'::text) = '/'::text) THEN '/'::text
+            WHEN ((signup_source ->> 'landing'::text) ~ '^/[^/]+/.'::text) THEN (('/'::text || split_part((signup_source ->> 'landing'::text), '/'::text, 2)) || '/*'::text)
+            ELSE ('/'::text || split_part((signup_source ->> 'landing'::text), '/'::text, 2))
+        END, 'unknown'::text) AS landing,
+    (count(*))::integer AS signed_up,
+    (count(*) FILTER (WHERE (status_ready_at <= (signed_up_at + '24:00:00'::interval))))::integer AS ready_24h,
+    (count(*) FILTER (WHERE (status_ready_at IS NOT NULL)))::integer AS ready_ever,
+    (count(*) FILTER (WHERE (signed_up_at > (now() - '7 days'::interval))))::integer AS last_7d
+   FROM public.admin_owner_activation
+  GROUP BY COALESCE(
+        CASE
+            WHEN (((signup_source ->> 'landing'::text) IS NULL) OR ((signup_source ->> 'landing'::text) = ''::text)) THEN NULL::text
+            WHEN ((signup_source ->> 'landing'::text) = '/'::text) THEN '/'::text
+            WHEN ((signup_source ->> 'landing'::text) ~ '^/[^/]+/.'::text) THEN (('/'::text || split_part((signup_source ->> 'landing'::text), '/'::text, 2)) || '/*'::text)
+            ELSE ('/'::text || split_part((signup_source ->> 'landing'::text), '/'::text, 2))
+        END, 'unknown'::text);
 
 --
 -- Name: admin_signups_by_source; Type: VIEW; Schema: public; Owner: -
@@ -3144,6 +3675,22 @@ CREATE TABLE public.adsb_flight (
     dismissed_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
+-- Name: ai_cap_event; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ai_cap_event (
+    day date NOT NULL,
+    kind text NOT NULL,
+    first_at timestamp with time zone DEFAULT now() NOT NULL,
+    last_at timestamp with time zone DEFAULT now() NOT NULL,
+    hits integer DEFAULT 1 NOT NULL,
+    spent_usd numeric(10,4),
+    ceiling_usd numeric(10,4),
+    CONSTRAINT ai_cap_event_hits_check CHECK ((hits > 0)),
+    CONSTRAINT ai_cap_event_kind_check CHECK ((kind = ANY (ARRAY['shared_daily_usd'::text, 'user_daily_calls'::text])))
 );
 
 --
@@ -3293,8 +3840,7 @@ CREATE TABLE public.announcement_dismissal (
 CREATE TABLE public.app_setting (
     key text NOT NULL,
     value text NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT app_setting_value_check CHECK ((value = ANY (ARRAY['anthropic'::text, 'openai'::text, 'disabled'::text])))
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 --
@@ -3832,17 +4378,27 @@ CREATE TABLE public.onboarding_email_campaign (
 );
 
 --
--- Name: onboarding_email_log; Type: TABLE; Schema: public; Owner: -
+-- Name: pending_transfer; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.onboarding_email_log (
+CREATE TABLE public.pending_transfer (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
-    user_id uuid NOT NULL,
-    stage text NOT NULL,
-    is_catchup boolean DEFAULT false NOT NULL,
-    claimed_at timestamp with time zone DEFAULT now() NOT NULL,
-    sent_at timestamp with time zone,
-    CONSTRAINT onboarding_email_log_stage_check CHECK ((stage = ANY (ARRAY['aircraft'::text, 'logbooks'::text, 'extract'::text, 'review'::text, 'success'::text])))
+    aircraft_id uuid NOT NULL,
+    from_owner uuid NOT NULL,
+    buyer_email text NOT NULL,
+    token_hash text NOT NULL,
+    keep_access_as text DEFAULT 'none'::text NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone DEFAULT (now() + '14 days'::interval) NOT NULL,
+    claimed_by uuid,
+    closed_at timestamp with time zone,
+    CONSTRAINT pending_transfer_buyer_email_check CHECK (((buyer_email = lower(buyer_email)) AND ((length(buyer_email) >= 3) AND (length(buyer_email) <= 254)) AND (buyer_email ~~ '_%@_%._%'::text))),
+    CONSTRAINT pending_transfer_check CHECK (((expires_at > created_at) AND (expires_at <= (created_at + '30 days'::interval)))),
+    CONSTRAINT pending_transfer_check1 CHECK (((status = 'pending'::text) = (closed_at IS NULL))),
+    CONSTRAINT pending_transfer_keep_access_as_check CHECK ((keep_access_as = ANY (ARRAY['viewer'::text, 'none'::text]))),
+    CONSTRAINT pending_transfer_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'claimed'::text, 'cancelled'::text, 'expired'::text]))),
+    CONSTRAINT pending_transfer_token_hash_check CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text))
 );
 
 --
@@ -3880,53 +4436,6 @@ CREATE TABLE public.planned_visit_item (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT planned_visit_item_item_key_check CHECK ((item_key ~ '^(mx|ad|squawk):[0-9a-f-]{36}$'::text))
-);
-
---
--- Name: record_room; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.record_room (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    aircraft_id uuid NOT NULL,
-    created_by uuid NOT NULL,
-    label text NOT NULL,
-    token_hash text NOT NULL,
-    token_enc text NOT NULL,
-    include_summary boolean DEFAULT true NOT NULL,
-    logbook_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
-    include_scans boolean DEFAULT true NOT NULL,
-    document_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
-    expires_at timestamp with time zone NOT NULL,
-    revoked_at timestamp with time zone,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    audience text DEFAULT 'other'::text NOT NULL,
-    cover text DEFAULT 'map'::text NOT NULL,
-    map_window text DEFAULT 'whole_life'::text NOT NULL,
-    include_dossier boolean DEFAULT false NOT NULL,
-    include_squawks boolean DEFAULT false NOT NULL,
-    include_reporters boolean DEFAULT false NOT NULL,
-    include_gaps_note boolean DEFAULT true NOT NULL,
-    CONSTRAINT record_room_audience_check CHECK ((audience = ANY (ARRAY['ia'::text, 'buyer'::text, 'insurer'::text, 'other'::text]))),
-    CONSTRAINT record_room_check CHECK ((expires_at <= (created_at + '181 days'::interval))),
-    CONSTRAINT record_room_cover_check CHECK ((cover = ANY (ARRAY['map'::text, 'summary'::text]))),
-    CONSTRAINT record_room_label_check CHECK (((length(label) >= 1) AND (length(label) <= 80))),
-    CONSTRAINT record_room_map_window_check CHECK ((map_window = ANY (ARRAY['whole_life'::text, 'line_ahead'::text, 'last_5_years'::text])))
-);
-
---
--- Name: record_room_view; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.record_room_view (
-    id bigint NOT NULL,
-    room_id uuid NOT NULL,
-    path text NOT NULL,
-    ip_hash text,
-    user_agent text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    session_key text,
-    section text
 );
 
 --
@@ -4299,6 +4808,13 @@ ALTER TABLE ONLY public.adsb_flight
     ADD CONSTRAINT adsb_flight_pkey PRIMARY KEY (id);
 
 --
+-- Name: ai_cap_event ai_cap_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_cap_event
+    ADD CONSTRAINT ai_cap_event_pkey PRIMARY KEY (day, kind);
+
+--
 -- Name: ai_usage ai_usage_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4388,6 +4904,13 @@ ALTER TABLE ONLY public.announcement
 
 ALTER TABLE ONLY public.app_setting
     ADD CONSTRAINT app_setting_pkey PRIMARY KEY (key);
+
+--
+-- Name: app_setting app_setting_value_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.app_setting
+    ADD CONSTRAINT app_setting_value_check CHECK ((((key = 'shared_ai_provider'::text) AND (value = ANY (ARRAY['anthropic'::text, 'openai'::text, 'disabled'::text]))) OR ((key = 'sample_room_aircraft'::text) AND (value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'::text)))) NOT VALID;
 
 --
 -- Name: background_job_lease background_job_lease_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -4656,6 +5179,20 @@ ALTER TABLE ONLY public.page
     ADD CONSTRAINT page_pkey PRIMARY KEY (id);
 
 --
+-- Name: pending_transfer pending_transfer_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pending_transfer
+    ADD CONSTRAINT pending_transfer_pkey PRIMARY KEY (id);
+
+--
+-- Name: pending_transfer pending_transfer_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pending_transfer
+    ADD CONSTRAINT pending_transfer_token_hash_key UNIQUE (token_hash);
+
+--
 -- Name: planned_visit_item planned_visit_item_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4682,6 +5219,13 @@ ALTER TABLE ONLY public.planned_visit
 
 ALTER TABLE ONLY public.profile
     ADD CONSTRAINT profile_pkey PRIMARY KEY (id);
+
+--
+-- Name: public_page_count public_page_count_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.public_page_count
+    ADD CONSTRAINT public_page_count_pkey PRIMARY KEY (day, metric);
 
 --
 -- Name: record_room record_room_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -5431,6 +5975,18 @@ CREATE INDEX page_queue_idx ON public.page USING btree (extraction_status, creat
 CREATE INDEX page_unread_rotated_idx ON public.page USING btree (aircraft_id) WHERE unread_rotated_content;
 
 --
+-- Name: pending_transfer_from_owner_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX pending_transfer_from_owner_idx ON public.pending_transfer USING btree (from_owner);
+
+--
+-- Name: pending_transfer_one_per_aircraft; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX pending_transfer_one_per_aircraft ON public.pending_transfer USING btree (aircraft_id) WHERE (status = 'pending'::text);
+
+--
 -- Name: planned_visit_aircraft_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5653,6 +6209,12 @@ CREATE TRIGGER ad_reference_updated_at BEFORE UPDATE ON public.ad_reference FOR 
 CREATE TRIGGER adsb_flight_updated_at BEFORE UPDATE ON public.adsb_flight FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 --
+-- Name: aircraft aircraft_enrollment_stamps_status_ready; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_enrollment_stamps_status_ready BEFORE UPDATE OF enrollment_tach, enrollment_hobbs ON public.aircraft FOR EACH ROW WHEN (((new.status_ready_at IS NULL) AND ((new.enrollment_tach IS NOT NULL) OR (new.enrollment_hobbs IS NOT NULL)))) EXECUTE FUNCTION public.stamp_status_ready_aircraft_trigger();
+
+--
 -- Name: aircraft_expense aircraft_expense_updated; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -5693,6 +6255,12 @@ CREATE TRIGGER aircraft_status_snapshot_updated_at BEFORE UPDATE ON public.aircr
 --
 
 CREATE TRIGGER aircraft_updated_at BEFORE UPDATE ON public.aircraft FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+--
+-- Name: aircraft aircraft_zz_status_stamp_keeps_updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_zz_status_stamp_keeps_updated_at BEFORE UPDATE OF status_ready_at ON public.aircraft FOR EACH ROW EXECUTE FUNCTION public.keep_updated_at_on_status_stamp();
 
 --
 -- Name: change_log change_log_publication; Type: TRIGGER; Schema: public; Owner: -
@@ -5879,6 +6447,12 @@ CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, log_
 --
 
 CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, source_page_id ON public.weight_balance FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('source_page_id', 'page');
+
+--
+-- Name: hours_reading hours_reading_stamps_status_ready; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER hours_reading_stamps_status_ready AFTER INSERT ON public.hours_reading FOR EACH ROW EXECUTE FUNCTION public.stamp_status_ready_trigger();
 
 --
 -- Name: hours_reading hours_reading_updated_at; Type: TRIGGER; Schema: public; Owner: -
@@ -6251,6 +6825,12 @@ CREATE TRIGGER logbook_gap_updated_at BEFORE UPDATE ON public.logbook_gap FOR EA
 --
 
 CREATE TRIGGER logbook_updated_at BEFORE UPDATE ON public.logbook FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+--
+-- Name: maintenance_item maintenance_item_stamps_status_ready; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER maintenance_item_stamps_status_ready AFTER INSERT OR UPDATE OF last_done_date, kind ON public.maintenance_item FOR EACH ROW WHEN (((new.kind = 'annual'::text) AND (new.last_done_date IS NOT NULL))) EXECUTE FUNCTION public.stamp_status_ready_trigger();
 
 --
 -- Name: maintenance_item maintenance_item_updated_at; Type: TRIGGER; Schema: public; Owner: -
@@ -7030,6 +7610,27 @@ ALTER TABLE ONLY public.page
     ADD CONSTRAINT page_queued_by_fkey FOREIGN KEY (queued_by) REFERENCES auth.users(id) ON DELETE SET NULL;
 
 --
+-- Name: pending_transfer pending_transfer_aircraft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pending_transfer
+    ADD CONSTRAINT pending_transfer_aircraft_id_fkey FOREIGN KEY (aircraft_id) REFERENCES public.aircraft(id) ON DELETE CASCADE;
+
+--
+-- Name: pending_transfer pending_transfer_claimed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pending_transfer
+    ADD CONSTRAINT pending_transfer_claimed_by_fkey FOREIGN KEY (claimed_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+--
+-- Name: pending_transfer pending_transfer_from_owner_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.pending_transfer
+    ADD CONSTRAINT pending_transfer_from_owner_fkey FOREIGN KEY (from_owner) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+--
 -- Name: planned_visit planned_visit_aircraft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -7465,6 +8066,12 @@ CREATE POLICY adsb_flight_read ON public.adsb_flight FOR SELECT USING (public.ha
 --
 
 CREATE POLICY adsb_flight_update ON public.adsb_flight FOR UPDATE USING (public.can_edit_aircraft(aircraft_id)) WITH CHECK (public.can_edit_aircraft(aircraft_id));
+
+--
+-- Name: ai_cap_event; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ai_cap_event ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: ai_usage; Type: ROW SECURITY; Schema: public; Owner: -
@@ -8265,6 +8872,20 @@ CREATE POLICY page_read ON public.page FOR SELECT USING (public.has_aircraft_acc
 CREATE POLICY page_update ON public.page FOR UPDATE USING (public.can_edit_aircraft(aircraft_id)) WITH CHECK (public.can_edit_aircraft(aircraft_id));
 
 --
+-- Name: pending_transfer; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.pending_transfer ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: pending_transfer pending_transfer_owner_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY pending_transfer_owner_read ON public.pending_transfer FOR SELECT TO authenticated USING (((from_owner = auth.uid()) AND (EXISTS ( SELECT 1
+   FROM public.aircraft a
+  WHERE ((a.id = pending_transfer.aircraft_id) AND (a.owner_id = auth.uid()))))));
+
+--
 -- Name: planned_visit; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -8341,6 +8962,12 @@ CREATE POLICY profile_self_select ON public.profile FOR SELECT USING ((id = auth
 --
 
 CREATE POLICY profile_self_update ON public.profile FOR UPDATE USING ((id = auth.uid())) WITH CHECK ((id = auth.uid()));
+
+--
+-- Name: public_page_count; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.public_page_count ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: record_room; Type: ROW SECURITY; Schema: public; Owner: -
@@ -8804,6 +9431,13 @@ REVOKE ALL ON FUNCTION public.backup_due_runs(p_now timestamp with time zone) FR
 GRANT ALL ON FUNCTION public.backup_due_runs(p_now timestamp with time zone) TO service_role;
 
 --
+-- Name: FUNCTION bump_public_count(p_metric text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.bump_public_count(p_metric text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.bump_public_count(p_metric text) TO service_role;
+
+--
 -- Name: FUNCTION can_edit_aircraft(target_aircraft uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -8818,6 +9452,14 @@ GRANT ALL ON FUNCTION public.can_edit_aircraft(target_aircraft uuid) TO service_
 REVOKE ALL ON FUNCTION public.can_read_inbox_blob(p_path text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.can_read_inbox_blob(p_path text) TO authenticated;
 GRANT ALL ON FUNCTION public.can_read_inbox_blob(p_path text) TO service_role;
+
+--
+-- Name: FUNCTION cancel_pending_transfer(p_aircraft uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.cancel_pending_transfer(p_aircraft uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.cancel_pending_transfer(p_aircraft uuid) TO authenticated;
+GRANT ALL ON FUNCTION public.cancel_pending_transfer(p_aircraft uuid) TO service_role;
 
 --
 -- Name: FUNCTION change_pages(p_aircraft uuid, p_ids uuid[], p_action text, p_book uuid); Type: ACL; Schema: public; Owner: -
@@ -8848,6 +9490,14 @@ GRANT ALL ON FUNCTION public.claim_background_job(p_key text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.claim_backup_schedule(p_schedule_id uuid, p_lease_minutes integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.claim_backup_schedule(p_schedule_id uuid, p_lease_minutes integer) TO service_role;
+
+--
+-- Name: FUNCTION claim_pending_transfer(p_token_hash text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.claim_pending_transfer(p_token_hash text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.claim_pending_transfer(p_token_hash text) TO authenticated;
+GRANT ALL ON FUNCTION public.claim_pending_transfer(p_token_hash text) TO service_role;
 
 --
 -- Name: TABLE page; Type: ACL; Schema: public; Owner: -
@@ -8924,6 +9574,14 @@ GRANT ALL ON FUNCTION public.confirm_review_entries(p_aircraft uuid, p_page uuid
 REVOKE ALL ON FUNCTION public.confirm_scanned_document(p_page uuid, p_base timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.confirm_scanned_document(p_page uuid, p_base timestamp with time zone) TO authenticated;
 GRANT ALL ON FUNCTION public.confirm_scanned_document(p_page uuid, p_base timestamp with time zone) TO service_role;
+
+--
+-- Name: FUNCTION create_pending_transfer(p_aircraft uuid, p_buyer_email text, p_token_hash text, p_keep_access text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.create_pending_transfer(p_aircraft uuid, p_buyer_email text, p_token_hash text, p_keep_access text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.create_pending_transfer(p_aircraft uuid, p_buyer_email text, p_token_hash text, p_keep_access text) TO authenticated;
+GRANT ALL ON FUNCTION public.create_pending_transfer(p_aircraft uuid, p_buyer_email text, p_token_hash text, p_keep_access text) TO service_role;
 
 --
 -- Name: FUNCTION create_planned_visit(p_aircraft uuid, p_visit jsonb, p_keys text[]); Type: ACL; Schema: public; Owner: -
@@ -9031,6 +9689,13 @@ GRANT ALL ON TABLE public.component TO service_role;
 REVOKE ALL ON FUNCTION public.is_complete_engine(c public.component) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.is_complete_engine(c public.component) TO authenticated;
 GRANT ALL ON FUNCTION public.is_complete_engine(c public.component) TO service_role;
+
+--
+-- Name: FUNCTION keep_updated_at_on_status_stamp(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.keep_updated_at_on_status_stamp() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.keep_updated_at_on_status_stamp() TO service_role;
 
 --
 -- Name: FUNCTION lock_change_publication(); Type: ACL; Schema: public; Owner: -
@@ -9156,6 +9821,13 @@ GRANT ALL ON FUNCTION public.record_ad_compliance(p_aircraft uuid, p_ad uuid, p_
 GRANT ALL ON FUNCTION public.record_ad_compliance(p_aircraft uuid, p_ad uuid, p_base timestamp with time zone, p_date date, p_hours numeric, p_entry uuid, p_method text) TO service_role;
 
 --
+-- Name: FUNCTION record_ai_cap_hit(p_kind text, p_spent numeric, p_ceiling numeric); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.record_ai_cap_hit(p_kind text, p_spent numeric, p_ceiling numeric) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.record_ai_cap_hit(p_kind text, p_spent numeric, p_ceiling numeric) TO service_role;
+
+--
 -- Name: FUNCTION record_sync_result(p_mutation jsonb, p_result jsonb, p_resolution text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -9277,6 +9949,13 @@ GRANT ALL ON FUNCTION public.revoke_rooms_on_transfer() TO service_role;
 REVOKE ALL ON FUNCTION public.rotate_calendar_feed(p_aircraft uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.rotate_calendar_feed(p_aircraft uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.rotate_calendar_feed(p_aircraft uuid) TO service_role;
+
+--
+-- Name: FUNCTION sample_room_aircraft(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.sample_room_aircraft() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.sample_room_aircraft() TO service_role;
 
 --
 -- Name: FUNCTION save_planned_visit(p_aircraft uuid, p_visit uuid, p_base timestamp with time zone, p_patch jsonb, p_add text[], p_remove text[]); Type: ACL; Schema: public; Owner: -
@@ -9419,11 +10098,47 @@ REVOKE ALL ON FUNCTION public.stamp_mfb_synced(p_user_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.stamp_mfb_synced(p_user_id uuid) TO service_role;
 
 --
+-- Name: FUNCTION stamp_status_ready(p_aircraft uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stamp_status_ready(p_aircraft uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.stamp_status_ready(p_aircraft uuid) TO service_role;
+
+--
+-- Name: FUNCTION stamp_status_ready_aircraft_trigger(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stamp_status_ready_aircraft_trigger() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.stamp_status_ready_aircraft_trigger() TO service_role;
+
+--
+-- Name: FUNCTION stamp_status_ready_trigger(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.stamp_status_ready_trigger() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.stamp_status_ready_trigger() TO service_role;
+
+--
 -- Name: FUNCTION start_backup_run(p_schedule_id uuid, p_user_id uuid, p_aircraft_id uuid); Type: ACL; Schema: public; Owner: -
 --
 
 REVOKE ALL ON FUNCTION public.start_backup_run(p_schedule_id uuid, p_user_id uuid, p_aircraft_id uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.start_backup_run(p_schedule_id uuid, p_user_id uuid, p_aircraft_id uuid) TO service_role;
+
+--
+-- Name: TABLE aircraft; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.aircraft TO anon;
+GRANT ALL ON TABLE public.aircraft TO authenticated;
+GRANT ALL ON TABLE public.aircraft TO service_role;
+
+--
+-- Name: FUNCTION status_ready_estimate(a public.aircraft); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.status_ready_estimate(a public.aircraft) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.status_ready_estimate(a public.aircraft) TO service_role;
 
 --
 -- Name: FUNCTION storage_object_aircraft(object_name text); Type: ACL; Schema: public; Owner: -
@@ -9579,20 +10294,6 @@ GRANT ALL ON TABLE public.ad_reference TO service_role;
 GRANT SELECT ON TABLE public.ad_reference TO authenticated;
 
 --
--- Name: TABLE aircraft; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.aircraft TO anon;
-GRANT ALL ON TABLE public.aircraft TO authenticated;
-GRANT ALL ON TABLE public.aircraft TO service_role;
-
---
--- Name: TABLE growth_event; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.growth_event TO service_role;
-
---
 -- Name: TABLE profile; Type: ACL; Schema: public; Owner: -
 --
 
@@ -9637,10 +10338,78 @@ GRANT UPDATE(heard_about) ON TABLE public.profile TO authenticated;
 GRANT UPDATE(time_zone) ON TABLE public.profile TO authenticated;
 
 --
+-- Name: TABLE admin_owner_activation; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_owner_activation TO service_role;
+
+--
+-- Name: TABLE admin_activation_cohorts; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_activation_cohorts TO service_role;
+
+--
+-- Name: TABLE growth_event; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.growth_event TO service_role;
+
+--
 -- Name: TABLE admin_growth_funnel; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT ALL ON TABLE public.admin_growth_funnel TO service_role;
+
+--
+-- Name: TABLE public_page_count; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.public_page_count TO service_role;
+
+--
+-- Name: TABLE admin_home_cta; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_home_cta TO service_role;
+
+--
+-- Name: TABLE onboarding_email_log; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.onboarding_email_log TO service_role;
+
+--
+-- Name: TABLE record_room; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.record_room TO service_role;
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.record_room TO authenticated;
+
+--
+-- Name: TABLE admin_onboarding_stage_outcomes; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_onboarding_stage_outcomes TO service_role;
+
+--
+-- Name: TABLE record_room_view; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.record_room_view TO service_role;
+GRANT SELECT ON TABLE public.record_room_view TO authenticated;
+
+--
+-- Name: TABLE admin_room_funnel; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_room_funnel TO service_role;
+
+--
+-- Name: TABLE admin_signups_by_landing; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_signups_by_landing TO service_role;
 
 --
 -- Name: TABLE admin_signups_by_source; Type: ACL; Schema: public; Owner: -
@@ -9669,6 +10438,12 @@ GRANT ALL ON TABLE public.admin_user_stats TO service_role;
 GRANT ALL ON TABLE public.adsb_flight TO anon;
 GRANT ALL ON TABLE public.adsb_flight TO authenticated;
 GRANT ALL ON TABLE public.adsb_flight TO service_role;
+
+--
+-- Name: TABLE ai_cap_event; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.ai_cap_event TO service_role;
 
 --
 -- Name: TABLE ai_usage; Type: ACL; Schema: public; Owner: -
@@ -10109,10 +10884,64 @@ GRANT ALL ON TABLE public.oil_analysis_sample TO service_role;
 GRANT ALL ON TABLE public.onboarding_email_campaign TO service_role;
 
 --
--- Name: TABLE onboarding_email_log; Type: ACL; Schema: public; Owner: -
+-- Name: TABLE pending_transfer; Type: ACL; Schema: public; Owner: -
 --
 
-GRANT ALL ON TABLE public.onboarding_email_log TO service_role;
+GRANT ALL ON TABLE public.pending_transfer TO service_role;
+
+--
+-- Name: COLUMN pending_transfer.id; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(id) ON TABLE public.pending_transfer TO authenticated;
+
+--
+-- Name: COLUMN pending_transfer.aircraft_id; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(aircraft_id) ON TABLE public.pending_transfer TO authenticated;
+
+--
+-- Name: COLUMN pending_transfer.from_owner; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(from_owner) ON TABLE public.pending_transfer TO authenticated;
+
+--
+-- Name: COLUMN pending_transfer.buyer_email; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(buyer_email) ON TABLE public.pending_transfer TO authenticated;
+
+--
+-- Name: COLUMN pending_transfer.keep_access_as; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(keep_access_as) ON TABLE public.pending_transfer TO authenticated;
+
+--
+-- Name: COLUMN pending_transfer.status; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(status) ON TABLE public.pending_transfer TO authenticated;
+
+--
+-- Name: COLUMN pending_transfer.created_at; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(created_at) ON TABLE public.pending_transfer TO authenticated;
+
+--
+-- Name: COLUMN pending_transfer.expires_at; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(expires_at) ON TABLE public.pending_transfer TO authenticated;
+
+--
+-- Name: COLUMN pending_transfer.closed_at; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT SELECT(closed_at) ON TABLE public.pending_transfer TO authenticated;
 
 --
 -- Name: TABLE planned_visit; Type: ACL; Schema: public; Owner: -
@@ -10129,20 +10958,6 @@ GRANT ALL ON TABLE public.planned_visit TO service_role;
 GRANT ALL ON TABLE public.planned_visit_item TO anon;
 GRANT ALL ON TABLE public.planned_visit_item TO authenticated;
 GRANT ALL ON TABLE public.planned_visit_item TO service_role;
-
---
--- Name: TABLE record_room; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.record_room TO service_role;
-GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.record_room TO authenticated;
-
---
--- Name: TABLE record_room_view; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.record_room_view TO service_role;
-GRANT SELECT ON TABLE public.record_room_view TO authenticated;
 
 --
 -- Name: TABLE record_room_opens; Type: ACL; Schema: public; Owner: -

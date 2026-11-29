@@ -60,6 +60,25 @@ struct TokenTests {
         return [r, g, b, a].map { Int(($0 * 255).rounded()) }
     }
 
+    /// WEB-21: the Logbooks "N to review" badge is ink with leaf figures; vermilion stays for the Status overdue count.
+    @Test func reviewBadgeIsInkAndOverdueBadgeStaysAlarm() {
+        let counts = StatusSnapshot.Counts(overdue: 2, dueSoon: 1, noRecord: 0, pagesToReview: 6)
+        let owner = AircraftAccess(id: "a", tailNumber: "N734DM", isDemo: false, role: .owner)
+        let review = TabBadge.forTab(.books, counts: counts, access: owner)
+        #expect(review == TabBadge(count: 6, tone: .ink))
+        #expect(TabBadge.forTab(.status, counts: counts, access: owner) == TabBadge(count: 2, tone: .alarm))
+        #expect(TabBadge.forTab(.maint, counts: counts, access: owner) == nil)
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            #expect(rgba(review!.fill, style) == rgba(Tokens.Colors.ink, style))
+            #expect(rgba(review!.figures, style) == rgba(Tokens.Colors.leaf, style))
+            #expect(rgba(review!.fill, style) != rgba(Tokens.Colors.alarm, style))
+        }
+        let viewer = AircraftAccess(id: "a", tailNumber: "N734DM", isDemo: false, role: .viewer)
+        let demo = AircraftAccess(id: "d", tailNumber: "N734DM", isDemo: true, role: .owner)
+        #expect(TabBadge.forTab(.books, counts: counts, access: viewer) == nil)
+        #expect(TabBadge.forTab(.books, counts: counts, access: demo) == nil)
+    }
+
     @Test func sectionColoursResolveForLightAndDark() {
         #expect(rgba(Section.status.board, .light) == [42, 61, 190, 255])
         #expect(rgba(Section.status.board, .dark) == [36, 51, 163, 255])

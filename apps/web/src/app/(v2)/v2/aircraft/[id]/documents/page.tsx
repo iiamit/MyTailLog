@@ -5,12 +5,12 @@ import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { fmtDate } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel } from "@/lib/mapModel";
 import { staleWBChanges, type EquipChange } from "@/lib/weightBalance";
 import { aircraftTail } from "@/lib/v2/landing";
 import { leftText } from "@/lib/v2/status";
 import { DOC_LABEL, DOCUMENT_TYPES, carryAboard, docTitle, docsGap, matchesQuery, plural } from "@/lib/v2/docs";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { CiteLink } from "@/ui/SourceView";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice, fieldClass } from "@/ui/Form";
@@ -88,7 +88,7 @@ export default async function DocumentsPage({
     return (
       <Board section="docs">
         <BoardHead title="Documents" actions={<Link href={`${a}/inbox`}>Document inbox</Link>} />
-        <Spine tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />
+        <SpineFor aircraftId={id} tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />
         <Leaves split="2fr 1fr">
           <Leaf label="Documents">
             <p className="mb-3 text-lede text-ink-2">Documents could not be loaded.</p>
@@ -175,7 +175,7 @@ export default async function DocumentsPage({
         {selected.notes && <p className="text-[13px] leading-[1.45] text-on-cover">{selected.notes}</p>}
         {canEdit && (
           <div className="flex flex-wrap gap-2">
-            <Link href={`${sel(selected.id)}&panel=edit`} replace scroll={false} className={buttonClass("on-mat", "s")}>
+            <Link href={`${sel(selected.id)}&panel=edit`} scroll={false} className={buttonClass("on-mat", "s")}>
               Edit details
             </Link>
             {entry && (
@@ -210,9 +210,8 @@ export default async function DocumentsPage({
         tail={context.reg}
         context={selected?.document_date ? `Dated ${fmtDate(selected.document_date)}` : "The whole life"}
         href={`${a}/logbooks/map`}
-        model={due ? buildMapModel(due.loaded.input, due.loaded.today) : null}
+        model={due ? due.model() : null}
         window={selected?.document_date ? { from: selected.document_date, to: selected.document_date } : null}
-        statusHref={`${a}/status`}
       />
       <Leaves split="2fr 1fr">
         <Leaf label="Documents">
@@ -282,7 +281,7 @@ export default async function DocumentsPage({
                         <>
                           <StatusMark kind="no_record" label="No date on file" />
                           {canEdit && (
-                            <Link href={`${sel(d.id)}&panel=edit`} replace scroll={false} className={buttonClass("secondary", "s")}>
+                            <Link href={`${sel(d.id)}&panel=edit`} replace scroll={false} className={buttonClass("secondary", "m")}>
                               Add the date
                             </Link>
                           )}

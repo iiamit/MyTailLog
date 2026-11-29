@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mytaillog.design.AddButton
+import com.mytaillog.design.BadgeTone
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,6 +62,7 @@ import com.mytaillog.design.PhoneLeaf
 import com.mytaillog.design.PhoneRow
 import com.mytaillog.design.PhoneTabBar
 import com.mytaillog.design.Rail
+import com.mytaillog.design.RailLink
 import com.mytaillog.design.Section
 import com.mytaillog.design.SubTabs
 import com.mytaillog.design.TabItem
@@ -81,9 +83,15 @@ fun Shell(
     onLinkHandled: () -> Unit = {},
     keys: kotlinx.coroutines.flow.Flow<KeyCommand>? = null,
     initialLanding: Landing? = null,
+    /** M-SYS-02's rows; without it (previews, older tests) Settings shows the account and Sign out only. */
+    settings: SettingsHost? = null,
+    /** Search and Ask (06 M-ASK-01): the search square on top-level headers and Ctrl+K open it. */
+    searchAsk: SearchAskViewModel? = null,
+    online: Boolean = true,
 ) {
-    val unsent = capture?.store?.sync?.collectAsStateWithLifecycle()?.value?.let { it.waiting + it.pages } ?: 0
-    val account: @Composable () -> Unit = { AccountSettings(email, onSignOut, unsent) }
+    val syncState = capture?.store?.sync?.collectAsStateWithLifecycle()?.value
+    val unsent = syncState?.let { it.waiting + it.pages } ?: 0
+    val account: @Composable () -> Unit = { if (settings != null) SettingsContent(settings, unsent) else AccountSettings(email, onSignOut, unsent) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val aircraft = status?.ui?.current
     val snapshot = status?.ui?.snapshot?.body?.takeIf { it.aircraftId == aircraft?.aircraft?.id }
@@ -91,8 +99,24 @@ fun Shell(
     val recs = remember(capture, records, aircraft, snapshot) {
         if (capture != null && records != null && aircraft != null) Recs(capture.store, records, aircraft, snapshot, capture::kick, context::getString) else null
     }
+    // Empty Status's seed button (NAT-14): the same queued mx.seedStandard as Maintenance's empty list.
+    val seedLabel = stringResource(R.string.maint_seed)
+    val seedWaiting = remember(recs, syncState?.version) { recs?.waiting("mx.seedStandard") == true }
+    val statusHost = remember(status, recs, seedLabel, seedWaiting) {
+        status?.withSeed(
+            recs?.takeIf { it.canEdit }?.let { r -> { r.change("mx.seedStandard", "maintenance_item", newId(), seedLabel, kotlinx.serialization.json.JsonObject(emptyMap())); Unit } },
+            seedWaiting,
+        )
+    }
     // A link (notification, widget, shortcut, App Action) or a keyboard command becomes a landing (05 §5.5).
     var go by remember { mutableStateOf(initialLanding) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(aircraft?.aircraft?.id) { searchAsk?.show(aircraft?.aircraft?.id) }
+    val searchLabel = stringResource(R.string.ask_open)
+    val searchAction = remember(searchAsk, aircraft != null, searchLabel) {
+        if (searchAsk != null && aircraft != null) com.mytaillog.design.SearchAction(searchLabel) { searching = true } else null
+    }
+    val canSearch by androidx.compose.runtime.rememberUpdatedState(searchAction != null)
     val known = status?.ui?.aircraft.orEmpty()
     // Wait for the linked aircraft to be open, so its screens exist; an aircraft not on this account opens the current one.
     val ready = aircraft != null && (link?.aircraftId == null || link.aircraftId == aircraft.aircraft.id || known.none { it.aircraft.id == link.aircraftId })
@@ -107,16 +131,23 @@ fun Shell(
                 KeyCommand.LogFlight -> go = landing(AppLink(null, LinkTarget.Flight))
                 KeyCommand.Settings -> go = landing(AppLink(null, LinkTarget.Settings))
                 KeyCommand.Sync -> { capture?.kick(); status?.refresh?.invoke() }
+                KeyCommand.Search -> if (canSearch) searching = true
                 KeyCommand.Back -> Unit // the activity sends it to the back dispatcher
             }
         }
     }
     // An inbox row's deep link: the same route table, in place.
     val open: (String?) -> Unit = { raw -> parseAppLink(raw)?.let { l -> l.aircraftId?.let { id -> status?.select?.invoke(id) }; go = landing(l) } }
-    androidx.compose.runtime.CompositionLocalProvider(LocalOwnerBooks provides books) {
+    // Settings from the aircraft switcher (06 M-SYS-02 entry) and the tablet rail.
+    val openSettings: () -> Unit = { go = landing(AppLink(null, LinkTarget.Settings)) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalOwnerBooks provides books, LocalOpenSettings provides openSettings, com.mytaillog.design.LocalSearchAction provides searchAction) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (isTablet(maxWidth.value.toInt(), maxHeight.value.toInt())) TabletShell(account, status, books, recs, go, { go = null }, notify, open)
-        else PhoneShell(compactHeight = maxHeight < TABLET_MIN_HEIGHT_DP.dp, account = account, status = status, books = books, capture = capture, recs = recs, go = go, onGone = { go = null }, notify = notify, open = open)
+        if (isTablet(maxWidth.value.toInt(), maxHeight.value.toInt())) TabletShell(account, statusHost, books, recs, go, { go = null }, notify, open)
+        else PhoneShell(compactHeight = maxHeight < TABLET_MIN_HEIGHT_DP.dp, account = account, status = statusHost, books = books, capture = capture, recs = recs, go = go, onGone = { go = null }, notify = notify, open = open)
+        // A full-screen cover over the shell (06 §1.2), so the tab the owner was on is where Cancel returns.
+        if (searching && searchAsk != null) {
+            SearchAskScreen(searchAsk, aircraft?.aircraft?.tailNumber, online, onOpen = { t -> searching = false; go = searchLanding(t) }, onClose = { searching = false })
+        }
     }
     }
 }
@@ -190,6 +221,7 @@ fun PhoneShell(
     var scanning by rememberSaveable { mutableStateOf(false) }
     var oiling by rememberSaveable { mutableStateOf(false) }
     var documenting by rememberSaveable { mutableStateOf(false) }
+    val browser = androidx.compose.ui.platform.LocalUriHandler.current
     var maintView by rememberSaveable { mutableStateOf<MaintView?>(null) }
     val atRoot = route in PhoneTabs.filter { it != Destination.Share }.map { it.root }
     val recNav = remember(nav) { RecNav(open = { nav.navigate(it) }, back = { nav.popBackStack() }) }
@@ -237,9 +269,12 @@ fun PhoneShell(
         bottomBar = {
             if (!cover && !compactHeight) PhoneTabBar(
                 items = PhoneTabs.map { tab ->
-                    // 06 §1.3: Status carries an alarm badge with the overdue count.
-                    val overdue = if (tab == Destination.Status) status?.ui?.snapshot?.body?.counts?.overdue ?: 0 else 0
-                    TabItem(tab.section, stringResource(tab.tabLabel), tab.icon, overdue, pluralStringResource(R.plurals.status_tab_overdue, overdue, overdue))
+                    // 06 §1.3: Status carries an alarm badge with the overdue count; Logbooks an ink one with pages to review.
+                    val ui = status?.ui
+                    val badge = phoneTabBadge(tab, ui?.snapshot?.body?.counts, ui?.current)
+                    val n = badge?.count ?: 0
+                    val spoken = if (tab == Destination.Logbooks) R.plurals.books_tab_review else R.plurals.status_tab_overdue
+                    TabItem(tab.section, stringResource(tab.tabLabel), tab.icon, n, pluralStringResource(spoken, n, n), badge?.tone ?: BadgeTone.Alarm)
                 },
                 selected = current,
                 onSelect = { i -> nav.selectTab(PhoneTabs[i], reselect = i == current) },
@@ -254,6 +289,7 @@ fun PhoneShell(
                             StatusPhone(
                                 status, onSeeAll = { nav.navigate(STATUS_ALL_ITEMS) }, onReview = { nav.selectTab(Destination.Logbooks, reselect = false) },
                                 onPlan = { nav.navigate(STATUS_PLAN) }, onVisit = { nav.navigate("$STATUS_VISIT/$it") },
+                                recs = recs, onSource = statusSource(nav, books),
                             )
                             return@composable
                         }
@@ -285,7 +321,16 @@ fun PhoneShell(
                         }
                     }
                     if (tab == Destination.Status && status != null) {
-                        composable(STATUS_ALL_ITEMS) { AllItemsPhone(status, onBack = { nav.popBackStack() }) }
+                        composable(STATUS_ALL_ITEMS) { AllItemsPhone(status, onBack = { nav.popBackStack() }, recs = recs, onSource = statusSource(nav, books)) }
+                        // NAT-16: the page a PageCite cites, in the Logbooks viewers, inside the Status tab.
+                        if (books != null) {
+                            val sourceNav = BooksNav(
+                                openEntry = { nav.navigate("$STATUS_SOURCE_ENTRY/$it") }, openPage = { nav.navigate("$STATUS_SOURCE_PAGE/$it") },
+                                openReview = { nav.selectTab(Destination.Logbooks, reselect = false) }, back = { nav.popBackStack() },
+                            )
+                            composable("$STATUS_SOURCE_ENTRY/{id}") { e -> EntryScreen(books, e.arguments?.getString("id") ?: "", sourceNav) }
+                            composable("$STATUS_SOURCE_PAGE/{id}") { e -> PageScreen(books, e.arguments?.getString("id") ?: "", sourceNav) }
+                        }
                         composable(STATUS_PLAN) { PlanAheadPhone(status, recs, onBack = { nav.popBackStack() }, onVisit = { nav.navigate("$STATUS_VISIT/$it") }) }
                         composable("$STATUS_VISIT/{key}") { e ->
                             val fromPlan = nav.previousBackStackEntry?.destination?.route == STATUS_PLAN
@@ -367,9 +412,10 @@ fun PhoneShell(
             onSquawk = { nav.openOnItsTab(Routes.NEW_SQUAWK) },
             onScan = { scanning = true },
             onDocument = { documenting = true },
+            onWriteEntry = { browser.openUri(writeEntryUrl(BuildConfig.API_URL, aircraft.aircraft.id)) },
         )
         if (recs != null && oiling) AddOilSheet(recs) { oiling = false }
-        if (recs != null && documenting) AddDocSheet(recs, null) { documenting = false }
+        if (recs != null && documenting) AddDocSheet(recs, null, onInbox = { documenting = false; nav.openOnItsTab(Routes.DOCUMENT_INBOX) }) { documenting = false }
         if (scanning) ScanSetupSheet(
             capture, aircraft, remember(aircraft.aircraft.id) { scanBooks(capture.store, aircraft.aircraft.id, books?.ui?.value?.books?.logbooks) },
             onCamera = { capture.target = it; nav.openOnItsTab(SCAN_CAMERA) },
@@ -489,6 +535,12 @@ fun TabletShell(
             items = TabletSections.map { TabItem(it.section, stringResource(it.title), it.icon) },
             selected = selected,
             onSelect = { selected = it; detail = null },
+            // RailFoot (06 §9): Settings, opened in the Aircraft board's right leaf.
+            footer = {
+                RailLink(stringResource(R.string.settings_title), detail == "settings") {
+                    selected = TabletSections.indexOf(Destination.Aircraft); detail = "settings"
+                }
+            },
         )
         Column(
             Modifier
@@ -550,7 +602,7 @@ fun TabletShell(
                         }
                     }
                 },
-                detailPane = { AnimatedPane { TabletLeaf { statusHere?.let { StatusTabletDetail(it, selectedItem) } } } },
+                detailPane = { AnimatedPane { TabletLeaf { statusHere?.let { StatusTabletDetail(it, selectedItem, recs) } } } },
                 modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
             )
         }
@@ -670,3 +722,9 @@ private fun TabletLeaf(content: @Composable () -> Unit) {
             .padding(horizontal = 30.dp, vertical = 26.dp),
     ) { content() }
 }
+
+/** Opens a cited page from Status (NAT-16): the entry with its outline when Logbooks hold it, else the page. */
+private fun statusSource(nav: NavHostController, books: BooksViewModel?): ((String, String?) -> Unit)? =
+    if (books == null) null else { pageId, entryId ->
+        if (entryId != null) nav.navigate("$STATUS_SOURCE_ENTRY/$entryId") else nav.navigate("$STATUS_SOURCE_PAGE/$pageId")
+    }

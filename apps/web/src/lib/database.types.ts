@@ -377,6 +377,32 @@ export type CalendarFeed = {
   last_fetched_at: string | null;
 }
 
+/** 0198: one row per UTC day and cap kind that a request met (GRO-13). */
+export type AiCapEvent = {
+  day: string;
+  kind: "shared_daily_usd" | "user_daily_calls";
+  first_at: string;
+  last_at: string;
+  hits: number;
+  spent_usd: number | null;
+  ceiling_usd: number | null;
+}
+
+/** 0195: a claimable transfer to a buyer's email (owner decision 3). token_hash is service-role only. */
+export type PendingTransfer = {
+  id: string;
+  aircraft_id: string;
+  from_owner: string;
+  buyer_email: string;
+  token_hash: string;
+  keep_access_as: "viewer" | "none";
+  status: "pending" | "claimed" | "cancelled" | "expired";
+  created_at: string;
+  expires_at: string;
+  claimed_by: string | null;
+  closed_at: string | null;
+}
+
 export type AdCatalogModel = {
   make: string;
   model: string;
@@ -755,6 +781,9 @@ export type AdminUserStat = {
   last_entry_at: string | null;
 }
 
+/** Daily first-party home page views and create-account clicks (0200, GRO-10). */
+export type AdminHomeCta = { day: string; home_views: number; create_clicks: number };
+
 export type AdminGrowthFunnel = {
   signed_up: number;
   added_aircraft: number;
@@ -772,6 +801,36 @@ export type AdminSignupsBySource = {
   status_ready: number;
   last_7d: number;
 }
+
+/** 0196 (GRO-04): weekly sign-up cohorts and how many reached Status ready within 1 h, 24 h and 7 days. */
+export type AdminActivationCohort = {
+  week: string;
+  signed_up: number;
+  ready_1h: number;
+  ready_24h: number;
+  ready_7d: number;
+  ready_ever: number;
+  estimated: number;
+}
+
+export type AdminSignupsByLanding = { landing: string; signed_up: number; ready_24h: number; ready_ever: number; last_7d: number }
+
+export type AdminRoomFunnel = {
+  rooms_created: number;
+  rooms_created_30d: number;
+  rooms_viewed: number;
+  rooms_viewed_30d: number;
+  room_visitors_30d: number;
+  room_signups: number;
+  room_signups_30d: number;
+  mechanic_link_signups: number;
+  /** The public sample room (GRO-06), kept out of the owner columns above. */
+  sample_visitors_30d: number;
+  sample_signups: number;
+}
+
+/** 0197: per onboarding stage, sends and accounts that reached the stage's next milestone. */
+export type AdminOnboardingStageOutcome = { stage: string; sent: number; reached_next: number; next_milestone: string; last_sent_at: string | null }
 
 export type GrowthEvent = {
   user_id: string;
@@ -985,7 +1044,7 @@ export type OnboardingEmailCandidate = {
   email: string;
   full_name: string | null;
   unsubscribe_token: string;
-  stage: "aircraft" | "logbooks" | "extract" | "review" | "success";
+  stage: "aircraft" | "logbooks" | "extract" | "review" | "success" | "reminders_off" | "annual_handoff";
   is_catchup: boolean;
   aircraft_id: string | null;
   tail_number: string | null;
@@ -1131,6 +1190,8 @@ export type Database = {
       logbook_gap: { Row: LogbookGap; Insert: Partial<LogbookGap> & Pick<LogbookGap, "aircraft_id" | "logbook_id" | "from_date" | "to_date">; Update: Partial<LogbookGap>; Relationships: [] };
       squawk_photo: { Row: SquawkPhoto; Insert: Partial<SquawkPhoto> & Pick<SquawkPhoto, "aircraft_id" | "squawk_id" | "storage_path">; Update: Partial<SquawkPhoto>; Relationships: [] };
       mechanic_link: { Row: MechanicLink; Insert: Partial<MechanicLink> & Pick<MechanicLink, "aircraft_id" | "kind" | "recipient_label" | "token_hash" | "token_enc" | "expires_at" | "created_by">; Update: Partial<MechanicLink>; Relationships: [] };
+      ai_cap_event: { Row: AiCapEvent; Insert: Partial<AiCapEvent>; Update: Partial<AiCapEvent>; Relationships: [] };
+      pending_transfer: { Row: PendingTransfer; Insert: Partial<PendingTransfer>; Update: Partial<PendingTransfer>; Relationships: [] };
       calendar_feed: { Row: CalendarFeed; Insert: Partial<CalendarFeed> & Pick<CalendarFeed, "aircraft_id" | "created_by" | "token_hash">; Update: Partial<CalendarFeed>; Relationships: [] };
       mechanic_link_view: { Row: MechanicLinkView; Insert: Partial<MechanicLinkView> & Pick<MechanicLinkView, "link_id">; Update: never; Relationships: [] };
       scan_batch: { Row: ScanBatch; Insert: Partial<ScanBatch> & Pick<ScanBatch, "aircraft_id" | "logbook_id" | "source" | "expected_pages">; Update: Partial<ScanBatch>; Relationships: [] };
@@ -1144,7 +1205,12 @@ export type Database = {
     Views: {
       admin_user_stats: { Row: AdminUserStat; Relationships: [] };
       admin_growth_funnel: { Row: AdminGrowthFunnel; Relationships: [] };
+      admin_home_cta: { Row: AdminHomeCta; Relationships: [] };
       admin_signups_by_source: { Row: AdminSignupsBySource; Relationships: [] };
+      admin_activation_cohorts: { Row: AdminActivationCohort; Relationships: [] };
+      admin_signups_by_landing: { Row: AdminSignupsByLanding; Relationships: [] };
+      admin_room_funnel: { Row: AdminRoomFunnel; Relationships: [] };
+      admin_onboarding_stage_outcomes: { Row: AdminOnboardingStageOutcome; Relationships: [] };
       ad_catalog_model: { Row: AdCatalogModel; Relationships: [] };
       record_room_opens: { Row: RecordRoomOpen; Relationships: [] };
     };
@@ -1180,6 +1246,7 @@ export type Database = {
       import_aircraft_expenses: { Args: { p_aircraft: string; p_rows: unknown }; Returns: undefined };
       approve_aircraft_inbox: { Args: { p_aircraft: string; p_id: string; p_base: string; p_kind: string; p_book?: string | null; p_component?: string | null; p_proposal?: Record<string, unknown>; p_count?: number }; Returns: unknown };
       confirm_scanned_document: { Args: { p_page: string; p_base: string }; Returns: undefined };
+      bump_public_count: { Args: { p_metric: "home_view" | "home_create_click" }; Returns: undefined };
       replace_page_extraction: { Args: { p_page: string; p_started_at: string; p_entries: unknown[]; p_state: Record<string, unknown>; p_stickers: string[] }; Returns: undefined };
       merge_log_entry: { Args: { p_aircraft: string; p_head: string; p_tail: string; p_head_base: string; p_tail_base: string; p_fields: Record<string, unknown> }; Returns: unknown };
 
@@ -1219,6 +1286,15 @@ export type Database = {
       // 0150: owner-only calendar feed management (M12.1).
       rotate_calendar_feed: { Args: { p_aircraft: string }; Returns: { id: string; created_at: string; token: string } };
       revoke_calendar_feed: { Args: { p_aircraft: string }; Returns: number };
+      // 0195: claimable transfer to a buyer with no account yet.
+      create_pending_transfer: {
+        Args: { p_aircraft: string; p_buyer_email: string; p_token_hash: string; p_keep_access: "viewer" | "none" };
+        Returns: { id: string; expires_at: string; tail: string };
+      };
+      cancel_pending_transfer: { Args: { p_aircraft: string }; Returns: boolean };
+      // 0198: service role only; true for the first cap hit of the UTC day.
+      record_ai_cap_hit: { Args: { p_kind: string; p_spent: number | null; p_ceiling: number | null }; Returns: boolean };
+      claim_pending_transfer: { Args: { p_token_hash: string }; Returns: { aircraft_id: string; tail: string } };
       // 0059: SECURITY DEFINER, because a phone signed into a second account has
       // to be able to move its APNs or FCM token off the first.
       register_device_token: {

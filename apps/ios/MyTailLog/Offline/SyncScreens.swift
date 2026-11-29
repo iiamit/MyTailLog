@@ -56,6 +56,8 @@ struct SyncBars: View {
         let c = s.conflicts.count
         if c > 0 { return c == 1 ? "1 change needs you to decide." : "\(c) changes need you to decide." }
         if let notice = accessNotice(s.lostAccess) { return notice }
+        // The previous version's unsent work (05 §29.3), until the owner uploads or deletes it in M-SYS-01.
+        if let legacy = s.legacyNotice { return legacy }
         let changes = s.waiting.filter { $0.type != "page.register" && $0.type != "batch.create" }.count + s.heldDocuments.count
         let pages = s.heldPages.count
         if s.isOffline {
@@ -85,11 +87,13 @@ struct WaitingScreen: View {
     @State private var toast: String?
     @State private var discarding: OutboxItem?
     @State private var showActivity = false
+    @State private var deletingLegacy = false
 
     var body: some View {
         PhoneBoard(section: section, title: "Waiting to upload", back: "Back") {
             PhoneLeaf {
                 summary
+                if let notice = offline.legacyNotice { legacySection(notice) }
                 if !offline.conflicts.isEmpty {
                     GroupHeader(title: "Changed in two places", count: "\(offline.conflicts.count)")
                     ForEach(offline.conflicts) { ConflictCard(offline: offline, item: $0, toast: $toast) }
@@ -134,7 +138,37 @@ struct WaitingScreen: View {
             Button("Discard", role: .destructive) { if let d = discarding { offline.discard(d.id) }; discarding = nil }
             Button("Keep it", role: .cancel) { discarding = nil }
         }
+        .confirmationDialog("Delete what the previous version left? These changes never reached the server. Deleting them can't be undone.",
+                            isPresented: $deletingLegacy, titleVisibility: .visible) {
+            Button("Delete them", role: .destructive) { offline.discardLegacy() }
+            Button("Keep them", role: .cancel) {}
+        }
         .refreshable { await offline.sync() }
+    }
+
+    /// "From the previous version" (05 §29.3): what the Capacitor build left, kept until the owner uploads it with this
+    /// account or deletes it (asked first). Upload waits for the first sync, so an old mark-done finds its item.
+    @ViewBuilder private func legacySection(_ notice: String) -> some View {
+        GroupHeader(title: "From the previous version", count: nil)
+        VStack(alignment: .leading, spacing: Tokens.Space.s2) {
+            Text(notice).dFont(.bodyStrong)
+            Text("These were made in the previous version of MyTailLog and never reached the server. They stay on this phone until you choose. Upload them with the account you are signed in with, or delete them if they aren't yours.")
+                .dFont(.small).foregroundStyle(Tokens.Colors.ink2)
+            if !offline.canImportLegacy {
+                Text("They can upload after this phone has synced once. Connect to the internet and try again.")
+                    .dFont(.small).foregroundStyle(Tokens.Colors.ink2)
+            }
+            Button("Upload them") {
+                do {
+                    toast = try offline.importLegacy()
+                } catch {
+                    toast = "They couldn't be moved. They are still on this phone. Try again."
+                }
+            }
+            .buttonStyle(.primary)
+            .disabled(!offline.canImportLegacy)
+            Button("Delete them", role: .destructive) { deletingLegacy = true }.buttonStyle(.quiet)
+        }
     }
 
     private var summary: some View {

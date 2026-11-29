@@ -5,9 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { fmtDate, type MeterName } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel } from "@/lib/mapModel";
 import { aircraftTail } from "@/lib/v2/landing";
-import { aircraftTabs } from "@/lib/v2/tabs";
+import { aircraftTabs, hoursViews } from "@/lib/v2/tabs";
 import { BOOK, fmtMeter, leftText, ratePhrase } from "@/lib/v2/status";
 import { dateX, engineVerdict, meterProvenance, storedSourceWord } from "@/lib/v2/hours";
 import { engineTrends } from "@/lib/engineTrends";
@@ -16,7 +15,8 @@ import { computeTimeChecks, type TimeCheckInput } from "@/lib/timeCheck";
 import { reconcileAdsb } from "@/lib/adsb/reconcile";
 import { getLatestRecordedReading, getMeterResets } from "@/lib/aircraftHours";
 import { OWNER_SOURCES } from "@/lib/writes/meters";
-import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine, ViewSwitch } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { CiteLink } from "@/ui/SourceView";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Field, FormLeaf, Notice, fieldClass } from "@/ui/Form";
@@ -62,8 +62,8 @@ export default async function HoursPage({
   const due = await dueSnapshot(id, auth.user.id).catch(() => undefined);
   const head = (actions?: React.ReactNode, spine?: React.ReactNode) => (
     <>
-      <BoardHead title="Aircraft" subTabs={aircraftTabs(id, "hours")} actions={actions} />
-      {spine ?? <Spine tail={context.reg} context="since overhaul" href={`${a}/logbooks/map`} />}
+      <BoardHead title="Aircraft" subTabs={aircraftTabs(id, "hours", { isOwner: context.isOwner })} actions={<>{actions}<ViewSwitch label="Hours and engine views" views={hoursViews(id, "meters")} /></>} />
+      {spine ?? <SpineFor aircraftId={id} tail={context.reg} context="since overhaul" href={`${a}/logbooks/map`} />}
     </>
   );
   if (!due) {
@@ -266,7 +266,7 @@ export default async function HoursPage({
       tail={context.reg}
       context="since overhaul"
       href={`${a}/logbooks/map`}
-      model={buildMapModel(input, today)}
+      model={due.model()}
       window={overhaul?.date ? { from: overhaul.date, to: today } : null}
       windowDescription={overhaul?.date ? "the time since the last overhaul bracketed" : undefined}
     />
@@ -412,7 +412,7 @@ export default async function HoursPage({
                     ))}
                   </tbody>
                 </table>
-                <Link href={`${a}/engine-history`} className="mt-3 block text-small font-semibold underline">Oil service intervals by engine and service period</Link>
+                <Link href={`${a}/hours/engine`} className="mt-3 block text-small font-semibold underline">Oil service intervals by engine and service period</Link>
 
               </>
             )}
@@ -437,7 +437,7 @@ export default async function HoursPage({
           <HungSection title="Usual flying">
             <p className="text-body">
               {usual != null ? `${usual} h a week` : "Not set"}{" "}
-              {canEdit && <Link href={`${self}?panel=usual`} replace scroll={false} className="text-small font-semibold text-board-ink underline decoration-dotted">Change</Link>}
+              {canEdit && <Link href={`${self}?panel=usual`} scroll={false} className="text-small font-semibold text-board-ink underline decoration-dotted">Change</Link>}
             </p>
             <p className="mt-1 text-small text-ink-3">
               Used to turn hours into dates when there aren&apos;t enough recent readings.
@@ -488,7 +488,7 @@ export default async function HoursPage({
                 </ul>
               )}
               {canEdit && (
-                <Link href={`${self}?panel=replacement`} replace scroll={false} className={`mt-2 ${buttonClass("secondary", "s")}`}>Record a replacement</Link>
+                <Link href={`${self}?panel=replacement`} scroll={false} className={`mt-2 ${buttonClass("secondary", "s")}`}>Record a replacement</Link>
               )}
             </HungSection>
           </section>
@@ -501,7 +501,7 @@ export default async function HoursPage({
               <p className="mt-2 text-body tabular-nums">
                 Tach {ac.enrollment_tach != null ? fmtMeter(ac.enrollment_tach) : "not tracked"} · Hobbs {ac.enrollment_hobbs != null ? fmtMeter(ac.enrollment_hobbs) : "not tracked"} · Airframe {ac.enrollment_airframe != null ? fmtMeter(ac.enrollment_airframe) : "not tracked"}
               </p>
-              {canEdit && <Link href={`${self}?panel=starting`} replace scroll={false} className={`mt-2 ${buttonClass("secondary", "s")}`}>Edit</Link>}
+              {canEdit && <Link href={`${self}?panel=starting`} scroll={false} className={`mt-2 ${buttonClass("secondary", "s")}`}>Edit</Link>}
             </HungSection>
           </section>
 

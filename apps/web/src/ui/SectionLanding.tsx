@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine, type SubTab } from "@/ui/Board";
+import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, type SubTab } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import type { Section } from "@/lib/uiV2";
 
 export type InterimLink = { label: string; detail: string; path: string };
@@ -31,7 +32,7 @@ export function SectionLanding({
   return (
     <Board section={section}>
       <BoardHead title={title} subTabs={subTabs} />
-      <Spine tail={tail} context="The whole life" href={`${a}/logbooks`} />
+      <SpineFor aircraftId={aircraftId} tail={tail} context="The whole life" href={`${a}/logbooks`} />
       <Leaves>
         <Leaf label={title}>
           <p className="mb-5 max-w-[34ch] text-lede">{intro}</p>

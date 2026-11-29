@@ -11,7 +11,13 @@
 // ===========================================================================
 
 /** Bump when any rule here changes (09 §2.15 `algo_version`). */
-export const ALGO_VERSION = 2;
+export const ALGO_VERSION = 3;
+
+/**
+ * AD statuses that mean the directive does not apply to this aircraft (Does not apply, Superseded).
+ * Such a row is never a due item, recurring or not (09 §3.2; owner decision 2026-11-29, algoVersion 3).
+ */
+export const AD_NOT_APPLYING: ReadonlySet<string> = new Set(["not_applicable", "superseded"]);
 
 // --- Input: database row shapes (snake_case, as stored) ---------------------
 
@@ -617,7 +623,7 @@ export function computeStatus(input: DueInput, today: string, visitOpts: VisitOp
   }
 
   for (const ad of input.ad_compliance ?? []) {
-    if (!(ad.recurring || ad.status === "open")) continue;
+    if (AD_NOT_APPLYING.has(ad.status) || !(ad.recurring || ad.status === "open")) continue;
     const { last, waiting, hadRows } = lastDoneOf(
       completions.filter((c) => c.ad_compliance_id === ad.id),
       { date: ad.complied_date, hours: ad.complied_hours, entryId: ad.reference_entry_id ?? null });
@@ -910,6 +916,20 @@ const mid = (label: string) => (label.length > 1 && label[1] === label[1].toLowe
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const list = (xs: string[]) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
 
+/**
+ * The overdue item that lapsed longest ago (14 C11): calendar lapses first, by days; then hours lapses, by hours
+ * over. Ties keep the due list's order.
+ */
+export function oldestOverdue(overdue: DueItem[]): DueItem {
+  const days = (i: DueItem) => (i.calendar && i.calendar.daysLeft < 0 ? -i.calendar.daysLeft : null);
+  let best = overdue[0];
+  for (const i of overdue.slice(1)) {
+    const a = days(i), b = days(best);
+    if (a != null ? b == null || a > b : b == null && -(i.hours?.remaining ?? 0) > -(best.hours?.remaining ?? 0)) best = i;
+  }
+  return best;
+}
+
 function composeVerdict(c: {
   situation: Situation; items: DueItem[]; today: string; tail: string; meters: Record<MeterName, MeterView>;
   shopVisit: PlannedVisitRow | undefined; providers: ServiceProviderRow[]; visitItems: PlannedVisitItemRow[];
@@ -932,15 +952,17 @@ function composeVerdict(c: {
   const fallback = () => {
     const overdue = items.filter((i) => i.status === "overdue");
     const soon = items.filter((i) => i.status === "due_soon");
+    const ago = (i: DueItem) => i.calendar && i.calendar.daysLeft < 0
+      ? `${plural(-i.calendar.daysLeft, "day", "days")} ago`
+      : `${fmt1(-i.hours!.remaining)} hours ago`;
     if (overdue.length === 1) {
       const i = overdue[0];
-      const ago = i.calendar && i.calendar.daysLeft < 0
-        ? `${plural(-i.calendar.daysLeft, "day", "days")} ago`
-        : `${fmt1(-i.hours!.remaining)} hours ago`;
-      if (i.ifrOnly) { bold = "1 item has lapsed"; text = `${bold}: ${i.label}, ${ago} (IFR only).`; }
-      else { bold = "1 item is overdue"; text = `${bold}: ${i.label} lapsed ${ago}.`; }
+      if (i.ifrOnly) { bold = "1 item has lapsed"; text = `${bold}: ${i.label}, ${ago(i)} (IFR only).`; }
+      else { bold = "1 item is overdue"; text = `${bold}: ${i.label} lapsed ${ago(i)}.`; }
     } else if (overdue.length > 1) {
-      bold = `${overdue.length} items are overdue`; text = `${bold}.`;
+      // 12 §4 verdict.overdue.many, 14 C11: the oldest lapse is named.
+      const i = oldestOverdue(overdue);
+      bold = `${overdue.length} items are overdue`; text = `${bold}. The oldest: ${mid(i.label)}, lapsed ${ago(i)}.`;
     } else if (soon.length) {
       bold = "Nothing tracked is overdue"; text = `${bold}. ${nextSentence(next(soon), true)}`;
     } else {

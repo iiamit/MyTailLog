@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { ShareClient, type ShareRow } from "./ShareClient";
+import { pendingTransferFor } from "@/lib/pendingTransfer";
 import { RoomsPanel, type RoomRow } from "./RoomsPanel";
 import { tryDecryptSecret } from "@/lib/crypto";
 import { roomActive, roomUrl } from "@/lib/recordRoom";
@@ -34,6 +35,7 @@ export default async function SharePage({
   // Sharing is owner-only; a shared user who navigates here goes back.
   if (aircraft.owner_id !== user.id) redirect(`/aircraft/${id}`);
 
+  const pendingTransfer = await pendingTransferFor(supabase, id).catch(() => null);
   const { data: shares } = await supabase
     .from("aircraft_share")
     .select("id, invited_email, role, created_at")
@@ -97,7 +99,7 @@ export default async function SharePage({
         initialLabel={roomLabel.slice(0, 80)}
       />
 
-      <ShareClient aircraftId={id} tail={aircraft.tail_number} shares={rows} ownerEmail={ownerEmail} />
+      <ShareClient aircraftId={id} tail={aircraft.tail_number} shares={rows} ownerEmail={ownerEmail} pendingTransfer={pendingTransfer} />
     </main>
   );
 }

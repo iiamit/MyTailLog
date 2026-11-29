@@ -41,6 +41,7 @@ struct PhoneHeader: View {
     @Environment(\.section) private var section
     @Environment(\.aircraftLine) private var line
     @Environment(\.dismiss) private var dismiss
+    @Environment(TabModel.self) private var tabs: TabModel?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.Space.s1) {
@@ -57,24 +58,28 @@ struct PhoneHeader: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Back to \(back)")
             } else {
-                AccountButton(switchesAircraft: true) {
-                    HStack(spacing: Tokens.Space.s1) {
-                        Text(line.tailText).dFont(.small).fontWeight(.semibold).lineLimit(1).layoutPriority(1)
-                        Icon("chevron-down", size: 16)
-                        Text("·").dFont(.small)
-                        if line.syncing { ProgressView().controlSize(.mini).tint(section.onBoard2) }
-                        if line.offline && !line.alarm && line.waiting == 0 { Icon("wifi-off", size: 14) }
-                        if line.waiting > 0 && !line.alarm { Icon("cloud-upload", size: 14) }
-                        Text(line.syncText).dFont(.small).lineLimit(1)
-                            .foregroundStyle(line.alarm ? Tokens.Colors.onAlarm : section.onBoard2)
-                            .padding(.horizontal, line.alarm ? 4 : 0)
-                            .background(line.alarm ? Tokens.Colors.alarm : .clear, in: RoundedRectangle(cornerRadius: 3))
+                HStack(spacing: Tokens.Space.s2) {
+                    AccountButton(switchesAircraft: true) {
+                        HStack(spacing: Tokens.Space.s1) {
+                            Text(line.tailText).dFont(.small).fontWeight(.semibold).lineLimit(1).layoutPriority(1)
+                            Icon("chevron-down", size: 16)
+                            Text("·").dFont(.small)
+                            if line.syncing { ProgressView().controlSize(.mini).tint(section.onBoard2) }
+                            if line.offline && !line.alarm && line.waiting == 0 { Icon("wifi-off", size: 14) }
+                            if line.waiting > 0 && !line.alarm { Icon("cloud-upload", size: 14) }
+                            Text(line.syncText).dFont(.small).lineLimit(1)
+                                .foregroundStyle(line.alarm ? Tokens.Colors.onAlarm : section.onBoard2)
+                                .padding(.horizontal, line.alarm ? 4 : 0)
+                                .background(line.alarm ? Tokens.Colors.alarm : .clear, in: RoundedRectangle(cornerRadius: 3))
+                        }
+                        .foregroundStyle(section.onBoard2)
+                        .frame(minHeight: Tokens.Size.phoneTouchMin)
+                        .contentShape(Rectangle())
                     }
-                    .foregroundStyle(section.onBoard2)
-                    .frame(minHeight: Tokens.Size.phoneTouchMin)
-                    .contentShape(Rectangle())
+                    .accessibilityLabel("\(line.tailText), \(line.syncText)")
+                    Spacer(minLength: 0)
+                    searchSquare
                 }
-                .accessibilityLabel("\(line.tailText), \(line.syncText)")
             }
             Text(title ?? section.title)
                 .dFont(.boardTitle)
@@ -86,6 +91,23 @@ struct PhoneHeader: View {
         .padding(.top, Tokens.Space.s2)
         .padding(.horizontal, Tokens.Space.s4)
         .padding(.bottom, back == nil ? Tokens.Space.s4 : Tokens.Space.s3)
+    }
+}
+
+extension PhoneHeader {
+    /// The search square (06 §1.1): 44×44, white at 20% over the board, radius.m, icon search 20; opens M-ASK-01.
+    @ViewBuilder var searchSquare: some View {
+        if let tabs, tabs.canSearch {
+            Button { tabs.searchOpen = true } label: {
+                Icon("search")
+                    .foregroundStyle(section.onBoard)
+                    .frame(width: Tokens.Size.phoneTouchMin, height: Tokens.Size.phoneTouchMin)
+                    .background(Color.white.opacity(0.2), in: RoundedRectangle(cornerRadius: Tokens.Radius.m))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Search or ask")
+            .accessibilityIdentifier("search-square")
+        }
     }
 }
 
@@ -177,8 +199,8 @@ struct PhoneTabBar: View {
 
     private func tab(_ section: Section, index: Int) -> some View {
         let selected = tabs.selected == section
-        // 06 §1.3: Status carries an alarm badge with the overdue count.
-        let overdue = section == .status ? status?.snapshot?.counts.overdue ?? 0 : 0
+        // 06 §1.3: Status carries an alarm badge with the overdue count; Logbooks an ink one with pages to review (WEB-21).
+        let badge = TabBadge.forTab(section, counts: status?.snapshot?.counts, access: status?.current)
         let shape = UnevenRoundedRectangle(topLeadingRadius: selected || vertical ? Tokens.Radius.l : 0,
                                            bottomLeadingRadius: Tokens.Radius.l,
                                            bottomTrailingRadius: Tokens.Radius.l,
@@ -186,7 +208,7 @@ struct PhoneTabBar: View {
         return Button { tabs.tap(section) } label: {
             VStack(spacing: 3) {
                 Icon(section.icon, size: 21)
-                    .overlay(alignment: .topTrailing) { if overdue > 0 { OverdueBadge(count: overdue).offset(x: 12, y: -6) } }
+                    .overlay(alignment: .topTrailing) { if let badge { TabBadgeView(badge: badge).offset(x: 12, y: -6) } }
                 if !typeSize.isAccessibilitySize {
                     Text(section.tabLabel).dFont(.tabLabel).lineLimit(1).minimumScaleFactor(0.8)
                 }
@@ -197,7 +219,7 @@ struct PhoneTabBar: View {
         }
         .buttonStyle(FillButtonStyle(fill: section.board, content: section.onBoard, shape: shape))
         .opacity(selected ? 1 : 0.92)
-        .accessibilityLabel("\(section.title), tab \(index + 1) of \(Section.phoneTabs.count)" + (overdue > 0 ? ", \(overdue) overdue" : ""))
+        .accessibilityLabel("\(section.title), tab \(index + 1) of \(Section.phoneTabs.count)" + (badge.map { ", \($0.spoken)" } ?? ""))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityShowsLargeContentViewer {
             Icon(section.icon, size: 21)
@@ -222,15 +244,45 @@ struct FillButtonStyle<S: Shape>: ButtonStyle {
     }
 }
 
-/// The overdue count on the Status tab: alarm fill, on-alarm figures (06 §1.3).
-private struct OverdueBadge: View {
+/// A phone tab's badge (02 §9.4, 06 §1.3). Alarm is kept for overdue; pages to review are ink with leaf figures, since
+/// unconfirmed pages change nothing (00 §4.7, 01 §10.3: vermilion only for overdue, due soon and errors).
+struct TabBadge: Equatable {
+    enum Tone: Equatable { case alarm, ink }
     let count: Int
+    let tone: Tone
+
+    var fill: Color { tone == .alarm ? Tokens.Colors.alarm : Tokens.Colors.ink }
+    var figures: Color { tone == .alarm ? Tokens.Colors.onAlarm : Tokens.Colors.leaf }
+    var spoken: String {
+        switch tone {
+        case .alarm: "\(count) overdue"
+        case .ink: count == 1 ? "1 page to review" : "\(count) pages to review"
+        }
+    }
+
+    /// Status: the overdue count. Logbooks: pages waiting for review, hidden for viewers and the demo.
+    static func forTab(_ section: Section, counts: StatusSnapshot.Counts?, access: AircraftAccess?) -> TabBadge? {
+        guard let counts else { return nil }
+        switch section {
+        case .status:
+            return counts.overdue > 0 ? TabBadge(count: counts.overdue, tone: .alarm) : nil
+        case .books:
+            guard counts.pagesToReview > 0, let access, access.role != .viewer, !access.isDemo else { return nil }
+            return TabBadge(count: counts.pagesToReview, tone: .ink)
+        default:
+            return nil
+        }
+    }
+}
+
+private struct TabBadgeView: View {
+    let badge: TabBadge
     var body: some View {
-        Text("\(count)").dFont(.tabLabel)
-            .foregroundStyle(Tokens.Colors.onAlarm)
+        Text("\(badge.count)").dFont(.tabLabel)
+            .foregroundStyle(badge.figures)
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 18)
-            .background(Tokens.Colors.alarm, in: RoundedRectangle(cornerRadius: Tokens.Radius.s))
+            .background(badge.fill, in: RoundedRectangle(cornerRadius: Tokens.Radius.s))
             .fixedSize()
     }
 }
@@ -256,8 +308,9 @@ struct AccountButton<Label: View>: View {
         return [c > 0 ? SyncBars.plural(c, "change") : nil, p > 0 ? SyncBars.plural(p, "page") : nil].compactMap { $0 }.joined(separator: " and ")
     }
 
-    /// Notifications and Reminders (06 M-SYS-05), then Sign out.
+    /// Settings (06 M-SYS-02), Notifications and Reminders (M-SYS-05), then Sign out.
     @ViewBuilder private var accountItems: some View {
+        Button("Settings") { tabs.sheet = .settings }
         Button("Notifications") { tabs.sheet = .inbox }
         Button("Reminders") { tabs.sheet = .reminders }
         Button("Sign out") { confirming = true }
@@ -277,13 +330,14 @@ struct AccountButton<Label: View>: View {
                             if a.id == status.currentId { SwiftUI.Label(a.tailNumber, systemImage: "checkmark") } else { Text(a.tailNumber) }
                         }
                     }
+                    Button { tabs.hangarOpen = true } label: { SwiftUI.Label("All aircraft", systemImage: "airplane") }
                     Divider()
                     accountItems
                 } label: { label }
-                .accessibilityHint("Switch aircraft, notifications, reminders or sign out")
+                .accessibilityHint("Switch aircraft, settings, notifications, reminders or sign out")
             } else {
                 Menu { accountItems } label: { label }
-                    .accessibilityHint("Notifications, reminders or sign out")
+                    .accessibilityHint("Settings, notifications, reminders or sign out")
             }
         }
         .buttonStyle(.plain)

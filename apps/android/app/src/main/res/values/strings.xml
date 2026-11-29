@@ -94,12 +94,18 @@
         <item quantity="one">%d page waits for review.</item>
         <item quantity="other">%d pages wait for review.</item>
     </plurals>
+    <plurals name="books_tab_review">
+        <item quantity="one">%d page to review</item>
+        <item quantity="other">%d pages to review</item>
+    </plurals>
     <plurals name="status_tab_overdue">
         <item quantity="one">%d overdue</item>
         <item quantity="other">%d overdue</item>
     </plurals>
     <string name="status_nothing_tracked_bold">Nothing is tracked yet.</string>
     <string name="status_nothing_tracked">Nothing is tracked yet. Set up the standard inspections to see what\'s due.</string>
+    <string name="status_seed">Add the standard inspections</string>
+    <string name="status_seeding">Adding the standard inspections</string>
     <string name="status_scan_hint">Scan the logbooks so we can find when they were last done.</string>
     <string name="status_meter_line">%1$s, read %2$s.</string>
     <string name="status_rate_line">Flying about %1$s hours a week.</string>

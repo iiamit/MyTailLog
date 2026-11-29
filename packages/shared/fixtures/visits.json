@@ -1,6 +1,6 @@
 {
   "rule": "09 §3.5 suggested visits, §4.3 VisitView, §3.1 unconfirmed gate",
-  "algoVersion": 2,
+  "algoVersion": 3,
   "cases": [
     {
       "name": "worked example: two suggested visits, week of Dec 7 and Feb 22",
@@ -313,7 +313,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -1036,7 +1036,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -1786,7 +1786,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -2566,7 +2566,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -3326,7 +3326,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -3913,7 +3913,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -4271,7 +4271,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -4657,7 +4657,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -5040,7 +5040,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -5391,7 +5391,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -5752,7 +5752,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -6095,7 +6095,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -6394,7 +6394,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -6871,7 +6871,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -7424,7 +7424,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {

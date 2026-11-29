@@ -78,17 +78,29 @@ struct FirstBadge: View {
 }
 
 /// PageCite (02 §5.4): "Airframe p. 58" in the board ink, underlined, spoken expanded. Nil is an owner's note
-/// without a page: "your note" in ink-3, not a link.
-/// shortcut: not tappable; the status snapshot and most callers carry a page label but no page id. Open the page in
-/// Logbooks' ScanViewer once the snapshot's lastDone sends the page id.
+/// without a page: "your note" in ink-3, not a link. With `open` it is a link to the page (NAT-16): a 44 pt target that
+/// VoiceOver reads as a button opening the page.
 struct PageCite: View {
     let label: String?
+    var open: (() -> Void)? = nil
     @Environment(\.section) private var section
 
     var body: some View {
         if let label {
-            Text(label).dFont(.caption).underline().foregroundStyle(section.boardInk)
-                .accessibilityLabel(label.replacingOccurrences(of: " p. ", with: " logbook, page "))
+            let spoken = label.replacingOccurrences(of: " p. ", with: " logbook, page ")
+            if let open {
+                Button(action: open) {
+                    Text(label).dFont(.caption).underline().foregroundStyle(section.boardInk)
+                        .frame(minHeight: Tokens.Size.phoneTouchMin)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(spoken)
+                .accessibilityHint("Opens the page")
+            } else {
+                Text(label).dFont(.caption).underline().foregroundStyle(section.boardInk)
+                    .accessibilityLabel(spoken)
+            }
         } else {
             Text("your note").dFont(.caption).foregroundStyle(Tokens.Colors.ink3)
         }

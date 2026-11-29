@@ -59,7 +59,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as MyTailLogApp
         if (savedInstanceState == null) take(intent)
-        setContent { MyTailLogTheme { AppRoot(app, authReturn, { authReturn = null }, link, { link = null }, keys) } }
+        setContent {
+            // Appearance (M6.5): Match system, Light or Dark from Settings.
+            val appearance by app.settings.appearance.collectAsStateWithLifecycle()
+            MyTailLogTheme(dark = appearance.isDark(androidx.compose.foundation.isSystemInDarkTheme())) {
+                AppRoot(app, authReturn, { authReturn = null }, link, { link = null }, keys)
+            }
+        }
     }
 
     // singleTask: the Custom Tab redirect and App Links come back here instead of stacking a second activity.
@@ -92,6 +98,7 @@ class MainActivity : ComponentActivity() {
             KeyboardShortcutInfo(getString(R.string.shortcut_flight), KeyEvent.KEYCODE_F, ctrl or KeyEvent.META_SHIFT_ON),
             KeyboardShortcutInfo(getString(R.string.keys_sync), KeyEvent.KEYCODE_R, ctrl),
             KeyboardShortcutInfo(getString(R.string.settings_title), KeyEvent.KEYCODE_COMMA, ctrl),
+            KeyboardShortcutInfo(getString(R.string.keys_search), KeyEvent.KEYCODE_K, ctrl),
             KeyboardShortcutInfo(getString(R.string.keys_back), KeyEvent.KEYCODE_LEFT_BRACKET, ctrl),
             KeyboardShortcutInfo(getString(R.string.keys_back), KeyEvent.KEYCODE_ESCAPE, 0),
         )
@@ -162,12 +169,26 @@ private fun AppRoot(
                     { aircraftId -> lastKnown(java.io.File(store.dir, "cache/books/$aircraftId.json"),
                         { app.booksApi.load(aircraftId) },
                         ::encodeBooks,
-                        ::decodeBooks) }, app.syncApi::push, app.booksApi::evidence, app.booksApi::pageImage,
+                        ::decodeBooks) }, app.syncApi::push, app.booksApi::evidence,
+                    // Page images through the disk cache (05 §7.3): the copy on this phone first, so a page opens offline.
+                    { pageId, thumb ->
+                        val version = withContext(Dispatchers.IO) { (store.mirror.raw("page", pageId)?.get("updated_at") as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                        app.pageCache(store).image(pageId, thumb, version) { app.booksApi.pageImage(pageId, thumb) } ?: error("No copy of this page on the phone")
+                    },
                     queue = { queueBookWrites(store, it); capture.kick() },
                     unqueue = { ids -> ids.forEach(store::discard) },
                     rereadPage = app.booksApi::reread,
                 )
             }
+            // Search runs over this phone's mirror (offline OK); Ask goes to the server (06 M-ASK-01).
+            val searchAsk = viewModel(key = "ask-${user.id}") {
+                SearchAskViewModel(
+                    search = { id, text -> withContext(Dispatchers.IO) { store.mirror.search(id, text) } },
+                    ask = app.askApi::ask,
+                    allowance = app.askApi::allowance,
+                )
+            }
+            val online by app.online.collectAsStateWithLifecycle()
             // Logbooks follows the aircraft Status has open (one switcher, 06 §1.3).
             LaunchedEffect(ui.current) { books.show(ui.current) }
             // Pages scanned on this phone reach Logbooks once their sync lands, not only on pull to refresh.
@@ -185,8 +206,7 @@ private fun AppRoot(
                 refreshWidgets(context.applicationContext)
                 pushAircraftShortcut(context, a.id, a.tailNumber)
             }
-            Shell(email = user.email, status = StatusHost(ui, model::refresh, model::select, onPhoneTach), books = books, capture = capture, records = app.recordsApi,
-                notify = app.notifyApi, link = link, onLinkHandled = onLinkHandled, keys = keys, onSignOut = {
+            val signOut: () -> Unit = {
                 scope.launch {
                     Push.unregister(context.applicationContext, app.notifyApi) // with the session, before it goes (05 §8.6)
                     account.signOut()
@@ -194,10 +214,48 @@ private fun AppRoot(
                     app.forget(user.id)
                     clearGoogleChoice(context)
                 }
-            })
+            }
+            // M-SYS-02 (06): what Settings reads and does for this user.
+            val settings = remember(store, user.id) {
+                SettingsHost(
+                    email = user.email,
+                    appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    store = store,
+                    settings = app.settings,
+                    signInMethods = { account.accessToken()?.let { account.auth.signInMethods(it) }.orEmpty() },
+                    deleteAccount = { app.accountApi.deleteAccount() },
+                    // Deleted on the server: the same wipe as sign-out, without revoking a session that no longer exists.
+                    onDeleted = {
+                        scope.launch {
+                            Push.unregister(context.applicationContext, app.notifyApi)
+                            account.forgetDeleted()
+                            app.timeZone.forget()
+                            app.forget(user.id)
+                            clearGoogleChoice(context)
+                        }
+                    },
+                    onSignOut = signOut,
+                    syncNow = { capture.kick() },
+                    openWeb = { path -> openWebPage(context, path) },
+                )
+            }
+            // The minAppVersion gate (05 §6.8): blocking until "Keep working offline", which holds until the next launch.
+            var keepOffline by androidx.compose.runtime.saveable.rememberSaveable(user.id) { mutableStateOf(false) }
+            if (sync.updateRequired != null && !keepOffline) UpdateGate(onUpdate = { openStoreListing(context) }, onKeepOffline = { keepOffline = true })
+            // M-HANGAR-01/02/03: the hangar while the account has no aircraft of its own, Add an aircraft, first setup.
+            HangarGate(ui, app.hangarApi, sync.online, statusApi::status, model::select, model::refresh) { openHangar ->
+                Shell(email = user.email, status = StatusHost(ui, model::refresh, model::select, onPhoneTach, openHangar), books = books, capture = capture,
+                    records = app.recordsApi, notify = app.notifyApi, link = link, onLinkHandled = onLinkHandled, keys = keys, searchAsk = searchAsk,
+                    online = online, onSignOut = signOut, settings = settings)
+            }
         }
         else -> SignInScreen(account, authReturn, onReturnHandled)
     }
+}
+
+/** A public page of mytaillog.com (Help, What's new, Privacy) in a Custom Tab. */
+private fun openWebPage(context: Context, path: String) {
+    runCatching { androidx.browser.customtabs.CustomTabsIntent.Builder().build().launchUrl(context, Uri.parse("https://mytaillog.com$path")) }
 }
 
 /** Status bar icons follow the board: dark on the yellow Logbooks board, light elsewhere (02 §9.1). */

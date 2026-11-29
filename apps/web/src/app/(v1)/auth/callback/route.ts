@@ -4,14 +4,14 @@ import { publicOrigin } from "@/lib/publicOrigin";
 
 /**
  * Exchanges the magic-link / OAuth code for a session, then redirects to the
- * originally requested page (or the dashboard).
+ * originally requested page (or the hangar).
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   // Only allow relative in-app paths (avoid open redirects).
-  const nextParam = searchParams.get("next") ?? "/dashboard";
-  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/dashboard";
+  const nextParam = searchParams.get("next") ?? "/hangar";
+  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/hangar";
 
   const origin = publicOrigin(request);
 

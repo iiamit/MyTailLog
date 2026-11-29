@@ -545,7 +545,7 @@ All rules here are implemented once in TypeScript in a new workspace package `pa
 - Meter values used for countdowns are stitched totals across `meter_reset` rows (existing `hobbsTach.ts`). The displayed tach is the face value.
 
 ### 3.2 Due items and status
-A due item is one of: a `maintenance_item` (`mx:<id>`), an `ad_compliance` with `recurring = true` or `status = 'open'` (`ad:<id>`), or a `document` with `track_expiry` (`doc:<id>`).
+A due item is one of: a `maintenance_item` (`mx:<id>`), an `ad_compliance` with `recurring = true` or `status = 'open'` (`ad:<id>`), or a `document` with `track_expiry` (`doc:<id>`). An `ad_compliance` whose `status` is `not_applicable` or `superseded` is never a due item, recurring or not: the owner has said the directive does not apply to this aircraft, so it is never due or overdue (owner decision 2026-11-29; `algoVersion` 3).
 
 **Calendar limit (date):**
 | Item | Rule |

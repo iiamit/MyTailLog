@@ -28,6 +28,17 @@ struct RootView: View {
     @State private var offline: OfflineStore?
     /// The open aircraft's records (phase 4): Maintenance, Aircraft, Documents.
     @State private var recs: Recs?
+    /// "Keep working offline" on the update gate, for this launch.
+    @State private var keepWorkingOffline = false
+
+    /// Whether the minAppVersion gate covers the shell: signed in, the store says this build is too old, and the owner
+    /// hasn't chosen "Keep working offline" this launch.
+    nonisolated static func showsUpdateGate(signedIn: Bool, updateRequired: String?, keptOffline: Bool) -> Bool {
+        signedIn && updateRequired != nil && !keptOffline
+    }
+
+    /// Search and Ask (06 M-ASK-01): one per signed-in user, kept for the session, cleared when the aircraft changes.
+    @State private var searchAsk: SearchAskModel?
 
     var body: some View {
         GeometryReader { window in
@@ -35,29 +46,39 @@ struct RootView: View {
             Group {
                 if store.session == nil || store.needsSignIn {
                     SignInView()
-                } else if layout == .binder {
-                    TabletShell()
-                        .environment(\.horizontalSizeClass, .regular)
-                } else if layout == .duo {
-                    DuoShell(fullWidth: window.size.width + window.safeAreaInsets.trailing,
-                             fullHeight: window.size.height + window.safeAreaInsets.bottom,
-                             leftLeafWidth: (window.size.width + window.safeAreaInsets.trailing) / 2
-                                 - 82 - Tokens.Size.boardPad - Tokens.Space.s4 / 2,
-                             trailingInset: window.safeAreaInsets.trailing)
-                        .environment(\.horizontalSizeClass, .regular)
-                        .ignoresSafeArea(edges: [.trailing, .bottom])
                 } else {
-                    PhoneShell(verticalTabs: layout == .rail, bottomInset: window.safeAreaInsets.bottom,
-                               rightInset: layout == .tabs ? window.safeAreaInsets.trailing : 0,
-                               safeWidth: window.size.width)
+                    // M-HANGAR-01/02/03: the hangar while the account has no aircraft of its own, Add an aircraft, setup.
+                    // One path whether or not Status has loaded, so the shell keeps its identity (and its state) when it does.
+                    let model = status
+                    HangarGate(aircraft: model?.aircraft ?? [], currentTail: model?.current?.tailNumber,
+                               loaded: model.map { $0.noAircraft || !$0.aircraft.isEmpty } ?? false,
+                               online: !(offline?.isOffline ?? false),
+                               service: hangarAPI, loadStatus: setupStatus, select: { model?.select($0) },
+                               refresh: { Task { await model?.refresh() } }) {
+                        LayoutShell(layout: layout, size: window.size, insets: window.safeAreaInsets)
+                    }
                 }
             }
             .background { if store.session != nil && !store.needsSignIn { KeyCommands(tablet: layout == .binder || layout == .duo) } }
             .onChange(of: layout, initial: true) { _, newValue in windowLayout = newValue }
+            // The minAppVersion gate (05 §6.8): blocking until "Keep working offline", which holds until the next launch.
+            .fullScreenCover(isPresented: Binding(
+                get: { Self.showsUpdateGate(signedIn: store.session != nil && !store.needsSignIn, updateRequired: offline?.updateRequired,
+                                            keptOffline: keepWorkingOffline) },
+                set: { if !$0 { keepWorkingOffline = true } })) {
+                UpdateGateView { keepWorkingOffline = true }
+            }
         }
-        // Notifications and Reminders (06 M-SYS-05) over either shell.
+        // Settings (06 M-SYS-02), Notifications and Reminders (M-SYS-05) over either shell.
         .sheet(item: Bindable(tabs).sheet) { s in
-            AccountSheetView(sheet: s, api: notifyAPI, tails: tails) { LinkInbox.shared.pending = $0 }
+            AccountSheetView(sheet: s, api: notifyAPI, tails: tails, settings: settingsLinks) { LinkInbox.shared.pending = $0 }
+        }
+        // Search and Ask: the search square on every top-level header, and ⌘K (06 M-ASK-01, M-SYS-08).
+        .fullScreenCover(isPresented: Bindable(tabs).searchOpen) {
+            if let searchAsk {
+                SearchAskView(model: searchAsk, tail: status?.current?.tailNumber, online: !(offline?.isOffline ?? false),
+                              onOpen: { tabs.go($0) }, tablet: windowLayout == .binder || windowLayout == .duo)
+            }
         }
         // Log a flight and Report a squawk asked for by a link, an intent or ⇧⌘F.
         .fullScreenCover(item: Bindable(tabs).addRequest) { a in
@@ -107,6 +128,7 @@ struct RootView: View {
                 if let previous = offline, previous.userId != userId {
                     previous.close()
                     status = nil; books = nil; recs = nil
+                    searchAsk = nil; tabs.searchOpen = false
                     SharedSnapshots.clear()
                     WidgetCenter.shared.reloadAllTimelines()
                     ReadingLive.shared.endAll()
@@ -133,6 +155,7 @@ struct RootView: View {
                 offline?.wipe()
                 offline = nil
                 status = nil
+                searchAsk = nil; tabs.searchOpen = false
                 // The widgets, Spotlight and the Live Activity forget this user too.
                 SharedSnapshots.clear()
                 WidgetCenter.shared.reloadAllTimelines()
@@ -140,8 +163,11 @@ struct RootView: View {
                 await Spotlight.clear()
             }
         }
-        .task(id: status?.current?.id) {
+        .task(id: "\(status?.current?.id ?? "")|\(offline?.userId ?? "")") {
             books = status?.current.map(makeBooks)
+            tabs.canSearch = status?.current != nil && offline != nil
+            if let offline { searchAsk = SearchAskModel.forUser(offline.userId, existing: searchAsk) { makeSearchAsk(offline) } }
+            searchAsk?.show(status?.current?.id)
         }
         .task(id: "\(status?.current?.id ?? "")|\(status?.current?.role == .viewer)|\(offline?.userId ?? "")") {
             recs = status?.current.flatMap { a in offline.map { makeRecs(a, $0) } }
@@ -152,6 +178,29 @@ struct RootView: View {
     }
 
     private var links: LinkInbox { LinkInbox.shared }
+
+    /// Settings for the signed-in user: deletion through the app API, the wipe through SessionStore (05 §8.6).
+    private var settingsLinks: SettingsLinks {
+        let store = store
+        return SettingsLinks(
+            email: store.session?.email, offline: offline,
+            account: AccountAPI(apiURL: statusAPI.apiURL, token: { try await store.currentSession().accessToken }),
+            signInMethods: { await store.signInMethods() },
+            onDeleted: { await store.accountDeleted() },
+            onSignOut: { await store.signOut() })
+    }
+
+    /// Add an aircraft and first setup (online only, 05 §6.5).
+    private var hangarAPI: HangarAPI {
+        let store = store
+        return HangarAPI(apiURL: statusAPI.apiURL, token: { try await store.currentSession().accessToken })
+    }
+
+    /// First setup's Verdict: the server's snapshot for the aircraft just set up.
+    private var setupStatus: @Sendable (String) async throws -> StatusSnapshot {
+        let api = statusAPI, store = store
+        return { id in try await api.status(token: store.currentSession().accessToken, aircraftId: id) }
+    }
 
     private var notifyAPI: NotifyAPI {
         let store = store
@@ -190,6 +239,12 @@ struct RootView: View {
             l.conflicts = offline.conflicts.count
         }
         return l
+    }
+
+    private func makeSearchAsk(_ offline: OfflineStore) -> SearchAskModel {
+        let store = store
+        let client = AskClient(apiURL: statusAPI.apiURL, token: { try await store.currentSession().accessToken })
+        return SearchAskModel.live(offline, client: client)
     }
 
     private func makeRecs(_ aircraft: AircraftAccess, _ offline: OfflineStore) -> Recs {
@@ -235,6 +290,32 @@ struct RootView: View {
                     return cached
                 }
             })
+    }
+}
+
+/// The signed-in shell for the window's layout (05 §5.2–5.4).
+private struct LayoutShell: View {
+    let layout: ShellLayout
+    let size: CGSize
+    let insets: EdgeInsets
+
+    var body: some View {
+        if layout == .binder {
+            TabletShell()
+                .environment(\.horizontalSizeClass, .regular)
+        } else if layout == .duo {
+            DuoShell(fullWidth: size.width + insets.trailing,
+                     fullHeight: size.height + insets.bottom,
+                     leftLeafWidth: (size.width + insets.trailing) / 2
+                         - 82 - Tokens.Size.boardPad - Tokens.Space.s4 / 2,
+                     trailingInset: insets.trailing)
+                .environment(\.horizontalSizeClass, .regular)
+                .ignoresSafeArea(edges: [.trailing, .bottom])
+        } else {
+            PhoneShell(verticalTabs: layout == .rail, bottomInset: insets.bottom,
+                       rightInset: layout == .tabs ? insets.trailing : 0,
+                       safeWidth: size.width)
+        }
     }
 }
 

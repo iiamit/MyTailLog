@@ -3,13 +3,8 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { SigningCredential } from "@/lib/database.types";
+import { CREDENTIAL_KINDS } from "@/lib/credentialKinds";
 
-export const CREDENTIAL_KINDS = [
-  ["private_pilot", "Private pilot"],
-  ["commercial_pilot", "Commercial pilot"],
-  ["airline_transport_pilot", "Airline transport pilot"],
-  ["mechanic", "Mechanic (A&P)"],
-] as const;
 
 export function CredentialManager({ initial, userId }: { initial: SigningCredential[]; userId: string }) {
   const [rows, setRows] = useState(initial);

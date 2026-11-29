@@ -1,6 +1,6 @@
 {
   "rule": "09 §3.6 situation, §3.4 line ahead, 12 §4 verdict",
-  "algoVersion": 2,
+  "algoVersion": 3,
   "cases": [
     {
       "name": "setup: no annual on record",
@@ -62,7 +62,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "setup",
         "verdict": {
@@ -200,7 +200,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "setup",
         "verdict": {
@@ -439,7 +439,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -755,7 +755,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -1055,7 +1055,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -1330,7 +1330,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -1631,7 +1631,7 @@
       "expected": {
         "situation": "attention",
         "verdict": {
-          "text": "3 items are overdue.",
+          "text": "3 items are overdue. The oldest: ELT inspection, lapsed 49 days ago.",
           "emphasis": [
             [
               0,
@@ -1678,11 +1678,11 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
-          "text": "3 items are overdue.",
+          "text": "3 items are overdue. The oldest: ELT inspection, lapsed 49 days ago.",
           "emphasis": [
             [
               0,
@@ -2065,7 +2065,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -2335,7 +2335,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -2626,7 +2626,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -2940,7 +2940,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "all_clear",
         "verdict": {
@@ -3245,7 +3245,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "all_clear",
         "verdict": {
@@ -3547,7 +3547,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "all_clear",
         "verdict": {
@@ -3893,7 +3893,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "annual_month",
         "verdict": {
@@ -4260,7 +4260,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "annual_month",
         "verdict": {
@@ -4530,7 +4530,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "in_shop",
         "verdict": {
@@ -4864,7 +4864,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "in_shop",
         "verdict": {
@@ -5193,7 +5193,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "preparing_sale",
         "verdict": {
@@ -5546,7 +5546,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "all_clear",
         "verdict": {
@@ -6056,7 +6056,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -6374,7 +6374,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "all_clear",
         "verdict": {
@@ -6645,7 +6645,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "all_clear",
         "verdict": {
@@ -6893,7 +6893,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "all_clear",
         "verdict": {
@@ -7107,7 +7107,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "all_clear",
         "verdict": {
@@ -7432,7 +7432,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {

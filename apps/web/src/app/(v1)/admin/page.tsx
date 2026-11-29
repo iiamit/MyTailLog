@@ -2,8 +2,13 @@ import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import type { AdminGrowthFunnel, AdminSignupsBySource, AdminUserStat } from "@/lib/database.types";
+import type {
+  AdminActivationCohort, AdminGrowthFunnel, AdminHomeCta, AdminOnboardingStageOutcome, AdminRoomFunnel, AdminSignupsByLanding, AdminSignupsBySource, AdminUserStat,
+} from "@/lib/database.types";
+import { clicksPerView } from "@/lib/publicCount";
 import { endAnnouncement, publishAnnouncement, saveSharedAiProvider } from "./actions";
+import { ActivationFunnel, CapNotice } from "./Funnel";
+import { sharedDailyUsd } from "@/lib/extraction/aiBudget";
 
 export const metadata = { title: "Admin — MyTailLog" };
 
@@ -35,11 +40,26 @@ export default async function AdminPage() {
   const { data: funnelData } = await svc.from("admin_growth_funnel").select("*").single();
   const { data: sourceData } = await svc.from("admin_signups_by_source").select("*").order("signed_up", { ascending: false }).limit(50);
   const sources = (sourceData ?? []) as AdminSignupsBySource[];
+  // GRO-04 (0196, 0197). A view that isn't there yet (migration not applied) reads as empty.
+  const [{ data: cohortData }, { data: landingData }, { data: roomData }, { data: stageData }] = await Promise.all([
+    svc.from("admin_activation_cohorts").select("*").order("week", { ascending: false }).limit(12),
+    svc.from("admin_signups_by_landing").select("*").order("signed_up", { ascending: false }).limit(30),
+    svc.from("admin_room_funnel").select("*").maybeSingle(),
+    svc.from("admin_onboarding_stage_outcomes").select("*").order("sent", { ascending: false }),
+  ]);
+  // GRO-10: the last 14 days of home page views and create-account clicks (first-party daily totals, 0200).
+  const { data: ctaData } = await svc.from("admin_home_cta").select("*").order("day", { ascending: false }).limit(14);
+  const homeCta = (ctaData ?? []) as AdminHomeCta[];
   const { data: announcements } = await svc.from("announcement").select("id,title,body,published_at,expires_at").order("published_at", { ascending: false }).limit(10);
   const funnel = funnelData as AdminGrowthFunnel | null;
   const sharedAiProvider = aiSetting?.value ?? "anthropic";
   // eslint-disable-next-line react-hooks/purity -- server component: one timestamp for this request
   const now = Date.now();
+  // GRO-13: the days the shared AI budget ran out (0198), and the ceiling in force. A missing table reads as none.
+  const today = new Date(now).toISOString().slice(0, 10);
+  const { data: capData } = await svc.from("ai_cap_event").select("*").gte("day", new Date(now - 14 * 86_400_000).toISOString().slice(0, 10)).order("day", { ascending: false });
+  const ceilingToday = sharedDailyUsd();
+  const launchCeiling = ceilingToday !== sharedDailyUsd({ ...process.env, AI_LAUNCH_DAILY_USD: undefined });
 
   const totals = rows.reduce(
     (t, r) => ({
@@ -115,6 +135,39 @@ export default async function AdminPage() {
         </section>
       )}
 
+      <ActivationFunnel
+        cohorts={(cohortData ?? []) as AdminActivationCohort[]}
+        landings={(landingData ?? []) as AdminSignupsByLanding[]}
+        rooms={(roomData ?? null) as AdminRoomFunnel | null}
+        stages={(stageData ?? []) as AdminOnboardingStageOutcome[]}
+      />
+      {homeCta.length > 0 && (
+        <section className="panel mb-8 p-4">
+          <h2 className="font-semibold">Home page to create account</h2>
+          <p className="mb-3 text-xs text-faint">
+            Daily totals counted on our server: signed-out home page views and clicks on its create-account buttons.
+            No identifiers are stored; prefetches and known robots are left out.
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-faint">
+                <tr>{["Day (UTC)", "Views", "Clicks", "Clicks per view"].map((h) => <th key={h} className="py-1 pr-4 font-medium">{h}</th>)}</tr>
+              </thead>
+              <tbody className="readout">
+                {homeCta.map((r) => (
+                  <tr key={r.day} className="border-t border-line">
+                    <td className="py-1.5 pr-4">{r.day}</td>
+                    <td className="pr-4">{r.home_views}</td>
+                    <td className="pr-4">{r.create_clicks}</td>
+                    <td className="pr-4">{clicksPerView(r.home_views, r.create_clicks)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {sources.length > 0 && (
         <section className="panel mb-8 p-4">
           <h2 className="font-semibold">Sign-ups by source</h2>
@@ -168,6 +221,7 @@ export default async function AdminPage() {
         <p className="mb-3 text-xs text-faint">
           Choose which subsidized platform key serves users without their own key. Keys remain deployment secrets.
         </p>
+        <CapNotice ceiling={ceilingToday} launch={launchCeiling} events={capData ?? []} today={today} />
         <form action={saveSharedAiProvider} className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span>Provider</span>

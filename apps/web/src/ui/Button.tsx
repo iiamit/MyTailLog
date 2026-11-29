@@ -8,7 +8,7 @@ const VARIANT: Record<Variant, string> = {
   secondary: "bg-leaf text-ink border-control-border font-semibold",
   "on-board": "bg-leaf text-ink border-leaf",
   hue: "bg-board text-on-board border-board",
-  "on-mat": "bg-transparent text-on-cover border-[#5a5e68] font-semibold",
+  "on-mat": "bg-transparent text-on-cover border-on-cover-2 font-semibold",
   alarm: "bg-leaf text-alarm border-alarm",
   quiet: "bg-transparent text-ink border-transparent font-semibold hover:underline",
 };

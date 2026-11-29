@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { syncUserHours } from "@/lib/mfbSync";
 import { sendEmail } from "@/lib/email";
 import { runOnboardingEmails } from "@/lib/onboardingEmails";
+import { ensureSampleRoom } from "@/lib/sampleRoom";
 import { loadDueInput } from "@/lib/due/load";
 import { computeStatus } from "@/lib/due/engine";
 import { todayIn, type MapInput } from "@/lib/mapModel";
@@ -14,7 +15,7 @@ import {
   resolveAlerts, dueReminders, pendingFor, openChannels,
   type Channel, type LeadOverride, type Reminder, type SentRow,
 } from "@/lib/reminders";
-import { composeAircraft, composePush, phrase, type Composed } from "@/lib/notifications";
+import { composeAircraft, composePush, phrase, reminderVerdict, type Composed } from "@/lib/notifications";
 import { digestHtml, digestSubject } from "@/lib/reminderEmail";
 import {
   aircraftTargets, composeNewAds, newAdGroupsFor, newAdLeads, newAdLine, newAdReceipts, NEW_AD_WINDOW_DAYS, planNewAds,
@@ -79,6 +80,10 @@ export async function POST(req: Request) {
     console.error(`[cron] visits failed: ${(error as Error).message}`);
   }
 
+  // The public sample record room (GRO-06): renewed before its 180-day limit. Unconfigured is a quiet no-op.
+  const sampleRoom = await ensureSampleRoom(supabase);
+  if (sampleRoom.status === "failed" || sampleRoom.status === "missing_aircraft") console.error(`[cron] sample room: ${JSON.stringify(sampleRoom)}`);
+
   // Retention (09 §5.4, §6): view logs older than 2 years; change_log and push receipts once their flags are on.
   const retention = await runRetention(supabase);
   const viewsTrimmed = retention?.views ?? 0;
@@ -88,7 +93,7 @@ export async function POST(req: Request) {
     if (error) console.error(`[cron] notification trim failed: ${error.message}`);
   }
 
-  return json({ usersSynced, emailsSent, onboardingSent, visitsAwaitingRecords, viewsTrimmed, retention });
+  return json({ usersSynced, emailsSent, onboardingSent, visitsAwaitingRecords, viewsTrimmed, retention, sampleRoom: sampleRoom.status });
 }
 
 // --- Sync pass -------------------------------------------------------------
@@ -127,7 +132,7 @@ async function runSync(supabase: Service, emailById: Map<string, string>): Promi
 // reminder_log; its unique key (0091) is the once-per-cycle rule.
 
 type Loaded = { tail: string; input: MapInput; overrides: Map<string, LeadOverride> };
-type Group = { aircraftId: string; tail: string; today: string; reminders: Reminder[]; visits: Map<string, string>; sent: SentRow[] };
+type Group = { aircraftId: string; tail: string; today: string; reminders: Reminder[]; visits: Map<string, string>; sent: SentRow[]; hoursPerDay: number | null };
 /** M12.2: one aircraft's new-AD leads, for users who turned the line on. */
 type AdGroup = NewAdGroup;
 
@@ -210,7 +215,8 @@ async function remindUser(
       leadOverride: loaded.overrides,
     });
     const visits = new Map(snap.visits.planned.filter((v) => v.id).map((v) => [v.id!, v.weekOf]));
-    if (reminders.length) groups.push({ aircraftId: ac.id, tail: loaded.tail, today, reminders, visits, sent: mine });
+    const hoursPerDay = snap.rate.basis !== "none" && snap.rate.hoursPerDay > 0 ? snap.rate.hoursPerDay : null;
+    if (reminders.length) groups.push({ aircraftId: ac.id, tail: loaded.tail, today, reminders, visits, sent: mine, hoursPerDay });
   }
   // Optional and best effort: a failed read here never stops the due-item reminders below.
   const adGroups = await newAdGroupsFor(alerts.new_ads === true, async () => newAdGroups(supabase, aircraft, await recentAds(), now),
@@ -262,6 +268,7 @@ async function remindUser(
     const due = mail.map((g, i) => ({
       aircraftId: g.aircraftId,
       title: composed[i].title,
+      verdict: reminderVerdict(g.reminders, g.today, g.hoursPerDay),
       lines: g.reminders.length === 1 ? [composed[i].body] : g.reminders.map((r) => phrase(r, g.today)),
     }));
     const ads = adMail.map((g) => ({ aircraftId: g.aircraftId, tail: g.tail, lines: g.leads.map((l) => newAdLine(l, g.tail)) }));

@@ -6,8 +6,19 @@
 
 const SITE = "https://mytaillog.com";
 
-export type DigestSection = { aircraftId: string; title: string; lines: string[] };
+/** `verdict`: the aircraft's Verdict sentence (12 §4, lib/notifications reminderVerdict), drawn under its title. */
+export type DigestSection = { aircraftId: string; title: string; verdict?: string; lines: string[] };
 export type NewAdSection = { aircraftId: string; tail: string; lines: string[] };
+
+/**
+ * Direction D in email (01-design-tokens): a white leaf on leaf-2, ink text, the cover colour for the masthead, rules
+ * in `rule`. Vermilion only where something is overdue, never for decoration; links are ink and underlined.
+ */
+export const EMAIL = {
+  cover: "#17191e", onCover: "#f2f1ec", leaf: "#ffffff", leaf2: "#f4f4f1",
+  ink: "#15171b", ink2: "#454a52", ink3: "#636973", rule: "#d9dad5", alarmText: "#c42e15",
+} as const;
+const FONT = "-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -22,47 +33,57 @@ export function digestSubject(due: DigestSection[], newAds: NewAdSection[], tail
 }
 
 export function digestHtml(due: DigestSection[], newAds: NewAdSection[] = []): string {
+  const c = EMAIL;
+  const link = `color:${c.ink};text-decoration:underline;`;
   const sections = due
     .map((g) => {
       const url = `${SITE}/aircraft/${g.aircraftId}/status`;
-      const rows = g.lines.map((line) => `<tr><td style="padding:6px 0;color:#0f172a;">${esc(line)}</td></tr>`).join("");
-      return `<div style="margin:0 0 20px;">
-        <h3 style="margin:0 0 6px;font-size:16px;color:#0f172a;">
-          <a href="${url}" style="color:#0f172a;text-decoration:none;">${esc(g.title)}</a>
+      const overdue = !!g.verdict && /^\d+ items? (?:is|are) overdue/.test(g.verdict);
+      const verdict = g.verdict
+        ? `<p data-verdict style="margin:0 0 8px;font-size:15px;font-weight:600;color:${overdue ? c.alarmText : c.ink};">${esc(g.verdict)}</p>`
+        : "";
+      const rows = g.lines.map((line) => `<tr><td style="padding:6px 0;border-top:1px solid ${c.rule};color:${c.ink};">${esc(line)}</td></tr>`).join("");
+      return `<div style="margin:0 0 22px;">
+        <h3 style="margin:0 0 6px;font-size:16px;color:${c.ink};">
+          <a href="${url}" style="color:${c.ink};text-decoration:none;">${esc(g.title)}</a>
         </h3>
+        ${verdict}
         <table style="width:100%;border-collapse:collapse;font-size:14px;">${rows}</table>
-        <a href="${url}" style="font-size:13px;color:#2563eb;">View status →</a>
+        <a href="${url}" style="font-size:13px;${link}">Open Status</a>
       </div>`;
     })
     .join("");
 
   const ads = newAds.length
-    ? `<div data-section="new-ads" style="margin:0 0 20px;padding-top:12px;border-top:1px solid #e2e8f0;">
-        <h3 style="margin:0 0 6px;font-size:16px;color:#0f172a;">New ADs that name your aircraft</h3>
+    ? `<div data-section="new-ads" style="margin:0 0 20px;padding-top:12px;border-top:1px solid ${c.rule};">
+        <h3 style="margin:0 0 6px;font-size:16px;color:${c.ink};">New ADs that name your aircraft</h3>
         <table style="width:100%;border-collapse:collapse;font-size:14px;">${newAds
-          .flatMap((s) => s.lines.map((line) => `<tr><td style="padding:6px 0;color:#0f172a;">${esc(line)} <a href="${SITE}/aircraft/${s.aircraftId}/maintenance/ads" style="color:#2563eb;">ADs for ${esc(s.tail)}</a></td></tr>`))
+          .flatMap((s) => s.lines.map((line) => `<tr><td style="padding:6px 0;color:${c.ink};">${esc(line)} <a href="${SITE}/aircraft/${s.aircraftId}/maintenance/ads" style="${link}">ADs for ${esc(s.tail)}</a></td></tr>`))
           .join("")}</table>
-        <p style="margin:6px 0 0;font-size:13px;color:#475569;">A list by make and model, not an applicability check. AD applicability is for you and your mechanic to determine.</p>
+        <p style="margin:6px 0 0;font-size:13px;color:${c.ink2};">A list by make and model, not an applicability check. AD applicability is for you and your mechanic to determine.</p>
       </div>`
     : "";
 
   const intro = due.length
-    ? `<h2 style="margin:0 0 4px;font-size:18px;color:#0f172a;">What the records show is coming due</h2>
-      <p style="margin:0 0 20px;font-size:14px;color:#475569;">
+    ? `<h2 style="margin:0 0 4px;font-size:18px;color:${c.ink};">What the records show is coming due</h2>
+      <p style="margin:0 0 20px;font-size:14px;color:${c.ink2};">
         Built only from entries you confirmed. An "about" date is projected from your recent
         flying; the hours figure is what comes due. The logbooks remain the record.
       </p>`
-    : `<h2 style="margin:0 0 16px;font-size:18px;color:#0f172a;">A new AD may apply to your aircraft</h2>`;
+    : `<h2 style="margin:0 0 16px;font-size:18px;color:${c.ink};">A new AD may apply to your aircraft</h2>`;
 
-  return `<!doctype html><html><body style="margin:0;background:#f8fafc;padding:24px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
-    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:24px;">
+  return `<!doctype html><html><body style="margin:0;background:${c.leaf2};padding:24px;font-family:${FONT};">
+    <div style="max-width:560px;margin:0 auto;background:${c.leaf};border:1px solid ${c.rule};">
+      <div style="background:${c.cover};color:${c.onCover};padding:16px 24px;font-size:17px;font-weight:600;">MyTailLog</div>
+      <div style="padding:24px;">
       ${intro}
       ${sections}
       ${ads}
-      <p style="margin:20px 0 0;font-size:12px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:12px;">
+      <p style="margin:20px 0 0;font-size:12px;color:${c.ink3};border-top:1px solid ${c.rule};padding-top:12px;">
         You’re receiving this because reminders are on in your
-        <a href="${SITE}/profile" style="color:#94a3b8;">MyTailLog profile</a>. Turn them off there anytime.
+        <a href="${SITE}/profile" style="color:${c.ink3};text-decoration:underline;">MyTailLog settings</a>. Turn them off there anytime.
       </p>
+      </div>
     </div>
   </body></html>`;
 }

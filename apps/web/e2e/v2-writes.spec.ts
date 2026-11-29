@@ -10,11 +10,13 @@ test("new design: a reading and oil added through their panes are saved", async 
   await page.getByLabel("Tach", { exact: true }).fill("4172.9");
   await page.getByLabel("Hobbs", { exact: true }).fill("984.9");
   await page.getByRole("button", { name: "Save reading" }).click();
+  await expect(page).toHaveURL(/\/hours\?done=reading$/, { timeout: 15_000 });
   await expect.poll(async () => (await admin().from("hours_reading").select("tach,hobbs").eq("aircraft_id", scratch.id).eq("source", "manual")).data).toContainEqual(expect.objectContaining({ tach: 4172.9, hobbs: 984.9 }));
 
   await page.goto(`${scratch.path}/oil?panel=oil`);
   await page.getByLabel("Quarts added").fill("1.25");
   await page.getByRole("button", { name: "Add oil", exact: true }).click();
+  await expect(page).toHaveURL(/\/oil\?done=oil$/, { timeout: 15_000 });
   await expect.poll(async () => (await admin().from("oil_addition").select("quarts").eq("aircraft_id", scratch.id)).data).toContainEqual(expect.objectContaining({ quarts: 1.25 }));
 });
 

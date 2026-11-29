@@ -5,6 +5,7 @@ import com.mytaillog.core.api.SyncHttpException
 import com.mytaillog.core.db.MirrorStore
 import com.mytaillog.core.db.outbox.Mutation as Queued
 import com.mytaillog.core.db.outbox.OutboxDatabase
+import com.mytaillog.core.domain.AppVersion
 import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.Mutations
 import com.mytaillog.core.domain.PushResult
@@ -36,6 +37,11 @@ data class PushReport(
     val lostAccess: List<String> = emptyList(),
     /** Aircraft that became accessible and were pulled from cursor 0 in this sync. */
     val gainedAccess: Int = 0,
+    /**
+     * The server's minAppVersion when this build is older (05 §6.8): nothing was pushed and the page that said so was
+     * not applied. The app shows "Update MyTailLog to keep syncing" with "Keep working offline"; writes stay queued.
+     */
+    val updateRequired: String? = null,
 )
 
 @OptIn(ExperimentalTime::class)
@@ -57,8 +63,16 @@ class SyncEngine(
      * uploader starts every "held" job and only "failed" ones show the error with Remove.
      */
     private val givenUpFileStatus: String? = null,
+    /** This build's version ("2.0.0"), held against the pull's minAppVersion (05 §6.8). Null never gates. */
+    var appVersion: String? = null,
 ) {
     private val q = outbox.outboxQueries
+
+    /**
+     * The minAppVersion this build is below, or null when it may sync. Read from the mirror so the gate survives a
+     * restart; an app update (a newer [appVersion]) lifts it without asking the server.
+     */
+    fun updateRequired(): String? = mirror.minAppVersion()?.takeIf { AppVersion.isBelow(appVersion, it) }
 
     init {
         // A push the process died during was never acknowledged: it is still unsent.
@@ -69,12 +83,16 @@ class SyncEngine(
     // Write path
     // ---------------------------------------------------------------------------------------
 
-    /** Queue one change (05 §6.4). Refuses unknown and online-only types and a missing base, as the server would. */
-    fun enqueue(m: Mutation, label: String, target: RowRef? = null, baseRow: JsonObject? = null, dependsOn: String? = null) {
+    /**
+     * Queue one change (05 §6.4). Refuses unknown and online-only types and a missing base, as the server would.
+     * [createdAt] (epoch ms) places a change made earlier, such as one carried over from the previous app (05 §29.3), in
+     * its true order; by default the change is made now.
+     */
+    fun enqueue(m: Mutation, label: String, target: RowRef? = null, baseRow: JsonObject? = null, dependsOn: String? = null, createdAt: Long? = null) {
         require(Mutations.isKnown(m.type)) { "Unknown change type: ${m.type}" }
         require(!Mutations.isOnlineOnly(m.type)) { "${m.type} is online only and is never queued" }
         require(!Mutations.needsBase(m.type, m.payload) || m.base != null) { "${m.type} needs the base it was made from" }
-        q.enqueue(m.id, m.aircraftId, m.type, m.payload.toString(), target?.table, target?.id, m.base, baseRow?.toString(), label, now(), dependsOn)
+        q.enqueue(m.id, m.aircraftId, m.type, m.payload.toString(), target?.table, target?.id, m.base, baseRow?.toString(), label, createdAt ?: now(), dependsOn)
     }
 
     /**
@@ -83,6 +101,8 @@ class SyncEngine(
      * network failure, leaving everything unsent with a backoff.
      */
     suspend fun push(): PushReport {
+        // An older build never sends: the server may have changed what a write means (05 §6.8).
+        updateRequired()?.let { return PushReport(updateRequired = it) }
         var report = PushReport()
         while (true) {
             val batch = nextBatch()
@@ -184,15 +204,49 @@ class SyncEngine(
                 api.pull(mirror.cursor(), pageSize)
             } catch (e: SyncHttpException) {
                 if (e.status != 410 || rebuilt) throw e
+                // Check the replacement before discarding the only offline copy.
+                val first = api.pull(0, pageSize)
+                if (AppVersion.isBelow(appVersion, first.minAppVersion)) {
+                    mirror.setMinAppVersion(first.minAppVersion)
+                    return applied
+                }
                 mirror.reset()
                 rebuilt = true
                 log("rebuild", "Rebuilding this phone's copy from the server.", null)
-                continue
+                first
             }
+            // The gate comes with every page; a page this build is too old for is not applied (its cursor stays).
+            mirror.setMinAppVersion(page.minAppVersion)
+            if (updateRequired() != null) return applied
             mirror.apply(page)
             applied += page.changes.size
             if (!page.hasMore) return applied
         }
+    }
+
+    /**
+     * "Rebuild from the server" (06 M-SYS-02, 05 §6.8): drop every mirrored row and pull again from cursor 0. The
+     * outbox is another file and is never touched, so changes on this phone are kept and reapply as rows return.
+     *
+     * The copy on this phone is only dropped once the server's first page is in hand and this build may apply it: a
+     * gated build (or one the first page gates) keeps every row, so "Keep working offline" stays true, and a pull
+     * that fails before the first page leaves the copy as it was. A pull that drops out later leaves the cursor where
+     * it stopped, and the next sync carries on from there. Returns changes applied; 0 with [updateRequired] set when
+     * the gate refused it.
+     */
+    suspend fun rebuild(pageSize: Int = 500): Int {
+        if (updateRequired() != null) return 0
+        val first = api.pull(0, pageSize)
+        if (AppVersion.isBelow(appVersion, first.minAppVersion)) {
+            mirror.setMinAppVersion(first.minAppVersion)
+            return 0
+        }
+        mirror.reset()
+        log("rebuild", "Rebuilding this phone's copy from the server.", null)
+        mirror.setMinAppVersion(first.minAppVersion)
+        mirror.apply(first)
+        if (!first.hasMore) return first.changes.size
+        return first.changes.size + pull(pageSize)
     }
 
     /**
@@ -201,11 +255,17 @@ class SyncEngine(
      * push; one newly listed is pulled from cursor 0 after it, since the account's cursor is already past its history.
      */
     suspend fun sync(pageSize: Int = 500): PushReport {
+        // Gated: one pull to learn whether the server lowered the minimum (or the app was updated), nothing else.
+        if (updateRequired() != null) {
+            pull(pageSize)
+            updateRequired()?.let { return PushReport(updateRequired = it) }
+        }
         val access = checkAccess()
         val lost = access?.let(::dropLostAircraft).orEmpty()
         val report = push().copy(lostAccess = lost)
         if (report.offline) return report
         pull(pageSize)
+        updateRequired()?.let { return report.copy(updateRequired = it) }
         val gained = access?.let { pullNewAircraft(it, pageSize) } ?: 0
         sendConflictReports()
         return report.copy(gainedAccess = gained)

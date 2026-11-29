@@ -99,7 +99,7 @@ export function DossierArticle({ m }: { m: DossierModel }) {
             {m.footnotes.map((f) => (
               <li key={f.n} className="grid grid-cols-[1.75rem_1fr] text-small">
                 <span className="font-bold">{f.n}</span>
-                <span>{f.text}{f.quote && <span className="mt-0.5 block text-paper-small text-ink-2">&ldquo;{f.quote}&rdquo;</span>}</span>
+                <span>{f.text}{f.quote && <span className="mt-0.5 block text-paper-small text-ink-2"><span className="sr-only">Logbook says: </span>{f.quote}</span>}</span>
               </li>
             ))}
           </ol>

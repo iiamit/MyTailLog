@@ -7,7 +7,9 @@ test("new design: a PDF is split and queued from Add logbook pages", async ({ pa
   const admin = createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!);
   try {
     await chooseDesign(page, "v2", `${scratch.path}/logbooks/add`);
-    await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/blank.pdf");
+    const picker = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "choose files", exact: true }).click();
+    await (await picker).setFiles("e2e/fixtures/blank.pdf");
     await expect(page.getByText(/blank\.pdf split into 1 page/i)).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => (await admin.from("page").select("id").eq("aircraft_id", scratch.id)).data?.length ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);
     await page.goto(`${scratch.path}/logbooks/pages`);

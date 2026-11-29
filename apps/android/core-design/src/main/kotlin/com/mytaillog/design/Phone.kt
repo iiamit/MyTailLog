@@ -27,10 +27,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -44,6 +46,32 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+/**
+ * Opens Search and Ask (06 M-ASK-01). When the app provides it, every top-level PhoneHeader shows the search square
+ * (44, white at 20% over the board, radius.m) at the right of its tail line.
+ */
+val LocalSearchAction = staticCompositionLocalOf<SearchAction?> { null }
+
+/** The search square's action and its spoken label ("Search or ask"). */
+class SearchAction(val label: String, val open: () -> Unit)
+
+/** The search square (06 §1.1): 44×44 at least (48 on Android touch), white at 20% over the board, icon search 20. */
+@Composable
+fun SearchSquare(action: SearchAction, onBoard: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(48.dp)
+            .focusRing()
+            .clip(RoundedCornerShape(Tokens.Radius.m))
+            .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.2f))
+            .clickable(indication = StateLayerIndication(onBoard), interactionSource = null, role = Role.Button, onClick = action.open)
+            .semantics { contentDescription = action.label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(LucideIcons.Search, contentDescription = null, tint = onBoard, modifier = Modifier.size(20.dp))
+    }
+}
 
 /**
  * PhoneHeader (02 §9.1): the board colour flooding under the status bar, the screen title
@@ -85,9 +113,11 @@ fun PhoneHeader(
                 Text(parent, color = s.onBoard, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(600)))
             }
         }
-        if (syncLine != null) {
+        val search = LocalSearchAction.current?.takeIf { back == null }
+        if (syncLine != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier
+                    .weight(1f, fill = false)
                     .heightIn(min = Tokens.Size.phoneTouchMin)
                     .focusRing()
                     .clickable(indication = StateLayerIndication(s.onBoard), interactionSource = null, role = Role.Button, onClick = syncLine.onClick)
@@ -101,16 +131,50 @@ fun PhoneHeader(
                     Text("· ${syncLine.state}", color = s.onBoard2, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight(500)))
                 }
             }
+            if (search != null) {
+                androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                SearchSquare(search, s.onBoard)
+            }
         }
-        Text(title, color = s.onBoard, style = if (compact) titleStyle.copy(fontSize = 24.sp, lineHeight = 30.sp) else titleStyle, modifier = Modifier.semantics { heading() })
+        val titleText: @Composable (Modifier) -> Unit = { m ->
+            Text(title, color = s.onBoard, style = if (compact) titleStyle.copy(fontSize = 24.sp, lineHeight = 30.sp) else titleStyle, modifier = m.semantics { heading() })
+        }
+        if (search != null && syncLine == null) {
+            // No tail line to sit beside: the square goes inline with the title, not in a row of its own (iOS does the same).
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                titleText(Modifier.weight(1f))
+                SearchSquare(search, s.onBoard)
+            }
+        } else {
+            titleText(Modifier)
+        }
     }
 }
 
 /** SyncLine (06 §1.1, §1.3): "N734DM ⌄ · synced 9:38", one button that opens the aircraft switcher. */
 data class SyncLine(val tail: String, val state: String?, val spoken: String, val onClick: () -> Unit)
 
-/** One tab of the PhoneTabBar. [badge] above zero shows as an alarm count, read after the label as [badgeSpoken] (06 §1.3). */
-data class TabItem(val section: Section, val label: String, val icon: ImageVector, val badge: Int = 0, val badgeSpoken: String? = null)
+/**
+ * A tab badge's tone. Alarm is kept for overdue (06 §1.3); a count of things that change nothing,
+ * such as pages to review, is Ink (00 §4.7, 01 §10.3: vermilion only for overdue, due soon and errors).
+ */
+enum class BadgeTone { Alarm, Ink }
+
+/** Fill and figure colours of a tab badge in [tone]. */
+fun badgeColors(tone: BadgeTone, colors: MyTailLogColors): Pair<Color, Color> = when (tone) {
+    BadgeTone.Alarm -> colors.alarm to colors.onAlarm
+    BadgeTone.Ink -> colors.ink to colors.leaf
+}
+
+/** One tab of the PhoneTabBar. [badge] above zero shows as a count in [badgeTone], read after the label as [badgeSpoken] (06 §1.3). */
+data class TabItem(
+    val section: Section,
+    val label: String,
+    val icon: ImageVector,
+    val badge: Int = 0,
+    val badgeSpoken: String? = null,
+    val badgeTone: BadgeTone = BadgeTone.Alarm,
+)
 
 /**
  * PhoneTabBar (02 §9.4): coloured tabs hanging from the cover ground; the open tab is 58dp
@@ -162,19 +226,19 @@ private fun RowScope.PhoneTab(item: TabItem, selected: Boolean, onClick: () -> U
         Box {
             Icon(item.icon, contentDescription = null, tint = s.onBoard, modifier = Modifier.size(21.dp))
             if (item.badge > 0) {
-                val c = MyTailLogTheme.colors
+                val (fill, figures) = badgeColors(item.badgeTone, MyTailLogTheme.colors)
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
                         .offset(x = 10.dp, y = (-6).dp)
                         .heightIn(min = 18.dp)
                         .clip(RoundedCornerShape(Tokens.Radius.s))
-                        .background(c.alarm)
+                        .background(fill)
                         .padding(horizontal = 5.dp)
                         .clearAndSetSemantics { item.badgeSpoken?.let { contentDescription = it } },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(item.badge.toString(), color = c.onAlarm, style = MaterialTheme.typography.labelSmall)
+                    Text(item.badge.toString(), color = figures, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }

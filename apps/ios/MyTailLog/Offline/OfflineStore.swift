@@ -21,6 +21,19 @@ final class OfflineStore {
     /// Tail numbers whose access ended at a sync (share removed, transferred away, deleted): "You no longer have access
     /// to N4321J." in the alarm bar until M-SYS-01 is opened. The core already dropped them from the mirror.
     private(set) var lostAccess: [String] = []
+    /// The server's minAppVersion when this build is older (05 §6.8, NAT-06): nothing is uploaded or pushed, and the
+    /// shell shows "Update MyTailLog to keep syncing" with "Keep working offline". Writes stay queued.
+    private(set) var updateRequired: String?
+
+    #if DEBUG
+    /// UI fixtures only: the store as a gated pull leaves it.
+    func setUpdateRequiredForUITest(_ version: String?) { updateRequired = version }
+    #endif
+    /// "3 changes and 2 pages from the previous version are on this phone." until the owner uploads or deletes them
+    /// (05 §29.3, LegacyImport.swift).
+    var legacyNotice: String?
+    /// The previous (Capacitor) version's files; nil in tests that don't model them.
+    var legacy: LegacyCapacitorFiles?
 
     /// Debug transport switch for the airplane-mode scripts in the simulator (07 B-OFFLINE): launch with
     /// `-MTLForceOffline YES` and nothing reaches the network; flip it from M-SYS-01 in Debug builds.
@@ -33,7 +46,8 @@ final class OfflineStore {
     var token: @Sendable () async throws -> String = { throw URLError(.userAuthenticationRequired) }
     let apiURL: URL
 
-    private let core: OfflineCore
+    /// Internal so the Capacitor import (LegacyImport.swift) reaches the core's mapping; screens go through the store.
+    let core: OfflineCore
     private(set) var uploader: Uploader!
     private let monitor = NWPathMonitor()
     private var pending: Task<Void, Never>?
@@ -46,6 +60,9 @@ final class OfflineStore {
         current?.close()
         let s = OfflineStore(userId: userId, apiURL: apiURL)
         current = s
+        // Unsent work the previous version left: the notice, or the end of an import (05 §29.3).
+        s.legacy = .standard
+        s.checkLegacy()
         return s
     }
 
@@ -56,6 +73,8 @@ final class OfflineStore {
         dir = base.appending(path: "users/\(userId)", directoryHint: .isDirectory)
         Self.prepare(dir)
         core = OfflineCore(dir: dir.path(percentEncoded: false), baseUrl: apiURL.absoluteString)
+        core.appVersion = Self.appVersion
+        updateRequired = core.updateRequired()
         lastSyncAt = UserDefaults.standard.object(forKey: "lastSync.\(userId)") as? Date
         uploader = Uploader(store: self)
         reload()
@@ -100,6 +119,7 @@ final class OfflineStore {
 
     /// Sign-out (05 §8.6): the database files, the held pages and the cache go.
     func wipe() {
+        forgetLegacy()
         uploader?.cancelAll()
         close()
         try? FileManager.default.removeItem(at: dir)
@@ -168,6 +188,67 @@ final class OfflineStore {
 
     func dismissAccessNotice() { lostAccess = [] }
 
+    // MARK: Search and page images (06 M-ASK-01, 05 §7.3)
+
+    /// The aircraft's records matching `text`, from the mirror's index: works with no signal.
+    func search(aircraftId: String, text: String) -> [SearchHitRow] {
+        guard !closed else { return [] }
+        return decode(core.searchJson(aircraftId: aircraftId, text: text, limit: 60)) ?? []
+    }
+
+    /// A server row applied outside a pull (a push reply, a UI-test fixture); `json` is the row object as text.
+    func applyServerRow(_ table: String, json: String) {
+        guard !closed else { return }
+        core.upsertRowJson(table: table, row: json)
+        revision += 1
+    }
+
+    /// Whether the search text reads as a question, so the Ask row leads (the core's rule, shared with Android).
+    func looksLikeQuestion(_ text: String) -> Bool { !closed && core.looksLikeQuestion(text: text) }
+
+    /// Pages cited by what is due: the page cache never evicts them.
+    func citedPages() -> Set<String> { closed ? [] : Set(core.citedPageIds()) }
+
+    /// Page thumbnails and images on this phone, under `Cache/` (05 §7.1). An actor: its disk work runs off the main
+    /// thread, and creating it does no IO.
+    @ObservationIgnored private(set) lazy var pageImages = PageImageCache(
+        root: dir.appending(path: "Cache", directoryHint: .isDirectory),
+        pinned: { [weak self] in await self?.citedPages() ?? [] })
+
+    @ObservationIgnored private var backfilling = false
+
+    /// After a pull (05 §7.3): images of pages the mirror no longer holds go (access ended), then every missing
+    /// thumbnail and the image of every cited page are fetched, one at a time.
+    /// shortcut: the full offline copy (Settings "Keep a full offline copy", background URLSession) is not built on
+    /// iOS yet; pages other than cited ones are kept on first view.
+    func backfillImages() async {
+        guard !closed, !isOffline, !backfilling else { return }
+        backfilling = true
+        defer { backfilling = false }
+        let pages: [MirrorPageRow] = decode(core.mirrorPagesJson(aircraftId: nil)) ?? []
+        // The cited set is read from the mirror once for the pass, not once per stored image.
+        let cited = citedPages()
+        let cache = pageImages
+        await cache.dropUnmirrored(Set(pages.map(\.id)))
+        for item in await cache.backfillPlan(pages: pages, cited: cited) {
+            guard !closed, !isOffline, !Task.isCancelled else { break }
+            guard let data = try? await fetchPageImage(item.page.id, thumb: item.thumb, version: item.page.version) else { continue }
+            guard !closed else { break }
+            await cache.store(item.page.id, thumb: item.thumb, version: item.page.version, data: data, trimNow: false)
+        }
+        if !closed { await cache.trim(pinned: cited) }
+    }
+
+    private func fetchPageImage(_ pageId: String, thumb: Bool, version: String?) async throws -> Data {
+        var url = apiURL.appending(path: "api/page/\(pageId)/image")
+        url.append(queryItems: (thumb ? [URLQueryItem(name: "thumb", value: "1")] : []) + (version.map { [URLQueryItem(name: "v", value: $0)] } ?? []))
+        var request = URLRequest(url: url, timeoutInterval: 30)
+        request.setValue("Bearer \(try await token())", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else { throw URLError(.badServerResponse) }
+        return data
+    }
+
     private func noteLostAccess(_ report: PushReport) {
         let tails = report.lostAccess.filter { !lostAccess.contains($0) }
         if !tails.isEmpty { lostAccess += tails }
@@ -188,6 +269,34 @@ final class OfflineStore {
         reload()
         revision += 1
         schedule(after: 1.5)
+    }
+
+    /// Mark done (NAT-03, 06 M-STATUS-06/07): the core checks and builds the `mx.complete` change from `request` (a
+    /// MarkDoneRequest as JSON) and it is queued under `id` against the item's mirrored row. Returns the reason it can't
+    /// be saved, or nil once it is in the outbox.
+    func markDone(id: String, aircraftId: String, itemId: String, request: String, today: String) -> String? {
+        let failed = "Not saved: that didn't save on this phone. Try again."
+        guard !closed else { return failed }
+        let built = core.markDoneJson(mutationId: id, requestJson: request, today: today)
+        guard let out = (try? JSONSerialization.jsonObject(with: Data(built.utf8))) as? [String: Any] else { return failed }
+        if let problem = out["problem"] as? String { return problem }
+        guard let payload = out["payload"] as? [String: Any], let label = out["label"] as? String else { return failed }
+        let base = rawRow("maintenance_item", id: itemId)?["updated_at"]?.text ?? notOnServer
+        do {
+            try enqueue(id: id, type: "mx.complete", aircraftId: aircraftId, payload: payload, label: label,
+                        target: ("maintenance_item", itemId), base: base, baseRow: raw("maintenance_item", id: itemId))
+            return nil
+        } catch {
+            return failed
+        }
+    }
+
+    /// The item as Status will show it once that change syncs, worked out by the core from this phone's mirror; nil when
+    /// the aircraft or the item isn't on this phone yet.
+    func markDonePreview(aircraftId: String, id: String, request: String, today: String) -> DueItem? {
+        guard !closed else { return nil }
+        let json = core.markDonePreviewJson(aircraftId: aircraftId, mutationId: id, requestJson: request, today: today)
+        return json.isEmpty ? nil : decode(json)
     }
 
     /// Discard a waiting or refused change (M-SYS-01). A page's registration takes its held files with it.
@@ -363,6 +472,23 @@ final class OfflineStore {
         }
     }
 
+    /// This build's version (CFBundleShortVersionString), held against the pull's minAppVersion.
+    static var appVersion: String? { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
+
+    /// "Rebuild from the server" (06 M-SYS-02 › Sync, 05 §6.8): the mirror is dropped and pulled again from cursor 0.
+    /// The outbox is untouched, so changes on this phone are kept. Throws when there is no signal.
+    func rebuild() async throws {
+        guard !closed, !syncing else { throw CancellationError() }
+        syncing = true
+        defer { syncing = false; if closed { core.close() } }
+        core.accessToken = try await token()
+        _ = try await core.rebuild()
+        guard !closed else { return }
+        updateRequired = core.updateRequired()
+        reload()
+        revision += 1
+    }
+
     /// Files first, then push, then pull (07 B-OFFLINE). Offline it only refreshes what the screens show.
     @discardableResult
     func sync() async -> Bool {
@@ -376,13 +502,29 @@ final class OfflineStore {
         do {
             core.accessToken = try await token()
             try Task.checkCancellation()
-            await uploader?.drain()
+            // An older build than the server's minimum uploads nothing (05 §6.8); core.sync() then only asks again.
+            let gated = core.updateRequired() != nil
+            if !gated { await uploader?.drain() }
             guard !closed, !Task.isCancelled else { return false }
             let before = core.cursor()
             var report = try await core.sync()
             guard !closed, !Task.isCancelled else { return false }
             reload()
             noteLostAccess(report)
+            updateRequired = report.updateRequired
+            if report.updateRequired != nil {
+                if core.cursor() != before { revision += 1 }
+                return false
+            }
+            // The server lowered its minimum (or this is a newer build): a whole sync now, files first.
+            if gated, !report.offline {
+                await uploader?.drain()
+                guard !closed, !Task.isCancelled else { return false }
+                report = try await core.sync()
+                guard !closed, !Task.isCancelled else { return false }
+                reload()
+                noteLostAccess(report)
+            }
             // Aircraft that left or joined the mirror (09 access changes) move no cursor, so screens are told here.
             var accessChanged = !report.lostAccess.isEmpty || report.gainedAccess > 0
             // A squawk that just landed lets its photos go up; their rows then follow in a second push.
@@ -394,6 +536,10 @@ final class OfflineStore {
                 accessChanged = accessChanged || !report.lostAccess.isEmpty || report.gainedAccess > 0
             }
             settleFiles()
+            trimCache()
+            // Thumbnails and cited pages for offline, after each pull (05 §7.3); not awaited, so the sync line moves on.
+            Task { [weak self] in await self?.backfillImages() }
+            settleLegacy()
             failed = false
             if !report.offline {
                 lastSyncAt = Date()

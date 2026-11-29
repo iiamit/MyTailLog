@@ -1,6 +1,7 @@
 import { ScannedDocumentReview } from "@/components/review/ScannedDocumentReview";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import type { ReferenceLink } from "@/lib/database.types";
 import { Board } from "@/ui/Board";
 import { aircraftTail } from "@/lib/v2/landing";
 import { PAGE_COLUMNS, entriesOnPages, loadBooks, pageLabel, waitingPageIds, withDoubt, type PageRow } from "@/lib/v2/booksLoad";
@@ -15,8 +16,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 /**
  * W-BOOKS-07 Review desk. Editors check one page's entries field by field, least certain first, and move to the
- * next waiting page with Shift+Enter. Viewers get the desk read-only (07 F05 B-VIEWER) rather than a redirect,
- * since the Pages library (W-BOOKS-05) that 04 redirects them to is not built in v2 yet.
+ * next waiting page with Shift+Enter. Read again, crop or rotate, attachments and page delete are here too. Viewers
+ * go on to the page in the Pages library (03 §9.3), where they can see it without the desk's write controls.
  */
 export default async function ReviewDeskPage({
   params,
@@ -30,9 +31,10 @@ export default async function ReviewDeskPage({
   const books = await loadBooks(id);
   const { supabase, model, due, context } = books;
   const a = `/aircraft/${id}`;
-  const { data: pageData } = await supabase.from("page").select(`${PAGE_COLUMNS}, ocr_text, aircraft_id`).eq("id", pageId).maybeSingle();
-  const page = pageData as (PageRow & { aircraft_id: string; ocr_text: string | null }) | null;
+  const { data: pageData } = await supabase.from("page").select(`${PAGE_COLUMNS}, ocr_text, aircraft_id, storage_path`).eq("id", pageId).maybeSingle();
+  const page = pageData as (PageRow & { aircraft_id: string; ocr_text: string | null; storage_path: string | null }) | null;
   if (!page || page.aircraft_id !== id) notFound();
+  if (!context.canEdit) redirect(`${a}/logbooks/pages?page=${pageId}`);
 
   const input = due?.loaded.input;
   const logbooks = input?.logbook ?? [];
@@ -46,6 +48,18 @@ export default async function ReviewDeskPage({
     supabase.from("component").select("id, updated_at, name, category, make, model, serial_number, part_number").eq("aircraft_id", id),
   ]);
   const entries = withDoubt(books, rows.filter((r) => !r.replaced_by_entry_id));
+  // Attachments (documents linked to an entry) and external links of the saved entries on this page.
+  const entryIds = entries.map(({ row }) => row.id);
+  const [{ data: links }, { data: docs }] = entryIds.length
+    ? await Promise.all([
+        supabase.from("log_entry").select("id, updated_at, reference_links").in("id", entryIds),
+        supabase.from("document").select("id, title, file_name, log_entry_id, updated_at").in("log_entry_id", entryIds),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const extras: Record<string, { base: string; links: ReferenceLink[]; attachments: { id: string; title: string | null; file_name: string | null; updated_at: string }[] }> = {};
+  for (const e of links ?? []) extras[e.id] = { base: e.updated_at, links: (e.reference_links ?? []) as ReferenceLink[], attachments: [] };
+  for (const d of docs ?? []) if (d.log_entry_id && extras[d.log_entry_id]) extras[d.log_entry_id].attachments.push({ id: d.id, title: d.title, file_name: d.file_name, updated_at: d.updated_at });
+
   const order = siblings ?? [];
   const pos = order.findIndex((p) => p.id === pageId);
   const prev = pos > 0 ? order[pos - 1].id : null;
@@ -121,6 +135,8 @@ export default async function ReviewDeskPage({
         ocrText={page.ocr_text}
         initial={{ entry: sp.entry ?? null, field: sp.field ?? null }}
         undo={parseReviewReceipt(sp.undo)}
+        storagePath={page.storage_path}
+        extras={extras}
       />
     </Board>
   );

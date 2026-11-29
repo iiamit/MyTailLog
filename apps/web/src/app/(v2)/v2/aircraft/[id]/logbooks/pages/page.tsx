@@ -123,7 +123,14 @@ export default async function PagesLibrary({
         id={id}
         books={books}
         current="pages"
-        actions={canEdit ? <Button variant="on-board" href={`${a}/logbooks/add${vol ? `?vol=${vol.id}` : ""}`}>Add pages</Button> : null}
+        actions={
+          <>
+            <Link href={`${a}/logbooks/first-read${line ? `?book=${line.logbook}` : ""}`} className="state-layer mb-3 inline-flex min-h-11 items-center rounded-control px-2 text-[15px] font-semibold text-on-board underline decoration-dotted underline-offset-4">
+              First read
+            </Link>
+            {canEdit ? <Button variant="on-board" href={`${a}/logbooks/add${vol ? `?vol=${vol.id}` : ""}`}>Add pages</Button> : null}
+          </>
+        }
         spine={{
           context: vol ? `${bookName}${volLabel(line, volIndex) ? ` vol. ${volIndex + 1}` : ""}` : "whole life",
           window: datesAll.length ? { from: datesAll[0], to: datesAll[datesAll.length - 1] } : null,
@@ -196,7 +203,12 @@ export default async function PagesLibrary({
               <p className="mt-1 text-small text-ink-2">W&amp;B sheets, 8130-3 tags, AD reports. Filed and applied, not split into entries.</p>
             )}
             {sp.done && <p role="status" className="mt-2 text-small">{sp.done}</p>}
-            {paused && <p className="mt-2 text-small">Reading is paused today. Pages wait and are read when it resumes.</p>}
+            {paused && (
+              <p className="mt-2 text-small">
+                Reading is paused today. Pages wait and are read when it resumes.{" "}
+                <Link href="/account/settings#ai" className="font-semibold underline decoration-dotted">Use your own AI key</Link>
+              </p>
+            )}
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               <nav aria-label="Filter pages by state" className="flex flex-wrap gap-1.5">
                 {FILTERS.filter((f) => f === "all" || f === "confirmed" || counts[f]).map((f) => (

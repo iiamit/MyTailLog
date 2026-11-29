@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupportedFile, rasterizeFile } from "@/lib/capture/importFiles";
 import { makeThumbnail } from "@/lib/capture/thumbnail";
-import type { ExtractedEntry } from "@/app/(v1)/aircraft/[id]/start/actions";
+import type { ExtractedEntry } from "@/lib/actions/start";
 import { buttonClass } from "@/ui/Button";
 import { Field, fieldClass } from "@/ui/Form";
 import { TrustMark } from "@/ui/Marks";
@@ -133,6 +133,7 @@ export function LastAnnual({
   correct = false,
   current,
   onSaved,
+  readingBusy = false,
 }: {
   aircraftId: string;
   airframeLogbookId: string | null;
@@ -141,6 +142,8 @@ export function LastAnnual({
   correct?: boolean;
   current?: string;
   onSaved?: () => void;
+  /** Over 70% of the shared AI budget is spent (M8): typing leads, and reading a page becomes the secondary way. */
+  readingBusy?: boolean;
 }) {
   const [mode, setMode] = useState<"type" | "page">("type");
   const [read, setRead] = useState<Read>({ at: "choose" });
@@ -153,6 +156,7 @@ export function LastAnnual({
     [photo],
   );
   const [error, setError] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
   const [online, setOnline] = useState(true);
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine);
@@ -192,7 +196,8 @@ export function LastAnnual({
       const ex = await fetch(`/api/pages/${pageId}/extract`, { method: "POST" });
       if (ex.status === 429) {
         // B-ALLOWANCE (F01): the page is kept; the annual stays unknown until an entry is confirmed.
-        throw new Error("Reading is paused until tomorrow. Type the date instead, or read the page from Review when the allowance frees up.");
+        setPaused(true);
+        throw new Error("Reading is paused for now. The page is saved and is read when the allowance frees up. Type the date to finish setup now.");
       }
       if (!ex.ok) {
         const body = (await ex.json().catch(() => ({}))) as { error?: string };
@@ -223,10 +228,30 @@ export function LastAnnual({
 
   return (
     <div className="grid gap-3">
-      <div role="group" aria-label="How to give the last annual" className="inline-flex w-fit flex-wrap rounded-control border border-control-border p-0.5">
-        {segment("type", "Type the date")}
-        {segment("page", "Find it on a scanned page")}
-      </div>
+      {readingBusy && mode === "type" ? (
+        // Typing leads: reading a page may pause before it finishes, so it is offered second, not hidden.
+        <p className="text-small text-ink-2">
+          Reading pages is busy today, so typing the date is the quickest way.{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setMode("page");
+              setError(null);
+            }}
+            className="inline-flex min-h-11 items-center font-semibold text-ink underline decoration-dotted"
+          >
+            Find it on a scanned page instead
+          </button>
+        </p>
+      ) : (
+        <div role="group" aria-label="How to give the last annual" className="inline-flex w-fit flex-wrap rounded-control border border-control-border p-0.5">
+          {segment("type", "Type the date")}
+          {segment("page", "Find it on a scanned page")}
+        </div>
+      )}
+      {mode === "page" && readingBusy && read.at === "choose" && (
+        <p className="text-small text-ink-2">Reading is busy today and may pause before this page is read. Typing the date always works.</p>
+      )}
       {mode === "type" && (
         <ItemDateForm
           aircraftId={aircraftId}
@@ -284,6 +309,12 @@ export function LastAnnual({
       {error && (
         <p role="alert" className="text-small font-semibold text-alarm-text">
           {error}
+          {paused && (
+            <>
+              {" "}
+              <Link href="/account/settings#ai" className="font-semibold text-ink underline decoration-dotted">Use your own AI key</Link>
+            </>
+          )}
         </p>
       )}
     </div>

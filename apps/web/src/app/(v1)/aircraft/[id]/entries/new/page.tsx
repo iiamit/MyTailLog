@@ -1,5 +1,5 @@
 import { entryComposerProps } from "@/lib/entryComposerProps";
-import { EntryComposer } from "./EntryComposer";
+import { EntryComposer } from "@/components/entries/EntryComposer";
 
 export default async function NewEntryPage({ params, searchParams }: {
   params: Promise<{ id: string }>;

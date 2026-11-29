@@ -7,8 +7,8 @@ import { RouteMap, type StopInfo } from "@/ui/RouteMap";
 import { ScanViewer } from "@/ui/ScanViewer";
 import { BookTabs, type BookPage } from "@/ui/BookTabs";
 import { aircraftTail } from "@/lib/v2/landing";
-import { entriesByIds, loadBooks, pageLabel, type EntryRow } from "@/lib/v2/booksLoad";
-import { BOOK_NAME, shelfBooks, clip, entryBox, entryTitle, fmtDay, fmtMonth, parseMapParams, withParams, zoomWindow } from "@/lib/v2/books";
+import { entriesByIds, entryTexts, loadBooks, pageLabel, type EntryRow } from "@/lib/v2/booksLoad";
+import { BOOK_NAME, shelfBooks, clip, entryBox, entrySearchText, entryTitle, fmtDay, fmtMonth, matches, parseMapParams, withParams, zoomWindow } from "@/lib/v2/books";
 import { gapEvidence, type StoredGap } from "@/lib/gaps";
 import { itemSummary, fmtMeter } from "@/lib/v2/status";
 import { BooksHead } from "../BooksHead";
@@ -72,6 +72,12 @@ export default async function MapPage({
     stopInfo[s.id] = { title: s.label ?? (first ? entryTitle(first) : null), page: s.pageIds[0] ? pageSeq.get(s.pageIds[0]) ?? null : null };
   }
   const ringNames = Object.fromEntries(due.snap.items.map((i) => [i.key, itemSummary(i)]));
+
+  // `?q=` (from Ask's "Open on the map"): the confirmed entries that match are lit, the rest drawn faint (W-ASK-01).
+  const confirmedIds = new Set(allEntries.filter((e) => e.trust !== "ai_read").map((e) => e.id));
+  const lit = p.q
+    ? (await entryTexts(supabase, id).catch(() => [])).filter((t) => confirmedIds.has(t.id) && matches(entrySearchText(t), p.q)).map((t) => t.id)
+    : undefined;
 
   // Selection from the URL.
   const stop = p.stop ? model.stops.find((s) => s.entryIds.includes(p.stop!)) : undefined;
@@ -271,7 +277,7 @@ export default async function MapPage({
           ) : (
             ev.gap.note && (
               <HungSection title="Owner's note">
-                <p className="font-paper text-paper">“{ev.gap.note}”</p>
+                <p className="font-paper text-paper"><span className="sr-only">Note: </span>{ev.gap.note}</p>
               </HungSection>
             )
           )}
@@ -355,6 +361,14 @@ export default async function MapPage({
             </div>
             <Legend unconfirmed={hasUnconfirmed} />
           </div>
+          {lit && (
+            <p className="mb-2 text-small text-ink-2">
+              {lit.length} {lit.length === 1 ? "entry matches" : "entries match"} “{p.q}”.{" "}
+              <Link className="font-semibold text-board-ink underline decoration-dotted" href={`${base}${withParams(p, { q: undefined })}`}>
+                Clear
+              </Link>
+            </p>
+          )}
           {missing && <p className="mb-2 rounded-control bg-leaf-2 px-3 py-2 text-small">That selection is no longer on the map. It may have been deleted or merged.</p>}
           {onlyOther ? (
             <p className="py-6 text-body text-ink-2">Add pages to a logbook to see the map.</p>
@@ -368,6 +382,7 @@ export default async function MapPage({
               selected={selected}
               stopInfo={stopInfo}
               ringNames={ringNames}
+              lit={lit}
             />
           )}
           {model.stops.length === 0 && !onlyOther && (

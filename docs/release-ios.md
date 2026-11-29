@@ -76,6 +76,17 @@ xcodebuild -exportArchive -archivePath build/MyTailLog.xcarchive \
 
 The build appears in TestFlight once App Store Connect has processed it, usually within 15 minutes. To ship a new version, raise `MARKETING_VERSION` for both targets in `project.yml` first.
 
+### Phased release on the App Store
+
+Ship 2.0 and every later version with **phased release for automatic updates** (App Store Connect › the version › App Store Version Release › Phased Release for Automatic Updates, chosen before submitting for review). Apple then offers the update to automatic-update users over seven days: 1, 2, 5, 10, 20, 50, then 100 percent. Anyone can still install it from the App Store at once, and new downloads always get it.
+
+- Watch crashes (Xcode Organizer, TestFlight feedback) and sync errors each day of the rollout.
+- **Pause** (up to 30 days in total) if the new build is worse; resume when it is understood. Pausing doesn't take the build back from phones that have it: fix forward with a new build.
+- **Release to all users** ends the phases early once the build is proven.
+- To make an old build stop syncing (for a server change it can't handle), set `SYNC_MIN_APP_VERSION` on the web app: older builds show "Update MyTailLog to keep syncing" with "Keep working offline", and their changes stay queued until the update.
+
+Android's staged rollout (5, 20, 50, 100 percent) is in [`release-android.md`](release-android.md).
+
 ## 6. Push
 
 TestFlight and App Store builds register production APNs tokens (`aps-environment: production`). The server must send to production: `APNS_ENV=production` (also the default when unset; `sandbox` only for builds run from Xcode). See `apps/web/src/app/api/push/apns.ts`.

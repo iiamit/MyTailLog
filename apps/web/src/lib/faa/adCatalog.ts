@@ -16,29 +16,31 @@
 import { extractModels } from "./applicability";
 import type { FaaAd } from "./federalRegister";
 
-export type CatalogMake = { slug: string; name: string; pattern: RegExp };
+/** `kind` says what the maker builds, so an airframe page can point at the engine and propeller makers (GRO-05). */
+export type CatalogMake = { slug: string; name: string; pattern: RegExp; kind: "airframe" | "engine" | "propeller" };
 
 /** Fixed make map: URL slug, display name, and the title pattern that names it. */
 export const CATALOG_MAKES: CatalogMake[] = [
-  { slug: "cessna", name: "Cessna", pattern: /\bcessna\b/i },
-  { slug: "piper", name: "Piper", pattern: /\bpiper\b/i },
-  { slug: "beechcraft", name: "Beechcraft", pattern: /\bbeech(?:craft)?\b|\braytheon aircraft\b/i },
-  { slug: "mooney", name: "Mooney", pattern: /\bmooney\b/i },
-  { slug: "cirrus", name: "Cirrus", pattern: /\bcirrus design\b|\bcirrus aircraft\b/i },
-  { slug: "diamond", name: "Diamond", pattern: /\bdiamond aircraft\b/i },
+  { slug: "cessna", name: "Cessna", pattern: /\bcessna\b/i, kind: "airframe" },
+  { slug: "piper", name: "Piper", pattern: /\bpiper\b/i, kind: "airframe" },
+  { slug: "beechcraft", name: "Beechcraft", pattern: /\bbeech(?:craft)?\b|\braytheon aircraft\b/i, kind: "airframe" },
+  { slug: "mooney", name: "Mooney", pattern: /\bmooney\b/i, kind: "airframe" },
+  { slug: "cirrus", name: "Cirrus", pattern: /\bcirrus design\b|\bcirrus aircraft\b/i, kind: "airframe" },
+  { slug: "diamond", name: "Diamond", pattern: /\bdiamond aircraft\b/i, kind: "airframe" },
   {
     slug: "grumman",
     name: "Grumman American",
     pattern: /\bgrumman american\b|\bgulfstream american\b|\bamerican general aircraft\b/i,
+    kind: "airframe",
   },
-  { slug: "maule", name: "Maule", pattern: /\bmaule\b/i },
-  { slug: "lycoming", name: "Lycoming", pattern: /\blycoming\b/i },
-  { slug: "continental", name: "Continental", pattern: /\bcontinental (?:motors|aerospace)\b/i },
-  { slug: "hartzell", name: "Hartzell", pattern: /\bhartzell\b/i },
-  { slug: "mccauley", name: "McCauley", pattern: /\bmccauley\b/i },
+  { slug: "maule", name: "Maule", pattern: /\bmaule\b/i, kind: "airframe" },
+  { slug: "lycoming", name: "Lycoming", pattern: /\blycoming\b/i, kind: "engine" },
+  { slug: "continental", name: "Continental", pattern: /\bcontinental (?:motors|aerospace)\b/i, kind: "engine" },
+  { slug: "hartzell", name: "Hartzell", pattern: /\bhartzell\b/i, kind: "propeller" },
+  { slug: "mccauley", name: "McCauley", pattern: /\bmccauley\b/i, kind: "propeller" },
   // Textron Aviation holds both the Cessna and Beechcraft certificates. Used
   // only when neither predecessor is named anywhere in the title or abstract.
-  { slug: "textron", name: "Textron Aviation", pattern: /\btextron aviation\b/i },
+  { slug: "textron", name: "Textron Aviation", pattern: /\btextron aviation\b/i, kind: "airframe" },
 ];
 
 /** Federal Register search terms the backfill walks (one or more per make). */

@@ -3,7 +3,6 @@ import { Printer } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel } from "@/lib/mapModel";
 import { buildDossier, buildSummary, loadShareInput, summaryText } from "@/lib/share/model";
 import { Board, BoardHead, Leaf, Leaves, Spine } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
@@ -20,10 +19,10 @@ export async function PrintPreview({ aircraftId, kind }: { aircraftId: string; k
   const [context, { data: auth }] = await Promise.all([getAircraftShellContext(supabase, aircraftId), supabase.auth.getUser()]);
   if (!context || !auth.user) notFound();
   const a = `/aircraft/${aircraftId}`;
-  const [due, share] = await Promise.all([
-    dueSnapshot(aircraftId, auth.user.id).catch(() => null),
-    loadShareInput(supabase, aircraftId, auth.user.id).catch(() => null),
-  ]);
+  // The share builders reuse dueSnapshot's load (the rail already holds it), so this page runs no second due load.
+  // If that load failed, the preview still loads its own inputs: the request then runs one due load, not two.
+  const due = await dueSnapshot(aircraftId, auth.user.id).catch(() => null);
+  const share = await loadShareInput(supabase, aircraftId, auth.user.id, due?.loaded).catch(() => null);
   const summary = share && kind === "summary" ? buildSummary(share) : null;
   const dossier = share && kind === "dossier" ? buildDossier(share) : null;
   const title = kind === "dossier" ? "Pre-buy dossier" : "Maintenance summary";
@@ -48,8 +47,7 @@ export async function PrintPreview({ aircraftId, kind }: { aircraftId: string; k
         tail={context.reg}
         context="whole record"
         href={`${a}/logbooks/map`}
-        model={due ? buildMapModel(due.loaded.input, due.loaded.today) : null}
-        statusHref={`${a}/status`}
+        model={due ? due.model() : null}
       />
       <Leaves split="1fr" mapFirst>
         <Leaf label={`${title}, print preview`} flush className="bg-leaf-2">

@@ -12,8 +12,8 @@ type Mode = "magic" | "password";
 type SocialProvider = "google" | "apple";
 
 function nextParam(): string {
-  if (typeof window === "undefined") return "/dashboard";
-  return new URLSearchParams(window.location.search).get("next") || "/dashboard";
+  if (typeof window === "undefined") return "/hangar";
+  return new URLSearchParams(window.location.search).get("next") || "/hangar";
 }
 
 export default function LoginPage() {

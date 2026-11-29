@@ -5,12 +5,13 @@ import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { addMonths, computeStatus, fmtDate, type VisitView } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel, isIsoDate } from "@/lib/mapModel";
+import { isIsoDate } from "@/lib/mapModel";
 import { aircraftTail } from "@/lib/v2/landing";
 import { clampPlanDate, parseRate } from "@/lib/v2/plan";
 import { fmtMeter, lanesFor } from "@/lib/v2/status";
 import { capLabel, earlyText, findVisit, monD, visitLines, visitParam } from "@/lib/v2/visits";
 import { Board, BoardHead, Leaf, Leaves, Spine } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { Button, buttonClass } from "@/ui/Button";
 import { dismissVisitSuggestion } from "../actions";
 import { VisitPanel, type VisitContext } from "../VisitPanel";
@@ -49,7 +50,7 @@ export default async function PlanPage({
     return (
       <Board section="status">
         <BoardHead title="Status" subTabs={subTabs} />
-        <Spine tail={context.reg} context="The next 24 months" href={`${a}/logbooks/map`} />
+        <SpineFor aircraftId={id} tail={context.reg} context="The next 24 months" href={`${a}/logbooks/map`} />
         <Leaves split="2.05fr 1fr">
           <Leaf label="Plan ahead">
             <p className="mb-3 text-lede text-ink-2">The plan could not be worked out.</p>
@@ -104,7 +105,7 @@ export default async function PlanPage({
         {early.length > 0 && <p className="text-small text-ink-3">{early.join(" · ")}</p>}
         {suggested && context.canEdit && v.suggestionKey && (
           <div className="mt-2 flex gap-2">
-            <Link href={`${visitHref(v)}&panel=book`} replace scroll={false} className={buttonClass("secondary", "s")}>Book this visit</Link>
+            <Link href={`${visitHref(v)}&panel=book`} scroll={false} className={buttonClass("secondary", "s")}>Book this visit</Link>
             <form action={dismissVisitSuggestion.bind(null, id, v.suggestionKey)}>
               <button type="submit" className={buttonClass("quiet", "s")}>Dismiss</button>
             </form>
@@ -146,9 +147,8 @@ export default async function PlanPage({
         tail={context.reg}
         context="The next 24 months"
         href={`${a}/logbooks/map`}
-        model={buildMapModel(loaded.input, today)}
+        model={due.model()}
         window={{ from: today, to }}
-        statusHref={`${a}/status/plan`}
         windowDescription="the next 24 months bracketed"
       />
       <PlanClient

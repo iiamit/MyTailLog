@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { shrinkPhoto } from "@/lib/capture/shrinkPhoto";
 import type { OilAnalysisSample } from "@/lib/database.types";
 import {
   OIL_ELEMENTS,
@@ -48,7 +49,8 @@ export function OilAnalysisClient({
     setMsg(null);
     try {
       const fd = new FormData();
-      fd.append("file", file);
+      const report = await shrinkPhoto(file, { maxBytes: 20 * 1024 * 1024 });
+      fd.append("file", report, report.name);
       const res = await fetch(`/api/aircraft/${aircraftId}/oil-analysis/import`, {
         method: "POST",
         body: fd,

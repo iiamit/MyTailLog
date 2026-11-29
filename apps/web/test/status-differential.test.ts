@@ -8,8 +8,8 @@ import { test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { computeStatus, type DueInput, type StatusBody } from "../src/lib/due/engine";
-import { AD_NOT_APPLYING, apiDueBody, v1StatusItems, v1Summary, v1SummaryOf, URGENCY_OF } from "../src/lib/due/v1";
+import { AD_NOT_APPLYING, computeStatus, type DueInput, type StatusBody } from "../src/lib/due/engine";
+import { apiDueBody, v1StatusItems, v1Summary, v1SummaryOf, URGENCY_OF } from "../src/lib/due/v1";
 import { buildStatusItems, type AdLite, type MeterCurrents } from "../src/lib/status";
 import { toReadings, currentMetersFrom } from "../src/lib/aircraftHours";
 import { maintenanceNextDue } from "../src/lib/maintenance";
@@ -42,7 +42,7 @@ test("differential: the v1 adapter agrees with computeStatus on every fixture in
     const items = v1StatusItems(snap, c.input);
 
     // Scope, from the rows rather than the snapshot: every maintenance item, and the ADs that apply and are due items
-    // (09 §3.2: recurring or open; Does not apply / Superseded left out as v1 always did).
+    // (09 §3.2: recurring or open, and never Does not apply / Superseded).
     const wantMx = (c.input.maintenance_item ?? []).map((m) => m.id).sort();
     const wantAd = ads.filter((a) => (a.recurring || a.status === "open") && !AD_NOT_APPLYING.has(a.status)).map((a) => a.id).sort();
     const gotMx = items.filter((i) => i.source === "maintenance").map((i) => i.id).sort();
@@ -71,6 +71,7 @@ test("differential: the v1 adapter agrees with computeStatus on every fixture in
       if (AD_NOT_APPLYING.has(a.status)) {
         notApplyingSeen++;
         if (d.urgency !== "none") add(`${c.name} ad:${a.id}: ${a.status} AD reads ${d.urgency}`);
+        if (byKey.has(`ad:${a.id}`)) add(`${c.name} ad:${a.id}: the engine made a ${a.status} AD a due item`);
       } else if (!(a.recurring || a.status === "open") && d.urgency !== "none") add(`${c.name} ad:${a.id}: untracked AD reads ${d.urgency}`);
     });
     // Hours on the meter's face: next_due_hours minus what the meter reads is the engine's hours left (09 §3.1).
@@ -91,7 +92,7 @@ test("differential: the v1 adapter agrees with computeStatus on every fixture in
     const overdue = tracked.filter((x) => x.urgency === "overdue").length;
     if (api.summary.overdue !== overdue || api.summary.nothing_overdue !== (overdue === 0) || api.summary.airworthy !== api.summary.nothing_overdue)
       add(`${c.name}: summary ${JSON.stringify(api.summary)} vs ${overdue} overdue`);
-    if (JSON.stringify(v1SummaryOf(snap, c.input)) !== JSON.stringify(v1Summary(items))) add(`${c.name}: v1SummaryOf differs from the listed items`);
+    if (JSON.stringify(v1SummaryOf(snap)) !== JSON.stringify(v1Summary(items))) add(`${c.name}: v1SummaryOf differs from the listed items`);
     if (api.as_of !== c.today) add(`${c.name}: as_of ${api.as_of}`);
   }
   t.diagnostic(`${compared} v1 items, ${hoursChecked} API hours limits (${resetHoursChecked} after a meter swap), ${notApplyingSeen} Does not apply / Superseded ADs, ${openOnceListed} open one-time ADs now on the v1 lists`);
@@ -130,7 +131,6 @@ function reason(c: Case, snap: StatusBody, key: string, legacy: string): string 
 /** Why the engine tracks an item legacy status.ts does not list (Capacitor's lists: maintenance items, applying recurring ADs). */
 function engineOnlyReason(c: Case, key: string): string {
   const ad = (c.input.ad_compliance ?? []).find((a) => `ad:${a.id}` === key);
-  if (ad && AD_NOT_APPLYING.has(ad.status)) return `engine tracks a recurring AD marked ${ad.status} (09 §3.2 has no status test; v1 and the API leave it out)`;
   if (ad && !ad.recurring) return "engine tracks an open one-time AD; status.ts lists recurring ADs only (09 §3.2)";
   return "engine tracks an item status.ts does not list (09 §3.2)";
 }
@@ -224,7 +224,6 @@ test("differential: legacy status.ts against computeStatus, both ways, reported 
   assert.ok(compared > 5000, `${compared} items compared`);
   // Both directions are exercised: the fuzz file has applying and not-applying ADs, one-time and recurring.
   assert.ok(engineOnly > 0, "the report sees items only the engine tracks");
-  assert.ok([...counts.keys()].some((k) => k.includes("marked not_applicable")), "a recurring Does not apply AD is reported");
   // The legacy engine is known to differ (it predates 09 §3); this pins that the report runs and finds them, so the
   // owner's Capacitor drain decision (M1) has the list. The web no longer uses it (test above).
   assert.ok(total > 0, "status.ts now agrees everywhere: retire this report and lib/status.ts buildStatusItems");

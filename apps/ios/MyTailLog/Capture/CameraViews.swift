@@ -101,9 +101,10 @@ struct SystemScanner: UIViewControllerRepresentable {
 }
 
 extension PhotosPickerItem {
-    /// The picked photo as an upright CGImage.
+    /// The picked photo as an upright CGImage, decoded by ImageIO at no more than the upload limits' long edge (owner
+    /// decision #5), so a 50 MP photo is never held at full resolution.
     func uprightImage() async -> CGImage? {
-        guard let data = try? await loadTransferable(type: Data.self) else { return nil }
-        return CIImage(data: data, options: [.applyOrientationProperty: true]).flatMap(PageImaging.cgImage)
+        guard let data = try? await loadTransferable(type: Data.self), data.count <= PhotoDownscale.maxSourceBytes else { return nil }
+        return PhotoDownscale.upright(data)
     }
 }

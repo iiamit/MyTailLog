@@ -96,6 +96,9 @@ struct PageCrop: View {
         .frame(maxWidth: .infinity)
         .background(Tokens.Colors.mat)
         .clipShape(RoundedRectangle(cornerRadius: Tokens.Radius.s))
+        // The page is drawn larger than the crop and offset; clipping hides it but doesn't stop it taking touches, so
+        // without this the hidden part swallows taps meant for the controls above (item detail's Mark done).
+        .contentShape(RoundedRectangle(cornerRadius: Tokens.Radius.s))
         .accessibilityElement()
         .accessibilityLabel(box == nil ? "Top of the scanned page" : "The entry on the scanned page")
         .accessibilityAddTraits(.isImage)

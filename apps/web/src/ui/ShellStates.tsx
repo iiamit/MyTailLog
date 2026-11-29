@@ -143,7 +143,7 @@ export function LoadingBoard({ section: given, title: givenTitle, withRail }: { 
   if (!withRail) return board;
   return (
     <div className="flex h-dvh max-md:flex-col">
-      <div aria-hidden className="flex h-dvh shrink-0 flex-col gap-3 bg-cover pt-[18px] pr-[14px] pb-4 pl-[14px] max-lg:w-[184px] max-md:hidden lg:w-[216px]">
+      <div aria-hidden className="flex h-dvh shrink-0 flex-col gap-3 bg-cover pt-[18px] pr-[14px] pb-4 pl-[14px] max-md:hidden md:max-lg:w-[72px] md:max-lg:px-3 lg:max-xl:w-[184px] xl:w-[216px]">
         <Bar w="70%" h={26} tone="cover" />
         <Bar w="50%" h={13} tone="cover" />
       </div>

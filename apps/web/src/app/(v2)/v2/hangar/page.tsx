@@ -37,7 +37,7 @@ export default async function HangarPage() {
   const email = user.email?.toLowerCase() ?? "";
 
   const [{ data: shares }, statuses, { data: me }] = await Promise.all([
-    email ? supabase.from("aircraft_share").select("aircraft_id, role").ilike("invited_email", email) : Promise.resolve({ data: [] }),
+    email ? supabase.from("aircraft_share").select("aircraft_id, role").eq("invited_email", email) : Promise.resolve({ data: [] }),
     loadFleetStatus(supabase, fleet.map((a) => a.id), user.id).catch(() => new Map<string, FleetStatus>()),
     supabase.from("profile").select("heard_about, created_at").eq("id", user.id).maybeSingle(),
   ]);
@@ -68,17 +68,16 @@ export default async function HangarPage() {
   const demo = cards.filter((c) => c.demo);
   const empty = shelf.length === 0;
 
+  // Only on an empty hangar: with aircraft on the shelf, Add and Import live once, in the board head (00 §4.4).
   const addCard = (
     <Link
       href="/aircraft/new"
-      className={`state-layer flex min-h-[112px] flex-col justify-center gap-1 rounded-leaf px-6 py-4 ${
-        empty ? "bg-leaf text-ink shadow-leaf" : "border-2 border-dashed border-on-board-2 text-on-board"
-      }`}
+      className="state-layer flex min-h-[112px] flex-col justify-center gap-1 rounded-leaf bg-leaf px-6 py-4 text-ink shadow-leaf"
     >
       <span className="flex items-center gap-2 text-heading">
         <Plus aria-hidden size={20} /> Add an aircraft
       </span>
-      <span className={`text-body ${empty ? "text-ink-2" : "text-on-board-2"}`}>
+      <span className="text-body text-ink-2">
         Type the tail number. The FAA registry fills in the rest and we set up its five logbooks.
       </span>
     </Link>
@@ -93,8 +92,8 @@ export default async function HangarPage() {
           actions={
             !empty && (
               <>
-                <a href="#import" className={buttonClass("on-board", "m")}>Import a backup</a>
-                <Button variant="on-board" href="/aircraft/new">Add an aircraft</Button>
+                <ImportCard compact />
+                <Button variant="primary" href="/aircraft/new">Add an aircraft</Button>
               </>
             )
           }
@@ -103,11 +102,14 @@ export default async function HangarPage() {
           <div className="mx-auto grid max-w-[1180px] gap-2.5">
             {askHeard && <HeardAboutWell />}
             {empty && <p className="max-w-[60ch] text-lede text-on-board">Add your aircraft to start. You need the tail number; everything else can come later.</p>}
-            {empty ? addCard : shelf.map((c) => <HangarCard key={c.id} c={c} />)}
-            <div className={`grid gap-2.5 ${empty ? "" : "md:grid-cols-2"}`}>
-              {!empty && addCard}
-              <ImportCard />
-            </div>
+            {empty ? (
+              <div className="grid gap-2.5">
+                {addCard}
+                <ImportCard />
+              </div>
+            ) : (
+              shelf.map((c) => <HangarCard key={c.id} c={c} />)
+            )}
             {demo.length > 0 && (
               <>
                 {empty && <h2 className="mt-4 text-section text-on-board">Look around first</h2>}

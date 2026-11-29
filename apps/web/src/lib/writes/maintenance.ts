@@ -7,6 +7,8 @@ import { METERS, type Meter } from "@/lib/hobbsTach";
 import { canEdit, isStale, type Db, type WriteCtx, type WriteResult } from "./entries";
 import { isIsoDate, validNumber } from "./meters";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 // The ONE implementation of every maintenance-item write (CONTRACT §3 C2, §4).
 // See entries.ts for the rules. Pure helpers are tested in
 // apps/web/test/writes-c2.test.ts.
@@ -43,6 +45,9 @@ export type MarkDoneInput = {
   description?: string | null;
   workPerformed?: string | null;
   signature?: string | null;
+  /** An entry already on the aircraft that records this completion (06 M-STATUS-06 "Link the logbook entry").
+   *  Ignored when this call writes the 91.171(d) entry itself; SQL checks the entry is on the aircraft (0165). */
+  linkEntryId?: string | null;
   tach?: number | null;
   hobbs?: number | null;
   /** The log_entry's id — the mutation id, so a retry never writes two. */
@@ -222,6 +227,10 @@ export async function markDone(
   if (input.logbookId && description && ![input.tach, input.hobbs].every(validNumber)) {
     return { status: "error", message: "Readings must be zero or a positive number.", httpStatus: 400 };
   }
+  if (input.linkEntryId != null && (typeof input.linkEntryId !== "string" || !UUID.test(input.linkEntryId))) {
+    return { status: "error", message: "That entry isn't on this aircraft.", httpStatus: 400 };
+  }
+  const writesEntry = Boolean(input.logbookId && description);
   const readingId = input.entryId ?? crypto.randomUUID();
   // SQL compares the item version and commits all three records together.
   const { data, error } = await replayRpc(supabase, ctx, "mark_maintenance_done", {
@@ -232,7 +241,7 @@ export async function markDone(
       tach: input.meter === "tach" ? plan.patch.last_done_hours : null,
       airframe: input.meter === "airframe" ? plan.patch.last_done_hours : null,
     } : null,
-    p_completion: input.recordCompletion ? { id: input.completionId ?? crypto.randomUUID(), done_date: plan.patch.last_done_date, done_hours: plan.patch.last_done_hours, meter: input.meter ?? loaded.row.meter, source: input.logbookId && description ? "vor_check" : "mark_done" } : null,
+    p_completion: input.recordCompletion ? { id: input.completionId ?? crypto.randomUUID(), done_date: plan.patch.last_done_date, done_hours: plan.patch.last_done_hours, meter: input.meter ?? loaded.row.meter, source: writesEntry ? "vor_check" : "mark_done", ...(!writesEntry && input.linkEntryId ? { log_entry_id: input.linkEntryId } : {}) } : null,
     p_entry: input.logbookId && description ? {
       id: input.entryId ?? readingId, logbook_id: input.logbookId, entry_date: plan.patch.last_done_date,
       tach: input.tach ?? null, hobbs: input.hobbs ?? null, description,

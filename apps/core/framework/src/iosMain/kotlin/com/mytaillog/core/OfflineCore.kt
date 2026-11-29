@@ -11,7 +11,16 @@ import com.mytaillog.core.db.OUTBOX_DB
 import com.mytaillog.core.db.mirror.MirrorDatabase
 import com.mytaillog.core.db.outbox.OutboxDatabase
 import com.mytaillog.core.domain.Mutation
+import com.mytaillog.core.domain.due.DueItem
+import com.mytaillog.core.domain.markdone.MarkDoneRequest
+import com.mytaillog.core.domain.markdone.buildMarkDone
+import com.mytaillog.core.db.MarkDonePreviewer
+import com.mytaillog.core.db.markDonePreviewer
 import com.mytaillog.core.sync.Conflicts
+import com.mytaillog.core.sync.LegacyFound
+import com.mytaillog.core.sync.LegacyImport
+import com.mytaillog.core.sync.LegacyImporter
+import com.mytaillog.core.sync.LegacyManifest
 import com.mytaillog.core.sync.FieldDiff
 import com.mytaillog.core.sync.PushReport
 import com.mytaillog.core.sync.Resolution
@@ -20,8 +29,11 @@ import com.mytaillog.core.sync.SyncEngine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
@@ -50,6 +62,18 @@ class OfflineCore(dir: String, baseUrl: String) {
     suspend fun sync(): PushReport = engine.sync()
     @Throws(Exception::class)
     suspend fun pull(): Int = engine.pull()
+
+    /** This build's version (CFBundleShortVersionString), held against the pull's minAppVersion (05 §6.8). */
+    var appVersion: String?
+        get() = engine.appVersion
+        set(value) { engine.appVersion = value }
+
+    /** The minAppVersion this build is below ("Update MyTailLog to keep syncing"), or null. Push waits while it is set. */
+    fun updateRequired(): String? = engine.updateRequired()
+
+    /** "Rebuild from the server": the mirror is dropped and pulled again from 0; the outbox stays. */
+    @Throws(Exception::class)
+    suspend fun rebuild(): Int = engine.rebuild()
 
     /** `choice`: keep_mine | keep_both | take_theirs | discard. */
     @Throws(Exception::class)
@@ -157,6 +181,38 @@ class OfflineCore(dir: String, baseUrl: String) {
             QueryResult.Value(ids)
         }, 0).value.mapNotNull { fileById(it).executeAsOneOrNull() }
 
+    // --- Mark done (NAT-03, 06 M-STATUS-06/07) ------------------------------------------------
+
+    private val requests = Json { ignoreUnknownKeys = true; explicitNulls = false }
+
+    /**
+     * Validates and builds the `mx.complete` change for [requestJson] (a MarkDoneRequest). Returns
+     * {"payload": {…} | null, "label": "…" | null, "problem": "…" | null}; Swift queues the payload under [mutationId].
+     */
+    fun markDoneJson(mutationId: String, requestJson: String, today: String): String = runCatching {
+        val built = buildMarkDone(mutationId, requests.decodeFromString(MarkDoneRequest.serializer(), requestJson), today)
+        buildJsonObject {
+            put("payload", built.payload ?: JsonNull)
+            put("label", built.label)
+            put("problem", built.problem)
+        }.toString()
+    }.getOrDefault("""{"payload":null,"label":null,"problem":"That didn't work. Try again."}""")
+
+    /** The open sheet's previewer, keyed by aircraft and mutation id: the mirror is read once per sheet, not per render. */
+    private var previewer: Pair<String, MarkDonePreviewer>? = null
+    private var previewJson: Pair<DueItem?, String>? = null
+
+    /** The item as Status will show it once this change syncs (a DueItem as JSON), from the mirror; "" when unknown. */
+    fun markDonePreviewJson(aircraftId: String, mutationId: String, requestJson: String, today: String): String = runCatching {
+        val req = requests.decodeFromString(MarkDoneRequest.serializer(), requestJson)
+        val sheet = "$aircraftId|$mutationId"
+        val p = previewer?.takeIf { it.first == sheet }?.second
+            ?: mirror.markDonePreviewer(aircraftId).also { previewer = sheet to it; previewJson = null }
+        val item = p.preview(mutationId, req, today)
+        previewJson?.takeIf { it.first === item }?.second
+            ?: (item?.let { Json.encodeToString(DueItem.serializer(), it) }.orEmpty()).also { previewJson = item to it }
+    }.getOrDefault("")
+
     // --- Mirror reads -----------------------------------------------------------------------
 
     /** `_raw` of every row of a typed mirror table for one aircraft, as a JSON array. */
@@ -201,6 +257,101 @@ class OfflineCore(dir: String, baseUrl: String) {
     fun rawJson(table: String, id: String): String? = mirror.raw(table, id)?.toString()
 
     fun cursor(): Long = mirror.cursor()
+
+    // --- Search and the page cache (06 M-ASK-01, 05 §7.3) ---------------------------------------
+
+    /** The aircraft's records matching [text], as [{kind, id, aircraftId, title, date, pageId, logbookId, trust, status}]. */
+    fun searchJson(aircraftId: String, text: String, limit: Int): String = buildJsonArray {
+        for (h in mirror.search(aircraftId, text, limit)) add(buildJsonObject {
+            put("kind", h.kind.wire); put("id", h.id); put("aircraftId", h.aircraftId); put("title", h.title)
+            put("date", h.date); put("pageId", h.pageId); put("logbookId", h.logbookId); put("trust", h.trust); put("status", h.status)
+        })
+    }.toString()
+
+    /** A server row applied outside a pull (a push reply, a fixture): stored and indexed like a pulled one. */
+    fun upsertRowJson(table: String, row: String) = mirror.upsertRow(table, Json.parseToJsonElement(row).jsonObject)
+
+    /** Whether the search text reads as a question, so the Ask row leads (M-ASK-01; the rule Android uses too). */
+    fun looksLikeQuestion(text: String): Boolean = com.mytaillog.core.api.AskApi.looksLikeQuestion(text)
+
+    /** Pages cited by what is due: the page cache pins them. */
+    fun citedPageIds(): List<String> = mirror.citedPageIds().sorted()
+
+    /** Every mirrored page as [{id, aircraftId, version}], for the thumbnail backfill and the offline copy. */
+    fun mirrorPagesJson(aircraftId: String?): String = buildJsonArray {
+        for (p in mirror.mirrorPages(aircraftId)) add(buildJsonObject { put("id", p.id); put("aircraftId", p.aircraftId); put("version", p.version) })
+    }.toString()
+
+    /**
+     * Applies one page shaped like GET /api/sync/pull's body to the mirror, cursor included. The sync engine pulls on its
+     * own; this is for tests that need a phone that has pulled (the Capacitor import waits for one).
+     */
+    fun applyPullPageJson(json: String) =
+        mirror.apply(Json { ignoreUnknownKeys = true }.decodeFromString(com.mytaillog.core.domain.PullPage.serializer(), json))
+
+    // --- The previous app's unsent work (05 §29.3; Swift reads the old files, the core decides) ---------------
+
+    private val legacy = LegacyImporter(engine, outbox, mirror, ::nowMs)
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
+    private fun legacyFound(actionsJson: String, capturesJson: String, documentsJson: String, documentBodyIdsJson: String = "[]"): LegacyFound {
+        fun rows(json: String) = Json.parseToJsonElement(json).jsonArray.map { row ->
+            row.jsonObject.mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull }
+        }
+        return LegacyFound.of(
+            rows(actionsJson), rows(capturesJson), Json.parseToJsonElement(documentsJson).jsonArray.map { it.toString() },
+            Json.parseToJsonElement(documentBodyIdsJson).jsonArray.mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+        )
+    }
+
+    /**
+     * What the old app left, from its rows (`actionsJson` and `capturesJson`: arrays of column maps read with
+     * [LegacyCapacitor]'s SQL; `documentsJson`: the readable `uploads/<id>.json` objects; `documentBodyIdsJson`: the ids of
+     * every `uploads/<id>.b64`) as {changes, pages, documents, notice, welcome, unreadableLine, batches: [{batchId, aircraftId,
+     * logbookId, handwritten, pages: [{id, capturedAt}]}], documentList: [{id, aircraftId, type, title, fileName, mimeType}]}.
+     * Batch ids are the same on every call for the same pages.
+     */
+    fun legacySummaryJson(actionsJson: String, capturesJson: String, documentsJson: String, documentBodyIdsJson: String): String {
+        val found = legacyFound(actionsJson, capturesJson, documentsJson, documentBodyIdsJson)
+        return buildJsonObject {
+            put("changes", found.changes); put("pages", found.pages); put("documents", found.documentCount)
+            put("notice", found.notice()); put("welcome", found.welcome()); put("unreadableLine", found.unreadableLine())
+            put("batches", buildJsonArray {
+                for (b in LegacyImport.batches(found.captures)) add(buildJsonObject {
+                    put("batchId", b.batchId); put("aircraftId", b.aircraftId); put("logbookId", b.logbookId); put("handwritten", b.handwritten)
+                    put("pages", buildJsonArray { for (p in b.pages) add(buildJsonObject { put("id", p.id); put("capturedAt", p.capturedAt) }) })
+                })
+            })
+            put("documentList", buildJsonArray {
+                for (d in found.documents) add(buildJsonObject {
+                    put("id", d.id); put("aircraftId", d.aircraftId); put("type", d.type); put("title", d.title); put("fileName", d.fileName); put("mimeType", d.mimeType)
+                })
+            })
+        }.toString()
+    }
+
+    /** Queues the old changes (in order, once) and returns {queued, refused, alreadyHere} as id arrays. */
+    fun legacyImportActionsJson(actionsJson: String): String {
+        val r = legacy.importActions(legacyFound(actionsJson, "[]", "[]").actions)
+        fun ids(l: List<String>) = buildJsonArray { l.forEach { add(JsonPrimitive(it)) } }
+        return buildJsonObject { put("queued", ids(r.queued)); put("refused", ids(r.refused)); put("alreadyHere", ids(r.alreadyHere)) }.toString()
+    }
+
+    /** The manifest Swift keeps for the import; `mutationIdsJson` and `fileJobIdsJson` are arrays of ids. */
+    fun legacyManifestJson(userId: String, mutationIdsJson: String, fileJobIdsJson: String): String {
+        fun ids(json: String) = Json.parseToJsonElement(json).jsonArray.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        return LegacyManifest(userId, ids(mutationIdsJson), ids(fileJobIdsJson), nowMs()).toJson()
+    }
+
+    /** Imported work still on this phone (the old files may go at 0), or -1 when the manifest can't be read. */
+    fun legacyPending(manifestJson: String): Int = LegacyManifest.fromJson(manifestJson)?.let(legacy::pending) ?: -1
+
+    /** The manifest's user, or null when it can't be read. */
+    fun legacyManifestUser(manifestJson: String): String? = LegacyManifest.fromJson(manifestJson)?.userId
+
+    fun legacyLog(text: String) = legacy.log(text)
 
     fun close() {
         http.close()

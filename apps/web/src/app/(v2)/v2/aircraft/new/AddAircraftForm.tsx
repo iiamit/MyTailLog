@@ -4,17 +4,22 @@ import { useRef, useState } from "react";
 import { HungSection } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
 import { Field, fieldClass } from "@/ui/Form";
+import type { AircraftPrefill } from "@/lib/adLeads";
 import { addAircraft } from "./actions";
 
 type Registry = { make: string | null; model: string | null; serialNumber: string | null; year: number | null; engineMake: string | null; engineModel: string | null; registrantName: string | null };
 const FROM_REGISTRY = ["make", "model", "year", "serial_number"] as const;
 
-/** The add form (W-HANGAR-02): tail number, what the FAA registry knows (tagged until edited), then the owner's own details. */
-export function AddAircraftForm() {
+/**
+ * The add form (W-HANGAR-02): tail number, what the FAA registry knows (tagged until edited), then the owner's own details.
+ * `prefill` is the make and model an AD page carried through sign-up (GRO-05); the registry lookup replaces it.
+ */
+export function AddAircraftForm({ prefill = null }: { prefill?: AircraftPrefill | null }) {
   const form = useRef<HTMLFormElement>(null);
   const [tail, setTail] = useState("");
   const [lookup, setLookup] = useState<{ busy: boolean; note: string | null; found: boolean }>({ busy: false, note: null, found: false });
   const [tagged, setTagged] = useState<Set<string>>(new Set());
+  const [fromAds, setFromAds] = useState<Set<string>>(new Set(prefill ? ["make", "model"] : []));
   const [engine, setEngine] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -41,6 +46,7 @@ export function AddAircraftForm() {
         }
       }
       setTagged(next);
+      setFromAds((s) => new Set([...s].filter((x) => !next.has(x))));
       setEngine([r.engineMake, r.engineModel].filter(Boolean).join(" ") || null);
       setLookup({
         busy: false,
@@ -52,14 +58,16 @@ export function AddAircraftForm() {
     }
   }
 
-  const reg = (name: string, label: string, opts: { type?: string; placeholder?: string } = {}) => (
-    <Field label={label} help={tagged.has(name) ? "FAA registry" : undefined}>
+  const drop = (name: string) => (s: Set<string>) => (s.has(name) ? new Set([...s].filter((x) => x !== name)) : s);
+  const reg = (name: string, label: string, opts: { type?: string; placeholder?: string; defaultValue?: string } = {}) => (
+    <Field label={label} help={tagged.has(name) ? "FAA registry" : fromAds.has(name) ? "From the AD list" : undefined}>
       <input
         name={name}
         type={opts.type ?? "text"}
         inputMode={opts.type === "number" ? "numeric" : undefined}
         placeholder={opts.placeholder}
-        onChange={() => setTagged((s) => (s.has(name) ? new Set([...s].filter((x) => x !== name)) : s))}
+        defaultValue={opts.defaultValue}
+        onChange={() => { setTagged(drop(name)); setFromAds(drop(name)); }}
         className={fieldClass}
       />
     </Field>
@@ -101,11 +109,17 @@ export function AddAircraftForm() {
           </button>
         </div>
         {lookup.note && <p role="status" className="mt-2 max-w-[60ch] text-small text-ink-2">{lookup.note}</p>}
+        {prefill && !lookup.found && (
+          <p className="mt-2 max-w-[60ch] text-small text-ink-2">
+            Make and model come from the AD list for the {prefill.make} {prefill.model}. Type the tail number and the registry
+            fills in the rest; check it against the data plate.
+          </p>
+        )}
       </HungSection>
       <HungSection title="From the registry">
         <div className="grid gap-4 sm:grid-cols-2">
-          {reg("make", "Make")}
-          {reg("model", "Model")}
+          {reg("make", "Make", { defaultValue: prefill?.make })}
+          {reg("model", "Model", { defaultValue: prefill?.model })}
           {reg("year", "Year", { type: "number" })}
           {reg("serial_number", "Airframe serial")}
         </div>

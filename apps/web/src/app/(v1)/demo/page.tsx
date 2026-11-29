@@ -43,6 +43,14 @@ export default function DemoPage() {
             </li>
           ))}
         </ol>
+        <p className="mt-1 px-3 text-[15px] text-on-cover-2">
+          Or open the{" "}
+          {/* A route that redirects to the live sample room (GRO-06), so a plain link, not a prefetched one. */}
+          <a href="/sample-room" className="inline-flex min-h-11 items-center font-semibold text-on-cover underline underline-offset-4">
+            sample record room for N734DM
+          </a>
+          : the read-only link an owner sends a buyer or an IA, no account needed.
+        </p>
       </nav>
 
       <ol className="mx-auto grid max-w-[1180px] gap-2.5 pt-2">

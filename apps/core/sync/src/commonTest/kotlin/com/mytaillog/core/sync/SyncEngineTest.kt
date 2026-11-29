@@ -14,15 +14,20 @@ import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.PullPage
 import com.mytaillog.core.domain.PushResult
 import com.mytaillog.core.domain.SyncChange
+import com.mytaillog.core.domain.markdone.MarkDone
+import com.mytaillog.core.domain.markdone.MarkDoneRequest
+import com.mytaillog.core.domain.markdone.buildMarkDone
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 expect fun inMemoryDriver(schema: SqlSchema<QueryResult.Value<Unit>>): SqlDriver
@@ -538,5 +543,193 @@ class SyncEngineTest {
         rig.engine.sync()
         assertEquals(2L, rig.mirror.count("aircraft"))
         assertEquals(null, rig.mirror.knownAircraft())
+    }
+
+    /**
+     * NAT-03: Mark done made offline waits in the outbox, survives a failed sync, then goes up as one `mx.complete` with
+     * the item's base when the phone is back online; the accepted row lands in the mirror, so Status moves after sync.
+     */
+    @Test
+    fun anOfflineMarkDoneWaitsThenSyncsAndTheItemMoves() = runTest {
+        val rig = Rig()
+        val item = buildJsonObject {
+            put("id", "mx1"); put("aircraft_id", "a1"); put("kind", "annual"); put("label", "Annual")
+            put("last_done_date", "2025-11-20"); put("updated_at", "t0")
+        }
+        rig.mirror.apply(PullPage(listOf(SyncChange("maintenance_item", "mx1", SyncChange.Op.Upsert, 1, item)), 1, false))
+        val built = buildMarkDone("m1", MarkDoneRequest("mx1", "Annual", "2026-11-18", 2166.0, "tach"), "2026-11-18")
+        rig.clock += 1
+        rig.engine.enqueue(Mutation("m1", MarkDone.TYPE, "a1", built.payload!!, base = "t0"), built.label!!, RowRef(MarkDone.TABLE, "mx1"), item)
+
+        rig.api.down = true
+        assertTrue(rig.engine.sync().offline)
+        assertEquals("pending", rig.status("m1"), "an offline completion stays on the phone")
+        assertEquals(1L, rig.engine.summary().waiting)
+        assertTrue(rig.api.batches.isEmpty())
+
+        rig.api.down = false
+        rig.clock += 16 * 60_000L // past the longest backoff
+        val accepted = buildJsonObject {
+            put("id", "mx1"); put("aircraft_id", "a1"); put("kind", "annual"); put("label", "Annual")
+            put("last_done_date", "2026-11-18"); put("last_done_hours", 2166.0); put("updated_at", "t1")
+        }
+        rig.api.answer = { m -> PushResult(m.id, PushResult.Status.Ok, accepted) }
+        assertEquals(1, rig.engine.sync().ok)
+        val sent = rig.api.batches.single().single()
+        assertEquals("mx.complete", sent.type)
+        assertEquals("t0", sent.base)
+        assertEquals("m1", sent.payload["entryId"]!!.jsonPrimitive.content)
+        assertEquals("m1", sent.payload["completionId"]!!.jsonPrimitive.content)
+        assertEquals("true", sent.payload["recordCompletion"]!!.jsonPrimitive.content)
+        assertNull(rig.status("m1"), "accepted: gone from the outbox")
+        assertEquals(0L, rig.engine.summary().waiting)
+        assertEquals("2026-11-18", rig.mirror.raw("maintenance_item", "mx1")!!["last_done_date"]!!.jsonPrimitive.content)
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // minAppVersion (05 §6.8, NAT-06)
+    // ---------------------------------------------------------------------------------------
+
+    private fun squawk(id: String, seq: Long) = SyncChange("squawk", id, SyncChange.Op.Upsert, seq, obj("id" to id, "aircraft_id" to "a1"))
+
+    @Test
+    fun aPullWithAHigherMinAppVersionBlocksPush() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("s1", 4)), 4, hasMore = false, minAppVersion = "2.1.0") })
+        assertEquals(0, rig.engine.pull())
+        assertEquals("2.1.0", rig.engine.updateRequired())
+        assertEquals(0L, rig.mirror.cursor(), "the page this build is too old for is not applied")
+        assertEquals(0L, rig.mirror.count("squawk"))
+
+        rig.queue("m1")
+        val report = rig.engine.push()
+        assertEquals("2.1.0", report.updateRequired)
+        assertTrue(rig.api.batches.isEmpty(), "nothing reaches the server")
+        assertEquals("pending", rig.status("m1"), "writes stay queued until the update")
+    }
+
+    @Test
+    fun aGatedSyncPullsOnceAndNeverPushes() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.api.access = listOf("a1")
+        rig.api.pages = mutableListOf({ PullPage(emptyList(), 0, hasMore = false, minAppVersion = "3.0") })
+        rig.engine.pull()
+        rig.queue("m1")
+        rig.api.pages = mutableListOf({ PullPage(emptyList(), 0, hasMore = false, minAppVersion = "3.0") })
+        val report = rig.engine.sync()
+        assertEquals("3.0", report.updateRequired)
+        assertTrue(rig.api.batches.isEmpty())
+        assertEquals("pending", rig.status("m1"))
+    }
+
+    @Test
+    fun theGateLiftsWhenTheServerLowersItOrTheAppIsUpdated() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.api.pages = mutableListOf({ PullPage(emptyList(), 0, hasMore = false, minAppVersion = "2.0.1") })
+        rig.engine.pull()
+        rig.queue("m1")
+        // The update arrives: the stored minimum no longer applies, and the next push goes.
+        rig.engine.appVersion = "2.0.1"
+        assertEquals(null, rig.engine.updateRequired())
+        assertEquals(1, rig.engine.push().ok)
+
+        rig.engine.appVersion = "2.0.0"
+        assertEquals("2.0.1", rig.engine.updateRequired())
+        // The server drops the minimum: the gated sync's probe pull clears it, then push and pull run as usual.
+        rig.queue("m2")
+        rig.api.pages = mutableListOf(
+            { PullPage(listOf(squawk("s1", 3)), 3, hasMore = false, minAppVersion = null) },
+            { PullPage(emptyList(), 3, hasMore = false) },
+        )
+        val report = rig.engine.sync()
+        assertEquals(null, report.updateRequired)
+        assertEquals(1, report.ok)
+        assertEquals(1L, rig.mirror.count("squawk"))
+    }
+
+    @Test
+    fun anEqualOrMissingMinimumNeverGates() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("s1", 2)), 2, hasMore = false, minAppVersion = "2.0.0") })
+        assertEquals(1, rig.engine.pull())
+        rig.queue("m1")
+        assertEquals(1, rig.engine.push().ok)
+        val unversioned = Rig()
+        unversioned.api.pages = mutableListOf({ PullPage(emptyList(), 0, hasMore = false, minAppVersion = "9.0.0") })
+        unversioned.engine.pull()
+        assertEquals(null, unversioned.engine.updateRequired(), "a build that doesn't say its version is never fenced")
+    }
+
+    @Test
+    fun rebuildPullsFromZeroAndKeepsTheOutbox() = runTest {
+        val rig = Rig()
+        rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+        rig.queue("m1")
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("new", 90)), 90, false) })
+        assertEquals(1, rig.engine.rebuild())
+        assertEquals(listOf(0L), rig.api.cursors)
+        assertEquals(1L, rig.mirror.count("squawk"))
+        assertEquals(90L, rig.mirror.cursor())
+        assertEquals("pending", rig.status("m1"), "changes on this phone are kept")
+    }
+
+    @Test
+    fun aGatedRebuildLeavesTheMirrorIntact() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+        rig.mirror.setMinAppVersion("2.1.0")
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("new", 90)), 90, false) })
+        assertEquals(0, rig.engine.rebuild())
+        assertTrue(rig.api.cursors.isEmpty(), "a gated build doesn't ask the server for a rebuild")
+        assertEquals(1L, rig.mirror.count("squawk"), "Keep working offline keeps every record")
+        assertEquals(5L, rig.mirror.cursor())
+        assertEquals("2.1.0", rig.engine.updateRequired(), "the gate holds")
+    }
+
+    @Test
+    fun aRebuildTheFirstPageGatesKeepsTheMirror() = runTest {
+        val rig = Rig()
+        rig.engine.appVersion = "2.0.0"
+        rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+        rig.api.pages = mutableListOf({ PullPage(listOf(squawk("new", 90)), 90, false, minAppVersion = "2.1.0") })
+        assertEquals(0, rig.engine.rebuild())
+        assertEquals(1L, rig.mirror.count("squawk"))
+        assertEquals(5L, rig.mirror.cursor())
+        assertEquals("2.1.0", rig.engine.updateRequired())
+    }
+
+    @Test
+    fun aRebuildWithoutSignalLeavesTheMirror() = runTest {
+        val rig = Rig()
+        rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+        rig.api.pages = mutableListOf<() -> PullPage>({ throw IllegalStateException("offline") })
+        assertFailsWith<IllegalStateException> { rig.engine.rebuild() }
+        assertEquals(1L, rig.mirror.count("squawk"))
+        assertEquals(5L, rig.mirror.cursor())
+    }
+
+    @Test
+    fun anExpiredCursorKeepsOfflineRecordsWhenTheReplacementPullCannotBeUsed() = runTest {
+        for (gated in listOf(true, false)) {
+            val rig = Rig()
+            rig.engine.appVersion = "2.0.0"
+            rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+            rig.queue("m1")
+            rig.api.pages = mutableListOf(
+                { throw SyncHttpException(410, """{"code":"resync_required"}""") },
+                { if (gated) PullPage(listOf(squawk("new", 90)), 90, false, minAppVersion = "3.0") else throw IllegalStateException("offline") },
+            )
+            if (gated) assertEquals(0, rig.engine.pull())
+            else assertFailsWith<IllegalStateException> { rig.engine.pull() }
+            assertEquals(1L, rig.mirror.count("squawk"), "Keep working offline preserves the previous copy")
+            assertEquals(5L, rig.mirror.cursor())
+            assertEquals("pending", rig.status("m1"))
+            if (gated) assertEquals("3.0", rig.engine.updateRequired())
+        }
     }
 }

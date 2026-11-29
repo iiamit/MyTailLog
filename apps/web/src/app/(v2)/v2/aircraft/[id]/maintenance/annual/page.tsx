@@ -10,13 +10,14 @@ import { loadLogEntries } from "@/lib/loadLogEntries";
 import { computeTimeChecks, type TimeCheckInput } from "@/lib/timeCheck";
 import { staleWBChanges, type EquipChange } from "@/lib/weightBalance";
 import { ROOM_MAX_DAYS } from "@/lib/recordRoom";
-import { buildMapModel } from "@/lib/mapModel";
 import { aircraftTail } from "@/lib/v2/landing";
 import { maintTabs } from "@/lib/v2/tabs";
 import { BOOK, itemSummary, lanesFor, leftText, ringLabel, rowAction } from "@/lib/v2/status";
 import { annualPlan } from "@/lib/v2/annual";
 import { capLabel, findVisit, monD, visitLines, visitParam, visitTitle } from "@/lib/v2/visits";
+import { AdLeads } from "@/ui/AdLeads";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
+import { SpineFor } from "@/ui/SpineFor";
 import { Button, buttonClass } from "@/ui/Button";
 import { Notice } from "@/ui/Form";
 import { StatusMark } from "@/ui/Marks";
@@ -58,7 +59,7 @@ export default async function AnnualPrepPage({
     return (
       <Board section="maint">
         {head()}
-        <Spine tail={context.reg} context="To the annual" href={`${a}/logbooks/map`} />
+        <SpineFor aircraftId={id} tail={context.reg} context="To the annual" href={`${a}/logbooks/map`} />
         <Leaves split="2fr 1fr">
           <Leaf label="Annual prep">
             <p className="mb-3 text-lede text-ink-2">Annual prep could not be loaded.</p>
@@ -218,9 +219,8 @@ export default async function AnnualPrepPage({
         tail={context.reg}
         context="To the annual"
         href={`${a}/logbooks/map`}
-        model={buildMapModel(loaded.input, loaded.today)}
+        model={due.model()}
         window={{ from: today, to: plan.horizon }}
-        statusHref={`${a}/status`}
         windowDescription="today to the annual bracketed"
       />
       <Leaves split="2fr 1fr">
@@ -297,6 +297,9 @@ export default async function AnnualPrepPage({
               <p className="text-body text-ink-2">No recurring ADs are tracked.</p>
             )}
           </HungSection>
+
+          {/* GRO-05: catalog ADs naming the airframe, engine and propeller, as leads for the IA. */}
+          <AdLeads aircraftId={id} canEdit={context.canEdit} />
 
           <HungSection title="For the shop" count={plural(squawks.length, "open squawk")}>
             {squawks.length ? (

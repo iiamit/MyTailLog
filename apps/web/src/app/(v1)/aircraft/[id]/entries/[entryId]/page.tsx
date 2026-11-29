@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { logbookLabel } from "@/lib/logbooks";
-import { StickerControls } from "./StickerControls";
+import { StickerControls } from "@/components/entries/StickerControls";
 
 export default async function SignedEntryPage({ params }: { params: Promise<{ id: string; entryId: string }> }) {
   const { id, entryId } = await params;

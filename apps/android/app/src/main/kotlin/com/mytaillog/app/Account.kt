@@ -21,6 +21,9 @@ class Account(val auth: AuthApi, val store: SessionStore, private val now: () ->
     /** True after a session could not be refreshed: M-AUTH-01 shows "You've been signed out…" first. */
     val endedNotice = MutableStateFlow(false)
 
+    /** True after this phone deleted the account (05 §8.6): M-AUTH-01 says so once. */
+    val deletedNotice = MutableStateFlow(false)
+
     private val lock = Mutex()
 
     suspend fun signIn(session: Session) {
@@ -59,6 +62,16 @@ class Account(val auth: AuthApi, val store: SessionStore, private val now: () ->
                 // Offline or already revoked: the device copy goes regardless.
             }
         }
+        store.clear()
+    }
+
+    /**
+     * The server deleted the account (POST /api/account/delete answered 2xx): its sessions are already gone, so
+     * nothing is revoked; the session is forgotten and the caller wipes the device copy as sign-out does.
+     */
+    suspend fun forgetDeleted() = lock.withLock {
+        endedNotice.value = false
+        deletedNotice.value = true
         store.clear()
     }
 }

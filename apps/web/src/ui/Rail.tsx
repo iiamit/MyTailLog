@@ -4,27 +4,36 @@ import Link from "next/link";
 import { useRouter, useSelectedLayoutSegments } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
+  BookOpen,
   Check,
   ChevronsUpDown,
   CircleUserRound,
   Droplet,
   FilePlus2,
+  FileText,
   Flag,
+  ListChecks,
   Pencil,
   Plane,
   PlaneLanding,
   Plus,
   Search,
+  Share2,
   Upload,
   Warehouse,
+  Wrench,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { sectionFor, type Section } from "@/lib/uiV2";
+import { sectionFor } from "@/lib/uiV2";
 import { inField, openShortcutSheet, singleKeysOn } from "@/ui/Shortcuts";
+import { overlayOpen } from "@/ui/keys";
 import { NotificationInbox, useUnread } from "@/ui/NotificationInbox";
 import type { RailTab } from "@/lib/v2/rail";
+import { ROLE_LINE, switchPath, type ShelfRole } from "@/lib/v2/switcher";
+import { openLogFlight } from "@/ui/LogFlightDialog";
+import { ADD_MENU } from "@/lib/v2/addMenu";
 
-export type RailAircraft = { id: string; tail: string; model: string };
+export type RailAircraft = { id: string; tail: string; model: string; role?: ShelfRole };
 
 type Props = {
   aircraftId: string;
@@ -37,38 +46,48 @@ type Props = {
   isAdmin?: boolean;
 };
 
-export const ADD_ITEMS: { key: string; label: string; detail: string; section: Section; icon: typeof Plane; path: string }[] = [
-  { key: "F", label: "Log a flight", detail: "Photograph the tach, or type it", section: "aircraft", icon: PlaneLanding, path: "hours?panel=reading" },
-  { key: "O", label: "Add oil", detail: "Quarts added at the aircraft", section: "aircraft", icon: Droplet, path: "oil?panel=oil" },
-  { key: "S", label: "Report a squawk", detail: "A photo first, then a few words", section: "maint", icon: Flag, path: "maintenance/squawks?panel=new" },
-  { key: "P", label: "Add logbook pages", detail: "Drop scans, or scan with your phone", section: "books", icon: Upload, path: "logbooks/add" },
-  { key: "D", label: "Add a document", detail: "Insurance, registration, a Form 337", section: "docs", icon: FilePlus2, path: "documents?panel=new" },
-  { key: "U", label: "Upload documents", detail: "Logbooks, invoices, oil reports", section: "docs", icon: Upload, path: "inbox" },
-  { key: "W", label: "Write a logbook entry", detail: "Sign it with a code sent by email", section: "books", icon: Pencil, path: "logbooks/entries/new" },
-];
+const ADD_ICONS: Record<string, typeof Plane> = { F: PlaneLanding, O: Droplet, P: Upload, S: Flag, D: FilePlus2, W: Pencil };
+/** The Add menu (lib/v2/addMenu: C6's six items in order) with each item's icon. */
+export const ADD_ITEMS = ADD_MENU.map((item) => ({ ...item, icon: ADD_ICONS[item.key] ?? Plus }));
 
-/** The binder cover (02 §3.1–3.7): plate and switcher, six section tabs, Search / Add / Account. */
+/** SectionIcon (02 §9.8) for the six SectionTabs; the tablet IconRail shows it above the tab's 12px label. */
+const SECTION_ICON: Record<RailTab["section"], typeof Plane> = {
+  status: ListChecks,
+  books: BookOpen,
+  maint: Wrench,
+  aircraft: Plane,
+  docs: FileText,
+  share: Share2,
+};
+
+/**
+ * The binder cover (02 §3.1–3.7): plate and switcher, six section tabs, Search / Add / Account. By band (03 §15):
+ * 216px from 1280, 184px at 1024-1279, and at 768-1023 the 72px IconRail (tail only, icon tabs with 12px labels, the
+ * review flag as a count badge, icon-only foot with tooltips). Below 768 the phone shell replaces it.
+ */
 export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, userShortName, isAdmin }: Props) {
   const segments = useSelectedLayoutSegments();
   const open = sectionFor(segments[0]);
   const router = useRouter();
   const [menu, setMenu] = useState<null | "switch" | "add" | "account">(null);
   const a = `/aircraft/${aircraftId}`;
+  const verdicts = useFleetVerdicts(menu === "switch");
 
   // `N` add and the letters inside the add menu (03 §8); `/`, `?` and `g` live in Shortcuts. Never while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || inField(e.target) || !singleKeysOn()) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || inField(e.target) || !singleKeysOn()) return;
       if (menu === "add") {
         const item = ADD_ITEMS.find((i) => i.key === e.key.toUpperCase());
         if (item) {
           e.preventDefault();
           setMenu(null);
-          router.push(`${a}/${item.path}`);
+          if (item.dialog) openLogFlight(item.dialog);
+          else router.push(`${a}/${item.path}`);
         }
         return;
       }
-      if ((e.key === "n" || e.key === "N") && canEdit) {
+      if ((e.key === "n" || e.key === "N") && canEdit && !overlayOpen()) {
         e.preventDefault();
         setMenu("add");
       }
@@ -80,7 +99,7 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
   const total = tabs.reduce((s, t) => s + t.weight, 0) || 1;
 
   return (
-    <aside className="rail flex h-dvh shrink-0 flex-col gap-1 bg-cover pt-[18px] pb-4 pl-[14px] text-on-cover max-lg:w-[184px] lg:w-[216px] max-md:hidden">
+    <aside className="rail flex h-dvh shrink-0 flex-col gap-1 bg-cover pt-[18px] pb-4 pl-[14px] text-on-cover max-md:hidden md:max-lg:w-[72px] md:max-lg:pl-0 lg:max-xl:w-[184px] xl:w-[216px]" data-band-rail="">
       <Popover
         open={menu === "switch"}
         onClose={() => setMenu(null)}
@@ -92,29 +111,34 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
             aria-expanded={menu === "switch"}
             aria-label={`${tail}, ${plateLine}. Switch aircraft`}
             onClick={() => setMenu(menu === "switch" ? null : "switch")}
-            className={`state-layer block w-full rounded-tab pt-0.5 pr-[14px] pb-3.5 pl-1 text-left ${menu === "switch" ? "bg-cover-2" : ""}`}
+            className={`state-layer block w-full rounded-tab pt-0.5 pr-[14px] pb-3.5 pl-1 text-left md:max-lg:min-h-11 md:max-lg:px-1 md:max-lg:pb-2 md:max-lg:text-center ${menu === "switch" ? "bg-cover-2" : ""}`}
           >
-            <span className="flex items-center justify-between text-[24px] leading-[1.1] font-extrabold tracking-[.02em]">
+            <span className="flex items-center justify-between text-[24px] leading-[1.1] font-extrabold tracking-[.02em] md:max-lg:justify-center md:max-lg:text-[14px] md:max-lg:tracking-normal md:max-lg:break-all">
               {tail}
-              <ChevronsUpDown aria-hidden size={16} className={menu === "switch" ? "" : "opacity-60"} />
+              <ChevronsUpDown aria-hidden size={16} className={`md:max-lg:hidden ${menu === "switch" ? "" : "opacity-60"}`} />
             </span>
-            <span className="block truncate text-[13px] text-on-cover-2">{plateLine}</span>
+            <span className="block truncate text-[13px] text-on-cover-2 md:max-lg:hidden">{plateLine}</span>
           </button>
         )}
       >
-        <div role="menu" aria-label="Aircraft" className="w-[280px] py-2">
+        <div role="menu" aria-label="Aircraft" aria-busy={verdicts.state === "loading"} className="w-[300px] py-2">
+          {verdicts.state === "error" && <p role="status" className="px-[14px] pb-1 text-[14px] text-ink-3">Couldn&apos;t check what&apos;s due. You can still open each aircraft.</p>}
+          {verdicts.state === "ready" && verdicts.limit != null && aircraft.length > verdicts.limit && (
+            <p role="status" className="px-[14px] pb-1 text-[14px] text-ink-3">What&apos;s due is shown for the first {verdicts.limit} aircraft.</p>
+          )}
           {aircraft.map((x) => (
             <Link
               key={x.id}
               role="menuitem"
               aria-current={x.id === aircraftId ? "true" : undefined}
-              href={`/aircraft/${x.id}/${segments[0] && sectionFor(segments[0]) ? segments[0] : "status"}`}
+              href={`/aircraft/${x.id}/${switchPath(segments)}`}
               onClick={() => setMenu(null)}
               className={`state-layer flex min-h-14 items-center justify-between gap-3 px-[14px] py-2 ${x.id === aircraftId ? "bg-leaf-2" : ""}`}
             >
               <span className="min-w-0">
                 <span className="block text-[16px] font-bold text-ink">{x.tail}</span>
-                <span className="block truncate text-[14px] text-ink-3">{x.model}</span>
+                <span className="block truncate text-[14px] text-ink-3">{[x.model, x.role ? ROLE_LINE[x.role] : ""].filter(Boolean).join(" · ")}</span>
+                <span className="block truncate text-[14px] text-ink-2">{verdicts.state === "ready" ? verdicts.byId.get(x.id) ?? "" : verdicts.state === "loading" ? "Checking what's due…" : ""}</span>
               </span>
               {x.id === aircraftId && <Check aria-hidden size={16} />}
             </Link>
@@ -133,6 +157,7 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
         {tabs.map((t) => {
           const isOpen = open === t.section;
           const name = [t.label, ...t.lines, t.flag].filter(Boolean).join(", ");
+          const Icon = SECTION_ICON[t.section];
           return (
             <Link
               key={t.section}
@@ -142,19 +167,30 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
               aria-label={name}
               // Content height first, then a √n share of the free rail height (02 §3.4 height rule).
               style={{ flex: `${(t.weight / total) * 6} 0 auto` }}
-              className={`state-layer relative flex max-h-[180px] min-h-[50px] flex-col gap-px rounded-l-tab bg-board py-[11px] pl-3 text-on-board ${
+              className={`state-layer relative flex max-h-[180px] min-h-[50px] flex-col gap-px rounded-l-tab bg-board py-[11px] pl-3 text-on-board md:max-lg:mr-0 md:max-lg:h-14 md:max-lg:min-h-14 md:max-lg:flex-[0_0_56px]! md:max-lg:items-center md:max-lg:justify-center md:max-lg:gap-0.5 md:max-lg:rounded-none md:max-lg:py-1 md:max-lg:pr-0 md:max-lg:pl-0 ${
                 isOpen ? "mr-0 pr-6" : "mr-3 pr-3"
               }`}
             >
-              <span className="text-tab">{t.label}</span>
+              <Icon aria-hidden size={20} className="hidden md:max-lg:block" />
+              {/* 72px tab: a long label ("Maintenance") hyphenates onto a second line inside the tab instead of overflowing it. */}
+              <span className="text-tab md:max-lg:max-w-full md:max-lg:px-0.5 md:max-lg:text-center md:max-lg:text-[12px] md:max-lg:leading-none md:max-lg:font-semibold md:max-lg:break-words md:max-lg:hyphens-auto">
+                {t.label}
+              </span>
               {t.lines.map((l) => (
-                <span key={l} className="text-tab-sub truncate max-lg:max-w-[130px]">
+                <span key={l} className="text-tab-sub truncate max-lg:max-w-[130px] md:max-lg:hidden">
                   {l}
                 </span>
               ))}
+              {/* WEB-21: the review count is work waiting, not an alarm, so it is ink; vermilion is for overdue and errors. */}
               {t.flag && (
-                <span className={`absolute top-2.5 rounded-leaf bg-alarm px-1.5 py-px text-[12px] font-bold text-on-alarm ${isOpen ? "right-3" : "right-[22px]"}`}>
+                <span data-review-flag className={`absolute top-2.5 rounded-leaf bg-ink px-1.5 py-px text-[12px] font-bold text-leaf md:max-lg:hidden ${isOpen ? "right-3" : "right-[22px]"}`}>
                   {t.flag}
+                </span>
+              )}
+              {t.flagCount != null && (
+                // Tablet: the flag becomes a count badge on the icon (03 §15); the tab's name still says "n to review".
+                <span aria-hidden className="absolute top-1 right-1.5 hidden min-w-5 rounded-leaf bg-alarm px-1 text-center text-[12px] leading-5 font-bold text-on-alarm md:max-lg:block">
+                  {t.flagCount}
                 </span>
               )}
             </Link>
@@ -162,13 +198,14 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
         })}
       </nav>
 
-      <nav aria-label="Tools" className="mt-auto grid gap-2 pr-[14px]">
+      <nav aria-label="Tools" className="mt-auto grid gap-2 pr-[14px] md:max-lg:px-3">
         <Link
           href={`${a}/ask`}
           aria-keyshortcuts="/"
-          className="state-layer flex h-[42px] items-center gap-2.5 rounded-tab bg-cover-2 px-3 text-[15px] font-semibold"
+          title="Search or ask (/)"
+          className={`state-layer flex h-[42px] items-center gap-2.5 rounded-tab bg-cover-2 px-3 text-[15px] font-semibold ${TABLET_ICON_BUTTON}`}
         >
-          <Search aria-hidden size={18} /> Search or ask
+          <Search aria-hidden size={18} className="shrink-0" /> <span className="md:max-lg:sr-only">Search or ask</span>
           <KeyHint>/</KeyHint>
         </Link>
         {canEdit && (
@@ -183,10 +220,11 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
                 aria-haspopup="menu"
                 aria-expanded={menu === "add"}
                 aria-keyshortcuts="N"
+                title="Add (N)"
                 onClick={() => setMenu(menu === "add" ? null : "add")}
-                className="state-layer flex h-[42px] items-center gap-2.5 rounded-tab bg-on-cover px-3 text-[15px] font-semibold text-cover"
+                className={`state-layer flex h-[42px] items-center gap-2.5 rounded-tab bg-on-cover px-3 text-[15px] font-semibold text-cover ${TABLET_ICON_BUTTON}`}
               >
-                <Plus aria-hidden size={18} /> Add
+                <Plus aria-hidden size={18} className="shrink-0" /> <span className="md:max-lg:sr-only">Add</span>
                 <KeyHint dark>N</KeyHint>
               </button>
             )}
@@ -198,7 +236,13 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
                   key={item.key}
                   role="menuitem"
                   href={`${a}/${item.path}`}
-                  onClick={() => setMenu(null)}
+                  onClick={(e) => {
+                    setMenu(null);
+                    if (item.dialog) {
+                      e.preventDefault();
+                      openLogFlight(item.dialog);
+                    }
+                  }}
                   className="state-layer grid min-h-14 grid-cols-[36px_1fr_auto] items-center gap-3 px-4 py-2"
                 >
                   <span data-section={item.section} className="flex size-9 items-center justify-center rounded-control bg-board text-on-board">
@@ -223,6 +267,7 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
           next={`${a}/status`}
           aircraftId={aircraftId}
           isAdmin={isAdmin}
+          tablet
         />
       </nav>
     </aside>
@@ -238,8 +283,9 @@ export function AccountButton({
   onToggle,
   onClose,
   name,
+  tablet,
   ...menu
-}: { open: boolean; onToggle: () => void; onClose: () => void; name: string } & Omit<Parameters<typeof AccountMenu>[0], "unread" | "onInbox">) {
+}: { open: boolean; onToggle: () => void; onClose: () => void; name: string; tablet?: boolean } & Omit<Parameters<typeof AccountMenu>[0], "unread" | "onInbox">) {
   const [unread, setUnread] = useUnread();
   const [inbox, setInbox] = useState(false);
   const close = () => {
@@ -258,14 +304,15 @@ export function AccountButton({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-label={unread ? `${name}, ${unread} unread notifications` : undefined}
+          title={tablet ? `Account: ${name}` : undefined}
           onClick={() => (open ? close() : onToggle())}
-          className="state-layer flex h-[42px] items-center gap-2.5 rounded-tab px-3 text-[15px] font-semibold"
+          className={`state-layer flex h-[42px] items-center gap-2.5 rounded-tab px-3 text-[15px] font-semibold ${tablet ? TABLET_ICON_BUTTON : ""}`}
         >
           <span className="relative">
             <CircleUserRound aria-hidden size={18} />
             {!!unread && <span aria-hidden className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-on-cover ring-2 ring-cover" />}
           </span>
-          <span className="truncate">{name}</span>
+          <span className={`truncate ${tablet ? "md:max-lg:sr-only" : ""}`}>{name}</span>
         </button>
       )}
     >
@@ -357,12 +404,15 @@ export function AccountMenu({
   );
 }
 
+/** RailFoot at 768-1023: a 44px icon button whose label moves to a tooltip and the accessible name (03 §15). */
+const TABLET_ICON_BUTTON = "md:max-lg:h-11 md:max-lg:justify-center md:max-lg:gap-0 md:max-lg:px-0 md:max-lg:[&_.key-hint]:hidden";
+
 export function KeyHint({ children, dark, light }: { children: React.ReactNode; dark?: boolean; light?: boolean }) {
   return (
     <span
       aria-hidden
-      className={`key-hint ml-auto rounded-leaf border px-[5px] py-[3px] text-[12px] leading-none font-medium ${
-        dark ? "border-rule-2 text-ink-3" : light ? "border-rule-2 text-ink-3" : "border-[#4a4e57] text-on-cover-2"
+      className={`key-hint ml-auto rounded-leaf border px-[5px] py-[3px] text-[12px] leading-none font-semibold ${
+        dark ? "border-rule-2 text-ink-3" : light ? "border-rule-2 text-ink-3" : "border-on-cover-2/50 text-on-cover-2"
       }`}
     >
       {children}
@@ -425,4 +475,32 @@ export function Popover({
       )}
     </div>
   );
+}
+
+type Verdicts = { state: "idle" | "loading" | "ready" | "error"; byId: Map<string, string | null>; limit?: number };
+
+/** Each aircraft's verdict line for the switcher, fetched the first time it opens (W-SWITCH-01 loading and error states). */
+function useFleetVerdicts(open: boolean): Verdicts {
+  const [v, setV] = useState<Verdicts>({ state: "idle", byId: new Map() });
+  const started = useRef(false);
+  useEffect(() => {
+    if (!open || started.current) return;
+    started.current = true;
+    // The rail stays mounted while the menu opens and closes, so the request is never abandoned half way.
+    const go = async () => {
+      await Promise.resolve();
+      setV((cur) => ({ ...cur, state: "loading" }));
+      try {
+        const res = await fetch("/api/me/fleet", { cache: "no-store" });
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { aircraft?: { id: string; verdict: string | null }[]; limit?: number; truncated?: boolean };
+        setV({ state: "ready", byId: new Map((body.aircraft ?? []).map((x) => [x.id, x.verdict])), limit: body.truncated ? body.limit : undefined });
+      } catch {
+        started.current = false; // the next open tries again
+        setV({ state: "error", byId: new Map() });
+      }
+    };
+    void go();
+  }, [open]);
+  return v;
 }

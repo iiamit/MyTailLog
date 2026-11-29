@@ -8,6 +8,7 @@ import { ConfirmButton } from "@/components/ConfirmButton";
 import type { DocumentType } from "@/lib/database.types";
 import { DOCUMENT_TYPES, DOCUMENT_TYPE_LABELS, documentTypeLabel } from "@/lib/documents";
 import { deleteDocument, setDocumentEntry } from "./actions";
+import { shrinkFormPhoto } from "@/lib/capture/shrinkPhoto";
 
 type Doc = {
   id: string;
@@ -61,7 +62,8 @@ export function DocumentsClient({
   async function upload(formData: FormData) {
     setBusy(true);
     try {
-      // POST to the upload route (server actions cap the body at ~1 MB).
+      // Photos are shrunk to the 40 MP / 25 MB caps first. POST to the upload route (server actions cap the body at ~1 MB).
+      await shrinkFormPhoto(formData, "file", { maxBytes: 25 * 1024 * 1024 });
       const res = await fetch(`/api/aircraft/${aircraftId}/documents`, { method: "POST", body: formData });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) return toast.error(body.error || "Upload failed.");

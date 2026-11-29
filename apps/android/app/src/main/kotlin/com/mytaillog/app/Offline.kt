@@ -49,6 +49,15 @@ data class SyncState(
     val version: Long = 0,
     /** Tail numbers whose access ended at the last sync: "You no longer have access to N4321J.", shown until M-SYS-01 is opened. */
     val lostAccess: List<String> = emptyList(),
+    /**
+     * The server's minAppVersion when this build is older (05 §6.8, NAT-06): nothing is pushed or uploaded and the app
+     * shows "Update MyTailLog to keep syncing". Writes stay queued; reading and writing offline still work.
+     */
+    val updateRequired: String? = null,
+    /** "3 changes and 2 pages from the previous version are on this phone." until the owner uploads or deletes them (05 §29.3). */
+    val legacyNotice: String? = null,
+    /** This phone has finished a pull, so the mirror holds the records old changes were made on (the import waits for it). */
+    val pulled: Boolean = false,
 )
 
 /** One captured page waiting on this phone (a `file_job` of kind page, 05 §7.2). */
@@ -90,17 +99,33 @@ class OfflineStore(
     private val uploads: PageUploads,
     /** Squawk photos and documents (phase 4); null in tests that only scan pages. */
     private val records: RecordUploads? = null,
+    /** This build's versionName, held against the pull's minAppVersion (05 §6.8). Null (tests) never gates. */
+    appVersion: String? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     val mirror = MirrorStore(mirrorDriver)
     val outbox = OutboxDatabase(outboxDriver)
-    val engine = SyncEngine(api, mirror, outbox, now)
+    val engine = SyncEngine(api, mirror, outbox, now, appVersion = appVersion)
     private val q = outbox.outboxQueries
     private val lock = Mutex()
     private val state = MutableStateFlow(SyncState(lastSync = mirror.db.mirrorQueries.stateValue(LAST_SYNC).executeAsOneOrNull()?.toLongOrNull()))
     val sync: StateFlow<SyncState> = state.asStateFlow()
     val pagesDir = File(dir, "outbox/pages").apply { mkdirs() }
     val thumbsDir = File(dir, "cache/thumbs").apply { mkdirs() }
+
+    /**
+     * What Settings may clear (06 M-SYS-02 › On this phone): thumbnails of pages already on the server and the
+     * page-image cache. A thumbnail whose page is still held stays: it uploads with the page. Status snapshots, the
+     * aircraft list and Logbooks maps (cache/snapshots, cache/books) are what offline Hangar and Status read, so they
+     * are never cleared or trimmed.
+     */
+    val cache = DiskCache(listOf(thumbsDir, File(dir, "cache/pages"))) {
+        val held = pageJobs().filter { !it.uploaded }.map { it.pageId }.toSet()
+        return@DiskCache { f: File -> f.parentFile == thumbsDir && f.nameWithoutExtension in held }
+    }
+
+    /** The page cache limit from Settings, applied after every sync; null is "No limit". */
+    @Volatile var cacheCeiling: Long? = null
 
     init {
         // A scan the app was killed during (or cancelled with "Keep them"): its pages still upload.
@@ -133,6 +158,11 @@ class OfflineStore(
         if (tails.isNotEmpty()) state.update { it.copy(lostAccess = (it.lostAccess + tails).distinct()) }
     }
 
+    /** What the previous (Capacitor) version left on this phone, and the notice about it (05 §29.3). Set by the app. */
+    var legacy: LegacyImportFlow? = null
+
+    fun setLegacyNotice(text: String?) = state.update { it.copy(legacyNotice = text) }
+
     /** The owner has seen the access notice (M-SYS-01 lists the refused changes with the same words). */
     fun dismissAccessNotice() = state.update { it.copy(lostAccess = emptyList()) }
 
@@ -141,8 +171,9 @@ class OfflineStore(
         val s = engine.summary()
         val jobs = pageJobs()
         val originals = recordFiles()
+        val gate = engine.updateRequired()
         state.update {
-            it.copy(waiting = s.waiting, conflicts = s.conflicts, refused = s.refused, pages = jobs.count { j -> !j.uploaded } + originals.size, failedPages = jobs.count { j -> j.gaveUp } + originals.count { f -> f.attempts >= MAX_TRIES }, version = it.version + 1)
+            it.copy(waiting = s.waiting, conflicts = s.conflicts, refused = s.refused, pages = jobs.count { j -> !j.uploaded } + originals.size, failedPages = jobs.count { j -> j.gaveUp } + originals.count { f -> f.attempts >= MAX_TRIES }, version = it.version + 1, updateRequired = gate, pulled = mirror.cursor() > 0)
         }
     }
 
@@ -157,16 +188,26 @@ class OfflineStore(
         state.update { it.copy(syncing = true) }
         var retry = false
         try {
-            retry = uploadPages()
+            // An older build than the server's minimum uploads nothing (05 §6.8); the sync below only asks again.
+            val gated = engine.updateRequired() != null
+            if (!gated) retry = uploadPages()
             var r = engine.sync()
             noteLostAccess(r.lostAccess)
+            // The server lowered its minimum (or this is a newer build): a whole sync now, pages first.
+            if (gated && r.updateRequired == null && !r.offline) {
+                retry = uploadPages()
+                r = engine.sync()
+                noteLostAccess(r.lostAccess)
+            }
             // A squawk photo needs its squawk on the server, so files go after the first push; their rows after them.
-            if (!r.offline) uploadRecordFiles().let { (sent, left) -> retry = retry || left; if (sent) { r = engine.sync(); noteLostAccess(r.lostAccess) } }
-            retry = retry || r.offline
-            if (!r.offline) {
+            if (!r.offline && r.updateRequired == null) uploadRecordFiles().let { (sent, left) -> retry = retry || left; if (sent) { r = engine.sync(); noteLostAccess(r.lostAccess) } }
+            retry = (retry || r.offline) && r.updateRequired == null
+            if (!r.offline && r.updateRequired == null) {
                 val t = now()
                 mirror.db.mirrorQueries.setState(LAST_SYNC, t.toString())
                 state.update { it.copy(lastSync = t, failed = false) }
+                // Every imported change and file accepted or discarded: the previous version's files can go (05 §29.3 step 6).
+                legacy?.settle()
             }
         } catch (e: CancellationException) {
             throw e
@@ -177,10 +218,23 @@ class OfflineStore(
             retry = true // no connection
         } finally {
             state.update { it.copy(syncing = false, uploading = null) }
+            cacheCeiling?.let { runCatching { cache.trimTo(it) } }
             refresh()
         }
         retry
     }
+
+    /**
+     * "Rebuild from the server" (06 M-SYS-02 › Sync, 05 §6.8): the mirror is dropped and pulled again from cursor 0.
+     * The outbox is untouched, so changes on this phone are kept. Returns the rows pulled; throws when offline.
+     */
+    suspend fun rebuild(): Int = lock.withLock {
+        check(!closing) { "closed" }
+        try { engine.rebuild() } finally { refresh() }
+    }
+
+    /** Settings' storage line: everything this user keeps on the phone, and the part [cache] may clear. */
+    fun storage(): Pair<Long, Long> = folderBytes(dir) to cache.bytes()
 
     /** Uploads every held page; true when some are left for a retry. Stops at the first network failure. */
     private suspend fun uploadPages(): Boolean {
@@ -247,16 +301,18 @@ class OfflineStore(
 
     fun newBatchId(): String = UUID.randomUUID().toString()
 
-    /** Writes the page and its thumbnail and records the file job. Returns (file job id, page id). */
-    fun addPage(t: ScanTarget, batchId: String, jpeg: ByteArray, thumb: ByteArray?, phash: String?): Pair<String, String> {
+    /**
+     * Writes the page and its thumbnail and records the file job. Returns (file job id, page id). A page carried over
+     * from the previous version keeps its [pageId] and [capturedAt].
+     */
+    fun addPage(t: ScanTarget, batchId: String, jpeg: ByteArray, thumb: ByteArray?, phash: String?, pageId: String = UUID.randomUUID().toString(), capturedAt: String? = null): Pair<String, String> {
         val jobId = UUID.randomUUID().toString()
-        val pageId = UUID.randomUUID().toString()
         val file = File(pagesDir, "$jobId.jpg")
         writeAtomically(file, jpeg)
         thumb?.let { writeAtomically(File(thumbsDir, "$pageId.jpg"), it) }
         val meta = buildJsonObject {
             put("pageId", pageId); put("logbookId", t.logbookId); put("batchId", batchId); put("book", t.book); put("tail", t.tail)
-            put("capturedAt", java.time.Instant.ofEpochMilli(now()).toString()); put("isHandwritten", t.handwritten); phash?.let { put("phash", it) }
+            put("capturedAt", capturedAt ?: java.time.Instant.ofEpochMilli(now()).toString()); put("isHandwritten", t.handwritten); phash?.let { put("phash", it) }
         }
         q.addFile(jobId, "page", t.aircraftId, file.path, jpeg.size.toLong(), null, meta.toString(), now())
         refresh()
@@ -321,8 +377,7 @@ class OfflineStore(
     // ---------------------------------------------------------------------------------------
 
     /** Keeps [bytes] in [file] and records the job; [meta] carries what the upload needs. Returns the job id. */
-    fun addFile(kind: String, aircraftId: String, file: File, bytes: ByteArray, meta: JsonObject): String {
-        val jobId = UUID.randomUUID().toString()
+    fun addFile(kind: String, aircraftId: String, file: File, bytes: ByteArray, meta: JsonObject, jobId: String = UUID.randomUUID().toString()): String {
         file.parentFile?.mkdirs()
         writeAtomically(file, bytes)
         q.addFile(jobId, kind, aircraftId, file.path, bytes.size.toLong(), null, meta.toString(), now())

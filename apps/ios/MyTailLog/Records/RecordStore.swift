@@ -191,6 +191,11 @@ final class Recs {
     func onServer(_ table: String, _ rowId: String) -> Bool { offline.raw(table, id: rowId) != nil }
 
     func say(_ text: String, action: String? = nil, run: (() -> Void)? = nil) { toast = Toast(text: text, action: action, run: run) }
+    /// Ask the server for Status again (after a change it moves, such as Mark done, has landed).
+    func refreshStatus() { Task { [weak self] in await self?.status?.refresh() } }
+
+    /// Whether a change of `type` for this aircraft still waits in the outbox (not yet sent, refused or in conflict).
+    func waiting(_ type: String) -> Bool { offline.waiting.contains { $0.aircraftId == id && $0.type == type } }
 
     /// Queue a change; a phone that can't write its own outbox says so rather than pretending.
     @discardableResult

@@ -9,7 +9,7 @@ import {
   trackCandidate,
   type CandidateAd,
   type TrackOptions,
-} from "./actions";
+} from "@/lib/actions/adExplore";
 
 const inputClass =
   "mt-1 w-full rounded-md border border-line bg-panel2 px-2.5 py-1.5 text-sm text-ink outline-hidden focus:border-accent";

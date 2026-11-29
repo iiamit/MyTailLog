@@ -24,7 +24,7 @@ Three jobs, each its own job so a slow one never starves another:
 
 | Job | Schedule | Does |
 |---|---|---|
-| `POST https://<host>/api/cron/daily` | once a day | MyFlightBook hours sync, reminder email and push, setup emails |
+| `POST https://<host>/api/cron/daily` | once a day | MyFlightBook hours sync, reminder email and push, setup emails, renewing the public sample record room |
 | `POST https://<host>/api/cron/backup` | once a day (nightly) | Scheduled backups to Dropbox and Google Drive that are due |
 | `POST https://<host>/api/cron/reader` | every minute (`* * * * *`) | The reader: reads queued pages, and retries pages that waited for the AI allowance |
 
@@ -36,6 +36,14 @@ For all three:
 Without the reader job, pages upload and then wait in "Waiting to be read" forever.
 
 Three more jobs run on GitHub Actions and need `CRON_SECRET` as a repository secret: the ADS-B sweep (`.github/workflows/adsb-sweep.yml`, calls `/api/cron/adsb`; OpenSky blocks Google Cloud egress, so it can't run from Cloud Run), onboarding email (`.github/workflows/onboarding-emails.yml`, `/api/cron/onboarding`) and the nightly gap pass (`.github/workflows/gaps-nightly.yml`, 03:00 UTC, calls `POST /api/cron/gaps` until it answers `next: null`; it re-runs logbook gap detection for every aircraft).
+
+## Public sample record room
+
+`/sample-room` (linked from the home page and `/demo`) redirects to a read-only buyer's record room on the demo aircraft N734DM, so visitors can see what an owner sends a buyer or an IA. Set it up once per project with `apps/web/scripts/seed-sample-room.ts` (its header lists the environment it needs). It creates the system account, can give it ownership of the demo aircraft (`--assign-owner`), records the aircraft in `app_setting.sample_room_aircraft` and makes the first room. The daily job then makes a new room when the live one has under 30 days left of its 180, and revokes the old one. Until the script has run, `/sample-room` sends visitors to `/demo`.
+
+## Shared AI budget alerts
+
+Each request that meets the shared AI ceiling logs a line containing `"event":"ai_cap_hit"`. A Cloud Logging log-based alert on that text is the operator alert. The Admin page lists the days the ceiling was hit and when. To also get one email on the first hit of each UTC day, set `AI_CAP_ALERT_EMAIL`. For launch week, `AI_LAUNCH_DAILY_USD` and `AI_LAUNCH_UNTIL` (both required) raise the ceiling until that date. See the comments in `apps/web/apphosting.yaml`.
 
 ## Onboarding email exclusions
 
@@ -109,6 +117,17 @@ On an existing deployment, use an expand-and-contract rollout:
 3. Apply 0133 and then 0134, one file at a time. They close direct writes while the deployed API uses the prepared functions. Check the migration history again; both must be recorded before calling the release complete.
 
 A fresh database can apply all files in filename order. On a live database, do not apply the lockdown before its callers deploy, and do not roll back to a web build that uses direct writes after the lockdown.
+
+### Migrations 0165, 0195–0200 and 0200a: lifecycle emails and the public sample
+
+1. Apply 0165, 0195, 0196, 0198–0200 and 0200a. Leave **0197 pending** on a live environment: it introduces email stages that the previous server cannot render.
+2. Deploy the server that supports `reminders_off` and `annual_handoff`, verify all traffic reaches it, and let old requests drain. The native apps also need its `POST /api/aircraft/{id}/setup` route before release.
+3. Apply 0197, verify the onboarding exclusions and preview the candidates. The next scheduled run can send the annual handoff once per eligible account with a non-demo aircraft's annual due within 60 days; opt-outs and the three-day email spacing still apply.
+4. Run `apps/web/scripts/seed-sample-room.ts` once per environment with that deployment's encryption key. Verify the selected aircraft is the public demo before using `--assign-owner`; confirm `/sample-room` opens its read-only room without signing in.
+
+0200a enforces the existing boolean contract for reminder preferences, so a malformed direct profile write cannot stop the lifecycle query. Existing preferences must already be boolean, null or absent; check before applying.
+
+After 0197, do not roll back to a server that cannot render the new email stages.
 
 ## The new design: `UI_V2_DEFAULT`
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { resolveAlerts } from "@/lib/reminders";
 import { THEME_COOKIE, parseTheme } from "@/lib/uiV2";
-import { loadSettings } from "@/app/(v1)/profile/loadSettings";
+import { loadSettings } from "@/lib/settings/loadSettings";
 import { MfbSync } from "@/app/(v2)/v2/aircraft/[id]/hours/MfbSync";
 import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
