@@ -1,8 +1,9 @@
 import Foundation
 
-/// What M-SYS-02 calls "cached" on this phone (06 › On this phone): copies the app can fetch again (the last status
-/// snapshots, the aircraft list, Logbooks maps, and the page-image cache), never the databases, held uploads or
-/// document copies. The page-image cache (NAT-09) keeps its files under `PageCache`; its own LRU may replace `trim`.
+/// What M-SYS-02 calls "cached pages" on this phone (06 › On this phone: "pages 1.2 GB", Clear cached pages): page
+/// images the app can fetch again. Never the databases, held uploads, document copies, or the aircraft list, Status
+/// snapshots and Logbooks maps under `Cache/` that offline Hangar and Status read (M1, M2). The page-image cache
+/// (NAT-09) keeps its files under `PageCache`; its own LRU may replace `trim`.
 struct DiskCache: Sendable {
     let roots: [URL]
 
@@ -88,8 +89,9 @@ enum Appearance: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension OfflineStore {
-    /// Settings' "Clear cached pages" and the cache limit work on these folders.
-    var cache: DiskCache { DiskCache(roots: [dir.appending(path: "Cache"), dir.appending(path: "PageCache")]) }
+    /// Settings' "Clear cached pages" and the cache limit work on page images only. `Cache/` (aircraft.json,
+    /// status-*.json, map-*.json) is what offline Hangar, Status and Logbooks read, so it is never cleared or trimmed.
+    var cache: DiskCache { DiskCache(roots: [dir.appending(path: "PageCache")]) }
 
     /// Everything this user keeps on the phone, and the part `cache` may clear.
     func storage() -> (total: Int, cached: Int) { (DiskCache.folderBytes(dir), cache.bytes()) }

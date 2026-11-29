@@ -87,7 +87,8 @@ struct InboxUploadSheet: View {
                         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                         // A photo of any size is shrunk on the phone first (owner decision #5); the 25 MB limit is for what uploads.
                         guard size <= maxDocBytes || PhotoDownscale.isPhoto(mime: mime) else { throw RecordsAPI.Failure(status: 413, message: "\(url.lastPathComponent) exceeds 25 MB.") }
-                        let file = PickedDoc.forUpload(name: url.lastPathComponent, mime: mime, bytes: try Data(contentsOf: url))
+                        let file = PickedDoc.forUpload(name: url.lastPathComponent, mime: mime,
+                                                       bytes: try PhotoDownscale.read(url, limit: PhotoDownscale.isPhoto(mime: mime) ? PhotoDownscale.maxSourceBytes : maxDocBytes))
                         guard file.bytes.count <= maxDocBytes else { throw RecordsAPI.Failure(status: 413, message: "This file exceeds 25 MB.") }
                         ready.append(file)
                     } catch { self.error = error.localizedDescription }

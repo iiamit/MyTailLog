@@ -103,8 +103,10 @@ struct SettingsScreen: View {
                     .disabled(!online || offline.syncing)
                 Button(rebuilding ? "Rebuilding" : "Rebuild from the server") { askRebuild = true }
                     .buttonStyle(.secondary)
-                    .disabled(!online || rebuilding)
-                Note(online ? "Downloads every record again. Changes on this phone are kept." : "Rebuilding needs signal.")
+                    .disabled(!online || rebuilding || offline.updateRequired != nil)
+                    .accessibilityIdentifier("settings.rebuild")
+                Note(offline.updateRequired != nil ? Self.rebuildGated
+                     : online ? "Downloads every record again. Changes on this phone are kept." : "Rebuilding needs signal.")
                 if let syncNote { Note(syncNote) }
             }
 
@@ -183,7 +185,8 @@ struct SettingsScreen: View {
         Task {
             do {
                 try await offline.rebuild()
-                syncNote = "Rebuilt from the server."
+                // The server's first page can raise the gate: nothing on this phone was dropped.
+                syncNote = offline.updateRequired != nil ? Self.rebuildGated : "Rebuilt from the server."
             } catch {
                 syncNote = "The rebuild didn't finish. Your records are still on the server. Try again when you have signal."
             }
@@ -209,6 +212,8 @@ struct SettingsScreen: View {
         if let storage { lines.append("Storage: \(storageText(storage.total)), cache \(storageText(storage.cached))") }
         return lines.joined(separator: "\n")
     }
+
+    static let rebuildGated = "Update MyTailLog to rebuild this phone's copy. Everything on this phone is kept until then."
 
     static func methodName(_ m: String) -> String {
         switch m {
@@ -239,6 +244,8 @@ struct DeleteAccountSheet: View {
     @State private var acceptLoss = false
     @State private var busy = false
     @State private var error: String?
+    @State private var needsSupport = false
+    @Environment(\.openURL) private var openURL
 
     private var online: Bool { !(offline?.isOffline ?? false) }
     private var unsent: String? { unsentSummary(offline) }
@@ -265,6 +272,11 @@ struct DeleteAccountSheet: View {
                     .accessibilityLabel("Type delete to confirm")
                     .onChange(of: typed) { error = nil }
                 if let error { Note(error, alarm: true) }
+                if needsSupport {
+                    Button("Email support") { openURL(AccountAPI.supportMail) }
+                        .buttonStyle(.secondary)
+                        .accessibilityIdentifier("delete.support")
+                }
                 Button(busy ? "Deleting" : "Delete my account") { delete() }
                     .buttonStyle(.primary)
                     .disabled(busy || !online || guarded || !AccountAPI.confirms(typed))
@@ -276,9 +288,12 @@ struct DeleteAccountSheet: View {
         .interactiveDismissDisabled(busy)
     }
 
+    static let needsSupportCopy = "Your account has logbook entries signed in MyTailLog, so it can't be deleted from the app. Email \(AccountAPI.supportEmail) and we'll remove it. Nothing was deleted."
+
     private func delete() {
         busy = true
         error = nil
+        needsSupport = false
         Task {
             let outcome = await account.deleteAccount()
             busy = false
@@ -288,6 +303,9 @@ struct DeleteAccountSheet: View {
                 await onDeleted()
             case .noSignal: error = "Couldn't reach MyTailLog. Nothing was deleted."
             case .signedOut: error = "Sign in again, then delete your account. Nothing was deleted."
+            case .needsSupport:
+                error = Self.needsSupportCopy
+                needsSupport = true
             case .refused, .serverError: error = "Your account wasn't deleted. Try again in a minute."
             }
         }

@@ -31,6 +31,12 @@ struct RootView: View {
     /// "Keep working offline" on the update gate, for this launch.
     @State private var keepWorkingOffline = false
 
+    /// Whether the minAppVersion gate covers the shell: signed in, the store says this build is too old, and the owner
+    /// hasn't chosen "Keep working offline" this launch.
+    nonisolated static func showsUpdateGate(signedIn: Bool, updateRequired: String?, keptOffline: Bool) -> Bool {
+        signedIn && updateRequired != nil && !keptOffline
+    }
+
     var body: some View {
         GeometryReader { window in
             let layout = ShellLayout.forWindow(width: window.size.width, height: window.size.height, sizeClass: sizeClass)
@@ -58,7 +64,8 @@ struct RootView: View {
             .onChange(of: layout, initial: true) { _, newValue in windowLayout = newValue }
             // The minAppVersion gate (05 §6.8): blocking until "Keep working offline", which holds until the next launch.
             .fullScreenCover(isPresented: Binding(
-                get: { store.session != nil && !store.needsSignIn && offline?.updateRequired != nil && !keepWorkingOffline },
+                get: { Self.showsUpdateGate(signedIn: store.session != nil && !store.needsSignIn, updateRequired: offline?.updateRequired,
+                                            keptOffline: keepWorkingOffline) },
                 set: { if !$0 { keepWorkingOffline = true } })) {
                 UpdateGateView { keepWorkingOffline = true }
             }

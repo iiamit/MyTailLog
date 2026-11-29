@@ -25,6 +25,11 @@ final class OfflineStore {
     /// shell shows "Update MyTailLog to keep syncing" with "Keep working offline". Writes stay queued.
     private(set) var updateRequired: String?
 
+    #if DEBUG
+    /// UI fixtures only: the store as a gated pull leaves it.
+    func setUpdateRequiredForUITest(_ version: String?) { updateRequired = version }
+    #endif
+
     /// Debug transport switch for the airplane-mode scripts in the simulator (07 B-OFFLINE): launch with
     /// `-MTLForceOffline YES` and nothing reaches the network; flip it from M-SYS-01 in Debug builds.
     var forcedOffline = UserDefaults.standard.bool(forKey: "MTLForceOffline") {

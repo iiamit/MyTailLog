@@ -51,7 +51,7 @@ struct AccountDeletionTests {
 
     @Test func failuresAreNamedNotShown() async {
         AccountStubProtocol.fail = false
-        for (status, outcome) in [(401, DeletionOutcome.signedOut), (400, .refused), (500, .serverError), (408, .noSignal)] {
+        for (status, outcome) in [(401, DeletionOutcome.signedOut), (400, .refused), (409, .needsSupport), (500, .serverError), (408, .noSignal)] {
             AccountStubProtocol.status = status
             #expect(await api().deleteAccount() == outcome)
         }
@@ -101,6 +101,25 @@ struct SettingsStoreTests {
         #expect(before.total - after.total >= 650_000)
         #expect(FileManager.default.fileExists(atPath: held.path()), "pages waiting to upload are not cache")
         #expect(FileManager.default.fileExists(atPath: doc.path()), "document copies are not cache")
+        #expect(FileManager.default.fileExists(atPath: s.dir.appending(path: "Cache/status-a1.json").path()), "offline Status reads its last snapshot")
+        #expect(FileManager.default.fileExists(atPath: s.dir.appending(path: "Cache/map-a1.json").path()), "offline Logbooks reads its map")
+    }
+
+    @Test func theCacheTrimNeverReachesStatusSnapshots() throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let s = OfflineStore(userId: "u1", apiURL: URL(string: "https://example.invalid")!, root: root)
+        defer { s.close() }
+        let fm = FileManager.default
+        let snapshot = s.dir.appending(path: "Cache/status-a1.json")
+        try Data(count: 400).write(to: snapshot)
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: snapshot.path())
+        try fm.createDirectory(at: s.dir.appending(path: "PageCache"), withIntermediateDirectories: true)
+        let page = s.dir.appending(path: "PageCache/p1.jpg")
+        try Data(count: 400).write(to: page)
+        #expect(s.cache.trim(to: 0) == 400)
+        #expect(!fm.fileExists(atPath: page.path()))
+        #expect(fm.fileExists(atPath: snapshot.path()))
     }
 
     @Test func theCacheLimitDropsTheOldestFirst() throws {
@@ -179,6 +198,21 @@ struct PhotoDownscaleTests {
         #expect(p[kCGImagePropertyGPSDictionary] == nil)
     }
 
+    @Test func pickedPhotosDecodeUprightAtTheLimitNotFullSize() throws {
+        // What a PhotosPicker squawk or scan photo goes through before PageProcessor or squawkJPEG.
+        let image = try #require(PhotoDownscale.upright(try cameraJPEG(width: 8165, height: 6124, orientation: 6)))
+        #expect(image.height > image.width, "turned upright: \(image.width) x \(image.height)")
+        #expect(max(image.width, image.height) <= 4096)
+    }
+
+    @Test func aPickedFileOverTheLimitIsRefusedBeforeItIsRead() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "big-\(UUID().uuidString).jpg")
+        try Data(count: 2_000).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(throws: RecordsAPI.Failure.self) { try PhotoDownscale.read(url, limit: 1_000) }
+        #expect(try PhotoDownscale.read(url, limit: 2_000).count == 2_000)
+    }
+
     @Test func smallPhotosAreNotScaledUpAndOtherFilesPassThrough() throws {
         let out = try #require(PhotoDownscale.prepare(try cameraJPEG(width: 1200, height: 900)))
         #expect(try properties(out)[kCGImagePropertyPixelWidth] as? Int == 1200)
@@ -213,5 +247,12 @@ struct SettingsReachTests {
         let tabs = TabModel()
         tabs.go(landing(AppLink(aircraftId: nil, target: .settings), tablet: false))
         #expect(tabs.sheet == .settings)
+    }
+
+    @Test func theUpdateGateCoversTheShellUntilTheOwnerWorksOffline() {
+        #expect(RootView.showsUpdateGate(signedIn: true, updateRequired: "2.1.0", keptOffline: false))
+        #expect(!RootView.showsUpdateGate(signedIn: true, updateRequired: "2.1.0", keptOffline: true))
+        #expect(!RootView.showsUpdateGate(signedIn: true, updateRequired: nil, keptOffline: false))
+        #expect(!RootView.showsUpdateGate(signedIn: false, updateRequired: "2.1.0", keptOffline: false))
     }
 }

@@ -89,6 +89,41 @@ final class SettingsUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Signed out after deletion"].exists)
     }
 
+    @MainActor func testSignedEntriesSendTheOwnerToSupport() {
+        let app = launch("signed")
+        defer { app.terminate() }
+        let (field, confirm) = openDeletion(app)
+        field.tap()
+        field.typeText("delete")
+        confirm.tap()
+        let copy = "Your account has logbook entries signed in MyTailLog, so it can't be deleted from the app. Email support@mytaillog.com and we'll remove it. Nothing was deleted."
+        XCTAssertTrue(element(app, copy).waitForExistence(timeout: 10))
+        XCTAssertTrue(reach(app, app.buttons["delete.support"]).isEnabled)
+        XCTAssertFalse(app.staticTexts["Signed out after deletion"].exists)
+    }
+
+    @MainActor func testRebuildWaitsForTheUpdateWhileGated() {
+        let app = launch("gated")
+        defer { app.terminate() }
+        let rebuild = reach(app, app.buttons["settings.rebuild"])
+        XCTAssertFalse(rebuild.isEnabled, "a gated rebuild would empty the phone's copy")
+        XCTAssertTrue(element(app, "Update MyTailLog to rebuild this phone's copy. Everything on this phone is kept until then.").exists)
+    }
+
+    @MainActor func testTheAccountMenuOpensSettings() {
+        let app = XCUIApplication()
+        app.launchEnvironment["MTL_UI_TEST_SETTINGS"] = "menu"
+        app.launch()
+        defer { app.terminate() }
+        let menu = app.buttons["account.menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 15))
+        menu.tap()
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        XCTAssertTrue(app.staticTexts["Signed in as dana@example.com"].waitForExistence(timeout: 10))
+    }
+
     @MainActor func testDeletionNeedsSignal() {
         let app = launch("offline")
         defer { app.terminate() }

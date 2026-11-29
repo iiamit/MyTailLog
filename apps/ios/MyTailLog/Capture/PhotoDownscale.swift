@@ -25,9 +25,20 @@ enum PhotoDownscale {
         return (Int(s.width), Int(s.height))
     }
 
+    /// The largest picked photo file the phone reads (a 100 MP RAW-sized JPEG is well under it). Larger files are
+    /// refused before they are read, so a bad pick can't take the app's memory.
+    static let maxSourceBytes = 200_000_000
+
     /// Encoded photo bytes (any format ImageIO reads) made upright, inside the limits and under the byte cap; nil when
     /// the bytes aren't an image.
     static func prepare(_ data: Data, longEdge: Int = longEdge) -> Data? {
+        guard let image = upright(data, longEdge: longEdge) else { return nil }
+        return encode(image, longEdge: longEdge)
+    }
+
+    /// Encoded photo bytes decoded upright at no more than the limits' size: ImageIO decodes straight to the target,
+    /// so a 50 MP photo never sits in memory at full size. nil when the bytes aren't an image.
+    static func upright(_ data: Data, longEdge: Int = longEdge) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0
@@ -39,8 +50,15 @@ enum PhotoDownscale {
             kCGImageSourceThumbnailMaxPixelSize: max(target.width, target.height),
             kCGImageSourceShouldCacheImmediately: true,
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return encode(image, longEdge: longEdge)
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    /// A picked file's bytes, memory-mapped where the system allows, or a 413-style failure when it is larger than
+    /// `limit` (checked before anything is read).
+    static func read(_ url: URL, limit: Int) throws -> Data {
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size <= limit else { throw RecordsAPI.Failure(status: 413, message: "\(url.lastPathComponent) is too large to add.") }
+        return try Data(contentsOf: url, options: .mappedIfSafe)
     }
 
     /// `image` scaled inside the limits and encoded as JPEG with no metadata, under the byte cap: the quality steps
