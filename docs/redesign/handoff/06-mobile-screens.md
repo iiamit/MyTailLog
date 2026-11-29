@@ -12,7 +12,7 @@ Mock data throughout is the brief's: today Wednesday Nov 18, 2026; N734DM, 1978 
 5. Maintenance: M-MAINT-01 to M-MAINT-07
 6. Logbooks, scanning and review: M-BOOKS-01 to M-BOOKS-09, M-SCAN-01 to M-SCAN-04, M-REVIEW-01 to M-REVIEW-03
 7. Add, flights and Ask: M-FLIGHT-01 to M-FLIGHT-05, M-ASK-01
-8. Aircraft, documents and sharing: M-AIRCRAFT-01 to M-AIRCRAFT-06, M-DOCS-01 to M-DOCS-03, M-SHARE-01 to M-SHARE-03
+8. Aircraft, documents and sharing: M-AIRCRAFT-01 to M-AIRCRAFT-07, M-DOCS-01 to M-DOCS-03, M-SHARE-01 to M-SHARE-03
 9. Tablet: T-STATUS-01, T-STATUS-02, T-BOOKS-01, T-REVIEW-01 and the tablet mapping of every other screen
 10. System and native-only: M-SYS-01 to M-SYS-09
 11. Coverage: today's mobile app → new screens
@@ -160,11 +160,12 @@ An admin announcement (`announcement` table: title ≤ 120, body ≤ 500, option
 | M-FLIGHT-05 | Add oil (added) | global | sheet (medium) | Add › Add oil; intent |
 | M-ASK-01 | Search and Ask | global | full-screen cover | search square; ⌘K |
 | M-AIRCRAFT-01 | Aircraft | Aircraft root | tab root | Aircraft tab |
-| M-AIRCRAFT-02 | Hours and readings (added) | Aircraft | pushed | "Hours" group |
+| M-AIRCRAFT-02 | Hours and engine (added) | Aircraft | pushed | "Hours and engine" group |
 | M-AIRCRAFT-03 | Equipment (added) | Aircraft | pushed | "Equipment" group |
 | M-AIRCRAFT-04 | Weight and balance (added) | Aircraft | pushed | W&B row |
-| M-AIRCRAFT-05 | Oil and engine (added) | Aircraft | pushed | "Oil" row |
+| M-AIRCRAFT-05 | Oil analysis (added) | Aircraft | pushed | "Oil analysis" row |
 | M-AIRCRAFT-06 | Aircraft details (added) | Aircraft | pushed | "Details" row |
+| M-AIRCRAFT-07 | Costs (added; owner only) | Aircraft | pushed | "Costs" row (owner only) |
 | M-DOCS-01 | Documents and carry-aboard | Aircraft | pushed | Aircraft "Documents" row |
 | M-DOCS-02 | Document viewer (added) | Aircraft | pushed | a document row |
 | M-DOCS-03 | Add a document (added) | global | sheet (large) | Add sheet; Documents "Add a document"; share extension |
@@ -919,7 +920,7 @@ Mockups: d-m-flight (with the mini line ahead), b-m-tach-confirm.
 | Date | row 52 | "Date" + "Today, Nov 18" + **Change** (date picker; past dates only) |
 | Primary | 52, pinned above the keyboard and the home indicator | **Save flight** (disabled until a meter changed or oil was entered) |
 **Stepper behaviour.** Tap: ±0.1 (selection haptic). Press and hold: repeats every 90 ms, after 18 ticks steps by 1.0 (one light haptic at the switch). Values below the last reading show the soft alarm slip "Lower than the last reading (4212.4)." and Save then asks the meter question.
-**Meter-replacement question** (sheet, medium) when a saved value is lower than the last: title "Lower than the last reading. Was the tach replaced?"; line "4212.4 → 12.0"; Notes; buttons **Yes, a new meter from today** (primary) · **I mistyped it** (back to the value) · **It's right as typed** (saves the reading). A meter swap is undoable from Hours and readings (M-AIRCRAFT-02), which now exists (fixes critique #18).
+**Meter-replacement question** (sheet, medium) when a saved value is lower than the last: title "Lower than the last reading. Was the tach replaced?"; line "4212.4 → 12.0"; Notes; buttons **Yes, a new meter from today** (primary) · **I mistyped it** (back to the value) · **It's right as typed** (saves the reading). A meter swap is undoable from Hours and engine (M-AIRCRAFT-02), which now exists (fixes critique #18).
 **Data.** `reading.create {id, date, tach?, hobbs?}`, `oil.create {id, date, quarts, tach?}`, `meterReset.create` when chosen. Date is the local calendar date.
 **States.** Offline: Save queues; M-FLIGHT-04 says so. Hours-only aircraft: hobbs hidden by default ("Not this time" remembered per aircraft; fixes the tach-only friction in workflow C). No previous reading: steppers start empty with the keypad up.
 **Accessibility.** Each MeterStepper is one adjustable element ("Tach, 4214.8, 2.4 hours this flight"); increment/decrement by 0.1; a "Type a value" action. The mini line ahead is summarised ("Oil change moves to about December 5").
@@ -952,7 +953,7 @@ Mockups: d-m-saved, b-m-flight-saved.
 **Purpose.** Record quarts added without logging a flight.
 **Presentation.** Sheet, `.medium`; title "Add oil".
 **Layout.** "Quarts" Segmented "½ · 1 · 2 · Other" (Other: decimal field); Date row (today, Change); Tach (optional MeterStepper, collapsed: "Add the tach reading" link); Notes (optional, e.g. "Phillips XC 20W-50"); primary **Add oil**. Toast "1 qt added. Saved." / "… Saved on this phone."
-**Data.** `oil.create {id, date, quarts, tach?, notes?}`. A mistaken top-off can be deleted from Oil and engine (M-AIRCRAFT-05).
+**Data.** `oil.create {id, date, quarts, tach?, notes?}`. A mistaken top-off can be deleted from Oil analysis (M-AIRCRAFT-05).
 **Acceptance.**
 - [ ] Oil saves without a tach reading and without creating a reading.
 
@@ -985,29 +986,31 @@ Mockup: d-m-ask (and b-m-ask).
 
 ### M-AIRCRAFT-01 Aircraft
 Mockup: b-m-aircraft.
-**Purpose.** Meters and time since overhaul checked against the logbooks, equipment, weight and balance, documents: the aircraft as an object.
+**Purpose.** Meters and time since overhaul checked against the logbooks, each engine's history, equipment, weight and balance, documents and, for the owner, costs: the aircraft as an object.
 **Entry.** Aircraft tab.
 **Layout** (board aircraft green; title "Aircraft"):
 | Group | Content |
 |---|---|
-| Hours, "read Nov 14" | Two large values side by side: Tach **4212.4**, Hobbs **4680.4** (type.numeric 28/700); rows: "Engine since overhaul · 1409.4 h", "Prop since overhaul · 1007.6 h"; a check line "Written and calculated times agree" (circle-check) or, when they disagree, a soft alarm slip "The engine log says 1405.0 since overhaul on Sep 3; the meters say 1404.2. Check it." with **Show me**; group tap → M-AIRCRAFT-02 |
+| Hours, "read Nov 14" | Two large values side by side: Tach **4212.4**, Hobbs **4680.4** (type.numeric 28/700); rows: "Engine since overhaul · 1409.4 h", "Prop since overhaul · 1007.6 h"; a check line "Written and calculated times agree" (circle-check) or, when they disagree, a soft alarm slip "The engine log says 1405.0 since overhaul on Sep 3; the meters say 1404.2. Check it." with **Show me**; a last row "Engine history · {n} events since {year}"; group tap → M-AIRCRAFT-02 |
 | ADS-B nudge (if opted in and flights were seen) | Well: "3 flights totalling about 4.2 h since your last reading." + **Log a flight** (prefilled) · **Dismiss** |
 | Equipment, "3 installed · 1 removed" | top 2 rows ("Garmin GTN 650 · 011-01057-00 · 2019", "Rapco vacuum pump RA215CC · 2021") + "See all" → M-AIRCRAFT-03 |
 | Weight and balance, "2019" | "1447.80 lb · arm 39.610 · Max gross 2300 lb" + chevron → M-AIRCRAFT-04; stale notice (circle-alert, soft alarm) "May be stale: the 2021 vacuum pump came after this revision." |
-| Oil and engine | "Burns about 1 qt in 9.2 h · last sample Sep 2026, normal" → M-AIRCRAFT-05 |
+| Oil analysis | "Burns about 1 qt in 9.2 h · last sample Sep 2026, normal" → M-AIRCRAFT-05 |
 | Documents | "14 in the vault · carry-aboard complete" (or "Registration missing" in alarm) → M-DOCS-01 |
+| Costs (owner only; not shown to editors or viewers) | "{amount} recorded this year · {n} expenses" (one amount per currency) → M-AIRCRAFT-07 |
 | Details | "1978 Cessna 172N · S/N 17269841 · home base" → M-AIRCRAFT-06 |
 **States.** No readings: "No hours recorded yet." + **Log a flight**. Viewer: read-only. Offline: all readable.
 **Acceptance.**
 - [ ] Every value has its source one tap away (reading list, entry, or page).
 
-### M-AIRCRAFT-02 Hours and readings (added; phone version of W-AIRCRAFT-01)
-**Purpose.** Every meter reading with its source, corrections, meter replacements (and undoing them), and the written-versus-calculated check.
-**Layout** (pushed; title "Hours"): engine line strip (64) with oil changes as stops and time since overhaul; group "Readings" rows "Tach 4212.4 · Hobbs 4680.4" / "Nov 14 · logged by you" or "from a log entry · Engine p. 38" or "from MyFlightBook"; group "Meter replacements" rows "Tach replaced Mar 2, 2021: 2417.3 → 0.0" with **Undo this replacement** (asks; `meterReset.delete`).
+### M-AIRCRAFT-02 Hours and engine (added; phone version of W-AIRCRAFT-01)
+**Purpose.** Every meter reading with its source, corrections, meter replacements (and undoing them), the written-versus-calculated check, and each engine's history through its installations and overhauls (14-decisions.md D21).
+**Layout** (pushed; title "Hours and engine"): engine line strip (64) with oil changes as stops and time since overhaul; group "Readings" rows "Tach 4212.4 · Hobbs 4680.4" / "Nov 14 · logged by you" or "from a log entry · Engine p. 38" or "from MyFlightBook"; group "Meter replacements" rows "Tach replaced Mar 2, 2021: 2417.3 → 0.0" with **Undo this replacement** (asks; `meterReset.delete`); group "Engine history" (the W-AIRCRAFT-01 Engine history view, phone-sized): an engine picker when there is more than one, then one group per installation period, newest first, with its overhauls and cylinder replacements, compression tests (each cylinder over its reference pressure, as recorded), oil service intervals, lab samples and top-offs; groups "Unassigned observations" and "Needs review" when they have rows; secondary **Record an engine event** (owner and editors; sheet with the W-AIRCRAFT-01 form fields) and quiet **Set engine position**. Saved engine history stays readable offline; recording, editing or deleting an event needs signal ("Engine events need signal. What is saved here stays readable.").
 **Interactions.** Tap a hand-entered row → "Correct this reading" sheet (date, two MeterSteppers with "Leave blank", **Save correction**); swipe left → Delete (asks "Delete the Nov 14 reading? Items counted from it will move."); readings from entries open the entry.
 **Acceptance.**
 - [ ] A meter replacement can be undone (critique #18).
 - [ ] Only hand-entered readings can be edited or deleted here.
+- [ ] Engine history is a group on this screen, not a separate row on M-AIRCRAFT-01, and an event never changes a tracked item.
 
 ### M-AIRCRAFT-03 Equipment (added; W-AIRCRAFT-03)
 **Purpose.** Installed and removed equipment, suggestions found in the logs, linked ADs.
@@ -1022,9 +1025,9 @@ Mockup: b-m-aircraft.
 **Acceptance.**
 - [ ] Moment is computed and shown; the stale notice names the equipment.
 
-### M-AIRCRAFT-05 Oil and engine (added; W-AIRCRAFT-02)
+### M-AIRCRAFT-05 Oil analysis (added; W-AIRCRAFT-02)
 **Purpose.** How much oil it drinks, top-offs, lab results, compressions.
-**Layout.** "How much it drinks": hours per quart (type.numeric 28) and a 12-interval bar chart (ink bars on leaf, labelled axes; 05 §21 drawing, dataviz rules from 02); group "Oil added" rows (date, quarts, tach) with swipe-left Delete (asks; `oil.delete`); group "What the lab found": wear-metal table for the last 4 samples (Fe, Cu, Al, Cr, Ni, Pb, Si) with tabular figures, right-aligned, lab comments; group "Compressions" ("May 9, 2026 · 76/74/75/77 over 80 · Engine p. 36").
+**Layout.** "How much it drinks": hours per quart (type.numeric 28) and a 12-interval bar chart (ink bars on leaf, labelled axes; 05 §21 drawing, dataviz rules from 02); group "Oil added" rows (date, quarts, tach) with swipe-left Delete (asks; `oil.delete`); group "What the lab found": wear-metal table for the last 4 samples (Fe, Cu, Al, Cr, Ni, Pb, Si) with tabular figures, right-aligned, lab comments; group "Compressions" ("May 9, 2026 · 76/74/75/77 over 80 · Engine p. 36") with a row "Each engine's history" → M-AIRCRAFT-02.
 **States.** No samples: "No oil analysis on file. Scan a lab report into Documents and it's read here."
 **Acceptance.**
 - [ ] A mistaken top-off can be deleted from the phone.
@@ -1034,6 +1037,16 @@ Mockup: b-m-aircraft.
 **Layout.** Fields: Make, Model, Year, Serial number, Engine serials, Propeller serials, Home base, Notes; group "Logbooks" (rename, add a volume, add a logbook); group "ADS-B" (opt in, ICAO24); overflow menu **Run a backup now** (online; toast "Backup scheduled. It runs tonight."); danger zone at the end: **Transfer ownership** (online; "Transferring revokes every record room link.") and **Delete N734DM** (online; type the tail to confirm; "This removes every record and scan of N734DM from MyTailLog. The paper logbooks are not affected. This can't be undone.").
 **Acceptance.**
 - [ ] Delete requires typing the tail number and signal.
+
+### M-AIRCRAFT-07 Costs (added; owner only; W-AIRCRAFT-06)
+**Purpose.** The owner's costs ledger on the phone: totals for a period, the expenses, add or change one, and CSV export and import (00 §6, 14-decisions.md D20).
+**Entry.** M-AIRCRAFT-01 "Costs" row, shown to the owner only. Editors and viewers never see the row, and a deep link sends them to M-AIRCRAFT-01.
+**Layout** (pushed; title "Costs"): note "Private to you. Recorded spending and reserve estimates are kept separate, in the currency paid."; "From" and "Through" date rows (clearable); one group per currency with "Recorded spending", "Reserve estimates" and, when the meters support it, "About {amount} per measured hour · {h} {meter} hours"; otherwise the line "Cost per hour needs two verified readings on the same meter within this period."; group "Expenses {n}" rows (amount, date, vendor or category, "Recorded spending" or "Reserve estimate") → the expense sheet; secondary **Export this period as CSV** (share sheet) and quiet **Import a CSV**; footer primary **Add an expense**.
+**Expense sheet** (`.large`; title "Add an expense" / "Expense"): the W-AIRCRAFT-06 form fields; primary **Save expense**; quiet **Delete this expense** (asks "Delete this expense? The document and the logbook entry stay; only this cost is removed.").
+**States.** Empty: "No expenses for this period. Add a cost, upload an invoice for review, or import a CSV." Offline: the last loaded list stays readable; changes need signal ("Changes to costs need signal. An unfinished expense is kept on this phone as a draft."), and an unfinished expense is kept as a draft.
+**Acceptance.**
+- [ ] Only the owner sees the row, the screen and its data.
+- [ ] Currencies, and spending and reserves, are never added together.
 
 ### M-DOCS-01 Documents and carry-aboard
 Mockup: b-m-docs.
@@ -1061,7 +1074,7 @@ Mockup: b-m-docs.
 ### M-DOCS-03 Add a document (added)
 **Purpose.** Add a document from the camera, Files or Photos, typed and named.
 **Presentation.** Sheet, `.large`; title "Add a document".
-**Layout.** Two source tiles 96 tall: **Use the camera** "Finds the page edges" (ScanCamera in document mode, multi-page into one PDF) · **Choose a file** "Files or photos"; "Ready to add" list (name, size, x); "What is it?" chips (Registration, Airworthiness certificate, Operating handbook, Weight and balance, Insurance policy, Form 337, 8130-3, STC, Oil analysis, Radio licence, Other); "Name it (optional)"; "Expires" date (shown for registration, insurance, licence); primary **Add to Documents**; note "PDF or a photo, up to 25 MB each."
+**Layout.** Two source tiles 96 tall: **Use the camera** "Finds the page edges" (ScanCamera in document mode, multi-page into one PDF) · **Choose a file** "Files or photos"; "Ready to add" list (name, size, x); "What is it?" chips (Registration, Airworthiness certificate, Operating handbook, Weight and balance, Insurance policy, Form 337, 8130-3, STC, Oil analysis, Radio licence, Other); "Name it (optional)"; "Expires" date (shown for registration, insurance, licence); primary **Add to Documents**; note "PDF or a photo, up to 25 MB each."; a quiet row **Upload for review instead** "Read it first, then approve where it goes" opens the document inbox (W-DOCS-01, Upload for review; online), for logbook pages, invoices and lab reports that need reading before they are filed (14-decisions.md D23).
 **After.** Toast "Added to Documents." / "Saved on this phone. It uploads when you have signal." Oil analysis and W&B documents are read by AI after upload (online) and their results go to review.
 **Acceptance.**
 - [ ] Works offline; files over 25 MB are refused with the size stated.
@@ -1374,7 +1387,7 @@ The writers' brief's list does not include these; the lead should add them (or m
 | M-BOOKS-08 | Entries as a list | b-m-timeline; the accessible equivalent of the map |
 | M-BOOKS-09 | Write a logbook entry | Today's authored-entry screen |
 | M-FLIGHT-05 | Add oil | Oil without a flight (fixes workflow D) |
-| M-AIRCRAFT-02 … 06 | Hours and readings, Equipment, Weight and balance, Oil and engine, Aircraft details | Detail screens behind M-AIRCRAFT-01's groups |
+| M-AIRCRAFT-02 … 07 | Hours and engine, Equipment, Weight and balance, Oil analysis, Aircraft details, Costs (owner only) | Detail screens behind M-AIRCRAFT-01's groups |
 | M-DOCS-02, M-DOCS-03 | Document viewer, Add a document | Behind M-DOCS-01 |
 | M-SHARE-03 | Links and people | Revoke, expiry, opens, roles |
 | M-SYS-04 … 09 | Permissions, Notification settings, Widget configuration, Android predictive back, Keyboard and pointer, Watch/Wear (optional) | Native platform needs |

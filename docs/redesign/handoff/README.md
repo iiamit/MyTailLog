@@ -10,7 +10,7 @@ This folder is everything a coding agent (or a team) needs to build the redesign
 | 01 | [01-design-tokens.md](01-design-tokens.md) + [tokens.json](../../../packages/shared/tokens/tokens.json) | Colour (light and dark), type, space, radius, elevation, icons, motion tokens; per-platform mapping | Before writing any UI |
 | 02 | [02-components.md](02-components.md) | Every component: anatomy, props, states, behaviour, a11y, web/iOS/Android notes | Before building screens |
 | 03 | [03-information-architecture.md](03-information-architecture.md) | Web shell, rail, sections and sub-tabs, spine navigation, shortcuts, route table, redirects from today's URLs, deep links and URL state, roles, responsive bands | Before routing |
-| — | [screen-index.md](screen-index.md) | All 109 screens (W-, M-, T-) with their mockup links and spec file | Finding any screen |
+| — | [screen-index.md](screen-index.md) | All 111 screens (W-, M-, T-) with their mockup links and spec file | Finding any screen |
 | 04 | [04-web-screens.md](04-web-screens.md) | Every web screen (W-…): layout, bindings, states, interactions, copy, acceptance | Building the web |
 | 05 | [05-mobile-architecture.md](05-mobile-architecture.md) | Native iOS and Android architecture: Kotlin Multiplatform core, navigation, offline store and sync, files, auth, background work, push, widgets, Live Activities, App Intents, scanning, tach reading, accessibility, testing, release and migration from Capacitor | Before starting either app |
 | 06 | [06-mobile-screens.md](06-mobile-screens.md) | Every phone and tablet screen (M-…, T-…) with iOS and Android specifics | Building the apps |

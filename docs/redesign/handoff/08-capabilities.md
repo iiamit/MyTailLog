@@ -18,8 +18,8 @@ This is the catalogue of every capability in the redesigned MyTailLog (direction
 2. **Trust shown wherever a record value appears** (C-TRUST-01).
 3. **Every derived value carries a PageCite** to the page it rests on, or says where it came from ("you, today", "FAA registry", "MyFlightBook, Nov 2").
 4. **Never a verdict of airworthiness.** No "airworthy", "legal to fly", "grounded", "compliant" as app conclusions.
-5. **Roles.** Owner: everything. Editor: everything except record rooms, transfer, delete aircraft, sharing people. Viewer: read everything, report squawks (with photos), snooze own reminders, use Ask and Search. Record room and mechanic-link recipients: read-only through the link, no account.
-6. **Offline (phone).** Everything works offline except: AI reading, Ask, enrolling an aircraft, backups, first-read generation, Find ADs, making record room or mechanic links, inviting people, transfer, delete aircraft, CSV import. These say "Needs a connection" and do not queue (09 §5.3). Everything else saves on the device and syncs; conflicts go to M-SYS-01.
+5. **Roles.** Owner: everything. Editor: everything except record rooms, transfer, delete aircraft, sharing people, and the costs ledger (C-COSTS-01, owner only, 14-decisions.md D20). Viewer: read everything, report squawks (with photos), snooze own reminders, use Ask and Search. Record room and mechanic-link recipients: read-only through the link, no account.
+6. **Offline (phone).** Everything works offline except: AI reading, Ask, enrolling an aircraft, backups, first-read generation, Find ADs, making record room or mechanic links, inviting people, transfer, delete aircraft, CSV import, costs ledger changes, engine events. These say "Needs a connection" and do not queue (09 §5.3). Everything else saves on the device and syncs; conflicts go to M-SYS-01.
 7. **Allowance.** AI reading uses the rolling 24-hour allowance: 100 calls on the shared key (about 50 pages), 1000 on the owner's own key. When spent, pages wait ("Waiting for tomorrow's allowance") and everything else keeps working.
 
 ---
@@ -125,6 +125,8 @@ This is the catalogue of every capability in the redesigned MyTailLog (direction
 | C-HOURS-04 | ADS-B suggested hours | Existing | W-AIRCRAFT-01, M-AIRCRAFT-01 | Restyled; "Airborne time, not tach time" |
 | C-HOURS-05 | MyFlightBook hours | Changed | W-ACCOUNT-02, W-AIRCRAFT-01 | One connection card with five states (docs-digest backlog); readings show source |
 | C-HOURS-06 | Written versus calculated time check | New | W-AIRCRAFT-01, W-BOOKS-02, W-MAINT-04 | §3.15 |
+| C-HOURS-07 | Engine history: each engine's installation periods with overhauls, cylinder replacements, compression tests, oil services, samples and top-offs | New | W-AIRCRAFT-01 (Engine history view), M-AIRCRAFT-02 | A view of Hours and engine, not a sub-tab (14-decisions.md D21). Events are observations and never change a tracked item. API in `docs/owner-records-api.md` |
+| C-COSTS-01 | Costs ledger: spending and reserve estimates per currency, linked to invoices, documents and entries; cost per measured hour; CSV import and export | New | W-AIRCRAFT-06, M-AIRCRAFT-07 | Owner only; never in shares, dossiers, summaries or the annual packet (00 §6, 14-decisions.md D20). API in `docs/owner-records-api.md` |
 | C-OIL-01 | Add oil (top-off) | Existing | M-FLIGHT-01 add sheet, W-AIRCRAFT-02 | |
 | C-OIL-02 | Burn rate chart, oil analysis import and trends | Existing | W-AIRCRAFT-02 | |
 | C-EQUIP-01 | Installed equipment with AI proposals to confirm or reject | Existing | W-AIRCRAFT-03 | |
@@ -138,6 +140,7 @@ This is the catalogue of every capability in the redesigned MyTailLog (direction
 |---|---|---|---|---|
 | C-DOCS-01 | Records Vault (typed documents, ≤ 25 MB, search) | Changed | W-DOCS-01, M-DOCS-01 | Adds insurance type and expiry tracking |
 | C-DOCS-02 | Carry-aboard card (AROW), offline | Existing | M-DOCS-01, W-DOCS-01 | |
+| C-DOCS-03 | Document inbox: upload originals, read and proposed as logbook pages, an invoice, an oil report or a document, approved into place by a person | New | W-DOCS-01 (Upload for review), M-DOCS-03 | A mode of Add a document, not an Add menu item (14-decisions.md D23). Invoice approval is owner only |
 
 ### 2.9 Sharing and hand-offs
 | ID | Capability | Status | Screens | Notes |
@@ -156,6 +159,8 @@ This is the catalogue of every capability in the redesigned MyTailLog (direction
 | C-NOTIFY-02 | In-app notification inbox | New | RailFoot Account menu, M-SYS-02 | §3.17 |
 | C-NOTIFY-03 | Widgets (home and lock screen) | New | M-SYS-03 | §3.18 |
 | C-NOTIFY-04 | Onboarding emails, backup failure email, invitation email, signing-code email | Existing | email | |
+| C-NOTIFY-05 | Private calendar feed (ICS) of confirmed due items | New | W-ACCOUNT-02 (Reminders) | Web first; revocable link stored as a hash; no alarms; confirmed items only (14-decisions.md D25) |
+| C-NOTIFY-06 | New-AD line in the daily digest and inbox | New | email digest, notification inbox | Opt-in, off by default; worded as something to check; no separate email or push (14-decisions.md D26) |
 
 ### 2.11 Data, integrations, offline
 | ID | Capability | Status | Screens | Notes |
@@ -554,6 +559,8 @@ This is the catalogue of every capability in the redesigned MyTailLog (direction
 | Visit reminder lead | user | 7 days | W-ACCOUNT-02 |
 | Quiet hours (push) | user | 21:00 to 07:00 local | M-SYS-02 |
 | Reading done: push / email | user | push on, email off | W-ACCOUNT-02, M-SYS-02 |
+| New ADs that name my aircraft (digest line) | user | off | W-ACCOUNT-02 |
+| Calendar feed link (make, revoke) | user per aircraft | none | W-ACCOUNT-02 |
 | Per-item reminder lead | item | category default | W-STATUS-04, M-STATUS-05 |
 | Per-document lead | document | 60 days | W-DOCS-01 |
 | Visit window per item | item | 60 days / 25 h | W-MAINT-06 |
