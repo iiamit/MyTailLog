@@ -54,7 +54,7 @@ struct RootView: View {
                                loaded: model.map { $0.noAircraft || !$0.aircraft.isEmpty } ?? false,
                                online: !(offline?.isOffline ?? false),
                                service: hangarAPI, loadStatus: setupStatus, select: { model?.select($0) },
-                               refresh: { Task { await model?.refresh() } }) {
+                               refresh: { Task { await model?.refresh() } }, loadSummary: hangarSummary) {
                         LayoutShell(layout: layout, size: window.size, insets: window.safeAreaInsets)
                     }
                 }
@@ -194,6 +194,17 @@ struct RootView: View {
     private var hangarAPI: HangarAPI {
         let store = store
         return HangarAPI(apiURL: statusAPI.apiURL, token: { try await store.currentSession().accessToken })
+    }
+
+    /// The Hangar's status summary (owner decision 8), the kept copy when the server can't be reached.
+    private var hangarSummary: @Sendable () async -> HangarSummary? {
+        let api = hangarAPI, offline = offline
+        return {
+            guard let offline else { return nil }
+            return await HangarAPI.keptSummary(fetch: { try await api.summary() },
+                                               load: { await offline.cachedHangarSummaryData() },
+                                               save: { await offline.saveHangarSummary($0) })
+        }
     }
 
     /// First setup's Verdict: the server's snapshot for the aircraft just set up.

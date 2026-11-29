@@ -110,4 +110,36 @@ final class HangarUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Queued 0"].waitForExistence(timeout: 10))
         XCTAssertFalse(button(app, "Add the standard inspections").exists)
     }
+
+    // Owner decision 8: the Hangar sorts by worst status (overdue, due soon, ok, unknown; ties by tail) with a mark per row.
+    @MainActor private func openFleet(_ mode: String) -> XCUIApplication {
+        let app = launch("MTL_UI_TEST_HANGAR", mode)
+        XCTAssertTrue(button(app, "All aircraft").waitForExistence(timeout: 10))
+        button(app, "All aircraft").tap()
+        XCTAssertTrue(app.buttons["hangar-row-N900OD"].waitForExistence(timeout: 5))
+        return app
+    }
+
+    @MainActor func testTheHangarSortsByWorstStatusWithAMarkPerRow() {
+        let app = openFleet("fleet")
+        defer { app.terminate() }
+        let tails = ["N900OD", "N300DS", "N100OK", "N050NA", "N734DX"]
+        let rows = tails.map { app.buttons["hangar-row-\($0)"] }
+        for r in rows { XCTAssertTrue(r.exists) }
+        let tops = rows.map(\.frame.minY)
+        XCTAssertEqual(tops, tops.sorted(), "rows run overdue, due soon, current, no status, then the demo")
+        XCTAssertTrue(rows[0].label.hasPrefix("N900OD, Overdue. 2 items are overdue. Overdue longest: Transponder check."))
+        XCTAssertTrue(rows[1].label.hasPrefix("N300DS, Due soon. The annual is due Dec 31, 2026."))
+        XCTAssertTrue(rows[2].label.hasPrefix("N100OK, Current."))
+        // Not in the summary: never shown as fine.
+        XCTAssertTrue(rows[3].label.hasPrefix("N050NA, No status yet."))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Last known statuses")).firstMatch.exists)
+    }
+
+    @MainActor func testOfflineTheHangarShowsTheKeptStatusesMarkedStale() {
+        let app = openFleet("fleet-offline")
+        defer { app.terminate() }
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Last known statuses, from")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertLessThan(app.buttons["hangar-row-N900OD"].frame.minY, app.buttons["hangar-row-N100OK"].frame.minY)
+    }
 }
