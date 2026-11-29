@@ -175,7 +175,7 @@ export async function enroll(supabase: Db, ctx: WriteCtx, input: unknown): Promi
 }
 
 /**
- * GRO-08 (07-flows F01 step 8: reminders on by default). profile.preferences starts as `{}` and the reminder cron
+ * Reminders on by default (07-flows F01 step 8). profile.preferences starts as `{}` and the reminder cron
  * sends nothing unless `notify_due === true`, so a new owner would never hear about a due date. The first aircraft
  * an owner enrolls switches reminders on, unless they already chose either way. Later enrollments, and owners who
  * already have aircraft, are left as they are. Resolves true when it switched them on.

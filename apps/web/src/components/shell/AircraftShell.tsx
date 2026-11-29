@@ -272,7 +272,7 @@ export function AircraftShell({
         <div className="flex-1" />
 
         <nav aria-label="Account" className="hidden items-center gap-0.5 text-[13px] lg:flex">
-          {/* A form POST, not a link: the choice is saved to the profile before the next document request (WEB-08). */}
+          {/* A form POST, not a link: the choice is saved to the profile before the next document request. */}
           <form method="post" action="/api/ui" className="contents">
             <input type="hidden" name="design" value="v2" />
             <input type="hidden" name="next" value={`/aircraft/${context.id}/status`} />

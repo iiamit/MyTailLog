@@ -16,7 +16,7 @@ async function seed(id: string, subject = "aircraft") {
 test("reference-page identity review fills setup without creating maintenance", async ({ page, scratch }, testInfo) => {
   const { admin, pageId } = await seed(scratch.id);
   await chooseDesign(page, "v2", `${scratch.path}/setup`);
-  await expect(page.getByRole("heading", { name: "Next, the logbooks" })).toBeVisible(); // status-first setup (WEB-05)
+  await expect(page.getByRole("heading", { name: "Next, the logbooks" })).toBeVisible(); // status-first setup (W-SETUP-01)
   await expect(page.getByRole("link", { name: /Review extracted information.*1 details/ })).toBeVisible();
   await page.route(`**/api/page/${pageId}/image`, (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100"><rect width="800" height="1100" fill="white"/><text x="65" y="130" font-size="32">AIRCRAFT LOGBOOK</text><text x="65" y="230" font-size="26">Aircraft identification</text><text x="65" y="340" font-size="26">Serial number: 000123</text><text x="65" y="440" font-size="22">Synthetic test page</text></svg>' }));
   await page.goto(`${scratch.path}/logbooks/review`);

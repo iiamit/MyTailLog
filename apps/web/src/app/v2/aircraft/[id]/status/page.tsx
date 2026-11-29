@@ -307,7 +307,11 @@ function SetupNext({ a, canEdit, books, undated }: { a: string; canEdit: boolean
           </div>
         </>
       ) : (
-        <p className="text-body text-ink-2">No pages are in yet. The owner can add them.</p>
+        <p className="text-body text-ink-2">
+          {books.some((b) => b.pages > 0)
+            ? "Pages are in. What is due fills in as the owner confirms them."
+            : "No pages are in yet. The owner can add them."}
+        </p>
       )}
       <div>
         <h3 className="text-section">Pages in</h3>

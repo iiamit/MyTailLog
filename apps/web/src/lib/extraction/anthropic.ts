@@ -125,7 +125,7 @@ function e2eStubClient(): Anthropic {
       // "map a Date column" check). Deliberately dumber than production.
       text = JSON.stringify({ columns: stubColumnMapping(stubPromptText(body)) });
     } else if ("entries" in props && "raw_text" in props) {
-      // Logbook page read (setup's "Find it on a scanned page", WEB-05): one dated annual sign-off. It lands
+      // Logbook page read (setup's "Find it on a scanned page", W-SETUP-01): one dated annual sign-off. It lands
       // AI-read and unconfirmed like any real read; only the owner's "That's right" moves the annual.
       const description = "Annual inspection completed IAW 14 CFR Part 43 Appendix D. Aircraft found airworthy.";
       text = JSON.stringify({

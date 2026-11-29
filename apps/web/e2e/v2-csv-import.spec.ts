@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
 import { chooseDesign } from "./design";
 
-// WEB-06: the CSV import wizard rebuilt under Account › Import (W-ACCOUNT-01), ported from csv-import.spec.ts with
+// The CSV import wizard rebuilt under Account › Import (W-ACCOUNT-01), ported from csv-import.spec.ts with
 // the column mapping stubbed (E2E_STUB_AI). Same fixture and the same checks: a quoted field holding commas, one
 // holding a newline, a date column settled as month/day by 03/14 (so nothing is asked), and a row with an absurd
 // tach that is skipped rather than imported as zero. The route's own refusals stay covered in csv-import.spec.ts.

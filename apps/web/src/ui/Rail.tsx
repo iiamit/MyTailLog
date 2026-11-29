@@ -352,7 +352,7 @@ function AccountMenu({
         </Link>
       )}
       <p className="px-4 pt-3 pb-1 text-[13px] font-bold text-ink-3">Appearance</p>
-      {/* POST, so the choice is saved to the profile and a link elsewhere cannot change it (WEB-08). */}
+      {/* POST, so the choice is saved to the profile and a link elsewhere cannot change it. */}
       {(["system", "light", "dark"] as const).map((t) => (
         <form key={t} method="post" action="/api/ui" className="contents">
           <input type="hidden" name="theme" value={t} />
