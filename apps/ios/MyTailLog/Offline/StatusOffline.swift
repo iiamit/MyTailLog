@@ -30,10 +30,24 @@ extension OfflineStore {
     func saveStatus(_ data: Data, aircraftId: String) { try? data.write(to: statusURL(aircraftId)) }
 
     /// The server's status JSON with this phone's waiting changes applied by the core (09 §3.12: hours left, items
-    /// marked done, their status and the Verdict), marked `onThisPhone`; nil when nothing waiting moves Status.
+    /// marked done, their status and the Verdict), marked `onThisPhone`; nil when nothing waiting moves Status and no
+    /// change just sent is still uncounted by this snapshot.
     func adjustedStatusData(_ data: Data) -> Data? {
         let out = core.offlineStatusJson(statusJson: String(decoding: data, as: UTF8.self))
         return out.isEmpty ? nil : Data(out.utf8)
+    }
+
+    /// What Status and the widgets show for the server's status JSON: the core's adjusted copy (held across a send until
+    /// the next snapshot counts the changes, NAT-07), else the server's own. The data is what was decoded, for the
+    /// widgets' copy.
+    func shownStatus(_ server: Data) throws -> (snapshot: StatusSnapshot, data: Data) {
+        try Self.shownStatus(server: server, adjusted: adjustedStatusData(server))
+    }
+
+    /// The adjusted copy when it decodes; an adjustment that doesn't decode never hides the server's data in hand.
+    nonisolated static func shownStatus(server: Data, adjusted: Data?) throws -> (snapshot: StatusSnapshot, data: Data) {
+        if let adjusted, let snap = try? JSONDecoder().decode(StatusSnapshot.self, from: adjusted) { return (snap, adjusted) }
+        return (try JSONDecoder().decode(StatusSnapshot.self, from: server), server)
     }
 
     func cachedStatus(_ aircraftId: String) -> StatusSnapshot? {

@@ -97,7 +97,8 @@ class OfflineCore(dir: String, baseUrl: String) {
     }
 
     /** The owner's Discard on a waiting or refused change (M-SYS-01). */
-    fun discard(mutationId: String) = q.remove(mutationId)
+    /** A discarded change never lands, so offline Status stops counting it at once (NAT-07). */
+    fun discard(mutationId: String) = q.remove(mutationId).also { statusHold.forget() }
 
     /** Every queued change, oldest first, as a JSON array. */
     fun outboxJson(): String = buildJsonArray {
@@ -218,15 +219,18 @@ class OfflineCore(dir: String, baseUrl: String) {
 
     private val statusOut = Json { encodeDefaults = true; explicitNulls = true }
 
+    /** Status held across a send until the next snapshot counts it (StatusHold). Swift calls in on the main actor. */
+    private val statusHold = com.mytaillog.core.domain.due.StatusHold()
+
     /**
      * The server's status JSON ([statusJson], GET /api/aircraft/{id}/status as fetched or kept) with this phone's waiting
      * changes laid over it by the core: the same result Android's Status and widgets show. Returns the adjusted
      * snapshot in the same shape, plus `"onThisPhone": true` and `"localItems"`, or "" when nothing waiting moves Status
-     * (show the server's as it is).
+     * (show the server's as it is). Right after a send it keeps the changes just sent until a newer snapshot counts them.
      */
     fun offlineStatusJson(statusJson: String): String = runCatching {
         val server = com.mytaillog.core.api.parseStatus(statusJson)
-        val local = mirror.offlineStatus(server.body, q.all().executeAsList())
+        val local = mirror.offlineStatus(server.body, server.computedAt, q.all().executeAsList(), statusHold)
         if (!local.onThisPhone) return@runCatching ""
         val body = statusOut.encodeToJsonElement(com.mytaillog.core.domain.due.StatusBody.serializer(), local.body).jsonObject
         kotlinx.serialization.json.JsonObject(body + mapOf(

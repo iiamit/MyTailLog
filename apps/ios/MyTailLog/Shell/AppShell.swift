@@ -297,14 +297,12 @@ struct RootView: View {
     }
 
     /// The server's snapshot with this phone's waiting changes laid over it (NAT-07, 09 §3.12). The widgets' copy
-    /// (05 §11.2) is the same result, written after every load; the server's body is confirmed data only.
+    /// (05 §11.2) is the same result; the widgets reload only when it changed, not on every pull or write.
     @MainActor
     private static func shownStatus(_ server: Data, aircraftId: String, offline: OfflineStore) throws -> StatusSnapshot {
-        let shown = offline.adjustedStatusData(server) ?? server
-        let snap = try JSONDecoder().decode(StatusSnapshot.self, from: shown)
-        SharedSnapshots.saveStatus(shown, aircraftId: aircraftId)
-        WidgetCenter.shared.reloadAllTimelines()
-        return snap
+        let shown = try offline.shownStatus(server)
+        if SharedSnapshots.saveStatusIfChanged(shown.data, aircraftId: aircraftId) { WidgetCenter.shared.reloadAllTimelines() }
+        return shown.snapshot
     }
 }
 

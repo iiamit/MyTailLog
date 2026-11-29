@@ -175,6 +175,64 @@ struct StatusModelTests {
     }
 }
 
+/// NAT-07 through the real core (OfflineCore.offlineStatusJson over mirror.db + outbox.db in a temp folder): the JSON the
+/// core makes decodes as StatusSnapshot, and what reaches the widgets' copy moves with a flight waiting in the outbox.
+@MainActor
+@Suite(.serialized)
+struct OfflineStatusBridgeTests {
+    private func serverData() throws -> Data {
+        let url = try #require(Bundle(for: FixtureMarker.self).url(forResource: "status-n734dm", withExtension: "json"))
+        return try Data(contentsOf: url)
+    }
+
+    @Test func aFlightWaitingHereMovesStatusAndTheWidgetThroughTheCore() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "status-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let store = OfflineStore(userId: "u1", apiURL: URL(string: "https://example.invalid")!, root: root)
+        store.forcedOffline = true
+        defer { store.close(); UserDefaults.standard.removeObject(forKey: "MTLForceOffline"); try? FileManager.default.removeItem(at: root) }
+        let server = try serverData()
+        let snap = try JSONDecoder().decode(StatusSnapshot.self, from: server)
+        let oil = item(snap, "Oil change")
+        let hours = try #require(oil.hours)
+        let face = try #require(snap.meters[hours.meter]?.face)
+
+        // Nothing waiting: the server's snapshot, as it came.
+        let before = try store.shownStatus(server)
+        #expect(before.data == server)
+        #expect(before.snapshot.onThisPhone == nil)
+
+        // A flight logged here, 3 hours on the oil change's meter.
+        try store.enqueue(id: "f1", type: "reading.create", aircraftId: snap.aircraftId,
+                          payload: ["id": "f1", "date": snap.today, hours.meter: face + 3, "source": "manual"], label: "Flight")
+        let after = try store.shownStatus(server)
+        #expect(after.snapshot.onThisPhone == true)
+        let moved = try #require(item(after.snapshot, "Oil change").hours)
+        #expect(abs(moved.remaining - (hours.remaining - 3)) < 0.05)
+        // The widgets read the data written to the App Group: it decodes, and the widget's oil change row moves.
+        let shared = try JSONDecoder().decode(StatusSnapshot.self, from: after.data)
+        #expect(shared == after.snapshot)
+        let now = Date()
+        let w0 = WidgetText.view(tail: "N734DM", snapshot: before.snapshot, today: snap.today, now: now)
+        let w1 = WidgetText.view(tail: "N734DM", snapshot: shared, today: snap.today, now: now)
+        #expect(w0 != w1)
+        #expect(w1.rows.first { $0.lead == "Oil change" }?.value == "\(hours1(moved.remaining)) h")
+
+        // Discarded here, it never lands: the server's snapshot again.
+        store.discard("f1")
+        let discarded = try store.shownStatus(server)
+        #expect(discarded.data == server)
+        #expect(discarded.snapshot.onThisPhone == nil)
+    }
+
+    @Test func anAdjustmentThatDoesNotDecodeShowsTheServersData() throws {
+        let server = try serverData()
+        let shown = try OfflineStore.shownStatus(server: server, adjusted: Data(#"{"onThisPhone":true}"#.utf8))
+        let plain = try JSONDecoder().decode(StatusSnapshot.self, from: server)
+        #expect(shown.data == server)
+        #expect(shown.snapshot == plain)
+    }
+}
+
 private actor Flag {
     var value = false
     func set(_ v: Bool) { value = v }
