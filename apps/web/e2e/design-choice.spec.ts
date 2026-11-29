@@ -4,8 +4,11 @@ import type { Browser, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 
 // The design choice is saved in profile.preferences, so it follows the owner to another browser; the
-// cookie is only a cache. A fresh account keeps this run's harness profile out of it. The suite runs with
-// UI_V2_DEFAULT=off and no UI_V2_NEW_ACCOUNTS_SINCE, so the server default for everyone is the current design.
+// cookie is only a cache. A fresh account keeps this run's harness profile out of it. The e2e workflow runs the
+// suite twice: UI_V2_DEFAULT=off (the PR gate, the current design by default) and UI_V2_DEFAULT=on (the nightly
+// cut-over leg, the new design by default). The server reads the same variable (lib/uiV2: on unless "off"), so the
+// test starts from whichever default this leg has and switches away from it and back, both as POST forms.
+const V2_DEFAULT = process.env.UI_V2_DEFAULT !== "off";
 
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 const fresh = (browser: Browser) => browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
@@ -16,6 +19,22 @@ async function signIn(page: Page, email: string, password: string) {
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+}
+
+/** "Try the new design" on the v1 dashboard: a form button posting to /api/ui, never a link. */
+async function tryNew(page: Page) {
+  await page.goto("/dashboard");
+  const button = page.getByRole("button", { name: "Try the new design" });
+  await expect(button.locator("xpath=ancestor::form[1]")).toHaveAttribute("method", /post/i);
+  await button.click();
+  await page.waitForURL("**/hangar");
+}
+
+/** "Switch back to the current design" in the new design's Settings: a POST form as well. */
+async function switchBack(page: Page) {
+  await page.goto("/account/settings");
+  await page.locator("#accessibility").getByRole("button", { name: "Switch back to the current design" }).click();
+  await page.waitForURL("**/dashboard");
 }
 
 test("the design choice follows the owner to a second browser", async ({ browser }) => {
@@ -33,18 +52,35 @@ test("the design choice follows the owner to a second browser", async ({ browser
   const second = await fresh(browser);
   const third = await fresh(browser);
   try {
-    // First browser: the default (current design), and a GET can no longer change it.
+    // First browser: the default, and a GET can no longer change it.
     const a = await first.newPage();
     await signIn(a, email, password);
-    await a.waitForURL("**/dashboard");
-    const get = await a.request.get("/api/ui?design=v2&next=%2Fhangar", { maxRedirects: 0 });
+    await a.waitForURL(V2_DEFAULT ? "**/hangar" : "**/dashboard");
+    const get = await a.request.get(`/api/ui?design=${V2_DEFAULT ? "v1" : "v2"}&next=%2Fdashboard`, { maxRedirects: 0 });
     expect(get.status(), "GET /api/ui changes nothing").toBe(405);
-    await a.goto("/dashboard");
-    await expect(a).toHaveURL(/\/dashboard$/);
+    await a.goto("/hangar");
+    await expect(a, "the GET left the default in place").toHaveURL(V2_DEFAULT ? /\/hangar$/ : /\/dashboard$/);
+
+    if (V2_DEFAULT) {
+      // Switch back is a POST from Settings that saves the choice; another browser then opens the current design.
+      await switchBack(a);
+      await expect.poll(savedDesign).toBe("v1");
+      const b = await second.newPage();
+      await signIn(b, email, password);
+      await b.waitForURL("**/dashboard");
+      await expect(b.locator("html")).not.toHaveAttribute("data-ui", "v2");
+      // Opting in again there is a POST too, and the third browser follows it.
+      await tryNew(b);
+      await expect.poll(savedDesign).toBe("v2");
+      const c = await third.newPage();
+      await signIn(c, email, password);
+      await c.waitForURL("**/hangar");
+      await expect(c.locator("html")).toHaveAttribute("data-ui", "v2");
+      return;
+    }
 
     // The opt-in on the v1 dashboard is a POST that saves the choice.
-    await a.getByRole("button", { name: "Try the new design" }).click();
-    await a.waitForURL("**/hangar");
+    await tryNew(a);
     await expect.poll(savedDesign).toBe("v2");
 
     // Second browser, no cookies: the saved choice arrives with the first request.
@@ -55,9 +91,7 @@ test("the design choice follows the owner to a second browser", async ({ browser
     await expect(b.getByRole("heading", { level: 1 })).toBeVisible();
 
     // Switch back there, and the third browser opens the current design.
-    await b.goto("/account/settings");
-    await b.locator("#accessibility").getByRole("button", { name: "Switch back to the current design" }).click();
-    await b.waitForURL("**/dashboard");
+    await switchBack(b);
     await expect.poll(savedDesign).toBe("v1");
 
     const c = await third.newPage();
