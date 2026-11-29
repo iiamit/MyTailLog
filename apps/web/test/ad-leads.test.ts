@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { addAircraftHref, adLeadTargets, adPageTrackHref, aircraftPrefill, catalogMakeFor, countLeads, leadsSentence, relatedMakers } from "../src/lib/adLeads";
+import { addAircraftHref, adLeadTargets, adPageTrackHref, aircraftPrefill, catalogMakeFor, countLeads, leadsMissing, leadsSentence, relatedMakers } from "../src/lib/adLeads";
 import { FEED_ITEMS, adModelFeed, adModelFeedPath, feedTime, mergeFeedAds, rfc822 } from "../src/lib/faa/adFeed";
 import { makeBySlug } from "../src/lib/faa/adCatalog";
 import { adModelMetadata } from "../src/lib/og";
@@ -105,7 +105,8 @@ test("candidates are distinct ADs, and the wording is a lead", () => {
     counts: { total: 5, perTarget: adLeadTargets({ make: "Cessna", model: "172N" }, [{ component_kind: "engine", make: "Lycoming", model: "O-320-H2AD" }]).map((target, i) => ({ target, count: [4, 1][i] })) },
     findHref: "/aircraft/a1/maintenance/ads/find",
   }));
-  assert.ok(html.includes("ADs that name your airframe, engine and propeller: 5 candidates."));
+  assert.ok(html.includes("ADs that name your airframe and engine: 5 candidates."), "names only what it counted");
+  assert.ok(html.includes("Add the propeller under Equipment, with make and model, to include its ADs."));
   assert.ok(html.includes("Review them with your A&amp;P."));
   assert.ok(html.includes('href="/ads/cessna/172n"') && html.includes("4 ADs name it"));
   assert.ok(html.includes('href="/ads/lycoming/o320h2ad"') && html.includes("1 AD names it"));
@@ -195,4 +196,27 @@ test("a newly published AD is dated when the catalog first saw it, not on its fu
   assert.equal(ch.item[0].pubDate, "Wed, 25 Nov 2026 06:00:00 GMT");
   assert.match(ch.item[0].description, /^Effective 2026-12-30\./, "the effective date stays in the text");
   assert.equal(ch.lastBuildDate, "Wed, 25 Nov 2026 06:00:00 GMT");
+});
+
+test("the leads line names only the parts it counted, and says what to add for the rest", () => {
+  assert.equal(leadsSentence(14, ["airframe"]), "ADs that name your airframe: 14 candidates.");
+  assert.equal(leadsSentence(3, ["propeller", "airframe"]), "ADs that name your airframe and propeller: 3 candidates.");
+  assert.equal(leadsSentence(9, ["airframe", "engine", "propeller"]), "ADs that name your airframe, engine and propeller: 9 candidates.");
+  assert.equal(leadsMissing(["airframe"]), "Add the engine and propeller under Equipment, with make and model, to include their ADs.");
+  assert.equal(leadsMissing(["airframe", "engine"]), "Add the propeller under Equipment, with make and model, to include its ADs.");
+  assert.equal(leadsMissing(["airframe", "engine", "propeller"]), null);
+  // Right after Add aircraft: only the airframe is on record.
+  const counts = { total: 14, perTarget: adLeadTargets({ make: "Cessna", model: "172N" }, []).map((target) => ({ target, count: 14 })) };
+  const owner = renderToStaticMarkup(createElement(AdLeadsView, { counts, findHref: "/aircraft/a1/maintenance/ads/find", equipmentHref: "/aircraft/a1/equipment" }));
+  assert.ok(owner.includes("ADs that name your airframe: 14 candidates."));
+  assert.doesNotMatch(owner, /engine and propeller: 14/);
+  assert.ok(owner.includes('href="/aircraft/a1/equipment"'));
+  const full = { total: 6, perTarget: adLeadTargets({ make: "Cessna", model: "172N" }, [
+    { component_kind: "engine", make: "Lycoming", model: "O-320-H2AD" },
+    { component_kind: "propeller", make: "McCauley", model: "1C160" },
+  ]).map((target) => ({ target, count: 2 })) };
+  assert.equal(full.perTarget.length, 3, "the fixture covers all three roles");
+  const done = renderToStaticMarkup(createElement(AdLeadsView, { counts: full, findHref: null }));
+  assert.ok(done.includes("ADs that name your airframe, engine and propeller: 6 candidates."));
+  assert.doesNotMatch(done, /under Equipment/);
 });

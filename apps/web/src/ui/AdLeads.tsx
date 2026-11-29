@@ -19,5 +19,11 @@ export async function AdLeads({ aircraftId, canEdit }: { aircraftId: string; can
   if (targets.length === 0) return null;
   const counts = await adLeadCounts(targets);
   if (!counts) return null;
-  return <AdLeadsView counts={counts} findHref={canEdit ? `/aircraft/${aircraftId}/maintenance/ads/find` : null} />;
+  return (
+    <AdLeadsView
+      counts={counts}
+      findHref={canEdit ? `/aircraft/${aircraftId}/maintenance/ads/find` : null}
+      equipmentHref={canEdit ? `/aircraft/${aircraftId}/equipment` : null}
+    />
+  );
 }

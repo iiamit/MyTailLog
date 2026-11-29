@@ -77,5 +77,24 @@ export function countLeads(lists: { ad_number: string }[][]): number {
   return new Set(lists.flat().map((a) => a.ad_number)).size;
 }
 
-/** The leads line, in 12 §3 words: candidates and leads, never "applies". */
-export const leadsSentence = (n: number) => `ADs that name your airframe, engine and propeller: ${n} candidate${n === 1 ? "" : "s"}.`;
+type Role = LeadTarget["role"];
+const ROLES: Role[] = ["airframe", "engine", "propeller"];
+const roleList = (roles: Role[]) =>
+  roles.length <= 1 ? roles.join("") : `${roles.slice(0, -1).join(", ")} and ${roles[roles.length - 1]}`;
+
+/**
+ * The leads line, in 12 §3 words: candidates and leads, never "applies". It names only the parts it counted, so a
+ * count taken before the engine and propeller are on record doesn't read as if their ADs were checked.
+ */
+export function leadsSentence(n: number, counted: Role[] = ROLES): string {
+  const roles = ROLES.filter((r) => counted.includes(r));
+  return `ADs that name your ${roleList(roles.length ? roles : ["airframe"])}: ${n} candidate${n === 1 ? "" : "s"}.`;
+}
+
+/** What the count left out, as a next step ("Add the engine and propeller under Equipment…"), or null. */
+export function leadsMissing(counted: Role[]): string | null {
+  const missing = (["engine", "propeller"] as Role[]).filter((r) => !counted.includes(r));
+  if (missing.length === 0) return null;
+  const them = missing.length === 1 ? "its" : "their";
+  return `Add the ${roleList(missing)} under Equipment, with make and model, to include ${them} ADs.`;
+}
