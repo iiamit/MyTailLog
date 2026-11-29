@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { loadSettings } from "@/app/(v1)/profile/loadSettings";
+import { loadSettings } from "@/lib/settings/loadSettings";
 import { extractionConfigured } from "@/lib/extraction/anthropic";
 import { logbookLabel } from "@/lib/logbooks";
 import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";

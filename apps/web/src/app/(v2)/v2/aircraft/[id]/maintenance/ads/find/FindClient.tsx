@@ -7,7 +7,7 @@ import { searchADs, type FaaAd } from "@/lib/faa/federalRegister";
 import { extractModels, matchedModels } from "@/lib/faa/applicability";
 import { fmtDate } from "@/lib/due/engine";
 import { nextDueChoice, whyItCameUp } from "@/lib/v2/ads";
-import { getExploreTargets, type CandidateAd } from "@/app/(v1)/aircraft/[id]/compliance/explore/actions";
+import { getExploreTargets, type CandidateAd } from "@/lib/actions/adExplore";
 import { Leaf, Leaves } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
 import { Field, Notice, fieldClass } from "@/ui/Form";

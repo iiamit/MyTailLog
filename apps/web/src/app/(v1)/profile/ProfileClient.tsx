@@ -16,7 +16,7 @@ import {
   revokeOAuthClient,
   setBackupFrequency,
   disconnectBackup,
-} from "./actions";
+} from "@/lib/actions/profile";
 
 export type ConnectedApp = {
   clientId: string;

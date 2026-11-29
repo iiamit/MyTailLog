@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ShareRole } from "@/lib/database.types";
-import { addShare, removeShare, transferAircraft, deleteAircraft } from "./actions";
+import { addShare, removeShare, transferAircraft, deleteAircraft } from "@/lib/actions/share";
 
 export type ShareRow = { id: string; email: string; role: ShareRole };
 

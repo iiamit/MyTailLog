@@ -259,9 +259,66 @@ export function v2ToV1(pathname: string, search: URLSearchParams): string | null
     const id = search.get("aircraft");
     return id ? `/aircraft/${encodeURIComponent(id)}/export` : "/profile";
   }
-  const setup = /^\/aircraft\/([^/]+)\/setup$/.exec(path);
-  return setup ? `/aircraft/${setup[1]}/start` : null;
+  if (/^\/(?:hangar|account)\//.test(path)) return "/dashboard";
+  const m = /^\/aircraft\/([^/]+)\/(.+)$/.exec(path);
+  if (!m || m[1] === "enroll" || m[1] === "new") return null;
+  // A page the current design serves itself keeps rendering it.
+  if (V1_AIRCRAFT.test(path)) return null;
+  const a = `/aircraft/${m[1]}`;
+  const rest = m[2];
+  if (V2_TO_V1_AIRCRAFT[rest] !== undefined) return V2_TO_V1_AIRCRAFT[rest] ? `${a}/${V2_TO_V1_AIRCRAFT[rest]}` : a;
+  if (rest === "logbooks/map" || rest === "logbooks/list") {
+    const stop = search.get("stop");
+    return stop ? `${a}/timeline?entry=${encodeURIComponent(stop)}` : `${a}/timeline`;
+  }
+  if (rest === "logbooks/add") return search.get("capture") === "1" ? `${a}/capture` : `${a}/upload`;
+  if (rest === "logbooks/entries/new") {
+    const corrects = search.get("corrects");
+    return corrects ? `${a}/entries/new?corrects=${encodeURIComponent(corrects)}` : `${a}/entries/new`;
+  }
+  let r: RegExpExecArray | null;
+  if ((r = /^logbooks\/review\/([^/]+)$/.exec(rest))) return `${a}/pages/${r[1]}/review`;
+  if ((r = /^logbooks\/entries\/([^/]+)$/.exec(rest))) return `${a}/entries/${r[1]}`;
+  if ((r = /^status\/item\/([^/]+)$/.exec(rest))) {
+    let key = r[1];
+    try {
+      key = decodeURIComponent(key);
+    } catch {
+      // a malformed escape: match the raw text
+    }
+    if (key.startsWith("mx:")) return `${a}/maintenance#item-${key.slice(3)}`;
+    if (key.startsWith("ad:")) return `${a}/compliance#item-${key.slice(3)}`;
+    return `${a}/status`;
+  }
+  // Any other new-design page of an aircraft (a typo, or a screen with no counterpart): the aircraft's overview, not a 404.
+  return a;
 }
+
+/**
+ * New-design pages of an aircraft with no page of the same address in the current design, and the current design's
+ * closest page ("" is the aircraft overview). The rest are mapped in v2ToV1.
+ */
+const V2_TO_V1_AIRCRAFT: Record<string, string> = {
+  setup: "start",
+  "status/plan": "status",
+  logbooks: "timeline",
+  "logbooks/pages": "pages",
+  "logbooks/review": "review",
+  "maintenance/items": "maintenance",
+  "maintenance/ads": "compliance",
+  "maintenance/ads/find": "compliance/explore",
+  "maintenance/squawks": "squawks",
+  "maintenance/annual": "annual",
+  "maintenance/annual/packet": "annual",
+  "maintenance/records-check": "audit",
+  hours: "meters",
+  "engine-history": "meters",
+  oil: "oil-analysis",
+  costs: "",
+  inbox: "documents",
+  "share/dossier": "prebuy",
+  "share/summary": "summary",
+};
 
 export function parseTheme(value: string | undefined): Theme {
   return value === "light" || value === "dark" ? value : "system";

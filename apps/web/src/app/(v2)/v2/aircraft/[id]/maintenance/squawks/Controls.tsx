@@ -6,7 +6,7 @@ import { buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice, fieldClass } from "@/ui/Form";
 import { ScanViewer } from "@/ui/ScanViewer";
 import type { SquawkSeverity } from "@/lib/database.types";
-import { addSquawksToVisit, deleteSquawk, deleteSquawkPhoto, reopenSquawk, revokeMechanicLink, updateSquawk, type Result } from "./actions";
+import { addSquawksToVisit, deleteSquawk, deleteSquawkPhoto, reopenSquawk, revokeMechanicLink, updateSquawk, type Result } from "@/lib/actions/squawks";
 import { SeverityPicker, uploadPhoto } from "./Panels";
 
 /** Runs one action, refreshes the board, and shows the action's error in place. */

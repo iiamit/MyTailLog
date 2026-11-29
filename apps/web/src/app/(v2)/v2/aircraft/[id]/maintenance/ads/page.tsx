@@ -13,6 +13,7 @@ import { aircraftTail } from "@/lib/v2/landing";
 import { BOOK, calendarCell, fmtMeter, hoursCell } from "@/lib/v2/status";
 import { adState, axisX, intervalSummary, miniAxis, untrackedRefs } from "@/lib/v2/ads";
 import { maintTabs } from "@/lib/v2/tabs";
+import { HashRedirect } from "@/ui/HashRedirect";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice } from "@/ui/Form";
@@ -79,6 +80,7 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
   if (!loaded || !snap || adsRes.error) {
     return (
       <Board section="maint">
+        <HashRedirect board="maintenance-ads" aircraftId={id} />
         {head(<Spine tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />)}
         <Leaves split="1.7fr 1fr">
           <Leaf label="ADs and SBs">
@@ -232,6 +234,7 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
 
   return (
     <Board section="maint">
+      <HashRedirect board="maintenance-ads" aircraftId={id} />
       {head(spine)}
       <Leaves split="1.7fr 1fr">
         <Leaf label="ADs and SBs">

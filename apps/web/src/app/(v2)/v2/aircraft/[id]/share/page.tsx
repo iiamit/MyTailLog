@@ -13,6 +13,8 @@ import { roomActive, roomOpens, roomUrl, ROOM_LIST_COLS, type Room } from "@/lib
 import { aircraftTail } from "@/lib/v2/landing";
 import { BOOK } from "@/lib/v2/status";
 import { monD } from "@/lib/v2/visits";
+import { HashRedirect } from "@/ui/HashRedirect";
+import { legacyRoomAudience } from "@/lib/legacyLinks";
 import { Board, BoardHead, HungSection, Leaf, Leaves, Spine } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, FormLeaf, Notice, fieldClass } from "@/ui/Form";
@@ -48,6 +50,9 @@ export default async function ShareHub({
   if (!context || !auth.user) notFound();
   const a = `/aircraft/${id}`;
   if (!context.isOwner) redirect(`${a}/share/dossier`);
+  // The old dossier link, /share?room=Buyer#record-room: a room that is not an id names an audience (03 §10.2).
+  const legacyAudience = legacyRoomAudience(sp.room);
+  if (legacyAudience) redirect(`${a}/share?audience=${legacyAudience}`);
 
   const [{ data: rooms }, { data: books }, { data: docs }, { data: shares }, { data: profile }, due, { data: feed }] = await Promise.all([
     supabase.from("record_room").select(ROOM_LIST_COLS).eq("aircraft_id", id).order("created_at", { ascending: false }),
@@ -150,6 +155,7 @@ export default async function ShareHub({
 
   return (
     <Board section="share">
+      <HashRedirect board="share" aircraftId={id} />
       <BoardHead title="Share" subTabs={shareTabs(id, "links", true)} />
       <Spine
         tail={context.reg}

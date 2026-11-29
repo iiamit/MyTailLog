@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { createRoom } from "@/app/(v1)/aircraft/[id]/share/actions";
+import { createRoom } from "@/lib/actions/share";
 
 export type IaRoomState = { error?: string; url?: string } | null;
 

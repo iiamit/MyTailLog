@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { resolveAlerts } from "@/lib/reminders";
 import { AccountShell } from "@/components/shell/AccountShell";
 import { ProfileClient } from "./ProfileClient";
-import { loadSettings } from "./loadSettings";
+import { loadSettings } from "@/lib/settings/loadSettings";
 
 export default async function ProfilePage() {
   const supabase = await createClient();

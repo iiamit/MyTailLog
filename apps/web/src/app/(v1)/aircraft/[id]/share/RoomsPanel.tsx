@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createRoom, revokeRoom, deleteRoom } from "./actions";
+import { createRoom, revokeRoom, deleteRoom } from "@/lib/actions/share";
 
 export type RoomRow = {
   id: string;

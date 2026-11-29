@@ -8,8 +8,8 @@ import type { SigningCredential } from "@/lib/database.types";
 import { HungSection, Leaf, Leaves } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
 import { fieldClass as v2FieldClass } from "@/ui/Form";
-import { requestEntryCode, signEntry, type SignInput } from "./actions";
-import { resolveSquawk } from "@/app/(v2)/v2/aircraft/[id]/maintenance/squawks/actions";
+import { requestEntryCode, signEntry, type SignInput } from "@/lib/actions/entrySigning";
+import { resolveSquawk } from "@/lib/actions/squawks";
 
 type Book = { id: string; type: string; label: string };
 const fieldClass = "mt-1 w-full rounded-md border border-line bg-panel px-3 py-2 text-sm";

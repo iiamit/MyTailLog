@@ -10,6 +10,7 @@ import { maintTabs } from "@/lib/v2/tabs";
 import { BOOK, fmtMeter } from "@/lib/v2/status";
 import { countedOn, everyText, remindText, shopKindWord } from "@/lib/v2/items";
 import { providerProposals, type ProposalEntry } from "@/lib/writes/providers";
+import { HashRedirect } from "@/ui/HashRedirect";
 import { Board, BoardHead, HungSection, Leaf, Leaves, Spine } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice } from "@/ui/Form";
@@ -78,6 +79,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
   if (items.error) {
     return (
       <Board section="maint">
+        <HashRedirect board="maintenance-items" aircraftId={id} />
         {head}
         <Leaves split="1.6fr 1fr">
           <Leaf label="Tracked items">
@@ -116,6 +118,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
 
   return (
     <Board section="maint">
+      <HashRedirect board="maintenance-items" aircraftId={id} />
       {head}
       <Leaves split="1.6fr 1fr">
         <Leaf label="Tracked items">
