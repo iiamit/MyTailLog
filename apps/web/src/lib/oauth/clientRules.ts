@@ -11,7 +11,6 @@ const HTTPS_REDIRECT = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?].*)?$/;
 const LOOPBACK_REDIRECT = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?([/?].*)?$/;
 
 export function invalidRedirect(u: string): boolean {
-  // eslint-disable-next-line no-control-regex
   if (/[\s#\x00-\x1f\x7f]/.test(u) || u.length > 2000) return true;
   if (!HTTPS_REDIRECT.test(u) && !LOOPBACK_REDIRECT.test(u)) return true;
   try {
