@@ -25,7 +25,8 @@ struct PushTests {
         // M-SCAN-04 (NAT-20): pages read offers Review and Later.
         #expect(byId["PAGES_READ"]?.actions.map(\.title) == ["Review", "Later"])
         // Opening actions bring the app forward; Remind me and Later stay in the background.
-        let options = Dictionary(uniqueKeysWithValues: PushCategory.all.flatMap(\.actions).map { ($0.identifier, $0.options) })
+        // Remind me in a week is in two categories: one entry per action.
+        let options = Dictionary(PushCategory.all.flatMap(\.actions).map { ($0.identifier, $0.options) }, uniquingKeysWith: { a, _ in a })
         #expect(options[PushCategory.Action.markDone]?.contains(.foreground) == true)
         #expect(options[PushCategory.Action.review]?.contains(.foreground) == true)
         #expect(options[PushCategory.Action.planVisit]?.contains(.foreground) == true)
