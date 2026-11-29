@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -5,7 +7,7 @@ import {
   logRoomView, openRoom, roomEntries, roomEntriesByIds, roomEntryCounts, roomRateLimited, visitorOf, ROOM_PAGE_SIZE, type Room,
 } from "@/lib/recordRoom";
 import { loadShareInput, roomMap, type ShareInput, type SummaryModel } from "@/lib/share/model";
-import { roomMapView, roomSummary } from "@/lib/share/roomView";
+import { roomDocumentTitle, roomMapView, roomSummary } from "@/lib/share/roomView";
 import { BOOK_NAME } from "@/lib/mapModel";
 import { fmtDate } from "@/lib/due/engine";
 import { StaticMap } from "@/ui/map/StaticMap";
@@ -15,7 +17,28 @@ import { SummaryArticle } from "@/ui/share/Articles";
 import { RoomLoop } from "@/ui/share/RecipientLoop";
 import { isSampleRoom } from "@/lib/sampleRoom";
 
-export const metadata = { title: "Shared aircraft records — MyTailLog", robots: { index: false, follow: false } };
+/**
+ * One rate-limit hit and one token lookup per request, shared by generateMetadata and the page (React cache), so the
+ * title can't be used to probe tokens or read the tail and owner name past the room's rate limit.
+ */
+const gateRoom = cache(async (token: string) => {
+  const visitor = visitorOf(await headers());
+  if (roomRateLimited(visitor)) return { visitor, limited: true as const, room: null };
+  return { visitor, limited: false as const, room: await openRoom(token) };
+});
+
+/** "{tail}, records shared by {owner name}" (03 §16). Unknown, revoked, expired and rate-limited requests all get the same generic title. */
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const robots = { index: false, follow: false };
+  const room = (await gateRoom((await params).token).catch(() => null))?.room;
+  if (!room) return { title: { absolute: roomDocumentTitle(null, null) }, robots };
+  const svc = createServiceClient();
+  const { data: aircraft } = await svc.from("aircraft").select("tail_number, owner_id").eq("id", room.aircraft_id).maybeSingle();
+  const { data: owner } = aircraft
+    ? await svc.from("profile").select("full_name").eq("id", aircraft.owner_id).maybeSingle()
+    : { data: null };
+  return { title: { absolute: roomDocumentTitle(aircraft?.tail_number, owner?.full_name) }, robots };
+}
 
 const LOGBOOK_LABEL: Record<string, string> = { airframe: "Airframe", engine: "Engine", prop: "Propeller", avionics: "Avionics", other: "Other" };
 const BOUNDARY =
@@ -36,9 +59,8 @@ export default async function RecordRoomPage({
 }) {
   const { token } = await params;
   const sp = await searchParams;
-  const visitor = visitorOf(await headers());
-  if (roomRateLimited(visitor)) return <Inactive title="Too many requests" line="Wait a minute, then reload the page." />;
-  const room = await openRoom(token);
+  const { visitor, limited, room } = await gateRoom(token);
+  if (limited) return <Inactive title="Too many requests" line="Wait a minute, then reload the page." />;
   if (!room) return <Inactive />;
 
   const svc = createServiceClient();

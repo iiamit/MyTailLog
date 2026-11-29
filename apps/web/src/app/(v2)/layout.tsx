@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import "../globals.css";
-import { THEME_COOKIE, parseTheme } from "@/lib/uiV2";
+import { THEME_COOKIE, parseTheme, themeColorFor } from "@/lib/uiV2";
 import { franklin, literata } from "@/app/fontsV2";
 import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import { OfflineWatch } from "@/ui/OfflineStrip";
@@ -19,8 +19,13 @@ export const metadata: Metadata = {
   itunes: { appId: "6795396758" },
 };
 
-// No theme-color: the v1 cockpit colour painted the browser chrome dark over the light binder (web-gap §3).
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+/**
+ * The browser chrome follows the binder's theme: the leaf colour of the light or dark tokens, picked
+ * by the owner's theme cookie, or by the system scheme when the owner left it on "Match system".
+ */
+export async function generateViewport(): Promise<Viewport> {
+  return { width: "device-width", initialScale: 1, themeColor: themeColorFor(parseTheme((await cookies()).get(THEME_COOKIE)?.value)) };
+}
 
 /**
  * The root layout of the new design (03 §2). Its own <html>: only the two D voices load (01 §5), no v1 header,

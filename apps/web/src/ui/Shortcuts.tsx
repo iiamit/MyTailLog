@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { buttonClass } from "@/ui/Button";
+import { overlayOpen, setGPrefix, unsavedFormChanges } from "@/ui/keys";
+import { escapeTarget, PANEL_PARAMS } from "@/lib/v2/urlState";
 
 // Settings › Accessibility "Single-key shortcuts" (WCAG 2.1.4).
 // shortcut: kept per browser in localStorage, not profile.preferences; move it there with the design choice.
@@ -119,6 +121,13 @@ export function Shortcuts() {
     let gAt = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = () => {
+      // Already on Search or ask: put the cursor in the field with its text selected, ready to type over (03 §8).
+      const field = document.getElementById("ask-field");
+      if (field instanceof HTMLInputElement) {
+        field.focus();
+        field.select();
+        return;
+      }
       const m = /^(?:\/v2)?\/aircraft\/([^/]+)/.exec(pathname);
       if (m && m[1] !== "new") router.push(`/aircraft/${m[1]}/ask`);
     };
@@ -128,16 +137,33 @@ export function Shortcuts() {
         ask();
         return;
       }
+      if (e.key === "Escape") {
+        // Esc closes the open panel, else clears the selection (03 §8, §11.1). It is not a character key, so it works
+        // with single-key shortcuts turned off (WCAG 2.1.4 covers character keys only). Dialogs and menus close
+        // themselves; in a field Esc stays the field's.
+        if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || inField(e.target) || sheet.current?.open || overlayOpen()) return;
+        gAt = 0;
+        setGPrefix(false);
+        setPending(false);
+        const search = new URLSearchParams(window.location.search);
+        const to = escapeTarget(pathname.replace(/^\/v2(?=\/)/, ""), search);
+        if (!to) return;
+        e.preventDefault();
+        const dropsPanel = PANEL_PARAMS.some((k) => search.has(k));
+        if (dropsPanel && unsavedFormChanges() && !window.confirm("Close this panel? What you typed here isn't saved.")) return;
+        router.replace(to, { scroll: false });
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey || inField(e.target) || !singleKeysOn()) return;
       if (sheet.current?.open) return;
       if (gAt && Date.now() - gAt < 1500) {
+        // The key after `g` belongs to the prefix, even when it leads nowhere: a board must not also act on it.
         gAt = 0;
+        setGPrefix(false);
         setPending(false);
+        e.preventDefault();
         const to = goTarget(pathname, e.key);
-        if (to) {
-          e.preventDefault();
-          router.push(to);
-        }
+        if (to) router.push(to);
         return;
       }
       if (e.key === "?") {
@@ -147,18 +173,24 @@ export function Shortcuts() {
         e.preventDefault();
         ask();
       } else if (e.key === "g") {
+        e.preventDefault();
         gAt = Date.now();
+        setGPrefix(true);
         setPending(true);
         clearTimeout(timer);
-        timer = setTimeout(() => setPending(false), 1500);
+        timer = setTimeout(() => {
+          setPending(false);
+          setGPrefix(false);
+        }, 1500);
       }
     };
     const open = () => sheet.current?.showModal();
-    window.addEventListener("keydown", onKey);
+    // Capture phase: the app-wide keys (and the key after `g`) are decided before any board's own handler runs.
+    window.addEventListener("keydown", onKey, { capture: true });
     window.addEventListener(OPEN_EVENT, open);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, { capture: true });
       window.removeEventListener(OPEN_EVENT, open);
     };
   }, [pathname, router]);

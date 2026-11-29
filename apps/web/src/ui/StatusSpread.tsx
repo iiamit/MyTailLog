@@ -1,5 +1,6 @@
 "use client";
 
+import { boardKeysBlocked } from "@/ui/keys";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -82,6 +83,7 @@ export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filte
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement;
       if (e.metaKey || e.ctrlKey || e.altKey || t.closest("input, textarea, select, [contenteditable]")) return;
+      if (boardKeysBlocked(e)) return;
       if (e.key === "Escape" && selectedCap) {
         router.replace(`/aircraft/${aircraftId}/status`, { scroll: false });
         return;

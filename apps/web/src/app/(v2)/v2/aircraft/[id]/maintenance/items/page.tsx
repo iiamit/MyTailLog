@@ -10,6 +10,8 @@ import { maintTabs } from "@/lib/v2/tabs";
 import { BOOK, fmtMeter } from "@/lib/v2/status";
 import { countedOn, everyText, remindText, shopKindWord } from "@/lib/v2/items";
 import { providerProposals, type ProposalEntry } from "@/lib/writes/providers";
+import { HashRedirect } from "@/ui/HashRedirect";
+import { RowNav } from "@/ui/RowNav";
 import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
 import { SpineFor } from "@/ui/SpineFor";
 import { Button, buttonClass } from "@/ui/Button";
@@ -79,6 +81,8 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
   if (items.error) {
     return (
       <Board section="maint">
+        <RowNav />
+        <HashRedirect board="maintenance-items" aircraftId={id} />
         {head}
         <Leaves split="1.6fr 1fr">
           <Leaf label="Tracked items">
@@ -117,6 +121,8 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
 
   return (
     <Board section="maint">
+      <RowNav />
+      <HashRedirect board="maintenance-items" aircraftId={id} />
       {head}
       <Leaves split="1.6fr 1fr">
         <Leaf label="Tracked items">
@@ -162,7 +168,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
                     return (
                       <tr key={r.id} aria-current={on ? "true" : undefined} className={on ? "bg-leaf-2" : undefined}>
                         <td className={td}>
-                          <Link href={`${self}?item=${r.id}`} replace scroll={false} className="text-body-strong hover:underline">{r.label}</Link>
+                          <Link data-row-nav href={`${self}?item=${r.id}`} replace scroll={false} aria-current={sp.item === r.id ? "true" : undefined} className="text-body-strong hover:underline">{r.label}</Link>
                           <span className="block text-small text-ink-3">
                             {lineName}
                             {r.ifr_only ? " · IFR only" : ""}

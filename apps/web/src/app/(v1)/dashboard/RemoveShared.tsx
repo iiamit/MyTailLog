@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { leaveSharedAircraft } from "./actions";
+import { leaveSharedAircraft } from "@/lib/actions/dashboard";
 
 /**
  * "Remove from my dashboard" for an aircraft shared WITH you — including the

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { confirmAnnual, pageEntries, saveStartHours, setItemDate, type ExtractedEntry } from "@/app/(v1)/aircraft/[id]/start/actions";
+import { confirmAnnual, pageEntries, saveStartHours, setItemDate, type ExtractedEntry } from "@/lib/actions/start";
 
 type Result = { ok: true } | { error: string };
 const num = (v: FormDataEntryValue | null) => {

@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import type { Urgency } from "@/lib/compliance";
 import { rasterizeFile, isSupportedFile } from "@/lib/capture/importFiles";
 import { makeThumbnail } from "@/lib/capture/thumbnail";
-import { confirmAnnual, pageEntries, saveStartHours, setItemDate, type ExtractedEntry } from "./actions";
+import { confirmAnnual, pageEntries, saveStartHours, setItemDate, type ExtractedEntry } from "@/lib/actions/start";
 
 export type StatusRow = { kind: string; label: string; urgency: Urgency | "none"; due: string; known: boolean };
 

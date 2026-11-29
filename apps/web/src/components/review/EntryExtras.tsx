@@ -4,14 +4,42 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { ReferenceLink } from "@/lib/database.types";
-import { setEntryLinks } from "./actions";
 import { shrinkPhoto } from "@/lib/capture/shrinkPhoto";
-import { setDocumentEntry } from "../../../documents/actions";
+import { setDocumentEntry, setEntryLinks } from "@/lib/actions/entryExtras";
+import { buttonClass } from "@/ui/Button";
 
 export type EntryAttachment = { id: string; title: string | null; file_name: string | null; updated_at: string };
 
-const inputClass =
-  "rounded-md border border-line bg-panel2 px-2.5 py-1.5 text-sm text-ink outline-hidden focus:border-accent";
+/**
+ * Two skins: "v1" keeps the original review card's look; "d" is the D binder's (the v2 review desk): leaf tokens,
+ * the shared control shapes and 44px targets throughout.
+ */
+const SKIN = {
+  v1: {
+    box: "mt-3 flex flex-col gap-3 rounded-md border border-line bg-panel/40 p-3",
+    heading: "eyebrow mb-1.5",
+    empty: "text-xs text-faint",
+    item: "flex items-center gap-2 text-sm",
+    link: "truncate text-ink hover:underline",
+    remove: "ml-auto shrink-0 text-xs text-faint hover:text-annun-red",
+    action: "cursor-pointer text-xs text-accent hover:underline",
+    input: "rounded-md border border-line bg-panel2 px-2.5 py-1.5 text-sm text-ink outline-hidden focus:border-accent",
+    add: "rounded-md border border-line px-2.5 py-1 text-xs text-dim hover:border-line2 hover:text-ink",
+    error: "text-xs text-annun-red",
+  },
+  d: {
+    box: "mt-3 flex flex-col gap-3 border-t border-rule pt-3",
+    heading: "text-section mb-1.5",
+    empty: "text-small text-ink-3",
+    item: "flex min-h-11 items-center gap-2 text-small",
+    link: "truncate text-board-ink underline",
+    remove: `${buttonClass("quiet")} ml-auto min-h-11 shrink-0`,
+    action: `${buttonClass("secondary")} min-h-11 cursor-pointer focus-within:outline-2 focus-within:outline-offset-2`,
+    input: "block h-11 min-w-0 rounded-control border border-control-border bg-leaf px-3 text-body text-ink",
+    add: `${buttonClass("secondary")} min-h-11`,
+    error: "text-small text-alarm-text",
+  },
+} as const;
 
 // Attachments & external references for a single maintenance entry. Self-
 // contained: uploads go to the documents route (with this entry's id), links are
@@ -24,6 +52,7 @@ export function EntryExtras({
   canEdit,
   attachments,
   links,
+  variant = "v1",
 }: {
   entryId: string;
   base: string;
@@ -32,7 +61,10 @@ export function EntryExtras({
   canEdit: boolean;
   attachments: EntryAttachment[];
   links: ReferenceLink[];
+  variant?: keyof typeof SKIN;
 }) {
+  const k = SKIN[variant];
+  const inputClass = k.input;
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,23 +138,24 @@ export function EntryExtras({
   }
 
   return (
-    <div className="mt-3 flex flex-col gap-3 rounded-md border border-line bg-panel/40 p-3">
+    <div className={k.box}>
       <div className="grid gap-3 sm:grid-cols-2">
         {/* Attachments */}
         <div>
-          <div className="eyebrow mb-1.5">Attachments</div>
-          {attachments.length === 0 && <p className="text-xs text-faint">None.</p>}
+          <h4 className={k.heading}>Attachments</h4>
+          {attachments.length === 0 && <p className={k.empty}>None.</p>}
           <ul className="flex flex-col gap-1">
             {attachments.map((d) => (
-              <li key={d.id} className="flex items-center gap-2 text-sm">
-                <a href={`/api/document/${d.id}`} target="_blank" rel="noreferrer" className="truncate text-ink hover:underline">
+              <li key={d.id} className={k.item}>
+                <a href={`/api/document/${d.id}`} target="_blank" rel="noreferrer" className={k.link}>
                   {d.title || d.file_name || "Document"}
                 </a>
                 {canEdit && (
                   <button
+                    type="button"
                     onClick={() => setAttachment(d.id, null, d.updated_at)}
                     title="Detach from this entry — the document stays in the Records Vault."
-                    className="ml-auto shrink-0 text-xs text-faint hover:text-annun-red"
+                    className={k.remove}
                   >
                     unlink
                   </button>
@@ -132,12 +165,12 @@ export function EntryExtras({
           </ul>
           {canEdit && (
             <div className="mt-1.5 flex flex-wrap items-center gap-3">
-              <label className="cursor-pointer text-xs text-accent hover:underline">
+              <label className={k.action}>
                 {busy ? "Working…" : "+ Add file"}
-                <input type="file" accept="application/pdf,image/*" className="hidden" onChange={uploadFile} disabled={busy} />
+                <input type="file" accept="application/pdf,image/*" className="sr-only" onChange={uploadFile} disabled={busy} />
               </label>
               {picker === null ? (
-                <button onClick={openPicker} disabled={busy} className="text-xs text-accent hover:underline">
+                <button type="button" onClick={openPicker} disabled={busy} className={k.action}>
                   + Link from Vault
                 </button>
               ) : (
@@ -145,7 +178,7 @@ export function EntryExtras({
                   aria-label="Link a Vault document"
                   defaultValue=""
                   onChange={(e) => { const d = picker.find((d) => d.id === e.target.value); if (d) void setAttachment(d.id, entryId, d.updated_at); }}
-                  className={`${inputClass} max-w-full text-xs`}
+                  className={`${inputClass} max-w-full ${variant === "v1" ? "text-xs" : ""}`}
                 >
                   <option value="">
                     {picker.length ? "Choose a document…" : "No unattached documents in the Vault"}
@@ -163,18 +196,19 @@ export function EntryExtras({
 
         {/* Links */}
         <div>
-          <div className="eyebrow mb-1.5">Reference links</div>
-          {links.length === 0 && <p className="text-xs text-faint">None.</p>}
+          <h4 className={k.heading}>Reference links</h4>
+          {links.length === 0 && <p className={k.empty}>None.</p>}
           <ul className="flex flex-col gap-1">
             {links.map((l, i) => (
-              <li key={`${l.url}-${i}`} className="flex items-center gap-2 text-sm">
-                <a href={l.url} target="_blank" rel="noreferrer" className="truncate text-ink hover:underline">
+              <li key={`${l.url}-${i}`} className={k.item}>
+                <a href={l.url} target="_blank" rel="noreferrer" className={k.link}>
                   {l.label || l.url}
                 </a>
                 {canEdit && (
                   <button
+                    type="button"
                     onClick={() => saveLinks(links.filter((_, j) => j !== i))}
-                    className="ml-auto shrink-0 text-xs text-faint hover:text-annun-red"
+                    className={k.remove}
                   >
                     remove
                   </button>
@@ -184,16 +218,16 @@ export function EntryExtras({
           </ul>
           {canEdit && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Label" className={`${inputClass} w-24`} />
-              <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className={`${inputClass} flex-1`} />
-              <button onClick={addLink} className="rounded-md border border-line px-2.5 py-1 text-xs text-dim hover:border-line2 hover:text-ink">
+              <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Label" aria-label="Link label" className={`${inputClass} w-24`} />
+              <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" aria-label="Link address" className={`${inputClass} flex-1`} />
+              <button type="button" onClick={addLink} className={k.add}>
                 Add
               </button>
             </div>
           )}
         </div>
       </div>
-      {error && <p className="text-xs text-annun-red">{error}</p>}
+      {error && <p role="alert" className={k.error}>{error}</p>}
     </div>
   );
 }

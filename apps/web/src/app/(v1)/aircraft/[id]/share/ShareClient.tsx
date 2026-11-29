@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { ShareRole } from "@/lib/database.types";
 import type { PendingView } from "@/lib/pendingTransfer";
-import { addShare, cancelTransfer, removeShare, transferAircraft, deleteAircraft } from "./actions";
+import { addShare, cancelTransfer, removeShare, transferAircraft, deleteAircraft } from "@/lib/actions/share";
 
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });

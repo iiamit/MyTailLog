@@ -5,7 +5,7 @@ import { writeSession } from "@/lib/v2/session";
 import { failMessage } from "@/lib/writes/entries";
 import * as compliance from "@/lib/writes/compliance";
 // The explorer's search and track live with the v1 screen; W-MAINT-02 reuses them as they are.
-import { trackCandidate, type CandidateAd, type TrackOptions } from "@/app/(v1)/aircraft/[id]/compliance/explore/actions";
+import { trackCandidate, type CandidateAd, type TrackOptions } from "@/lib/actions/adExplore";
 
 const ads = (aircraftId: string) => `/aircraft/${aircraftId}/maintenance/ads`;
 

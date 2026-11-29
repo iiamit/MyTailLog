@@ -26,11 +26,14 @@ test("two root layouts: (v1) and (v2) each bring their own <html>, and there is 
   assert.match(readFileSync(new URL("../next.config.mjs", import.meta.url), "utf8"), /globalNotFound:\s*true/);
 });
 
-test("the new design's root layout loads only the D voices: no v1 fonts, header, announcement, dark class or theme-color", () => {
+test("the new design's root layout loads only the D voices: no v1 fonts, header, announcement, dark class or fixed theme-color", () => {
   const layout = read("(v2)/layout.tsx");
-  for (const v1 of ["SpaceGrotesk", "InstrumentSans", "JetBrainsMono", "AppHeader", "Announcement", "themeColor"]) {
+  for (const v1 of ["SpaceGrotesk", "InstrumentSans", "JetBrainsMono", "AppHeader", "Announcement"]) {
     assert.equal(layout.includes(v1), false, `(v2)/layout.tsx mentions ${v1}`);
   }
+  // theme-color follows the binder's leaf for the owner's theme (WEB-23), never v1's fixed cockpit colour.
+  assert.doesNotMatch(layout, /themeColor:\s*["'`]#/, "a fixed theme-color");
+  if (layout.includes("themeColor")) assert.match(layout, /themeColor:\s*themeColorFor\(/);
   assert.doesNotMatch(layout, /className=\{?[`"][^`"]*\bdark\b/, "no dark class on the new design's <html>");
   assert.match(layout, /fontsV2/);
 

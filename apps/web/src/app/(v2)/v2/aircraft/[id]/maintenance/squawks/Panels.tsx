@@ -8,7 +8,7 @@ import { Field, FormLeaf, Notice, fieldClass } from "@/ui/Form";
 import { SEVERITY_HELP, SEVERITY_WORD } from "@/lib/v2/squawks";
 import type { SquawkSeverity } from "@/lib/database.types";
 import { shrinkPhoto } from "@/lib/capture/shrinkPhoto";
-import { addSquawkPhoto, makeMechanicLink, reportSquawk, resolveSquawk } from "./actions";
+import { addSquawkPhoto, makeMechanicLink, reportSquawk, resolveSquawk } from "@/lib/actions/squawks";
 
 const SEVERITIES: SquawkSeverity[] = ["low", "medium", "high"];
 const SQUAWK_PHOTO_MAX_BYTES = 6 * 1024 * 1024;

@@ -5,6 +5,7 @@ import { loadRailCounts, railTabs } from "@/lib/v2/rail";
 import { Rail, type RailAircraft } from "@/ui/Rail";
 import { AddButton, PhoneHeader, PhoneTabBar } from "@/ui/PhoneShell";
 import { AircraftShellProvider } from "@/ui/AircraftShell";
+import { LogFlightDialog } from "@/ui/LogFlightDialog";
 import { shortName } from "@/ui/HangarShell";
 
 /**
@@ -24,10 +25,13 @@ export default async function V2AircraftLayout({
   if (!context) notFound();
 
   const { data: auth } = await supabase.auth.getUser();
-  const [counts, { data: fleet }] = await Promise.all([
+  const email = auth.user?.email?.toLowerCase() ?? "";
+  const [counts, { data: fleet }, { data: shares }] = await Promise.all([
     loadRailCounts(supabase, context, auth.user?.id ?? null),
-    supabase.from("aircraft").select("id, tail_number, make, model").order("tail_number"),
+    supabase.from("aircraft").select("id, tail_number, make, model, owner_id").order("tail_number"),
+    email ? supabase.from("aircraft_share").select("aircraft_id, role").eq("invited_email", email) : Promise.resolve({ data: [] }),
   ]);
+  const shareRole = new Map((shares ?? []).map((s) => [s.aircraft_id, s.role]));
   const { data: profile } = auth.user
     ? await supabase.from("profile").select("full_name, is_admin").eq("id", auth.user.id).maybeSingle()
     : { data: null };
@@ -39,6 +43,7 @@ export default async function V2AircraftLayout({
     id: a.id,
     tail: a.tail_number,
     model: [a.make, a.model].filter(Boolean).join(" "),
+    role: a.owner_id === auth.user?.id ? "owner" : shareRole.get(a.id) === "editor" ? "editor" : "viewer",
   }));
 
   const userShortName = shortName(profile?.full_name, auth.user?.email);
@@ -67,6 +72,7 @@ export default async function V2AircraftLayout({
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-phone-add={context.canEdit ? "" : undefined}>
           {children}
           {context.canEdit && <AddButton aircraftId={id} tail={context.reg} />}
+          {context.canEdit && <LogFlightDialog aircraftId={id} tail={context.reg} />}
         </div>
         <PhoneTabBar tabs={tabs} />
       </div>

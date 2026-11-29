@@ -7,7 +7,7 @@ import { updateAircraftDetails } from "@/lib/writes/aircraft";
 import { createServiceClient } from "@/lib/supabase/service";
 import { writeSession } from "@/lib/v2/session";
 import { tailMatches, type DetailsField } from "@/lib/v2/details";
-import { deleteAircraft } from "@/app/(v1)/aircraft/[id]/share/actions";
+import { deleteAircraft } from "@/lib/actions/share";
 import { cancelPendingTransfer, transferOrLeavePending } from "@/lib/pendingTransfer";
 import { sendEmail } from "@/lib/email";
 import type { ActionState } from "../equipment/ActionForm";

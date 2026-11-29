@@ -250,7 +250,7 @@ export default async function OilPage({
                 )}
               </>
             )}
-            {canEdit && <Link href={`${self}?panel=oil`} replace scroll={false} className={`mt-2 ${buttonClass("secondary", "s")}`}>Add oil</Link>}
+            {canEdit && <Link href={`${self}?panel=oil`} scroll={false} className={`mt-2 ${buttonClass("secondary", "s")}`}>Add oil</Link>}
           </HungSection>
 
           <HungSection title="Compression source records">

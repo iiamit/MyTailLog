@@ -110,3 +110,23 @@ export function firstRead(input: MapInput, logbookId: string): FirstRead | null 
     findings: findings.slice(0, MAX_FINDINGS), nextBook, aiPartial: ready,
   };
 }
+
+/**
+ * Which book W-BOOKS-09 opens: `?book={type}` when that book exists, else the airframe book, else the first book with
+ * pages. Returns a logbook id, or null when the aircraft has no logbook.
+ */
+export function firstReadLogbookId(input: Pick<MapInput, "logbook" | "page">, book: string | null | undefined): string | null {
+  const books = (input.logbook ?? []).filter((b) => b.type in BOOK_NAME);
+  const withPages = new Set((input.page ?? []).map((p) => p.logbook_id));
+  const byType = (t: string) => books.find((b) => b.type === t && withPages.has(b.id)) ?? books.find((b) => b.type === t);
+  return (book ? byType(book) : undefined)?.id ?? byType("airframe")?.id ?? books.find((b) => withPages.has(b.id))?.id ?? books[0]?.id ?? null;
+}
+
+/** The finding groups of W-BOOKS-09, in the order the page shows them. */
+export const FINDING_GROUPS: { kind: FindingKind; title: string }[] = [
+  { kind: "gap", title: "Gaps" },
+  { kind: "recurring_repair", title: "Repairs that recur" },
+  { kind: "big_change", title: "Big changes" },
+  { kind: "annual_chain", title: "Annuals" },
+  { kind: "untracked_ad", title: "ADs mentioned, not tracked" },
+];

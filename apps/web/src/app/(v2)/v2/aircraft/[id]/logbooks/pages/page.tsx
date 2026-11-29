@@ -123,7 +123,14 @@ export default async function PagesLibrary({
         id={id}
         books={books}
         current="pages"
-        actions={canEdit ? <Button variant="on-board" href={`${a}/logbooks/add${vol ? `?vol=${vol.id}` : ""}`}>Add pages</Button> : null}
+        actions={
+          <>
+            <Link href={`${a}/logbooks/first-read${line ? `?book=${line.logbook}` : ""}`} className="state-layer mb-3 inline-flex min-h-11 items-center rounded-control px-2 text-[15px] font-semibold text-on-board underline decoration-dotted underline-offset-4">
+              First read
+            </Link>
+            {canEdit ? <Button variant="on-board" href={`${a}/logbooks/add${vol ? `?vol=${vol.id}` : ""}`}>Add pages</Button> : null}
+          </>
+        }
         spine={{
           context: vol ? `${bookName}${volLabel(line, volIndex) ? ` vol. ${volIndex + 1}` : ""}` : "whole life",
           window: datesAll.length ? { from: datesAll[0], to: datesAll[datesAll.length - 1] } : null,

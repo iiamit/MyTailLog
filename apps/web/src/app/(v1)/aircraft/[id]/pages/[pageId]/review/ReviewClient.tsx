@@ -4,10 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ZoomableImage } from "@/components/ZoomableImage";
-import { PageImageEditor } from "./PageImageEditor";
+import { PageImageEditor } from "@/components/review/PageImageEditor";
 import { CONFIDENCE_THRESHOLD, type FieldBox } from "@/lib/extraction/schema";
 import type { ExtractionStatus, ReviewStatus, ReferenceLink } from "@/lib/database.types";
-import { EntryExtras, type EntryAttachment } from "./EntryExtras";
+import { EntryExtras, type EntryAttachment } from "@/components/review/EntryExtras";
 import {
   saveEntry,
   addEntry,

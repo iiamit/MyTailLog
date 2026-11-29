@@ -105,7 +105,7 @@ export default async function PlanPage({
         {early.length > 0 && <p className="text-small text-ink-3">{early.join(" · ")}</p>}
         {suggested && context.canEdit && v.suggestionKey && (
           <div className="mt-2 flex gap-2">
-            <Link href={`${visitHref(v)}&panel=book`} replace scroll={false} className={buttonClass("secondary", "s")}>Book this visit</Link>
+            <Link href={`${visitHref(v)}&panel=book`} scroll={false} className={buttonClass("secondary", "s")}>Book this visit</Link>
             <form action={dismissVisitSuggestion.bind(null, id, v.suggestionKey)}>
               <button type="submit" className={buttonClass("quiet", "s")}>Dismiss</button>
             </form>

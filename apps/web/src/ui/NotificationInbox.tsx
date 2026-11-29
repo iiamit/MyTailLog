@@ -8,6 +8,8 @@ import { buttonClass } from "@/ui/Button";
 export type InboxItem = {
   id: string;
   aircraftId: string | null;
+  /** notification.kind: "reading_done" gets a link to the book's First read (W-BOOKS-09). */
+  kind?: string;
   title: string;
   body: string;
   deepLink: string | null;
@@ -149,13 +151,18 @@ export function NotificationInbox({ onRead }: { onRead?: (unread: number) => voi
                   </span>
                   <span className="mt-0.5 line-clamp-3 block text-small text-ink-2">{i.body}</span>
                 </button>
-                {i.actions && i.actions.length > 0 && (
+                {((i.actions && i.actions.length > 0) || (i.kind === "reading_done" && i.aircraftId)) && (
                   <span className="mt-2 flex flex-wrap gap-2">
-                    {i.actions.map((x) => (
+                    {(i.actions ?? []).map((x) => (
                       <button key={x.id} type="button" className={buttonClass("secondary", "s")} onClick={() => act(i, x.id)}>
                         {x.label}
                       </button>
                     ))}
+                    {i.kind === "reading_done" && i.aircraftId && (
+                      <Link href={`/aircraft/${i.aircraftId}/logbooks/first-read`} className={buttonClass("quiet", "s")}>
+                        First read
+                      </Link>
+                    )}
                   </span>
                 )}
               </li>

@@ -38,7 +38,7 @@ export function BookTabs({ pages, initial = 0 }: { pages: BookPage[]; initial?: 
               move(e.key === "ArrowRight" ? j + 1 : j - 1);
             }}
             className={`state-layer inline-flex h-[34px] items-center gap-[7px] rounded-[var(--radius-m)] border px-3 text-[14px] font-semibold ${
-              j === i ? "border-leaf bg-leaf text-ink" : "border-[#5a5e68] text-on-cover"
+              j === i ? "border-leaf bg-leaf text-ink" : "border-on-cover-2 text-on-cover"
             }`}
           >
             <span aria-hidden className="inline-block h-1 w-3.5 rounded-[2px]" style={{ background: LINE_TOKEN[t.book] }} />

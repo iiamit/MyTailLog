@@ -24,12 +24,16 @@ import {
   Wrench,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { sectionFor, type Section } from "@/lib/uiV2";
+import { sectionFor } from "@/lib/uiV2";
 import { inField, openShortcutSheet, singleKeysOn } from "@/ui/Shortcuts";
+import { overlayOpen } from "@/ui/keys";
 import { NotificationInbox, useUnread } from "@/ui/NotificationInbox";
 import type { RailTab } from "@/lib/v2/rail";
+import { ROLE_LINE, switchPath, type ShelfRole } from "@/lib/v2/switcher";
+import { openLogFlight } from "@/ui/LogFlightDialog";
+import { ADD_MENU } from "@/lib/v2/addMenu";
 
-export type RailAircraft = { id: string; tail: string; model: string };
+export type RailAircraft = { id: string; tail: string; model: string; role?: ShelfRole };
 
 type Props = {
   aircraftId: string;
@@ -42,15 +46,9 @@ type Props = {
   isAdmin?: boolean;
 };
 
-export const ADD_ITEMS: { key: string; label: string; detail: string; section: Section; icon: typeof Plane; path: string }[] = [
-  { key: "F", label: "Log a flight", detail: "Photograph the tach, or type it", section: "aircraft", icon: PlaneLanding, path: "hours?panel=reading" },
-  { key: "O", label: "Add oil", detail: "Quarts added at the aircraft", section: "aircraft", icon: Droplet, path: "oil?panel=oil" },
-  { key: "S", label: "Report a squawk", detail: "A photo first, then a few words", section: "maint", icon: Flag, path: "maintenance/squawks?panel=new" },
-  { key: "P", label: "Add logbook pages", detail: "Drop scans, or scan with your phone", section: "books", icon: Upload, path: "logbooks/add" },
-  { key: "D", label: "Add a document", detail: "Insurance, registration, a Form 337", section: "docs", icon: FilePlus2, path: "documents?panel=new" },
-  { key: "U", label: "Upload documents", detail: "Logbooks, invoices, oil reports", section: "docs", icon: Upload, path: "inbox" },
-  { key: "W", label: "Write a logbook entry", detail: "Sign it with a code sent by email", section: "books", icon: Pencil, path: "logbooks/entries/new" },
-];
+const ADD_ICONS: Record<string, typeof Plane> = { F: PlaneLanding, O: Droplet, P: Upload, S: Flag, D: FilePlus2, W: Pencil };
+/** The Add menu (lib/v2/addMenu: C6's six items in order) with each item's icon. */
+export const ADD_ITEMS = ADD_MENU.map((item) => ({ ...item, icon: ADD_ICONS[item.key] ?? Plus }));
 
 /** SectionIcon (02 §9.8) for the six SectionTabs; the tablet IconRail shows it above the tab's 12px label. */
 const SECTION_ICON: Record<RailTab["section"], typeof Plane> = {
@@ -73,21 +71,23 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
   const router = useRouter();
   const [menu, setMenu] = useState<null | "switch" | "add" | "account">(null);
   const a = `/aircraft/${aircraftId}`;
+  const verdicts = useFleetVerdicts(menu === "switch");
 
   // `N` add and the letters inside the add menu (03 §8); `/`, `?` and `g` live in Shortcuts. Never while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || inField(e.target) || !singleKeysOn()) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || inField(e.target) || !singleKeysOn()) return;
       if (menu === "add") {
         const item = ADD_ITEMS.find((i) => i.key === e.key.toUpperCase());
         if (item) {
           e.preventDefault();
           setMenu(null);
-          router.push(`${a}/${item.path}`);
+          if (item.dialog) openLogFlight(item.dialog);
+          else router.push(`${a}/${item.path}`);
         }
         return;
       }
-      if ((e.key === "n" || e.key === "N") && canEdit) {
+      if ((e.key === "n" || e.key === "N") && canEdit && !overlayOpen()) {
         e.preventDefault();
         setMenu("add");
       }
@@ -121,19 +121,24 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
           </button>
         )}
       >
-        <div role="menu" aria-label="Aircraft" className="w-[280px] py-2">
+        <div role="menu" aria-label="Aircraft" aria-busy={verdicts.state === "loading"} className="w-[300px] py-2">
+          {verdicts.state === "error" && <p role="status" className="px-[14px] pb-1 text-[14px] text-ink-3">Couldn&apos;t check what&apos;s due. You can still open each aircraft.</p>}
+          {verdicts.state === "ready" && verdicts.limit != null && aircraft.length > verdicts.limit && (
+            <p role="status" className="px-[14px] pb-1 text-[14px] text-ink-3">What&apos;s due is shown for the first {verdicts.limit} aircraft.</p>
+          )}
           {aircraft.map((x) => (
             <Link
               key={x.id}
               role="menuitem"
               aria-current={x.id === aircraftId ? "true" : undefined}
-              href={`/aircraft/${x.id}/${segments[0] && sectionFor(segments[0]) ? segments[0] : "status"}`}
+              href={`/aircraft/${x.id}/${switchPath(segments)}`}
               onClick={() => setMenu(null)}
               className={`state-layer flex min-h-14 items-center justify-between gap-3 px-[14px] py-2 ${x.id === aircraftId ? "bg-leaf-2" : ""}`}
             >
               <span className="min-w-0">
                 <span className="block text-[16px] font-bold text-ink">{x.tail}</span>
-                <span className="block truncate text-[14px] text-ink-3">{x.model}</span>
+                <span className="block truncate text-[14px] text-ink-3">{[x.model, x.role ? ROLE_LINE[x.role] : ""].filter(Boolean).join(" · ")}</span>
+                <span className="block truncate text-[14px] text-ink-2">{verdicts.state === "ready" ? verdicts.byId.get(x.id) ?? "" : verdicts.state === "loading" ? "Checking what's due…" : ""}</span>
               </span>
               {x.id === aircraftId && <Check aria-hidden size={16} />}
             </Link>
@@ -231,7 +236,13 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
                   key={item.key}
                   role="menuitem"
                   href={`${a}/${item.path}`}
-                  onClick={() => setMenu(null)}
+                  onClick={(e) => {
+                    setMenu(null);
+                    if (item.dialog) {
+                      e.preventDefault();
+                      openLogFlight(item.dialog);
+                    }
+                  }}
                   className="state-layer grid min-h-14 grid-cols-[36px_1fr_auto] items-center gap-3 px-4 py-2"
                 >
                   <span data-section={item.section} className="flex size-9 items-center justify-center rounded-control bg-board text-on-board">
@@ -401,7 +412,7 @@ export function KeyHint({ children, dark, light }: { children: React.ReactNode; 
     <span
       aria-hidden
       className={`key-hint ml-auto rounded-leaf border px-[5px] py-[3px] text-[12px] leading-none font-semibold ${
-        dark ? "border-rule-2 text-ink-3" : light ? "border-rule-2 text-ink-3" : "border-[#4a4e57] text-on-cover-2"
+        dark ? "border-rule-2 text-ink-3" : light ? "border-rule-2 text-ink-3" : "border-on-cover-2/50 text-on-cover-2"
       }`}
     >
       {children}
@@ -464,4 +475,32 @@ export function Popover({
       )}
     </div>
   );
+}
+
+type Verdicts = { state: "idle" | "loading" | "ready" | "error"; byId: Map<string, string | null>; limit?: number };
+
+/** Each aircraft's verdict line for the switcher, fetched the first time it opens (W-SWITCH-01 loading and error states). */
+function useFleetVerdicts(open: boolean): Verdicts {
+  const [v, setV] = useState<Verdicts>({ state: "idle", byId: new Map() });
+  const started = useRef(false);
+  useEffect(() => {
+    if (!open || started.current) return;
+    started.current = true;
+    // The rail stays mounted while the menu opens and closes, so the request is never abandoned half way.
+    const go = async () => {
+      await Promise.resolve();
+      setV((cur) => ({ ...cur, state: "loading" }));
+      try {
+        const res = await fetch("/api/me/fleet", { cache: "no-store" });
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { aircraft?: { id: string; verdict: string | null }[]; limit?: number; truncated?: boolean };
+        setV({ state: "ready", byId: new Map((body.aircraft ?? []).map((x) => [x.id, x.verdict])), limit: body.truncated ? body.limit : undefined });
+      } catch {
+        started.current = false; // the next open tries again
+        setV({ state: "error", byId: new Map() });
+      }
+    };
+    void go();
+  }, [open]);
+  return v;
 }

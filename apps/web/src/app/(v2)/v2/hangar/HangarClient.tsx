@@ -6,7 +6,7 @@ import { Upload } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { importBackup } from "@/lib/backup/import";
 import { HEARD_ABOUT, type HeardAbout } from "@/lib/signupSource";
-import { leaveSharedAircraft } from "@/app/(v1)/dashboard/actions";
+import { leaveSharedAircraft } from "@/lib/actions/dashboard";
 import { buttonClass } from "@/ui/Button";
 
 /**

@@ -27,5 +27,20 @@ export default defineConfig([
       ],
     },
   },
+  // The two designs' route trees never import each other: shared actions, loaders and components
+  // live in lib/ or components/, so either tree can be retired without breaking the other. test/v2-cross-imports
+  // checks the same rule over every file.
+  {
+    files: ["src/app/[(]v2[)]/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [{ group: ["@/app/(v1)/**", "**/(v1)/**"], message: "The new design must not import from the current design's tree; move shared code into lib/ or components/." }] }],
+    },
+  },
+  {
+    files: ["src/app/[(]v1[)]/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [{ group: ["@/app/(v2)/**", "**/(v2)/**"], message: "The current design must not import from the new design's tree; move shared code into lib/ or components/." }] }],
+    },
+  },
   globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),
 ]);
