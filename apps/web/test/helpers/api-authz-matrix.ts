@@ -4,14 +4,14 @@
 //
 // gate:
 //   aircraft   scoped to aircraft A (or a child of A): anonymous 401; the outsider 403/404; roles below `min` 403/404;
-//              `min` and above pass the gate.
+//              `min` and above succeed (2xx, unless the row's `allow` says otherwise and why).
 //   owner-row  a row that belongs to the owner personally (a notification, a sync conflict): only the owner passes.
 //   signed-in  any signed-in user, acting on their own account; A's data reaches only A's viewers and up.
 //   cron       Bearer CRON_SECRET only; every user session is refused.
 //   oauth      /api/v1 resource server: an OAuth access token only; a first-party session token is refused.
 //   admin      profile.is_admin only; everyone else gets 401/404.
 //   public     no session needed by design (`why` says what protects it); still must not leak A's data or write.
-import { IDS } from "./authz-world";
+import { IDS, CREDENTIAL } from "./authz-world";
 
 export type Level = "viewer" | "editor" | "owner";
 export type Gate = "aircraft" | "owner-row" | "signed-in" | "cron" | "oauth" | "admin" | "public";
@@ -26,14 +26,16 @@ export type MatrixRow = {
   gate: Gate;
   min?: Level;
   query?: (t: Target) => string;
-  body?: (t: Target) => Body;
+  /** Request body; `caller` is the user key making the request ("outsider" for the cross-aircraft run). */
+  body?: (t: Target, caller: string) => Body;
   /** Status for an anonymous caller (default 401). */
   anon?: number;
   /** "empty": the outsider gets a 2xx with nothing of A's in it (an RLS-filtered list) instead of 403/404. */
   outsider?: "deny" | "empty";
   /** Statuses that count as "refused" for roles below `min` (default 403 and 404). */
   deny?: number[];
-  /** Statuses that count as "passed the gate" are anything but 401/403/404 unless listed here. */
+  /** A caller at or above `min` must get a 2xx (the success path ran). List other statuses here only with a `why`:
+   * an outside dependency the tests cannot reach, or a documented business refusal after the gate. */
   allow?: number[];
   /** Cross-aircraft run: the outsider calls with their own aircraft B and A's child ids (default: when the route
    * has a child id in its path). Expected refusal statuses. */
@@ -42,31 +44,56 @@ export type MatrixRow = {
 };
 
 const json = (v: unknown): Body => ({ json: v });
-const jpeg = () => ({ bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 0xff, 0xd9]), type: "image/jpeg", name: "p.jpg" });
+/** A real 4x3 JPEG: the image guard decodes uploads, so a header-only stub would be refused before the write. */
+const JPEG_B64 = "/9j/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aGi9jQjhCY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2NjY2P/wAARCAADAAQDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKAAD//Z";
+const jpeg = () => ({ bytes: new Uint8Array(Buffer.from(JPEG_B64, "base64")), type: "image/jpeg", name: "p.jpg" });
 const pdf = () => ({ bytes: new TextEncoder().encode("%PDF-1.4\n%%EOF\n"), type: "application/pdf", name: "d.pdf" });
 const csv = (text: string) => ({ bytes: new TextEncoder().encode(text), type: "text/csv", name: "x.csv" });
 const NEW_ID = "c0000000-0000-4000-8000-000000000001";
-/** A child id from another aircraft matches no row under this one: refused as missing, invalid or stale. */
-const STALE = [400, 403, 404, 409];
+/** The seeded rows' updated_at, the optimistic-concurrency base the edit routes compare. */
+const BASE = "2026-11-01T00:00:00Z";
+/** A child id from another aircraft matches no row under this one: refused as missing or stale. The owner gets a
+ * 2xx with the same body, so a 409 here can only come from the aircraft filter. */
+const STALE = [403, 404, 409];
+/** The engine lookup is filtered by aircraft, so another aircraft's engine reads as "not an engine" (400), where the
+ * owner's identical request succeeds. */
+const ENGINE_CROSS = "cross: a foreign engine id fails the aircraft-filtered engine lookup (400)";
+const compression = (t: Target, id: string) => ({ id, component_id: t.ids.component, kind: "compression", event_date: "2026-01-01", readings: [{ cylinder: 1, psi: 72, reference: 80 }] });
+/** A complete sign request for a mechanic's general entry on the target aircraft (lib/entry-signing-challenge). */
+const signRequest = (t: Target, caller: string) => ({
+  p_id: NEW_ID, p_aircraft_id: t.aircraft, p_logbook_id: t.ids.logbook, p_template_id: "general", p_template_version: 1,
+  p_entry_date: "2026-10-01", p_hobbs: null, p_tach: 1300, p_airframe: null,
+  p_work: "Replaced the left brake pads per the maintenance manual.", p_answers: { work: "Replaced the left brake pads per the maintenance manual." },
+  p_credential_id: CREDENTIAL[caller] ?? CREDENTIAL.outsider, p_performed_by: "Someone Else", p_supersedes_entry_id: null, p_attested: true,
+});
 
 export const MATRIX: Record<string, MatrixRow> = {
   // ---------------------------------------------------------------- account and me/*
-  "POST /api/account/delete": { gate: "signed-in", body: () => json({ confirm: "nothing" }), why: "deletes only the caller's own account (body refused here so nothing is deleted)" },
+  "POST /api/account/delete": {
+    gate: "signed-in", body: () => json({ confirm: "delete" }), allow: [200, 409],
+    why: "deletes only the caller's own account; the owner's and outsider's aircraft hold signed entries, which block deletion (409); the editor and viewer are deleted and must not touch the owner's rows",
+  },
   "GET /api/me/notifications": { gate: "signed-in" },
   "POST /api/me/notifications/[id]": { gate: "owner-row", body: () => json({ read: true }) },
-  "POST /api/me/notifications/[id]/action": { gate: "owner-row", body: () => json({ actionId: "snooze_7d" }), deny: [400, 403, 404] },
+  "POST /api/me/notifications/[id]/action": { gate: "owner-row", body: () => json({ actionId: "later" }) },
   "GET /api/me/preferences": { gate: "signed-in" },
-  "PATCH /api/me/preferences": { gate: "signed-in", body: () => json({ alerts: { push: true } }) },
+  "PATCH /api/me/preferences": { gate: "signed-in", body: () => json({ notify_due: true }) },
   "POST /api/me/reminders/test": { gate: "signed-in", why: "sends to the caller's own devices" },
   "POST /api/push": { gate: "signed-in", body: () => json({ token: "device-token-new", platform: "ios" }) },
   "DELETE /api/push": { gate: "owner-row", body: () => json({ token: "CANARY-ME-device", platform: "ios" }), why: "only the account that registered a device token can remove it" },
   "POST /api/push/test": { gate: "signed-in", why: "sends to the caller's own devices" },
-  "POST /api/growth/heard-about": { gate: "signed-in", body: () => json({ answer: "friend" }) },
+  "POST /api/growth/heard-about": { gate: "signed-in", body: () => json({ answer: "reddit" }) },
   "POST /api/growth/summary": { gate: "signed-in", body: () => json({ event: "summary_shared" }) },
-  "GET /api/registry": { gate: "signed-in", query: () => "?tail=N12345", allow: [200, 404, 502, 503], why: "public FAA registry lookup for signed-in users (offline here, so 404 or 5xx past the gate)" },
-  "POST /api/aircraft/enroll": { gate: "signed-in", body: () => json({ id: NEW_ID, tailNumber: "N99999" }), why: "creates an aircraft the caller owns" },
-  "POST /api/signed-entries/challenge": { gate: "signed-in", body: (t) => json({ aircraftId: t.aircraft, entry: {} }), why: "signing challenge; access is re-checked on sign" },
-  "POST /api/myflightbook/sync": { gate: "signed-in", why: "pulls the caller's own MyFlightBook connection" },
+  "GET /api/registry": { gate: "signed-in", query: () => "?tail=N12345", why: "public FAA registry lookup for signed-in users (answered by a local stub)" },
+  "POST /api/aircraft/enroll": { gate: "signed-in", body: () => json({ id: NEW_ID, tail_number: "N99999" }), why: "creates an aircraft the caller owns" },
+  "POST /api/signed-entries/challenge": {
+    gate: "aircraft", min: "editor", deny: [403], body: (t, caller) => json(signRequest(t, caller)), cross: [400],
+    why: "a signing code is issued only to an editor of the entry's aircraft; cross: the outsider's own aircraft with A's logbook is refused by the logbook filter (400), where the owner's identical request succeeds",
+  },
+  "POST /api/myflightbook/sync": {
+    gate: "signed-in", allow: [400],
+    why: "pulls the caller's own MyFlightBook connection; none is seeded, so it stops before any outside call (400); the aircraft it would match are the caller's RLS-scoped list",
+  },
 
   // ---------------------------------------------------------------- sync
   "GET /api/sync/access": { gate: "signed-in", why: "lists the caller's own aircraft and roles" },
@@ -130,19 +157,19 @@ export const MATRIX: Record<string, MatrixRow> = {
   },
   "POST /api/aircraft/[id]/documents": { gate: "aircraft", min: "editor", body: () => ({ form: { file: pdf(), title: "New", kind: "other" } }) },
   "POST /api/aircraft/[id]/uploads": { gate: "aircraft", min: "editor", body: (t) => json({ kind: "page", pageId: NEW_ID, logbookId: t.ids.logbook, bytes: 1000 }), cross: [400, 403, 404] },
-  "POST /api/aircraft/[id]/engine-history": { gate: "aircraft", min: "editor", body: (t) => json({ id: NEW_ID, componentId: t.ids.component, kind: "compression", eventDate: "2026-01-01", readings: [] }) },
-  "PATCH /api/aircraft/[id]/engine-history/[observation]": { gate: "aircraft", min: "editor", body: () => json({ base: "2026-11-01T00:00:00Z", notes: "x" }), cross: STALE },
-  "DELETE /api/aircraft/[id]/engine-history/[observation]": { gate: "aircraft", min: "editor", query: () => "?base=2026-11-01T00:00:00Z", cross: STALE },
-  "POST /api/aircraft/[id]/engine-history/components/[component]/position": { gate: "aircraft", min: "editor", body: () => json({ position: "left", base: "2026-11-01T00:00:00Z" }), cross: STALE },
-  "PATCH /api/aircraft/[id]/engine-history/components/[component]/position": { gate: "aircraft", min: "editor", body: () => json({ position: "left", base: "2026-11-01T00:00:00Z" }), cross: STALE },
+  "POST /api/aircraft/[id]/engine-history": { gate: "aircraft", min: "editor", body: (t) => json(compression(t, NEW_ID)) },
+  "PATCH /api/aircraft/[id]/engine-history/[observation]": { gate: "aircraft", min: "editor", body: (t) => json({ base: BASE, ...compression(t, t.ids.observation) }), cross: STALE },
+  "DELETE /api/aircraft/[id]/engine-history/[observation]": { gate: "aircraft", min: "editor", query: () => `?base=${BASE}`, cross: STALE },
+  "POST /api/aircraft/[id]/engine-history/components/[component]/position": { gate: "aircraft", min: "editor", body: () => json({ position: "left", base: BASE }), cross: [400, ...STALE], why: ENGINE_CROSS },
+  "PATCH /api/aircraft/[id]/engine-history/components/[component]/position": { gate: "aircraft", min: "editor", body: () => json({ position: "left", base: BASE }), cross: [400, ...STALE], why: ENGINE_CROSS },
   "POST /api/aircraft/[id]/equipment/scan": { gate: "aircraft", min: "editor" },
   "POST /api/aircraft/[id]/maintenance/scan": { gate: "aircraft", min: "editor" },
   "POST /api/aircraft/[id]/oil-analysis/import": { gate: "aircraft", min: "editor", body: () => ({ form: { file: pdf() } }) },
   "POST /api/aircraft/[id]/import/csv": { gate: "aircraft", min: "editor", body: (t) => ({ form: { file: csv("date,description\n2020-01-01,Oil change\n"), logbookId: t.ids.logbook } }) },
   "POST /api/aircraft/[id]/inbox": { gate: "aircraft", min: "editor", body: () => ({ form: { file: pdf(), id: NEW_ID } }) },
   "POST /api/aircraft/[id]/inbox/[item]/analyze": { gate: "aircraft", min: "owner", why: "the seeded item was uploaded by the owner; editors see only their own uploads" },
-  "POST /api/aircraft/[id]/inbox/[item]/approve": { gate: "aircraft", min: "owner", body: () => json({ base: 1, kind: "invoice" }), why: "the seeded item was uploaded by the owner" },
-  "POST /api/aircraft/[id]/inbox/[item]/pages": { gate: "aircraft", min: "owner", body: () => ({ form: { image: jpeg(), index: "0" } }), why: "the seeded item was uploaded by the owner" },
+  "POST /api/aircraft/[id]/inbox/[item]/approve": { gate: "aircraft", min: "owner", body: () => json({ base: BASE, kind: "unclassified" }), why: "the seeded item was uploaded by the owner" },
+  "POST /api/aircraft/[id]/inbox/[item]/pages": { gate: "aircraft", min: "owner", body: () => json({ image: JPEG_B64, index: 1 }), why: "the seeded item was uploaded by the owner" },
   "POST /api/aircraft/[id]/mechanic-links": {
     gate: "aircraft", min: "editor",
     body: (t) => json({ kind: "squawk", squawkIds: [t.ids.squawk], recipientLabel: "M. Torres", expiresInDays: 7 }),
@@ -157,10 +184,10 @@ export const MATRIX: Record<string, MatrixRow> = {
   // ---------------------------------------------------------------- aircraft: owner only
   "POST /api/aircraft/[id]/backup/run": { gate: "aircraft", min: "owner" },
   "GET /api/aircraft/[id]/expenses": { gate: "aircraft", min: "owner" },
-  "POST /api/aircraft/[id]/expenses": { gate: "aircraft", min: "owner", body: () => json({ entry: { id: NEW_ID, date: "2026-10-02", currency: "USD", amount_minor: 100, category: "fuel", cost_type: "variable", basis: "actual" } }) },
-  "PATCH /api/aircraft/[id]/expenses/[expense]": { gate: "aircraft", min: "owner", body: () => json({ base: "2026-11-01T00:00:00Z", date: "2026-10-03", currency: "USD", amount_minor: 100, category: "fuel", cost_type: "variable", basis: "actual" }), cross: STALE },
-  "DELETE /api/aircraft/[id]/expenses/[expense]": { gate: "aircraft", min: "owner", query: () => "?base=2026-11-01T00:00:00Z", cross: STALE },
-  "POST /api/aircraft/[id]/expenses/import": { gate: "aircraft", min: "owner", body: () => json({ csv: "date,amount\n2026-01-01,10\n" }) },
+  "POST /api/aircraft/[id]/expenses": { gate: "aircraft", min: "owner", body: () => json({ id: NEW_ID, date: "2026-10-02", currency: "USD", amount_minor: 100, category: "fuel", cost_type: "variable", basis: "actual" }) },
+  "PATCH /api/aircraft/[id]/expenses/[expense]": { gate: "aircraft", min: "owner", body: () => json({ base: BASE, date: "2026-10-03", currency: "USD", amount_minor: 100, category: "fuel", cost_type: "variable", basis: "actual" }), cross: STALE },
+  "DELETE /api/aircraft/[id]/expenses/[expense]": { gate: "aircraft", min: "owner", query: () => `?base=${BASE}`, cross: STALE },
+  "POST /api/aircraft/[id]/expenses/import": { gate: "aircraft", min: "owner", body: () => json({ csv: "date,currency,amount_minor,category,cost_type,basis\n2026-01-01,USD,1000,fuel,variable,actual\n" }) },
   "POST /api/aircraft/[id]/record-rooms": {
     gate: "aircraft", min: "owner",
     body: (t) => json({ label: "Buyer", audience: "buyer", logbookIds: [t.ids.logbook], documentIds: [t.ids.document], includeSummary: true, expiresInDays: 7 }),
@@ -184,7 +211,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "GET /api/cron/onboarding": { gate: "cron" },
   "POST /api/cron/onboarding": { gate: "cron" },
   "POST /api/cron/reader": { gate: "cron" },
-  "GET /api/admin/storage-check": { gate: "admin" },
+  "GET /api/admin/storage-check": { gate: "admin", allow: [500], why: "GCS is not configured in tests, so the probe the admin reaches reports failure (500); everyone else is refused first" },
 
   // ---------------------------------------------------------------- third-party API (OAuth resource server)
   "GET /api/v1/aircraft": { gate: "oauth" },

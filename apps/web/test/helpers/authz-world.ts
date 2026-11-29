@@ -23,6 +23,10 @@ export const IDS = {
   visit: aid(23), item: aid(24), notification: aid(25), mutation: aid(26), batch: aid(27), roomView: aid(28),
   hours: aid(29), oil: aid(30), challenge: aid(31),
 };
+/** Each signed-in user's own signing certificate (signing_credential is private to its user). */
+export const CREDENTIAL: Record<string, string> = {
+  owner: aid(50), editor: aid(51), viewer: aid(52), outsider: bid(50), admin: aid(53),
+};
 /** B's twins, for the cross-aircraft runs (the outsider's own aircraft id with A's child ids, and the reverse). */
 export const B_IDS = { logbook: bid(10), page: bid(11), entry: bid(12), document: bid(13), squawk: bid(14), photo: bid(15) };
 
@@ -44,17 +48,19 @@ export function buildWorld(): FakeSupabase {
   const onA = (row: Row): Row => ({ aircraft_id: A, created_at: NOW, updated_at: NOW, ...row });
 
   db.insert("aircraft",
-    { id: A, owner_id: owner.id, tail_number: "N1CANARY", make: c("make"), model: "172N", year: 1978, serial_number: c("serial"), created_at: NOW, updated_at: NOW },
+    { id: A, owner_id: owner.id, tail_number: "N1CANARY", make: c("make"), model: "172N", year: 1978, serial_number: c("serial"), engine_serials: [], prop_serials: [], created_at: NOW, updated_at: NOW },
     { id: B, owner_id: outsider.id, tail_number: "N2OTHER", make: "Piper", model: "PA-28", year: 1980, created_at: NOW, updated_at: NOW });
   db.insert("aircraft_share",
     { id: aid(2), aircraft_id: A, user_id: editor.id, role: "editor", created_at: NOW },
     { id: aid(3), aircraft_id: A, user_id: viewer.id, role: "viewer", created_at: NOW });
   db.insert("profile",
-    { id: owner.id, display_name: `${CANARY}-ME owner`, email: owner.email, time_zone: "UTC", is_admin: false },
-    { id: editor.id, display_name: "Editor", email: editor.email, is_admin: false },
-    { id: viewer.id, display_name: "Viewer", email: viewer.email, is_admin: false },
-    { id: outsider.id, display_name: "Outsider", email: outsider.email, is_admin: false },
+    { id: owner.id, display_name: `${CANARY}-ME owner`, full_name: "Owner Pilot", email: owner.email, time_zone: "UTC", is_admin: false },
+    { id: editor.id, display_name: "Editor", full_name: "Editor Mechanic", email: editor.email, is_admin: false },
+    { id: viewer.id, display_name: "Viewer", full_name: "Viewer Mechanic", email: viewer.email, is_admin: false },
+    { id: outsider.id, display_name: "Outsider", full_name: "Outsider Mechanic", email: outsider.email, is_admin: false },
     { id: admin.id, display_name: "Admin", email: admin.email, is_admin: true });
+  for (const [who, id] of Object.entries(CREDENTIAL))
+    db.insert("signing_credential", { id, user_id: USERS[who as keyof typeof USERS].id, kind: "mechanic", certificate_number: "A&P 1234567", rating: "airframe,powerplant" });
 
   db.insert("logbook", onA({ id: IDS.logbook, type: "airframe", title: c("logbook"), sort_order: 0 }),
     { id: B_IDS.logbook, aircraft_id: B, type: "airframe", title: "B logbook" });
@@ -75,7 +81,7 @@ export function buildWorld(): FakeSupabase {
   db.insert("mechanic_link", onA({ id: IDS.link, label: c("link"), token_enc: "v1:x", created_by: owner.id, expires_at: "2027-12-01T00:00:00Z", revoked_at: null }));
   db.insert("aircraft_expense", onA({ id: IDS.expense, date: "2026-10-01", currency: "USD", amount_minor: 12345, category: "fuel", cost_type: "variable", basis: "actual", vendor: c("vendor") }));
   db.insert("aircraft_inbox", onA({ id: IDS.inbox, created_by: owner.id, storage_path: `${A}/inbox/i1.pdf`, mime_type: "application/pdf", file_name: c("invoice.pdf"), status: "uploaded", size_bytes: 17, sha256: "0".repeat(64), version: 1 }));
-  db.insert("component", onA({ id: IDS.component, kind: "engine", position: "single", serial_number: c("engine serial"), make: "Lycoming", model: "O-320" }));
+  db.insert("component", onA({ id: IDS.component, kind: "engine", component_kind: "engine", category: "engine", name: "Lycoming O-320 engine", position: "single", serial_number: c("engine serial"), make: "Lycoming", model: "O-320" }));
   db.insert("engine_observation", onA({ id: IDS.observation, component_id: IDS.component, event_date: "2020-01-01", kind: "compression", notes: c("observation"), readings: [], cylinders: [] }));
   db.insert("maintenance_item", onA({ id: IDS.item, kind: "annual", name: c("item"), interval_months: 12, last_done_date: "2026-01-01" }));
   db.insert("planned_visit", onA({ id: IDS.visit, title: c("visit"), planned_date: "2026-12-01", status: "planned", created_by: owner.id }));
@@ -100,8 +106,26 @@ export function buildWorld(): FakeSupabase {
     else db.insert("oauth_aircraft_grant", { id: `g-${jti}`, account_id: user.id, client_id: clientId, aircraft_id: A, scopes, revoked_at: jti === "revoked" ? NOW : null });
   }
 
+  // Outside services the allowed callers reach: a model (the OpenAI Responses API, the shared provider here), the
+  // email API, and the AI budget ledger and backup schedule a few routes read first.
+  db.insert("app_setting", { key: "shared_ai_provider", value: "openai" });
+  db.rpc.reserve_ai_call_v2 = (_args, { who }) => (who.kind === "service" ? { data: "reservation-1" } : { error: { code: "42501", message: "denied" }, status: 403 });
+  db.rpc.my_backup_destinations = (_args, { who }) =>
+    ({ data: who.kind === "user" && who.user.id === owner.id ? [{ provider: "gdrive", connected: true, frequency: "monthly", day_of_month: 1, last_run_at: null }] : [] });
+  db.stubs["https://api.openai.com"] = () => modelReply(MODEL_TEXT);
+  db.stubs["https://registry.faa.gov"] = () => new Response('<td data-label="Manufacturer Name">CESSNA</td><td data-label="Model">172N</td><td data-label="Serial Number">17270001</td>', { status: 200, headers: { "content-type": "text/html" } });
+  db.stubs["https://api.resend.com"] = () => new Response(JSON.stringify({ id: "email-1" }), { status: 200, headers: { "content-type": "application/json" } });
+
   for (const p of [`${A}/pages/p1.jpg`, `${A}/docs/d1.pdf`, `${A}/squawks/sp1.jpg`, `${A}/squawks/sp1-t.jpg`, `${A}/inbox/i1.pdf`]) db.blobs.set(p, BLOB);
   return db;
+}
+
+/** One model answer every AI route can parse: no findings, except one dated oil sample (the oil import refuses an
+ * empty report). */
+const MODEL_TEXT = JSON.stringify({ answer: "No matching entries.", citations: [], events: [], proposals: [], items: [], equipment: [], samples: [{ sample_date: "2026-09-01", elements_ppm: { iron: 10 } }], entries: [], mapping: {} });
+function modelReply(text: string) {
+  return new Response(JSON.stringify({ model: "fake-model", output: [{ type: "message", content: [{ type: "output_text", text }] }], usage: { input_tokens: 10, output_tokens: 5 } }),
+    { status: 200, headers: { "content-type": "application/json" } });
 }
 
 /** Ids that belong to A or to the owner personally: any of them in a response, unless the request named it, is a leak. */

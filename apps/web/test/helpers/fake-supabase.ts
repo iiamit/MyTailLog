@@ -49,6 +49,11 @@ export class FakeSupabase {
       const r = who.kind === "user" ? this.role(who.user.id, a) : null;
       return r === "owner" || r === "editor";
     };
+    const inboxItem = (args: Record<string, unknown>, who: Who) => {
+      if (who.kind !== "user" || !editable({ target_aircraft: args.p_aircraft }, who)) return null;
+      const item = (this.tables.aircraft_inbox ?? []).find((r) => r.id === args.p_id && r.aircraft_id === args.p_aircraft);
+      return item && (item.created_by === who.user.id || this.role(who.user.id, String(args.p_aircraft)) === "owner") ? item : null;
+    };
     this.rpc = {
       can_edit_aircraft: (args, { who }) => ({ data: who.kind === "service" || editable(args, who) }),
       has_aircraft_access: (args, { who }) => ({
@@ -74,8 +79,91 @@ export class FakeSupabase {
         const page = (this.tables.page ?? []).find((p) => p.id === args.p_page);
         return page && editable({ target_aircraft: page.aircraft_id }, who) ? { data: null } : denied("Document not editable");
       },
+      // 0112: security invoker; every row is pinned to p_aircraft and goes through the table's RLS.
+      insert_records: (args, { who }) => {
+        const table = String(args.p_table), aircraft = String(args.p_aircraft);
+        const saved: Row[] = [];
+        for (const raw of (Array.isArray(args.p_rows) ? args.p_rows : []) as Row[]) {
+          if (raw.aircraft_id != null && raw.aircraft_id !== aircraft) return { error: { code: "P0001", message: "Wrong aircraft" }, status: 400 };
+          const row: Row = { ...raw, aircraft_id: aircraft, id: raw.id ?? crypto.randomUUID() };
+          const existing = (this.tables[table] ?? []).find((r) => r.id === row.id);
+          if (existing) {
+            if (existing.aircraft_id !== aircraft || !this.canRead(who, table, existing)) return denied("Record not editable");
+            saved.push(existing);
+            continue;
+          }
+          if (!this.canWrite(who, table, row, "insert")) return denied("Record not editable");
+          this.insert(table, row);
+          this.writes.push({ who: this.whoName(who), table, op: "insert", rows: [row] });
+          saved.push(row);
+        }
+        return { data: { status: "ok", row: saved.length === 1 ? saved[0] : { added: saved.length, rows: saved } } };
+      },
+      // 0111: security invoker, raises 42501 unless the caller can edit p_aircraft; only that aircraft's pages move.
+      change_pages: (args, { who }) => {
+        if (!editable({ target_aircraft: args.p_aircraft }, who)) return denied("Aircraft not editable");
+        const ids = new Set((args.p_ids as string[]) ?? []);
+        const pages = (this.tables.page ?? []).filter((p) => p.aircraft_id === args.p_aircraft && ids.has(String(p.id)));
+        if (args.p_action === "keep_both") {
+          for (const p of pages) p.duplicate_of_page_id = null;
+          if (pages.length) this.writes.push({ who: this.whoName(who), table: "page", op: "update", rows: pages });
+          return { data: { status: "ok", row: pages[0] ?? null } };
+        }
+        this.tables.page = (this.tables.page ?? []).filter((p) => !pages.includes(p));
+        if (pages.length) this.writes.push({ who: this.whoName(who), table: "page", op: "delete", rows: pages });
+        return { data: { status: "ok", row: { deleted: pages.length } } };
+      },
+      // 0059: security definer; the token is (re)claimed for the caller only.
+      register_device_token: (args, { who }) => {
+        if (who.kind !== "user") return denied("not signed in");
+        const rows = (this.tables.device_token ??= []);
+        const existing = rows.find((r) => r.token === args.p_token);
+        const row: Row = { id: existing?.id ?? crypto.randomUUID(), user_id: who.user.id, token: args.p_token, platform: args.p_platform };
+        if (existing) Object.assign(existing, row); else rows.push(row);
+        this.writes.push({ who: this.whoName(who), table: "device_token", op: "upsert", rows: [row] });
+        return { data: null };
+      },
+      // 0118: security definer; the item must be on p_aircraft, the caller an editor, and its uploader or the owner.
+      stage_inbox_page: (args, { who }) => {
+        const item = inboxItem(args, who);
+        if (!item) return denied("Inbox item not found");
+        item.rendered_pages = [...((item.rendered_pages as unknown[]) ?? []), args.p_page];
+        this.writes.push({ who: this.whoName(who), table: "aircraft_inbox", op: "update", rows: [item] });
+        return { data: item };
+      },
+      approve_aircraft_inbox: (args, { who }) => {
+        const item = inboxItem(args, who);
+        if (!item) return denied("Inbox item not found");
+        if (item.state === "approved") return { data: item };
+        if (item.updated_at !== args.p_base) return { error: { code: "40001", message: "Inbox changed; reload before approving" }, status: 409 };
+        if (args.p_kind !== "unclassified") return { error: { code: "P0001", message: "fake: only an unclassified approval is modelled" }, status: 400 };
+        Object.assign(item, { state: "approved" });
+        this.writes.push({ who: this.whoName(who), table: "aircraft_inbox", op: "update", rows: [item] });
+        return { data: item };
+      },
+      complete_inbox_analysis: (args, { who }) => {
+        const item = inboxItem(args, who);
+        if (!item) return denied("Inbox item not found");
+        if (item.state === "approved" || item.updated_at !== args.p_base) return { error: { code: "40001", message: "Upload changed during analysis" }, status: 409 };
+        Object.assign(item, { kind: args.p_kind, proposal: args.p_proposal, state: args.p_error == null ? "review" : "failed", processing_until: null });
+        this.writes.push({ who: this.whoName(who), table: "aircraft_inbox", op: "update", rows: [item] });
+        return { data: item };
+      },
+      // 0118: security invoker, owner only.
+      import_aircraft_expenses: (args, { who }) => {
+        const aircraft = String(args.p_aircraft);
+        if (who.kind !== "user" || this.role(who.user.id, aircraft) !== "owner") return denied("Only the owner can manage finances");
+        const rows = ((args.p_rows as Row[]) ?? []).map((r) => ({ ...r, aircraft_id: aircraft }));
+        this.insert("aircraft_expense", ...rows);
+        this.writes.push({ who: this.whoName(who), table: "aircraft_expense", op: "insert", rows });
+        return { data: null };
+      },
     };
   }
+
+  /** Canned answers for outside services, by origin (a model, the email API). Every call is still logged in
+   * `external`, so a refused caller that reaches one is caught. */
+  stubs: Record<string, (req: Request) => Response | Promise<Response>> = {};
 
   install() {
     process.env.NEXT_PUBLIC_SUPABASE_URL = FAKE_URL;
@@ -171,7 +259,8 @@ export class FakeSupabase {
     const url = new URL(req.url);
     if (url.origin !== FAKE_URL) {
       this.external.push(`${req.method} ${url.origin}${url.pathname}`);
-      return json({ error: "offline in tests" }, 503);
+      const stub = this.stubs[url.origin];
+      return stub ? stub(req) : json({ error: "offline in tests" }, 503);
     }
     const who = this.who(req.headers);
     const path = url.pathname;

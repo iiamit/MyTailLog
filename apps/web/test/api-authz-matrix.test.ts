@@ -30,6 +30,10 @@ before(() => {
   set("CRON_SECRET", CRON);
   set("ENCRYPTION_KEY", "authz-matrix-encryption-key-0123456789abcdef");
   set("NEXT_PUBLIC_SITE_URL", "http://localhost:3000");
+  // The allowed callers reach the model and email stubs in helpers/authz-world.ts.
+  set("OPENAI_API_KEY", "sk-test-not-real");
+  set("AI_SHARED_PROVIDER", "openai");
+  set("RESEND_API_KEY", "re_test_not_real");
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   set("OIDC_JWKS", JSON.stringify({ keys: [{ ...privateKey.export({ format: "jwk" }), kid: "authz-test", use: "sig", alg: "RS256" }] }));
 });
@@ -59,7 +63,8 @@ test("every API route and method has a matrix row, and every row names a live ro
   assert.deepEqual(stale, [], `remove matrix rows for routes or methods that no longer exist: ${stale.join(", ")}`);
   for (const [k, row] of Object.entries(MATRIX)) {
     if (row.gate === "aircraft" || row.gate === "owner-row") assert.ok(row.gate === "owner-row" || row.min, `${k}: an aircraft row needs min`);
-    if (row.gate === "public" || row.outsider === "empty" || row.anon) assert.ok(row.why, `${k}: say why this route is open or differs`);
+    if (row.gate === "public" || row.outsider === "empty" || row.anon || row.allow) assert.ok(row.why, `${k}: say why this route is open or differs`);
+    if (row.allow) assert.ok(!row.allow.some((s) => [401, 403, 404].includes(s)), `${k}: allow must not contain a refusal status`);
   }
 });
 
@@ -88,7 +93,7 @@ async function call(mod: Record<string, unknown>, method: string, route: string,
     if (caller === "cron") headers.set("authorization", `Bearer ${CRON}`);
     if (oauth) headers.set("authorization", `Bearer ${oauth}`);
     let body: BodyInit | undefined;
-    const b: Body | undefined = ["GET", "HEAD"].includes(method) ? undefined : row.body?.(t) ?? { json: {} };
+    const b: Body | undefined = ["GET", "HEAD"].includes(method) ? undefined : row.body?.(t, caller === "cross" ? "outsider" : caller) ?? { json: {} };
     if (b && "json" in b) { body = JSON.stringify(b.json); headers.set("content-type", "application/json"); }
     else if (b && "raw" in b) { body = b.raw; headers.set("content-type", b.type); }
     else if (b && "form" in b) {
@@ -130,9 +135,12 @@ function assertRefused(run: Run, label: string, statuses: number[], ownerData = 
   assert.deepEqual(run.db.external, [], `${label}: called an outside service`);
 }
 
+/** A caller who may act must reach the success path (2xx, or a redirect for the OAuth hand-offs). A 400 or 500
+ * would mean the route never got past validation or setup, so the authorization check behind it went untested.
+ * A row may list other statuses in `allow` only with a `why` (checked in the coverage test). */
 function assertPassed(run: Run, label: string, row: MatrixRow) {
-  const ok = row.allow ? row.allow.includes(run.status) : ![401, 403, 404].includes(run.status);
-  assert.ok(ok, `${label}: expected to pass the gate, got ${run.status} ${run.text.slice(0, 160)}`);
+  const ok = row.allow ? row.allow.includes(run.status) : run.status >= 200 && run.status < 300;
+  assert.ok(ok, `${label}: expected to succeed, got ${run.status} ${run.text.slice(0, 160)}`);
 }
 
 for (const r of ROUTES) {
