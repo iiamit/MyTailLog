@@ -26,6 +26,7 @@ import type { EquipmentEntryInput } from "./equipment";
 import { entryText } from "./entryText";
 import { classifyOtherDocument, applyScannedDocument } from "./otherDocument";
 import { getBlob } from "@/lib/storage";
+import { assertImageBytes, IMAGE_MIME } from "@/lib/images/guard";
 import { isRescannedEntry, signedEntriesOnScan, type ExistingEntry } from "./rescan";
 import type { DupEntry } from "@/lib/duplicates";
 
@@ -109,6 +110,9 @@ export async function extractPage(
       throw new Error(`Couldn't download page image: not found`);
     }
 
+    // Magic-byte gate before the model or any decoder sees the bytes (SEC-04). Phones upload pages straight to
+    // storage through a signed URL, so this is the first server-side look at them. A refusal fails the page.
+    const mediaType = IMAGE_MIME[assertImageBytes(blob.data).format] as "image/jpeg" | "image/png" | "image/webp";
     const base64 = blob.data.toString("base64");
 
     // Pages captured into the 'other' logbook are A&P documents (W&B sheets /
@@ -121,11 +125,11 @@ export async function extractPage(
       .eq("id", page.logbook_id)
       .single();
     if (logbook?.type === "other") {
-      return await extractOtherDocument(supabase, page, base64, startedAt);
+      return await extractOtherDocument(supabase, page, base64, mediaType, startedAt);
     }
 
     const isHandwritten = page.is_handwritten !== false;
-    const first = await extractFromImage(base64, "image/jpeg", isHandwritten);
+    const first = await extractFromImage(base64, mediaType, isHandwritten);
     // A model can transcribe a sideways stamp into raw_text while silently
     // omitting it from structured entries and setting the old warning flag to
     // false. Compare transcript coverage, then read physically rotated edge
@@ -279,9 +283,10 @@ async function extractOtherDocument(
   supabase: SupabaseClient<Database>,
   page: PageForExtraction,
   base64: string,
+  mediaType: "image/jpeg" | "image/png" | "image/webp",
   startedAt: string,
 ): Promise<PipelineResult> {
-  const payload = await classifyOtherDocument(base64, "image/jpeg");
+  const payload = await classifyOtherDocument(base64, mediaType);
   const applied = await applyScannedDocument(
     supabase,
     { id: page.id, aircraft_id: page.aircraft_id },

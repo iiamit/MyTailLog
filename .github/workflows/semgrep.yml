@@ -2,7 +2,8 @@ name: Semgrep
 
 # Static analysis on every PR + push to main, plus weekly (catches newly
 # published rules against unchanged code). Mirrors the local
-# `semgrep scan --config auto` and blocks the PR on any finding (--error).
+# `semgrep scan --config auto --config .semgrep` and blocks the PR on any
+# finding (--error). .semgrep/ holds the project's own rules and their fixtures.
 on:
   pull_request:
   push:
@@ -31,4 +32,6 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install semgrep
-      - run: semgrep scan --config auto --error --disable-version-check
+      # Project rules (.semgrep/*.yml) must fire on their seeded fixtures before they gate the tree.
+      - run: semgrep --test --disable-version-check --config .semgrep/sharp.yml .semgrep/sharp.ts
+      - run: semgrep scan --config auto --config .semgrep --error --disable-version-check

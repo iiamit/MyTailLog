@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSyncClient } from "@/lib/supabase/sync";
 import { putBlob } from "@/lib/storage";
+import { sniffMime, userFileResponse } from "@/lib/userFile";
 import { squawkPhotoPath } from "@/lib/writes/squawks";
 
 // Blob upload confined to one aircraft's key prefix. Two shapes (multipart, cookie or Bearer):
@@ -34,13 +35,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "Attach a file." }, { status: 400 });
   }
   const field = (k: string) => String(form?.get(k) || "");
+  // The stored content type is what the bytes are, never what the client declared (SEC-03).
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const sniffed = sniffMime(bytes);
   const { data: canEdit } = await supabase.rpc("can_edit_aircraft", { target_aircraft: id });
 
   let path: string;
   const kind = field("kind");
   if (kind === "squawk_photo" || kind === "meter_photo") {
     if (file.size > PHOTO_MAX_BYTES) return NextResponse.json({ error: "This file is larger than 6 MB.", code: "too_large" }, { status: 413 });
-    if (!PHOTO_TYPES.includes(file.type)) return NextResponse.json({ error: "Upload a photo (JPEG, PNG, HEIC or WebP)." }, { status: 415 });
+    if (!PHOTO_TYPES.includes(file.type) || !sniffed || !PHOTO_TYPES.includes(sniffed))
+      return NextResponse.json({ error: "Upload a photo (JPEG, PNG, HEIC or WebP)." }, { status: 415 });
     if (kind === "squawk_photo") {
       const squawkId = field("squawkId");
       const blobId = field("id");
@@ -70,8 +75,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   if(path.startsWith(`${id}/inbox/`))return NextResponse.json({error:"Inbox originals and rendered pages are immutable. Use the document inbox upload."},{status:403});
-  const { error } = await putBlob(path, file, {
-    contentType: file.type || "application/octet-stream",
+  const { error } = await putBlob(path, bytes, {
+    contentType: sniffed ?? "application/octet-stream",
     upsert: true,
   });
   if (error) return NextResponse.json({ error }, { status: 500 });
@@ -94,5 +99,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { getBlob } = await import("@/lib/storage");
   const blob = await getBlob(path, id);
   if (!blob) return NextResponse.json({ error: "File not found." }, { status: 404 });
-  return new Response(new Uint8Array(blob.data), { headers: { "Content-Type": blob.contentType ?? "application/octet-stream", "Cache-Control": "private, no-store" } });
+  // Backup reads: always a download, typed by the bytes, never by the stored content type.
+  return userFileResponse(blob.data, { fileName: path.split("/").pop(), download: true, cacheControl: "private, no-store" });
 }

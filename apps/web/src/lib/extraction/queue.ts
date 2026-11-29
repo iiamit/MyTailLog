@@ -3,6 +3,7 @@ import type { Database, Page } from "@/lib/database.types";
 import { createServiceClient } from "@/lib/supabase/service";
 import { withJobLease } from "@/lib/jobLease";
 import { extractPage } from "./pipeline";
+import { configureImageWorker } from "@/lib/images/guard";
 import { prepareAi, reserveAiCall, releaseAiReservation, runWithAiContext, logAiUsage } from "./aiContext";
 import { pageReadSummary, MAX_READ_ATTEMPTS, type EntryForLook } from "./queueRules";
 
@@ -156,6 +157,9 @@ async function recoverBatchNotices(svc: Svc, deadline: number): Promise<void> {
 export async function readQueuedPages(budgetMs = 240_000): Promise<Record<Outcome, number>> {
   const svc = createServiceClient();
   const started = Date.now();
+  // CONCURRENCY pages are read in parallel, but their image work is serialized and single-threaded (SEC-04):
+  // one oversized page can't multiply into four concurrent libvips decodes.
+  configureImageWorker();
   await recoverBatchNotices(svc, started + budgetMs);
   const tally: Record<Outcome, number> = { read: 0, failed: 0, retry: 0, waiting: 0 };
   while (Date.now() - started < budgetMs) {

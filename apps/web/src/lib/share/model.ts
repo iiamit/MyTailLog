@@ -296,8 +296,13 @@ export function buildDossier(s: ShareInput, opts: { preparedFor?: string | null 
 /**
  * A record room's map tab (W-SHARE-02, 0080 map_window): confirmed entries of the room's logbooks only. The line
  * ahead runs to the annual's due date + 14 days (12 months when unknown); the last five years start 5 years back.
+ * `statusFrom` is the input the annual is read from (the whole aircraft's, when `s` is already scoped to the room).
  */
-export function roomMap(s: ShareInput, room: { logbook_ids: string[]; map_window: "whole_life" | "line_ahead" | "last_5_years" }): MapModel {
+export function roomMap(
+  s: ShareInput,
+  room: { logbook_ids: string[]; map_window: "whole_life" | "line_ahead" | "last_5_years" },
+  statusFrom: ShareInput = s,
+): MapModel {
   const { input, today } = s;
   const books = new Set(room.logbook_ids);
   const scoped: MapInput = {
@@ -309,7 +314,7 @@ export function roomMap(s: ShareInput, room: { logbook_ids: string[]; map_window
   };
   if (room.map_window === "whole_life") return buildMapModel(scoped, today);
   if (room.map_window === "last_5_years") return buildMapModel(scoped, today, { from: `${Number(today.slice(0, 4)) - 5}${today.slice(4)}` });
-  const annual = computeStatus(input, today).items.find((i) => i.kind === "annual")?.calendar?.dueDate;
+  const annual = computeStatus(statusFrom.input, today).items.find((i) => i.kind === "annual")?.calendar?.dueDate;
   const to = annual && annual > today ? addDays(annual, 14) : `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
   return buildMapModel(scoped, today, { from: today, to });
 }

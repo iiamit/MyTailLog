@@ -42,12 +42,12 @@
 
 import { createCanvas, type SKRSContext2D } from "@napi-rs/canvas";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import sharp from "sharp";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { detectGaps, reconcileGaps, type StoredGap } from "../src/lib/gaps";
+import { decodeImage } from "../src/lib/images/guard";
 import type { MapEntryRow } from "../src/lib/mapModel";
 
 const TEST_REF = "arpirbajxbrjbkldteaz";
@@ -353,8 +353,8 @@ async function renderPage(p: PagePlan, entries: Entry[], tail: string): Promise<
 
   // Phone camera: a touch of blur and JPEG.
   const png = await canvas.encode("png");
-  const jpeg = await sharp(png).blur(0.55).modulate({ brightness: 1.02, saturation: 0.92 }).jpeg({ quality: 80, mozjpeg: true }).toBuffer();
-  const thumb = await sharp(jpeg).resize(320, 320, { fit: "inside" }).jpeg({ quality: 60 }).toBuffer();
+  const jpeg = await decodeImage(Buffer.from(png)).blur(0.55).modulate({ brightness: 1.02, saturation: 0.92 }).jpeg({ quality: 80, mozjpeg: true }).toBuffer();
+  const thumb = await decodeImage(jpeg).resize(320, 320, { fit: "inside" }).jpeg({ quality: 60 }).toBuffer();
   return { jpeg, thumb, boxes, text: transcript.join("\n\n") };
 }
 
