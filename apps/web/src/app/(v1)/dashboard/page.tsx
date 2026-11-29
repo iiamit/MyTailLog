@@ -87,7 +87,7 @@ export default async function Dashboard() {
       const meters = currentMetersFrom(raw, resets);
       if (meters.face.tach != null) hoursMax.set(a.id, meters.face.tach);
       const engine = fleetStatus?.get(a.id);
-      if (engine) statusByAircraft.set(a.id, v1SummaryOf(engine.snap, engine.input));
+      if (engine) statusByAircraft.set(a.id, v1SummaryOf(engine.snap));
     }
   }
 
