@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import sharp, { type Sharp } from "sharp";
 
 // ===========================================================================
@@ -48,18 +49,27 @@ export function configureImageWorker(): void {
   workerConfigured = true;
 }
 
-/** At most this many sharp pipelines run at once in this process (the reader's pages share it). */
+/**
+ * At most this many sharp pipelines run at once in this process. The slot is process-wide: the reader cron's pages
+ * and the web requests that decode on the same instance (inbox verifyOriginal, stagePage, approve) share it.
+ */
 export const MAX_IMAGE_JOBS = 1;
 let running = 0;
 const waiting: (() => void)[] = [];
+const holdingSlot = new AsyncLocalStorage<true>();
 
-/** Run one image job when a slot is free. The provider calls between image jobs still run in parallel. */
+/**
+ * Run one image job when a slot is free. The provider calls between image jobs still run in parallel.
+ * Reentrant: image work started from inside a job (directly or through a helper that takes the slot itself) runs
+ * inline in the job's slot, since waiting for the slot the job already holds would never return.
+ */
 export async function withImageSlot<T>(job: () => Promise<T>): Promise<T> {
+  if (holdingSlot.getStore()) return job();
   // A finishing job hands its slot straight to the next waiter, so a newcomer can't slip in between.
   if (running >= MAX_IMAGE_JOBS) await new Promise<void>((resolve) => waiting.push(resolve));
   else running++;
   try {
-    return await job();
+    return await holdingSlot.run(true, job);
   } finally {
     const next = waiting.shift();
     if (next) next();

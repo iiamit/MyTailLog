@@ -3,7 +3,8 @@
 // storage through signed URLs, so scans stored before the magic-byte gate were
 // never checked on the server. This walks every page (and its thumbnail),
 // re-encodes each scan the image guard accepts as a plain JPEG, and lists every
-// scan it refuses for a person to look at. It never deletes anything.
+// scan it refuses for a person to look at. It never deletes anything. Scans it
+// already wrote are skipped, so running it again rewrites nothing.
 //
 //   npx tsx --conditions=react-server scripts/reencode-page-images.ts         # dry run: report only
 //   npx tsx --conditions=react-server scripts/reencode-page-images.ts --apply \
@@ -21,11 +22,11 @@
 // ===========================================================================
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { createServiceClient } from "../src/lib/supabase/service";
 import { getBlob, putBlob } from "../src/lib/storage";
 import { configureImageWorker } from "../src/lib/images/guard";
-import { planReencode, skipReencodePath } from "../src/lib/images/reencode";
+import { backupTarget, planReencode, skipReencodePath } from "../src/lib/images/reencode";
 
 const PAGE_SIZE = 500;
 
@@ -73,10 +74,13 @@ async function main() {
         const plan = await planReencode(blob.data);
         row.before = plan.before;
         if (plan.action === "refuse") { row.outcome = "refused"; row.detail = plan.reason; continue; }
+        if (plan.action === "skip") { row.outcome = "already_reencoded"; continue; }
         row.after = plan.after;
         row.detail = `from ${plan.from}`;
         if (!apply) { row.outcome = "would_reencode"; continue; }
-        const saved = join(backupDir!, path);
+        // storage_path comes from the database: never let it write outside --backup-dir.
+        const saved = backupTarget(backupDir!, path);
+        if (!saved) { row.outcome = "unsafe_path"; row.detail = "storage path escapes --backup-dir; not rewritten"; continue; }
         mkdirSync(dirname(saved), { recursive: true });
         writeFileSync(saved, blob.data);
         const { error: putError } = await putBlob(path, plan.bytes, { contentType: "image/jpeg", upsert: true });

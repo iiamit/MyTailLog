@@ -6,7 +6,8 @@ import {
   assertImageBytes, decodeImage, imageDimensions, ImageGuardError, MAX_INPUT_PIXELS, SHARP_DECODE, sniffImage,
   withImageSlot,
 } from "../src/lib/images/guard";
-import { planReencode, skipReencodePath } from "../src/lib/images/reencode";
+import { join, resolve } from "node:path";
+import { backupTarget, isReencodedJpeg, planReencode, REENCODE_MARK, skipReencodePath } from "../src/lib/images/reencode";
 import { recoverMixedOrientation } from "../src/lib/extraction/orientation";
 
 // SEC-04 and its TST-04 regression suite: untrusted bytes never reach sharp/libvips unchecked. A decompression bomb
@@ -149,4 +150,68 @@ test("re-encode batch: a PNG page becomes a plain JPEG; SVG and a bomb are repor
   for (const bytes of [svgAsPng, pngBomb()]) assert.equal((await planReencode(bytes)).action, "refuse");
   assert.equal(skipReencodePath("ac/inbox/item/page-1.jpg"), true);
   assert.equal(skipReencodePath("ac/lb/page.jpg"), false);
+});
+
+test("re-encode batch: only the orientation tag survives; GPS, owner EXIF, XMP and ICC are dropped", async () => {
+  const tagged = await sharp({ create: { width: 40, height: 30, channels: 3, background: "white" } })
+    .withMetadata({ orientation: 6 })
+    .withExifMerge({
+      IFD0: { Artist: "SECRET-ARTIST", Copyright: "SECRET-COPYRIGHT" },
+      IFD3: { GPSLatitudeRef: "N", GPSLatitude: "37/1 46/1 0/1" },
+    })
+    .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">SECRET-XMP</rdf:RDF></x:xmpmeta>')
+    .withIccProfile("p3")
+    .jpeg()
+    .toBuffer();
+  const inMeta = await sharp(tagged).metadata();
+  assert.equal(inMeta.orientation, 6);
+  assert.ok(inMeta.xmp && inMeta.icc && inMeta.exif?.includes("SECRET-ARTIST"), "the fixture carries the metadata");
+  const plan = await planReencode(tagged);
+  assert.equal(plan.action, "reencode");
+  if (plan.action !== "reencode") return;
+  const out = await sharp(plan.bytes).metadata();
+  assert.equal(out.orientation, 6, "the page keeps its orientation");
+  assert.equal(out.xmp, undefined);
+  assert.equal(out.icc, undefined);
+  assert.equal(out.iptc, undefined);
+  for (const secret of ["SECRET-ARTIST", "SECRET-COPYRIGHT", "SECRET-XMP", "GPS"])
+    assert.ok(!plan.bytes.includes(secret), `${secret} is gone`);
+  assert.ok(out.exif?.includes(REENCODE_MARK));
+});
+
+test("re-encode batch is idempotent: its own output is skipped, anything else is re-encoded", async () => {
+  const first = await planReencode(await png(40, 30));
+  assert.equal(first.action, "reencode");
+  if (first.action !== "reencode") return;
+  assert.equal(isReencodedJpeg(first.bytes), true);
+  assert.deepEqual(await planReencode(first.bytes), { action: "skip", before: first.after });
+  // A plain phone JPEG, a progressive one, trailing bytes after EOI, or a COM segment smuggled in are re-encoded.
+  const plain = await sharp({ create: { width: 40, height: 30, channels: 3, background: "white" } }).jpeg().toBuffer();
+  const progressive = await sharp(first.bytes).withExif({ IFD0: { Software: REENCODE_MARK } }).jpeg({ progressive: true }).toBuffer();
+  const trailing = Buffer.concat([first.bytes, Buffer.from("<script>alert(1)</script>")]);
+  const comment = Buffer.concat([first.bytes.subarray(0, 2), Buffer.from([0xff, 0xfe, 0x00, 0x08]), Buffer.from("<svg>"), Buffer.from([0]), first.bytes.subarray(2)]);
+  for (const [name, b] of Object.entries({ plain, progressive, trailing, comment })) {
+    assert.equal(isReencodedJpeg(b), false, name);
+    assert.notEqual((await planReencode(b)).action, "skip", name);
+  }
+});
+
+test("re-encode backups stay under --backup-dir whatever the stored path says", () => {
+  const dir = resolve("backups");
+  assert.equal(backupTarget("backups", "ac-1/lb-1/page.jpg"), join(dir, "ac-1", "lb-1", "page.jpg"));
+  for (const bad of ["../escape.jpg", "ac/../../escape.jpg", "/etc/passwd", "\\server\\share\\x.jpg", "C:/Windows/x.jpg", "", "..", "a\0b"])
+    assert.equal(backupTarget("backups", bad), null, bad);
+});
+
+test("the image slot is reentrant: a job that takes the slot again runs inline instead of deadlocking", async () => {
+  const outer = withImageSlot(async () => {
+    const inner = await withImageSlot(async () => withImageSlot(async () => "nested"));
+    return `outer+${inner}`;
+  });
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("deadlocked")), 2000).unref());
+  assert.equal(await Promise.race([outer, timeout]), "outer+nested");
+  // The slot is free again afterwards, and unrelated callers still queue one at a time.
+  const order: number[] = [];
+  await Promise.all([1, 2].map((n) => withImageSlot(async () => { order.push(n); await new Promise((r) => setTimeout(r, 5)); order.push(n); })));
+  assert.deepEqual(order, [1, 1, 2, 2]);
 });
