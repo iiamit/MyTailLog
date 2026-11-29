@@ -103,7 +103,10 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
         )}
       >
         <div role="menu" aria-label="Aircraft" aria-busy={verdicts.state === "loading"} className="w-[300px] py-2">
-          {verdicts.state === "error" && <p role="status" className="px-[14px] pb-1 text-[14px] text-ink-3">Couldn&apos;t check what&apos;s due. The aircraft still open.</p>}
+          {verdicts.state === "error" && <p role="status" className="px-[14px] pb-1 text-[14px] text-ink-3">Couldn&apos;t check what&apos;s due. You can still open each aircraft.</p>}
+          {verdicts.state === "ready" && verdicts.limit != null && aircraft.length > verdicts.limit && (
+            <p role="status" className="px-[14px] pb-1 text-[14px] text-ink-3">What&apos;s due is shown for the first {verdicts.limit} aircraft.</p>
+          )}
           {aircraft.map((x) => (
             <Link
               key={x.id}
@@ -435,7 +438,7 @@ export function Popover({
   );
 }
 
-type Verdicts = { state: "idle" | "loading" | "ready" | "error"; byId: Map<string, string | null> };
+type Verdicts = { state: "idle" | "loading" | "ready" | "error"; byId: Map<string, string | null>; limit?: number };
 
 /** Each aircraft's verdict line for the switcher, fetched the first time it opens (W-SWITCH-01 loading and error states). */
 function useFleetVerdicts(open: boolean): Verdicts {
@@ -451,8 +454,8 @@ function useFleetVerdicts(open: boolean): Verdicts {
       try {
         const res = await fetch("/api/me/fleet", { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
-        const body = (await res.json()) as { aircraft?: { id: string; verdict: string | null }[] };
-        setV({ state: "ready", byId: new Map((body.aircraft ?? []).map((x) => [x.id, x.verdict])) });
+        const body = (await res.json()) as { aircraft?: { id: string; verdict: string | null }[]; limit?: number; truncated?: boolean };
+        setV({ state: "ready", byId: new Map((body.aircraft ?? []).map((x) => [x.id, x.verdict])), limit: body.truncated ? body.limit : undefined });
       } catch {
         started.current = false; // the next open tries again
         setV({ state: "error", byId: new Map() });
