@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BOOK, LINE_TOKEN, capBoxes, laGeo, layoutLineAhead, monthTicks, xFor, type LaGeo, type RingInput } from "@/lib/v2/status";
+import { BOOK, LINE_TOKEN, capBoxes, laCurrentStop, laGeo, laMove, layoutLineAhead, monthTicks, xFor, type LaGeo, type RingInput } from "@/lib/v2/status";
 
 /** A shop visit drawn across the lines it touches (02 §4.7 VisitCapsule). */
 export type CapInput = { key: string; date: string; lines: string[]; kind: "suggested" | "planned" | "in_shop" | "awaiting_records"; label: string; name: string };
@@ -80,8 +80,7 @@ export function LineAhead({
     ...caps.filter((c) => c.lines.some((l) => lanes.includes(l))).map((c) => ({ id: `cap:${c.key}`, x: x(c.date) })),
     ...placed.map((r) => ({ id: `ring:${r.key}`, x: r.x })),
   ].sort((a, b) => a.x - b.x);
-  const has = (id: string | null | undefined): id is string => !!id && stops.some((s) => s.id === id);
-  const current = has(active) ? active : has(`ring:${selected}`) ? `ring:${selected}` : has(`cap:${selectedCap}`) ? `cap:${selectedCap}` : stops[0]?.id;
+  const current = laCurrentStop(stops.map((s) => s.id), { active, selected, selectedCap });
   const stopProps = (id: string, act: () => void) => ({
     "data-la-stop": id,
     tabIndex: id === current ? 0 : -1,
@@ -94,12 +93,7 @@ export function LineAhead({
         return;
       }
       const i = stops.findIndex((s) => s.id === id);
-      const to =
-        e.key === "ArrowRight" || e.key === "ArrowDown" ? Math.min(i + 1, stops.length - 1)
-        : e.key === "ArrowLeft" || e.key === "ArrowUp" ? Math.max(i - 1, 0)
-        : e.key === "Home" ? 0
-        : e.key === "End" ? stops.length - 1
-        : null;
+      const to = laMove(i, stops.length, e.key);
       if (to == null) return;
       e.preventDefault();
       const next = stops[to].id;

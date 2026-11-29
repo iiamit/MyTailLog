@@ -336,3 +336,22 @@ export function markDonePreview(
   if (hours != null && intervalHours) parts.push(`at ${meter} ${fmtMeter(hours + intervalHours)}`);
   return parts.length ? `Next due ${parts.join(" or ")}${parts.length > 1 ? ", whichever first" : ""}.` : null;
 }
+
+/**
+ * The line ahead's single tab stop (WEB-04): of the composite's stops in time order, the last focused one, else the
+ * selected ring, else the selected cap, else the first. Every other stop is tabIndex -1.
+ */
+export function laCurrentStop(ids: string[], { active, selected, selectedCap }: { active?: string | null; selected?: string | null; selectedCap?: string | null }): string | undefined {
+  const has = (id: string | null | undefined): id is string => !!id && ids.includes(id);
+  return has(active) ? active : has(`ring:${selected}`) ? `ring:${selected}` : has(`cap:${selectedCap}`) ? `cap:${selectedCap}` : ids[0];
+}
+
+/** Where a key moves the line ahead's cursor from stop `i` of `n`: arrows step along time, Home and End jump. */
+export function laMove(i: number, n: number, key: string): number | null {
+  if (n === 0) return null;
+  return key === "ArrowRight" || key === "ArrowDown" ? Math.min(i + 1, n - 1)
+    : key === "ArrowLeft" || key === "ArrowUp" ? Math.max(i - 1, 0)
+    : key === "Home" ? 0
+    : key === "End" ? n - 1
+    : null;
+}
