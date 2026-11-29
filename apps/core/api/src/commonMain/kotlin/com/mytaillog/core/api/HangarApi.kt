@@ -15,6 +15,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -72,6 +73,8 @@ interface HangarService {
     suspend fun setReminders(on: Boolean)
     /** "How did you hear about MyTailLog?" (POST /api/growth/heard-about), the same profile field the web writes. */
     suspend fun heardAbout(answer: String)
+    /** Every visible aircraft's worst status and Verdict (GET /api/hangar/summary). Null where a stub has none. */
+    suspend fun summary(): HangarSummary? = null
 }
 
 /** HTTP statuses where the server's `{"error": "..."}` text tells the owner what to change (a refused date, an
@@ -151,6 +154,9 @@ class HangarApi(
         post("/api/growth/heard-about", buildJsonObject { put("answer", answer) })
     }
 
+    override suspend fun summary(): HangarSummary =
+        http.get(url("/api/hangar/summary")) { bearerAuth(accessToken()) }.orThrow().body<HangarSummary>()
+
     private suspend fun post(path: String, body: JsonObject): HttpResponse = http.post(url(path)) {
         bearerAuth(accessToken())
         contentType(ContentType.Application.Json)
@@ -159,6 +165,60 @@ class HangarApi(
 
     private suspend fun HttpResponse.orThrow(): HttpResponse =
         if (status.isSuccess()) this else throw ApiHttpException(status.value, bodyAsText())
+}
+
+/** The worst status on an aircraft, in Hangar order (06 M-HANGAR-01, owner decision 8). */
+enum class HangarLevel(val wire: String) {
+    Overdue("overdue"), DueSoon("due_soon"), Ok("ok"), Unknown("unknown");
+
+    companion object {
+        /** A level the server adds later reads as Unknown: never claimed as fine. */
+        fun of(wire: String?): HangarLevel = entries.firstOrNull { it.wire == wire } ?: Unknown
+    }
+}
+
+/** One aircraft's line in GET /api/hangar/summary: the Verdict sentence, the worst status, the oldest lapse. */
+@Serializable
+data class HangarStatusRow(
+    val id: String,
+    val level: String = "unknown",
+    val verdict: String? = null,
+    val oldestOverdue: String? = null,
+) {
+    val worst: HangarLevel get() = HangarLevel.of(level)
+}
+
+/**
+ * GET /api/hangar/summary (apps/web/src/app/api/hangar/summary/route.ts). [asOf] is when the server computed it;
+ * [stale] is set on the phone when this is the last copy kept, shown because the server couldn't be reached.
+ */
+@Serializable
+data class HangarSummary(
+    val asOf: String,
+    val aircraft: List<HangarStatusRow> = emptyList(),
+    val truncated: Boolean = false,
+    @Transient val stale: Boolean = false,
+) {
+    fun row(aircraftId: String): HangarStatusRow? = aircraft.firstOrNull { it.id == aircraftId }
+}
+
+fun encodeHangarSummary(s: HangarSummary): String = wireJson.encodeToString(HangarSummary.serializer(), s)
+fun decodeHangarSummary(text: String): HangarSummary = wireJson.decodeFromString(HangarSummary.serializer(), text)
+
+/**
+ * The Hangar's order once the server's summary is in (06 M-HANGAR-01, owner decision 8): worst status first (overdue,
+ * due soon, ok, then unknown, which includes an aircraft the summary doesn't name), ties by tail number. The demo stays
+ * last: it is never the owner's to act on. With no summary at all (never fetched, nothing kept) it is [hangarOrder].
+ */
+fun hangarStatusOrder(list: List<AircraftAccess>, summary: HangarSummary?): List<AircraftAccess> {
+    if (summary == null) return hangarOrder(list)
+    return list.sortedWith(
+        compareBy<AircraftAccess>(
+            { if (it.aircraft.isDemo) 1 else 0 },
+            { (summary.row(it.aircraft.id)?.worst ?: HangarLevel.Unknown).ordinal },
+            { it.aircraft.tailNumber },
+        ),
+    )
 }
 
 /**

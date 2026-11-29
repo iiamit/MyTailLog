@@ -124,6 +124,61 @@ class HangarApiTest {
     }
 
     @Test
+    fun summaryReadsEveryAircraftsWorstStatus() = runTest {
+        val s = api("""{"asOf":"2026-11-29T15:00:00.000Z","aircraft":[{"id":"a1","level":"overdue","verdict":"2 items are overdue.","oldestOverdue":"Transponder check","counts":{"overdue":2,"dueSoon":0}},{"id":"a2","level":"due_soon","verdict":"The annual is due soon."},{"id":"a3","level":"something_new"}],"limit":200,"truncated":false}""")
+            .summary()
+        assertEquals("https://api.example/api/hangar/summary", requests.single().url.toString())
+        assertEquals(HttpMethod.Get, requests.single().method)
+        assertEquals("Bearer tok", requests.single().headers[HttpHeaders.Authorization])
+        assertEquals("2026-11-29T15:00:00.000Z", s.asOf)
+        assertEquals(HangarLevel.Overdue, s.row("a1")!!.worst)
+        assertEquals("Transponder check", s.row("a1")!!.oldestOverdue)
+        assertEquals(HangarLevel.DueSoon, s.row("a2")!!.worst)
+        // A level this build doesn't know is never shown as fine.
+        assertEquals(HangarLevel.Unknown, s.row("a3")!!.worst)
+        assertEquals(false, s.stale)
+    }
+
+    @Test
+    fun aRefusedSummaryThrows() = runTest {
+        val e = assertFailsWith<ApiHttpException> { api("""{"error":"Not signed in."}""", HttpStatusCode.Unauthorized).summary() }
+        assertEquals(401, e.status)
+    }
+
+    @Test
+    fun theKeptSummaryRoundTripsWithoutTheStaleFlag() {
+        val s = HangarSummary("2026-11-29T15:00:00.000Z", listOf(HangarStatusRow("a1", "overdue", "Overdue.", "Annual inspection")), stale = true)
+        val back = decodeHangarSummary(encodeHangarSummary(s))
+        assertEquals(s.copy(stale = false), back)
+    }
+
+    @Test
+    fun hangarStatusOrderSortsWorstFirstThenByTail() {
+        fun a(id: String, tail: String, role: AircraftRole = AircraftRole.Owner, demo: Boolean = false) = AircraftAccess(AircraftSummary(id, tail, "x", demo), role)
+        val list = listOf(
+            a("d", "N734DM", AircraftRole.Viewer, demo = true),
+            a("ok", "N100OK"),
+            a("none", "N050NA"),
+            a("soon2", "N300DS", AircraftRole.Viewer),
+            a("od", "N900OD", AircraftRole.Editor),
+            a("soon1", "N200DS"),
+            a("unk", "N010UN"),
+        )
+        val summary = HangarSummary("t", listOf(
+            HangarStatusRow("d", "overdue"),
+            HangarStatusRow("ok", "ok"),
+            HangarStatusRow("soon2", "due_soon"),
+            HangarStatusRow("od", "overdue"),
+            HangarStatusRow("soon1", "due_soon"),
+            HangarStatusRow("unk", "unknown"),
+        ))
+        // Overdue, due soon (by tail), ok, then unknown, which includes one the summary doesn't name; the demo last.
+        assertEquals(listOf("od", "soon1", "soon2", "ok", "unk", "none", "d"), hangarStatusOrder(list, summary).map { it.aircraft.id })
+        // No summary at all: the role order the phone used before.
+        assertEquals(hangarOrder(list), hangarStatusOrder(list, null))
+    }
+
+    @Test
     fun aRefusedDateShowsTheServersReasonNotTheSignalMessage() = runTest {
         val e = assertFailsWith<ApiHttpException> {
             api("""{"error":"Pick a valid date on or before today."}""", HttpStatusCode.BadRequest).saveItemDate("a1", "annual", "2999-01-01")
