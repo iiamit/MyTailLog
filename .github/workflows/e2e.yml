@@ -37,6 +37,10 @@ jobs:
   e2e:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.leg != 'v2' }}
     runs-on: ubuntu-latest
+    # Both designs and all branches share the same small TEST database.
+    concurrency:
+      group: supabase-test-browser
+      queue: max
     defaults:
       run:
         working-directory: apps/web
@@ -99,6 +103,9 @@ jobs:
     needs: e2e
     if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.leg != 'v1')) }}
     runs-on: ubuntu-latest
+    concurrency:
+      group: supabase-test-browser
+      queue: max
     timeout-minutes: 60
     defaults:
       run:
