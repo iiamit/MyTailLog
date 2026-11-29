@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSyncClient } from "@/lib/supabase/sync";
 import { pullChanges, pullParams } from "@/lib/sync/pull";
+import { noteSyncProtocol } from "@/lib/syncProtocolCount";
 
 // GET /api/sync/pull?cursor=<seq>&limit=<n>  (v1 — the Capacitor app)
 //
@@ -19,7 +20,8 @@ export async function GET(req: Request) {
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
 
   const { cursor, limit } = pullParams(req.url);
-  const page = await pullChanges(supabase, user.id, cursor, limit);
+  // REL-06: this user counts toward today's v1 (Capacitor) total for the dated sunset; never fails the pull.
+  const [page] = await Promise.all([pullChanges(supabase, user.id, cursor, limit), noteSyncProtocol(supabase, user.id, "v1")]);
   if ("error" in page) return NextResponse.json({ error: page.error }, { status: 500 });
   return NextResponse.json(page);
 }
