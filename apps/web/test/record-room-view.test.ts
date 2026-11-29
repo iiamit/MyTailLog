@@ -109,3 +109,45 @@ test("logbook_ids: an engine-only room keeps the engine overhaul and drops the a
   assert.deepEqual(dossier.coverage.map((c) => c.logbook), ["Engine"]);
   assert.ok(dossier.map.gaps.every((g) => g.logbook === "engine"));
 });
+
+test("logbook_ids: meters and the line-ahead window stay aircraft-wide; only entries, pages and gaps are scoped", () => {
+  // March 2026, before the owner's tach log: the current tach is the last confirmed entry's (airframe and prop, July
+  // 2025), and the annual signed in the airframe log is due in the future (July 2026).
+  const early: ShareInput = { input: { ...input, hours_reading: [] }, today: "2026-03-01", extras };
+  const whole = buildDossier(early);
+  assert.match(whole.meters, /^tach 4,159\.5, read Jul 20, 2025$/);
+  const all = roomMapView(early, room({ map_window: "line_ahead" })).model.range;
+  assert.equal(all.to, "2026-08-14", "the whole aircraft's window ends at the annual + 14 days");
+  for (const ids of [["lb-air"], ["lb-eng"], ["lb-prop"]]) {
+    const r = room({ logbook_ids: ids, map_window: "line_ahead" });
+    // The header's current hours are the aircraft's, not the last reading in a shared book.
+    assert.equal(roomDossier(early, r)!.meters, whole.meters, `${ids}: dossier meters`);
+    // The window ends at the aircraft's annual + 14 days, even when the annual is signed in a book left out.
+    assert.deepEqual(roomMapView(early, r).model.range, all, `${ids}: line-ahead window`);
+    // No entry text, signer or page from the dropped books comes along with the readings.
+    const scoped = scopeShareToRoom(early, r);
+    assert.ok(scoped.input.log_entry!.every((e) => ids.includes(e.logbook_id)));
+    for (const h of scoped.input.hours_reading!)
+      assert.deepEqual(Object.keys(h).sort(), ["airframe", "hobbs", "id", "reading_date", "source", "tach"]);
+  }
+  // An engine-only room's "hours since overhaul" is measured to the aircraft's current tach.
+  assert.equal(roomDossier(early, room({ logbook_ids: ["lb-eng"] }))!.engine.since, whole.engine.since);
+});
+
+// --- The record room's page and routes use these functions (a revert of the wiring fails here) --------------------
+
+const app = (p: string) => readFileSync(new URL(`../src/app/r/[token]/${p}`, import.meta.url), "utf8");
+
+test("the room page and its summary and dossier routes build through roomView, never the unscoped builders", () => {
+  const files = { page: app("page.tsx"), summary: app("summary/route.ts"), dossier: app("dossier/route.ts") };
+  assert.match(files.page, /roomMapView\(share, room\)/);
+  assert.match(files.page, /roomSummary\(share, room\)/);
+  assert.match(files.summary, /roomSummary\(r\.share, r\.room\)/);
+  assert.match(files.dossier, /roomDossier\(r\.share, r\.room\)/);
+  for (const [name, src] of Object.entries(files)) {
+    assert.doesNotMatch(src, /\bbuild(Dossier|Summary)\s*\(/, `${name} calls an unscoped builder`);
+    assert.doesNotMatch(src, /import\s*\{[^}]*\bbuild(Dossier|Summary)\b[^}]*\}\s*from\s*["']@\/lib\/share\/model["']/, `${name} imports an unscoped builder`);
+  }
+  // The page's own roomMap call is only for the year range of the whole-life map, over the room's books.
+  for (const m of files.page.matchAll(/\broomMap\(([^)]*)\)/g)) assert.match(m[1], /^share, \{ \.\.\.room, map_window: "whole_life" \}$/);
+});

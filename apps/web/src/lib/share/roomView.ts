@@ -25,6 +25,10 @@ const EXPLAINED = new Set(["asked_previous_owner", "no_pages_exist"]);
  * The share input cut down to what this room may show. Entries, pages, books and gaps of unselected logbooks are
  * dropped; an AD keeps its compliance status but not a proof entry from an unselected book. Without the gaps note,
  * the owner's explanation of each gap (status and note) is removed, so it can't reach the map or the dossier.
+ *
+ * The aircraft's meters are aircraft-level, not logbook content: the tach, hobbs and airframe readings of a dropped
+ * entry are kept as bare readings (no text, page or signer), so the dossier's header and "hours since overhaul"
+ * read the same current hours as the aircraft-wide Summary instead of the last reading in a shared book.
  */
 export function scopeShareToRoom(s: ShareInput, room: Pick<RoomFlags, "logbook_ids" | "include_gaps_note">): ShareInput {
   const books = new Set(room.logbook_ids);
@@ -34,6 +38,9 @@ export function scopeShareToRoom(s: ShareInput, room: Pick<RoomFlags, "logbook_i
   // referenced, so the AD still reads "Proof not yet confirmed".
   const hiddenProof = new Set(entries.filter((e) => !kept.has(e.id) && counts(e)).map((e) => e.id));
   const gaps = (s.input.logbook_gap ?? []).filter((g) => books.has(g.logbook_id));
+  const meterOnly = entries
+    .filter((e) => !kept.has(e.id) && counts(e) && (e.tach != null || e.hobbs != null || e.airframe != null))
+    .map((e, i) => ({ id: `room-meter-${i}`, reading_date: e.entry_date, tach: e.tach ?? null, hobbs: e.hobbs ?? null, airframe: e.airframe ?? null, source: "manual" }));
   return {
     ...s,
     input: {
@@ -41,6 +48,7 @@ export function scopeShareToRoom(s: ShareInput, room: Pick<RoomFlags, "logbook_i
       logbook: (s.input.logbook ?? []).filter((b) => books.has(b.id)),
       log_entry: entries.filter((e) => kept.has(e.id)),
       page: (s.input.page ?? []).filter((p) => books.has(p.logbook_id)),
+      hours_reading: [...(s.input.hours_reading ?? []), ...meterOnly],
       logbook_gap: room.include_gaps_note
         ? gaps
         : gaps.map((g) => ({ ...g, note: null, status: EXPLAINED.has(g.status) ? "open" : g.status })),
@@ -79,7 +87,9 @@ const overhaulLine = (o: DossierModel["engine"] | DossierModel["prop"]) =>
 /** The map tab: the room's books only, rings only with the summary, the Missing and Overhauls blocks per the flags. */
 export function roomMapView(s: ShareInput, room: RoomFlags): RoomMapView {
   const scoped = scopeShareToRoom(s, room);
-  const full = roomMap(scoped, room);
+  // The line-ahead window ends at the aircraft's annual (+14 days), even when the annual is signed in a book this
+  // room leaves out; only the window's end date comes from the whole aircraft, never an entry.
+  const full = roomMap(scoped, room, s);
   // Rings are what is due; the room shows them only with the summary. Planned visits are the owner's own.
   const model = { ...full, rings: room.include_summary ? full.rings : [], visits: [] };
   const missing = room.include_gaps_note
