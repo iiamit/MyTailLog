@@ -84,7 +84,50 @@ struct KnownAuditIssue: CustomStringConvertible {
 }
 
 enum AccessibilityAuditBaseline {
-    static let known: [KnownAuditIssue] = []
+    /// Recorded from the first CI audit run (Xcode on macos-latest); fix an issue, then delete its line.
+    static let known: [KnownAuditIssue] = [
+        KnownAuditIssue(screen: "start", type: "contrast", label: "Add", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "add-sheet", type: "hitRegion", label: "Close", reason: "Predates the gate: close button hit area under 44 pt; needs a larger tap target."),
+        KnownAuditIssue(screen: "add-sheet", type: "contrast", label: "Each colour is the tab where it will be filed.", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Upload documents", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Photograph the tach, or type it", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Scan logbook pages", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Insurance, registration, a Form 337", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Adds to the end of a logbook", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Log a flight", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Add a document", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Add to N123AB", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Report a squawk", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "A photo first, then a few words", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Quarts added at the aircraft", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Add oil", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Review logs, invoices and oil reports", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "identity-review", type: "contrast", label: "Mark page reviewed and next", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "identity-review", type: "contrast", label: "Airframe serial number: 000123", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "identity-review", type: "contrast", label: "Read by AI. Check against the scan before accepting.", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "identity-review", type: "contrast", label: "Serial number", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "identity-review", type: "textClipped", label: "Page type: identity", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "identity-review", type: "textClipped", label: "Aircraft identification", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "identity-review", type: "textClipped", label: "Page contents", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "identity-review", type: "textClipped", label: "Mark page reviewed and next", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "identity-review", type: "textClipped", label: "Identification and reference pages belong here too. No maintenance entry is required.", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "owner-home", type: "contrast", label: "Open annual", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "owner-home", type: "contrast", label: "Open inbox", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "owner-home", type: "contrast", label: "Open engine", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "owner-home", type: "contrast", label: "Open expenses", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "owner-annual", type: "contrast", label: "Test home", reason: "UI-test harness button only (OwnerWorkspaceUITestScreen), not shipped to owners."),
+        KnownAuditIssue(screen: "owner-annual", type: "contrast", label: "Equipment list — missing original", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "owner-annual", type: "contrast", label: "Unavailable", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "owner-inbox", type: "contrast", label: "Test home", reason: "UI-test harness button only (OwnerWorkspaceUITestScreen), not shipped to owners."),
+        KnownAuditIssue(screen: "owner-engine", type: "contrast", label: "Test home", reason: "UI-test harness button only (OwnerWorkspaceUITestScreen), not shipped to owners."),
+        KnownAuditIssue(screen: "owner-engine", type: "elementDetection", label: "", reason: "Predates the gate: text drawn without an accessibility element on the engine workspace."),
+        KnownAuditIssue(screen: "owner-expenses", type: "contrast", label: "Test home", reason: "UI-test harness button only (OwnerWorkspaceUITestScreen), not shipped to owners."),
+        KnownAuditIssue(screen: "owner-expenses", type: "contrast", label: "2026-09-29", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "owner-expenses", type: "sufficientElementDescription", label: "$235.45", reason: "Predates the gate: amount label read as raw text; needs a spoken amount."),
+        KnownAuditIssue(screen: "owner-expenses", type: "sufficientElementDescription", label: "$75.00", reason: "Predates the gate: amount label read as raw text; needs a spoken amount."),
+        KnownAuditIssue(screen: "login", type: "contrast", label: "Email me a sign-in link", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
+        KnownAuditIssue(screen: "login", type: "textClipped", label: "Email", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+    ]
 
     static let typeNames: Set<String> = [
         "contrast", "elementDetection", "hitRegion", "sufficientElementDescription", "dynamicType", "textClipped", "trait",
