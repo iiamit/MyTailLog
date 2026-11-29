@@ -204,10 +204,16 @@ class SyncEngine(
                 api.pull(mirror.cursor(), pageSize)
             } catch (e: SyncHttpException) {
                 if (e.status != 410 || rebuilt) throw e
+                // Check the replacement before discarding the only offline copy.
+                val first = api.pull(0, pageSize)
+                if (AppVersion.isBelow(appVersion, first.minAppVersion)) {
+                    mirror.setMinAppVersion(first.minAppVersion)
+                    return applied
+                }
                 mirror.reset()
                 rebuilt = true
                 log("rebuild", "Rebuilding this phone's copy from the server.", null)
-                continue
+                first
             }
             // The gate comes with every page; a page this build is too old for is not applied (its cursor stays).
             mirror.setMinAppVersion(page.minAppVersion)

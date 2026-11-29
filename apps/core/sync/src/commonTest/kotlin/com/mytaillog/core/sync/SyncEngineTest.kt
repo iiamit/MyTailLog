@@ -712,4 +712,24 @@ class SyncEngineTest {
         assertEquals(1L, rig.mirror.count("squawk"))
         assertEquals(5L, rig.mirror.cursor())
     }
+
+    @Test
+    fun anExpiredCursorKeepsOfflineRecordsWhenTheReplacementPullCannotBeUsed() = runTest {
+        for (gated in listOf(true, false)) {
+            val rig = Rig()
+            rig.engine.appVersion = "2.0.0"
+            rig.mirror.apply(PullPage(listOf(squawk("old", 5)), 5, false))
+            rig.queue("m1")
+            rig.api.pages = mutableListOf(
+                { throw SyncHttpException(410, """{"code":"resync_required"}""") },
+                { if (gated) PullPage(listOf(squawk("new", 90)), 90, false, minAppVersion = "3.0") else throw IllegalStateException("offline") },
+            )
+            if (gated) assertEquals(0, rig.engine.pull())
+            else assertFailsWith<IllegalStateException> { rig.engine.pull() }
+            assertEquals(1L, rig.mirror.count("squawk"), "Keep working offline preserves the previous copy")
+            assertEquals(5L, rig.mirror.cursor())
+            assertEquals("pending", rig.status("m1"))
+            if (gated) assertEquals("3.0", rig.engine.updateRequired())
+        }
+    }
 }
