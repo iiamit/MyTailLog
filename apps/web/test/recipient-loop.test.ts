@@ -9,7 +9,7 @@ import { isBuyerRoom, MechanicLinkFooter, RoomLoop } from "../src/ui/share/Recip
 // rooms (?ref=record-room-buyer), the general prompt inside "In this room", and mytaillog.com on the exports.
 
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el);
-const hrefs = (s: string) => [...s.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+const hrefs = (s: string) => [...s.matchAll(/href="([^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&"));
 
 test("/m footer: the legal line, one line for the mechanic and one tagged link", () => {
   const out = html(createElement(MechanicLinkFooter));
@@ -23,10 +23,13 @@ test("record room: a buyer's room (preset or dossier) gets the transfer line, ta
     assert.equal(isBuyerRoom(room), true);
     for (const place of ["aside", "footer"] as const) {
       const out = html(createElement(RoomLoop, { room, tail: "N734DM", place }));
-      assert.ok(out.includes("If you buy N734DM, the owner can transfer this index and its scans to you."), place);
+      assert.ok(out.includes("If you buy N734DM, the owner can transfer this index and its pages to you."), place);
       // Honest about how a transfer works today: it moves to an account, so the buyer makes one.
       assert.ok(out.includes("free MyTailLog account in your name"));
-      assert.deepEqual(hrefs(out), ["https://mytaillog.com/?ref=record-room-buyer"]);
+      // The link goes straight to account creation, tagged.
+      assert.deepEqual(hrefs(out), ["https://mytaillog.com/login?mode=create&ref=record-room-buyer"]);
+      // 12-copy-and-voice §3: Page, not scan.
+      assert.doesNotMatch(out, /\bscans?\b/i);
     }
   }
 });
