@@ -1,23 +1,13 @@
 import { createSyncClient } from "@/lib/supabase/sync";
 import { logbookLabel } from "@/lib/logbooks";
 import { buildSummary, loadShareInput } from "@/lib/share/model";
+import { csv, dueCsvRows, entriesCsvRows, type CsvCell } from "@/lib/exportCsv";
 
 export const runtime = "nodejs";
 
 // CSV export of a data set (?type=entries|ad|equipment|maintenance|due). Plain text
-// generation — no dependency. RLS scopes every query to the owner.
-
-function csv(rows: (string | number | null)[][]): string {
-  const cell = (v: string | number | null) => {
-    let s = v == null ? "" : String(v);
-    // Neutralize spreadsheet formula injection: a cell starting with = + - @
-    // (or tab/CR) is executed as a formula by Excel/Sheets. A shared-aircraft
-    // editor could plant =HYPERLINK(...) etc. in a description. Prefix with '.
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return rows.map((r) => r.map(cell).join(",")).join("\r\n");
-}
+// generation — no dependency. RLS scopes every query to the owner. Rows and quoting live in
+// @/lib/exportCsv so the trust gate on each export is unit-tested.
 
 export async function GET(
   req: Request,
@@ -39,7 +29,7 @@ export async function GET(
     .single();
   if (!aircraft) return new Response("Aircraft not found.", { status: 404 });
 
-  let rows: (string | number | null)[][];
+  let rows: CsvCell[][];
 
   if (type === "entries") {
     const { data: logbooks } = await supabase
@@ -51,18 +41,10 @@ export async function GET(
     );
     const { data } = await supabase
       .from("log_entry")
-      .select("entry_date, logbook_id, hobbs, tach, description, work_performed, parts, signature_name, mechanic_cert_number, ad_refs, sb_refs, owner_confirmed")
+      .select("entry_date, logbook_id, hobbs, tach, description, work_performed, parts, signature_name, mechanic_cert_number, ad_refs, sb_refs, trust, replaced_by_entry_id")
       .eq("aircraft_id", id)
       .order("entry_date", { ascending: true, nullsFirst: true });
-    rows = [
-      ["Date", "Logbook", "Hobbs", "Tach", "Description", "Work performed", "Parts", "Signature", "Cert #", "AD refs", "SB refs", "Confirmed"],
-      ...(data ?? []).map((e) => [
-        e.entry_date, label.get(e.logbook_id) ?? "", e.hobbs, e.tach,
-        e.description, e.work_performed, e.parts, e.signature_name, e.mechanic_cert_number,
-        (e.ad_refs ?? []).join("; "), (e.sb_refs ?? []).join("; "),
-        e.owner_confirmed ? "yes" : "no",
-      ]),
-    ];
+    rows = entriesCsvRows(data ?? [], (logbookId) => label.get(logbookId) ?? "");
   } else if (type === "ad") {
     const { data } = await supabase
       .from("ad_compliance")
@@ -104,13 +86,9 @@ export async function GET(
       ]),
     ];
   } else if (type === "due") {
-    // The due list (09 §6, C-DATA-02): the summary's rows, so confirmed and signed entries only (09 §3.1).
     const share = await loadShareInput(supabase, id, user.id);
     if (!share) return new Response("Aircraft not found.", { status: 404 });
-    rows = [
-      ["Item", "Status", "Last done", "Next due", "Left", "Page"],
-      ...buildSummary(share).items.map((i) => [i.label, i.status, i.lastDone, i.nextDue, i.left, i.page]),
-    ];
+    rows = dueCsvRows(buildSummary(share));
   } else {
     return new Response("Unknown export type.", { status: 400 });
   }

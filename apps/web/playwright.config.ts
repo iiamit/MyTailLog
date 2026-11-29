@@ -23,7 +23,11 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  // The JSON report feeds e2e.yml's job-summary failure report (scripts/e2e-failure-report.mjs).
+  // It lives outside test-results/ and playwright-report/, which Playwright clears.
+  reporter: process.env.CI
+    ? [["github"], ["html", { open: "never" }], ["json", { outputFile: "e2e-results/results.json" }]]
+    : "list",
   timeout: 30_000,
   use: {
     baseURL,

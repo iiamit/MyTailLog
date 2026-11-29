@@ -1,0 +1,132 @@
+"""Guards the test gates wired into the workflows (TST-01, TST-05, TST-09, TST-10).
+
+Each gate here is easy to lose in a workflow edit without any test failing, so this
+checks the wiring itself: the required `e2e` check keeps its name, the nightly
+UI_V2_DEFAULT=on leg and its failure report exist, the copy lint runs in CI, Android
+Lint and the release gate tests run in the android job, and the nightly mobile live
+run skips cleanly without its secret while a manual dispatch still fails.
+Plain text parsing on purpose: the runner's system Python has no YAML module.
+"""
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOWS = ROOT / ".github" / "workflows"
+
+
+def jobs(workflow):
+    """{job id: job block text} for a workflow file."""
+    text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+    body = text.split("\njobs:\n", 1)[1]
+    parts = re.split(r"^  ([A-Za-z0-9_-]+):\n", body, flags=re.M)
+    return {parts[i]: parts[i + 1] for i in range(1, len(parts), 2)}
+
+
+def triggers(workflow):
+    text = (WORKFLOWS / workflow).read_text(encoding="utf-8")
+    return text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
+
+
+class E2eLegs(unittest.TestCase):
+    def test_required_pr_check_keeps_its_name_and_the_old_design(self):
+        e2e = jobs("e2e.yml")["e2e"]
+        self.assertNotRegex(e2e, r"^    name:", "renaming the job breaks branch protection's 'e2e' check")
+        self.assertIn('UI_V2_DEFAULT: "off"', e2e)
+        self.assertIn("pull_request:", triggers("e2e.yml"))
+        self.assertNotIn("matrix:", e2e, "a matrix renames the required check to 'e2e (...)'")
+
+    def test_nightly_v2_leg_reports_failing_specs_and_is_not_on_prs(self):
+        v2 = jobs("e2e.yml")["e2e-v2"]
+        self.assertIn('UI_V2_DEFAULT: "on"', v2)
+        self.assertIn("github.event_name == 'schedule'", v2)
+        self.assertIn("needs: e2e", v2, "the legs share the TEST project; run them one after the other")
+        self.assertIn("!cancelled()", v2, "a failing or skipped v1 leg must not skip the v2 report")
+        self.assertNotIn("pull_request", v2)
+        self.assertIn("scripts/e2e-failure-report.mjs e2e-results/results.json", v2)
+        self.assertIn("GITHUB_STEP_SUMMARY", v2)
+        self.assertIn("schedule:", triggers("e2e.yml"))
+        config = (ROOT / "apps/web/playwright.config.ts").read_text(encoding="utf-8")
+        self.assertIn('outputFile: "e2e-results/results.json"', config)
+
+
+class CopyAndAccessibilityGates(unittest.TestCase):
+    def test_check_job_runs_the_banned_word_lint(self):
+        self.assertIn("packages/shared/scripts/check-strings.mjs", jobs("ci.yml")["check"])
+
+    def test_every_v2_route_has_an_axe_run(self):
+        spec = (ROOT / "apps/web/e2e/v2-a11y.spec.ts").read_text(encoding="utf-8")
+        rules = (ROOT / "apps/web/e2e/a11y-gate.ts").read_text(encoding="utf-8")
+        self.assertIn("aircraftRoutes", spec)
+        self.assertIn("for (const scheme of SCHEMES)", spec)
+        self.assertIn('forcedColors: "active"', spec)
+        self.assertIn('SCHEMES: Scheme[] = ["light", "dark", "forced"]', rules)
+        self.assertIn('GATED_IMPACTS = new Set(["serious", "critical"])', rules)
+
+    def test_both_e2e_legs_report_stale_axe_baseline_entries(self):
+        # Entries for every scheme can only be judged after all three scheme runs (TST-05: the baseline shrinks).
+        for job in ("e2e", "e2e-v2"):
+            self.assertIn("e2e/a11y-baseline-report.ts e2e-results/a11y", jobs("e2e.yml")[job], job)
+
+    def test_ios_ui_tests_run_the_accessibility_audit(self):
+        audit = (ROOT / "apps/ios/MyTailLogUITests/AccessibilityAuditUITests.swift").read_text(encoding="utf-8")
+        self.assertIn("performAccessibilityAudit(for: .all)", audit)
+        self.assertIn("xcodebuild test -scheme MyTailLog", jobs("ci.yml")["apple"])
+
+
+class AndroidGates(unittest.TestCase):
+    def test_android_job_runs_lint_with_a_baseline_and_the_release_gate_tests(self):
+        android = jobs("ci.yml")["android"]
+        self.assertIn(":app:lintDebug", android)
+        self.assertIn("scripts/test_verify_release.py", android)
+        gradle = (ROOT / "apps/android/app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertRegex(gradle, r'lint \{[^}]*baseline = file\("lint-baseline.xml"\)')
+        self.assertRegex(gradle, r"lint \{[^}]*abortOnError = true")
+
+
+class MobileLiveSchedule(unittest.TestCase):
+    def run_account(self, secret, required):
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory) / "out"
+            summary = Path(directory) / "summary"
+            env = {**os.environ, "MTL_QA_USER_JSON": secret, "MTL_QA_REQUIRED": required,
+                   "GITHUB_OUTPUT": str(out), "GITHUB_STEP_SUMMARY": str(summary)}
+            result = subprocess.run(["bash", str(ROOT / "scripts/mobile-live-account.sh")], env=env,
+                                    capture_output=True, text=True)
+            return (result.returncode, out.read_text() if out.exists() else "",
+                    result.stdout, summary.read_text() if summary.exists() else "")
+
+    def test_nightly_schedule_and_device_jobs_wait_for_the_account(self):
+        self.assertIn("schedule:", triggers("mobile-live-test.yml"))
+        self.assertIn("workflow_dispatch:", triggers("mobile-live-test.yml"))
+        all_jobs = jobs("mobile-live-test.yml")
+        self.assertIn("github.event_name == 'schedule' && '0' || '1'", all_jobs["account"])
+        for name in ("android-live", "ios-live"):
+            self.assertIn("needs: account", all_jobs[name])
+            self.assertIn("if: needs.account.outputs.ready == 'true'", all_jobs[name])
+
+    def test_scheduled_run_without_the_secret_skips_with_a_notice(self):
+        code, out, stdout, summary = self.run_account("", "0")
+        self.assertEqual(code, 0)
+        self.assertIn("ready=false", out)
+        self.assertIn("::notice", stdout)
+        self.assertIn("MTL_QA_USER_JSON", summary)
+
+    def test_dispatch_without_the_secret_still_fails(self):
+        code, out, stdout, _ = self.run_account("", "1")
+        self.assertEqual(code, 1)
+        self.assertIn("::error", stdout)
+
+    def test_with_the_secret_both_kinds_of_run_proceed(self):
+        for required in ("0", "1"):
+            with self.subTest(required=required):
+                code, out, _, _ = self.run_account('{"email":"qa@example.test"}', required)
+                self.assertEqual(code, 0)
+                self.assertIn("ready=true", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,7 +2,7 @@ import path from "node:path";
 import type * as ReactPdf from "@react-pdf/renderer";
 import type { ReactNode } from "react";
 import { layoutMap } from "@/ui/map/map-layout";
-import type { DossierModel, SummaryModel } from "@/lib/share/model";
+import { PAGE_KEY, type DossierModel, type SummaryModel } from "@/lib/share/model";
 import type { AnnualPacket } from "@/lib/annualPacket";
 
 // ===========================================================================
@@ -143,7 +143,7 @@ function SummaryDoc({ m, packet }: { m: SummaryModel; packet?: AnnualPacket }) {
             </P.Text>
           )}
         </Section>
-        <P.Text style={[s.faint, { marginTop: 10 }]}>Page column: AF Airframe, EN Engine, PR Propeller, AV Avionics logbook page; Docs a document.</P.Text>
+        <P.Text style={[s.faint, { marginTop: 10 }]}>{PAGE_KEY}</P.Text>
         <P.Text style={[s.faint, { marginTop: 4 }]}>{m.footer}</P.Text>
         <Footer left={`${m.title} · ${m.generatedOn}`} />
       </P.Page>

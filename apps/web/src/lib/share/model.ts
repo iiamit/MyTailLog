@@ -59,8 +59,21 @@ function row(i: DueItem): SummaryRow {
     i.calendar ? (i.calendar.daysLeft < 0 ? `${-i.calendar.daysLeft} days ago` : `${i.calendar.daysLeft} days`) : null,
     i.hours ? (i.hours.remaining < 0 ? `${h1(-i.hours.remaining)} h over` : `${h1(i.hours.remaining)} h`) : null,
   ].filter(Boolean).join(" · ") || "—";
-  return { key: i.key, label: i.label, lastDone, nextDue, left, status: STATUS_WORD[i.status], statusKey: i.status, page: pageCode(last?.pageLabel ?? null) ?? (i.source === "document" ? "Docs" : null) };
+  return { key: i.key, label: i.label, lastDone, nextDue, left, status: STATUS_WORD[i.status], statusKey: i.status, page: rowPage(i) };
 }
+
+/** Every row carries its page (W-SHARE-04, 00 §4): the logbook page, "Docs" for a document, "Note" for the owner's own note. */
+function rowPage(i: DueItem): string | null {
+  const last = i.lastDone;
+  const code = pageCode(last?.pageLabel ?? null);
+  if (code) return code;
+  if (i.source === "document") return "Docs";
+  if (last?.date && !last.entryId) return "Note";
+  return null;
+}
+
+/** The key under every page column (summary, dossier, record room, text copy). */
+export const PAGE_KEY = "Page column: AF Airframe, EN Engine, PR Propeller, AV Avionics logbook page; Docs a document; Note your note, until its page is scanned.";
 
 /** A compliance row's proving entry counts only when confirmed or signed; otherwise the AD shows as not yet confirmed. */
 function adRows(ads: ShareExtras["ads"], entries: Map<string, MapEntryRow>, cite: (e: MapEntryRow) => string | null) {
@@ -140,7 +153,7 @@ export function summaryText(m: SummaryModel): string {
   out.push("", `ADs (${m.ads.length})`);
   for (const a of m.ads) out.push(`- ${a.reference}${a.title ? ` ${a.title}` : ""}: ${a.status}${a.complied ? `, ${a.complied}` : ""}${a.page ? ` [${a.page}]` : ""}`);
   if (m.wb) out.push("", `Weight and balance: revised ${m.wb.revised}, empty ${m.wb.emptyWeight ?? "—"} lb, useful load ${m.wb.usefulLoad ?? "—"} lb${m.wb.mayBeStale ? " (may be stale)" : ""}`);
-  out.push("", "Page column: AF Airframe, EN Engine, PR Propeller, AV Avionics logbook page; Docs a document.", m.footer);
+  out.push("", PAGE_KEY, m.footer);
   return out.join("\n");
 }
 

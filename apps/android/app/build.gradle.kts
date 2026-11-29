@@ -95,6 +95,14 @@ android {
     }
 
     testOptions { unitTests.isIncludeAndroidResources = true }
+
+    // Android Lint gates CI (`:app:lintDebug`, ci.yml android job). Issues that predate the gate are
+    // recorded in lint-baseline.xml; any new error-severity issue fails the build. To accept an issue
+    // deliberately, fix it or regenerate the baseline (delete the file, run lintDebug, commit it).
+    lint {
+        baseline = file("lint-baseline.xml")
+        abortOnError = true
+    }
     sourceSets.getByName("debug").assets.srcDir("src/test/resources/owner-workspace")
 }
 
