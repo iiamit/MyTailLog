@@ -5,8 +5,9 @@ import { Copy } from "lucide-react";
 import { Button, buttonClass } from "@/ui/Button";
 import { Field, fieldClass, Notice } from "@/ui/Form";
 import { makeRoom, type MakeState } from "./actions";
+import { ROOM_PRESETS, type RoomAudience } from "@/lib/handoff";
 
-export type Audience = "ia" | "buyer" | "insurer" | "other";
+export type Audience = RoomAudience;
 export type Choice = { id: string; label: string; detail?: string; preset: Audience[] };
 
 const WINDOWS = [
@@ -14,14 +15,7 @@ const WINDOWS = [
   ["whole_life", "The whole-life map"],
   ["last_5_years", "The last five years"],
 ] as const;
-const PRESET: Record<Audience, { window: string; summary: boolean; dossier: boolean; scans: boolean; squawks: boolean; books: boolean; ends: string }> = {
-  ia: { window: "line_ahead", summary: true, dossier: false, scans: true, squawks: true, books: true, ends: "annual" },
-  buyer: { window: "whole_life", summary: true, dossier: true, scans: false, squawks: false, books: true, ends: "30" },
-  insurer: { window: "last_5_years", summary: true, dossier: false, scans: false, squawks: false, books: false, ends: "14" },
-  other: { window: "whole_life", summary: true, dossier: false, scans: false, squawks: false, books: false, ends: "30" },
-};
-
-/** W-SHARE-01 create form: contents, cover and end prefilled from the audience preset (08 §3.16). */
+/** W-SHARE-01 create form: contents, cover and end prefilled from the audience preset (08 §3.16, lib/handoff ROOM_PRESETS). */
 export function CreateRoomForm({
   aircraftId,
   audience,
@@ -38,9 +32,9 @@ export function CreateRoomForm({
   annualEnds: string | null;
   today: string;
 }) {
-  const p = PRESET[audience];
+  const p = ROOM_PRESETS[audience];
   const [state, action, pending] = useActionState<MakeState, FormData>(makeRoom.bind(null, aircraftId), null);
-  const [ends, setEnds] = useState(audience === "ia" && !annualEnds ? "30" : p.ends);
+  const [ends, setEnds] = useState<string>(audience === "ia" && !annualEnds ? "30" : p.ends);
   const [squawks, setSquawks] = useState(p.squawks);
   const box = "mt-0.5 size-[18px] shrink-0";
   const row = "flex items-start gap-2.5 py-1 text-body";
