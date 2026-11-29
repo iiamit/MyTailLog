@@ -35,6 +35,10 @@ test("a new account has reminders on after enrolling its first aircraft", async 
     await chooseDesign(page, "v2", "/aircraft/new");
     const tail = `NR${randomUUID().slice(0, 4).toUpperCase()}`;
     await page.getByLabel("Tail number").fill(tail);
+    // Leaving the field looks the tail up in the registry, and the note it adds moves the Add button down. Let
+    // the lookup finish first, so the click lands on the button rather than where it was.
+    await page.getByLabel("Tail number").press("Tab");
+    await expect(page.getByText(/No FAA registration found|registry lookup failed|Found in the FAA aircraft registry/)).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: `Add ${tail}` }).click();
     await page.waitForURL(/\/aircraft\/[0-9a-f-]{36}\/setup$/, { timeout: 60_000 });
 
