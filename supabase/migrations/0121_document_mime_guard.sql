@@ -8,7 +8,10 @@
 --
 --  1. Existing values are normalized: the four allowed types are lowercased,
 --     anything else becomes null (the stored bytes decide how a file is served,
---     so null loses nothing). The counts are reported as NOTICEs.
+--     so null loses nothing). The counts are reported as NOTICEs. Each
+--     touched row goes through the usual triggers (updated_at, change_log), so
+--     a client holding an older compare-and-set base for one of those
+--     documents gets one conflict on its next edit and re-bases.
 --  2. A CHECK allows only null, application/pdf, image/jpeg, image/png and
 --     image/webp, the same list the upload route and the inbox accept.
 --  3. Upload metadata (storage_path, mime_type, size_bytes, file_name) and the
@@ -32,9 +35,11 @@ begin
   raise notice '0121 document.mime_type: % normalized, % cleared to null', lowered, cleared;
 end $$;
 
+-- One validating ADD CONSTRAINT: document holds one row per uploaded file, so
+-- the scan under the ACCESS EXCLUSIVE lock is short. (NOT VALID followed by
+-- VALIDATE in the same transaction would hold the same lock and gain nothing.)
 alter table document add constraint document_mime_allowed
-  check (mime_type is null or mime_type in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')) not valid;
-alter table document validate constraint document_mime_allowed;
+  check (mime_type is null or mime_type in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp'));
 
 revoke update on document from anon, authenticated;
 grant update (type, title, document_date, reference, notes, log_entry_id,
