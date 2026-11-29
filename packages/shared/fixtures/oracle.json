@@ -1,6 +1,6 @@
 {
   "rule": "09 §3 and 12 §4 worked examples, written by hand from the spec (never generated)",
-  "algoVersion": 2,
+  "algoVersion": 3,
   "about": "Each `expect` key is a path into the StatusBody: dots between fields, [n] for an index, [field=value] for the element whose field equals value, and a final .length for an array's size. TypeScript (apps/web/test/due-oracle.test.ts) and Kotlin (DueOracleTest.kt) both check every path, so a rule bug cannot pass by regenerating the fixtures.",
   "cases": [
     {
@@ -385,6 +385,28 @@
         "situation": "preparing_sale",
         "verdict.text": "A buyer's record room is open until Jan 15, 2027. 1 item is due before then.",
         "lineAhead.to": "2027-11-18"
+      }
+    },
+    {
+      "name": "09 §3.2 a recurring AD marked Does not apply or Superseded is not a due item",
+      "spec": "09 §3.2 due item definition (owner decision 2026-11-29)",
+      "note": "All three ADs are recurring every 12 months, complied Feb 1, 2023, so each would be about 33 months past due. Only the open one is a due item; it is overdue.",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM" },
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-11-10", "tach": 2165.3, "hobbs": null, "source": "manual" }],
+        "ad_compliance": [
+          { "id": "ad-na", "kind": "ad", "reference": "2017-16-11", "recurring": true, "status": "not_applicable", "interval_months": 12, "interval_hours": null, "complied_date": "2023-02-01", "complied_hours": null, "next_due_date": "2024-02-01", "next_due_hours": null },
+          { "id": "ad-sup", "kind": "ad", "reference": "2005-02-03", "recurring": true, "status": "superseded", "interval_months": 12, "interval_hours": null, "complied_date": "2023-02-01", "complied_hours": null, "next_due_date": "2024-02-01", "next_due_hours": null },
+          { "id": "ad-open", "kind": "ad", "reference": "2011-10-09", "recurring": true, "status": "open", "interval_months": 12, "interval_hours": null, "complied_date": "2023-02-01", "complied_hours": null, "next_due_date": "2024-02-01", "next_due_hours": null }
+        ]
+      },
+      "expect": {
+        "items.length": 1,
+        "items[key=ad:ad-na]": null,
+        "items[key=ad:ad-sup]": null,
+        "items[key=ad:ad-open].status": "overdue",
+        "items[key=ad:ad-open].calendar.dueDate": "2024-02-01"
       }
     }
   ]

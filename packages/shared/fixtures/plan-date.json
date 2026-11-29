@@ -1,6 +1,6 @@
 {
   "rule": "09 §3.3 meter on a date, §4.4 plan ahead, 08 C-PLAN-01",
-  "algoVersion": 2,
+  "algoVersion": 3,
   "cases": [
     {
       "name": "worked example: Mar 1, 2027 at the usual 3 h a week",
@@ -286,7 +286,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -1123,7 +1123,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -1960,7 +1960,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -2796,7 +2796,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -3483,7 +3483,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -4010,7 +4010,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
@@ -4872,7 +4872,7 @@
       },
       "full": {
         "aircraftId": "ac-n734dm",
-        "algoVersion": 2,
+        "algoVersion": 3,
         "today": "2026-11-18",
         "situation": "attention",
         "verdict": {
