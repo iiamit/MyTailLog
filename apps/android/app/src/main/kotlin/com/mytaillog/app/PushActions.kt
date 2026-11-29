@@ -141,13 +141,11 @@ object PushNotifier {
     const val DONE_KEPT = 50
 
     private fun doneList(context: Context): List<String> =
-        devicePrefs(context).getString(PREF_DONE, null).orEmpty().split('
-').filter { it.isNotBlank() }
+        devicePrefs(context).getString(PREF_DONE, null).orEmpty().split('\n').filter { it.isNotBlank() }
 
     fun markDone(context: Context, batchId: String) {
         val next = (doneList(context) - batchId + batchId).takeLast(DONE_KEPT)
-        devicePrefs(context).edit().putString(PREF_DONE, next.joinToString("
-")).apply()
+        devicePrefs(context).edit().putString(PREF_DONE, next.joinToString("\n")).apply()
     }
 
     fun isDone(context: Context, batchId: String) = batchId in doneList(context)
