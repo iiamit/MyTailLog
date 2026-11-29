@@ -151,7 +151,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.4")
     // Phase 6 (05 §10–13): home-screen widgets and FCM delivery only (no analytics).
     implementation("androidx.glance:glance-appwidget:1.2.0")
-    implementation("com.google.firebase:firebase-messaging:25.1.3")
+    implementation("com.google.firebase:firebase-messaging:26.0.2")
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
