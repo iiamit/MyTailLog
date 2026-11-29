@@ -4,8 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { ReferenceLink } from "@/lib/database.types";
-import { setEntryLinks } from "./actions";
-import { setDocumentEntry } from "../../../documents/actions";
+import { setDocumentEntry, setEntryLinks } from "@/lib/actions/entryExtras";
 
 export type EntryAttachment = { id: string; title: string | null; file_name: string | null; updated_at: string };
 

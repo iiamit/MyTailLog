@@ -16,7 +16,12 @@ import {
   FIELD_LABEL, NUMERIC, PAPER, acceptedLine, confirmPlan, deskEntry, deskReducer, entryBox, entryTitle, fieldState, fmtDay, fmtMonDay,
   isUnsure, type Box, type DeskEntryInput, type DeskField, type DeskState, type FieldInfo,
 } from "@/lib/v2/books";
-import { confirmEntries, deleteEntry, flagPage, joinContinuation, undoConfirm } from "../../actions";
+import { confirmEntries, deleteEntry, deletePagesNow, flagPage, joinContinuation, readPagesAgain, undoConfirm } from "../../actions";
+import { EntryExtras, type EntryAttachment } from "@/components/review/EntryExtras";
+import { PageImageEditor } from "@/components/review/PageImageEditor";
+import { ConfirmDialog } from "@/ui/ConfirmDialog";
+import { boardKeysBlocked } from "@/ui/keys";
+import type { ReferenceLink } from "@/lib/database.types";
 
 type EntryIn = { input: DeskEntryInput; fields: FieldInfo[]; boxes: Record<string, Box | null>; continuation: boolean };
 
@@ -61,6 +66,10 @@ export function ReviewDesk(p: {
   initial: { entry: string | null; field: string | null };
   undo: ReviewReceipt | null;
   pageBase: string;
+  /** The page scan's storage path, for Crop or rotate (null: no scan to edit). */
+  storagePath: string | null;
+  /** Saved entries' attachments and external links, by entry id. */
+  extras: Record<string, { base: string; links: ReferenceLink[]; attachments: EntryAttachment[] }>;
 }) {
   const router = useRouter();
   const boxes = new Map(p.entries.map((e) => [e.input.id, e.boxes]));
@@ -74,6 +83,8 @@ export function ReviewDesk(p: {
   });
   const [pending, start] = useTransition();
   const [undo, setUndo] = useState(p.undo);
+  const [ask, setAsk] = useState<null | "deleteEntry" | "readAgain" | "deletePage">(null);
+  const [cropping, setCropping] = useState(false);
   const zoomRef = useRef<((k: "+" | "-" | "0") => void) | null>(null);
   const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement & HTMLSelectElement>(null);
   const deskRef = useRef<HTMLDivElement>(null);
@@ -128,6 +139,8 @@ export function ReviewDesk(p: {
   function onKey(e: KeyboardEvent) {
     // Safari can clear isComposing before the IME's confirming Enter arrives.
     if (e.defaultPrevented || e.isComposing || (e.key === "Enter" && e.keyCode === 229)) return;
+    // A dialog or menu owns the keyboard, and the key after `g` belongs to the go-to prefix (Shortcuts).
+    if (boardKeysBlocked(e) || cropping) return;
     if (e.key === "Enter" && e.shiftKey) {
       e.preventDefault();
       if (s.editing && inputRef.current) dispatch({ type: "commit", value: inputRef.current.value });
@@ -202,10 +215,17 @@ export function ReviewDesk(p: {
             >
               Flag this page
             </button>
-            {/* shortcut: read again, crop, attachments and page delete stay on today's desk until their v2 tools land. */}
-            <Link className="block font-semibold text-board-ink underline decoration-dotted" href={`/aircraft/${p.aircraftId}/pages/${p.pageId}/review?ui=v1`}>
-              Read again, crop or attach files (today’s desk)
-            </Link>
+            <button type="button" className="block font-semibold text-board-ink underline decoration-dotted" onClick={() => setAsk("readAgain")}>
+              Read again
+            </button>
+            {p.storagePath && (
+              <button type="button" className="block font-semibold text-board-ink underline decoration-dotted" onClick={() => setCropping(true)}>
+                Crop or rotate the scan
+              </button>
+            )}
+            <button type="button" className="block font-semibold text-alarm-text underline decoration-dotted" onClick={() => setAsk("deletePage")}>
+              Delete this page
+            </button>
           </>
         )}
       </div>
@@ -322,6 +342,22 @@ export function ReviewDesk(p: {
                     />
                   ))}
                 </div>
+                {!cur.isNew && p.extras[cur.id] && (
+                  <details className="mt-3 rounded-control border border-rule px-3 py-2">
+                    <summary className="min-h-11 cursor-pointer py-2 text-small font-semibold">
+                      Attachments and links ({p.extras[cur.id].attachments.length + p.extras[cur.id].links.length})
+                    </summary>
+                    <EntryExtras
+                      entryId={cur.id}
+                      base={p.extras[cur.id].base}
+                      aircraftId={p.aircraftId}
+                      pageId={p.pageId}
+                      canEdit={p.canEdit}
+                      attachments={p.extras[cur.id].attachments}
+                      links={p.extras[cur.id].links}
+                    />
+                  </details>
+                )}
                 {p.canEdit && (
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 pb-4 text-small">
                     <button type="button" className="inline-flex items-center gap-1 font-semibold text-board-ink underline decoration-dotted" onClick={() => dispatch({ type: "add", entry: blank(p.logbookId) })}>
@@ -337,12 +373,7 @@ export function ReviewDesk(p: {
                       className="font-semibold text-alarm-text underline decoration-dotted"
                       onClick={() => {
                         if (cur.isNew) return dispatch({ type: "remove", entry: s.entry });
-                        if (!window.confirm("Delete this entry? It is removed from the index. The page stays.")) return;
-                        start(async () => {
-                          const r = await deleteEntry(p.aircraftId, cur.id, cur.base ?? "");
-                          if ("error" in r) dispatch({ type: "notice", text: r.error });
-                          else dispatch({ type: "remove", entry: s.entry });
-                        });
+                        setAsk("deleteEntry");
                       }}
                     >
                       Delete this entry
@@ -380,9 +411,68 @@ export function ReviewDesk(p: {
   );
 
   const closeUp = lit && field ? lit : null;
+  const dialogs = (
+    <>
+      {ask === "deleteEntry" && cur && (
+        <ConfirmDialog
+          danger
+          title="Delete this entry?"
+          text="It is removed from the index. The page stays."
+          action="Delete entry"
+          onClose={() => setAsk(null)}
+          onConfirm={() => start(async () => {
+            const r = await deleteEntry(p.aircraftId, cur.id, cur.base ?? "");
+            if ("error" in r) dispatch({ type: "notice", text: r.error });
+            else dispatch({ type: "remove", entry: s.entry });
+          })}
+        />
+      )}
+      {ask === "readAgain" && (
+        <ConfirmDialog
+          title="Read this page again?"
+          text="Its unconfirmed entries are replaced by a fresh reading. Confirmed entries are kept."
+          action="Read again"
+          onClose={() => setAsk(null)}
+          onConfirm={() => start(async () => {
+            const r = await readPagesAgain(p.aircraftId, [p.pageId]);
+            if ("error" in r) dispatch({ type: "notice", text: r.error });
+            else router.refresh();
+          })}
+        />
+      )}
+      {ask === "deletePage" && (
+        <ConfirmDialog
+          danger
+          title="Delete this page?"
+          text={`The scan and ${s.entries.length === 1 ? "its entry are" : `its ${s.entries.length} entries are`} deleted, confirmed ones too. This can\u2019t be undone.`}
+          action="Delete page"
+          onClose={() => setAsk(null)}
+          onConfirm={() => start(async () => {
+            const r = await deletePagesNow(p.aircraftId, [p.pageId]);
+            if ("error" in r) dispatch({ type: "notice", text: r.error });
+            else router.replace(p.nextHref ?? p.backHref);
+          })}
+        />
+      )}
+    </>
+  );
+  if (cropping && p.storagePath) {
+    return (
+      <Leaves split="1fr 1.08fr">
+        {left}
+        <SourceMat pinned title={`Crop or rotate ${p.title}`} meta="Entries already read keep their text. Read the page again after a big change.">
+          <div className="rounded-control bg-leaf p-3 text-ink">
+            <PageImageEditor aircraftId={p.aircraftId} pageId={p.pageId} imageUrl={`/api/page/${p.pageId}/image`} storagePath={p.storagePath} onDone={() => setCropping(false)} />
+          </div>
+        </SourceMat>
+        {dialogs}
+      </Leaves>
+    );
+  }
   return (
     <Leaves split="1fr 1.08fr">
       {left}
+      {dialogs}
       <SourceMat pinned title={p.title} meta={`${p.meta} · ${cur?.confirmed ? "confirmed by you" : "read by AI"}`}>
         <ScanViewer src={`/api/page/${p.pageId}/image`} alt={`${p.title}, scanned page`} lit={lit ?? quiet} quiet={lit ? quiet : null} zoomRef={zoomRef} />
         {closeUp && (
