@@ -108,6 +108,16 @@ struct ReviewOutboxTests {
         #expect(store.items.isEmpty)
     }
 
+    @Test func aBatchGetsIdsThatSortInTheOrderItWasMade() {
+        let ms = (0..<20).map { i in Mutation(type: "entry.confirm", aircraftId: aircraftId, payload: ["entryId": .value(.string("e\(i)"))], base: nil) }
+        let at = Date(timeIntervalSince1970: 1_900_000_000)
+        let first = BooksModel.inOrder(ms, now: at), second = BooksModel.inOrder(ms, now: at)
+        let ids = (first + second).map(\.id)
+        #expect(ids == ids.sorted(), "same millisecond, still in order, across batches too")
+        #expect(Set(ids).count == ids.count)
+        #expect(ids.allSatisfy { UUID(uuidString: $0) != nil && $0 == $0.lowercased() && Array($0)[14] == "7" })
+    }
+
     @Test func reviewWritesAreLabelledAndTargetedForWaitingToUpload() {
         let m = Mutation(type: "entry.delete", aircraftId: aircraftId, payload: ["entryId": .value(.string(e1))], base: "b")
         #expect(BooksModel.label(m.type) == "Delete a logbook entry")

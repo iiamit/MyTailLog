@@ -201,7 +201,10 @@ final class BooksModel {
     /// it they wait on the phone and upload when the phone reconnects (the store syncs on reconnect). Nil when they are
     /// sent or safely queued; the server's reason when it refused one or it met a change made elsewhere (M-SYS-01 keeps
     /// those). Without a store (previews) they go straight to the server.
-    func write(_ mutations: [Mutation]) async -> String? {
+    func write(_ mutations: [Mutation]) async -> String? { await send(Self.inOrder(mutations)) }
+
+    /// `write` for mutations already given their outbox ids (`inOrder`), so the caller knows them (Undo).
+    private func send(_ mutations: [Mutation]) async -> String? {
         guard !mutations.isEmpty else { return nil }
         guard canEdit else { return "The owner or an editor reviews these pages." }
         guard let offline else { return await push(mutations).problem }
@@ -223,6 +226,30 @@ final class BooksModel {
                 : "The server didn't accept this change. It is in Waiting to upload.")
         }
         return nil
+    }
+
+    private static var lastIdMs: UInt64 = 0
+    private static var idSequence: UInt64 = 0
+
+    /// The outbox sends in (created_at, id) order and a batch is queued within one millisecond, so the writes get
+    /// time-ordered UUIDs (version 7: milliseconds, then a sequence) that sort in the order they were made: an entry's
+    /// edit before its un-confirm, entries before their page.
+    static func inOrder(_ mutations: [Mutation], now: Date = Date()) -> [Mutation] {
+        mutations.map { m in
+            var m = m
+            m.id = nextId(now)
+            return m
+        }
+    }
+
+    private static func nextId(_ now: Date) -> String {
+        let ms = max(UInt64(max(now.timeIntervalSince1970, 0) * 1000), lastIdMs)
+        if ms == lastIdMs { idSequence += 1 } else { lastIdMs = ms; idSequence = 0 }
+        if idSequence > 0xFFF { lastIdMs += 1; idSequence = 0 }
+        let t = lastIdMs, seq = idSequence
+        let r1 = UInt64.random(in: 0...0x3FFF), r2 = UInt64.random(in: 0...0xFFFF_FFFF_FFFF)
+        return String(format: "%08llx-%04llx-7%03llx-%04llx-%012llx",
+                      (t >> 16) & 0xFFFF_FFFF, t & 0xFFFF, seq, 0x8000 | r1, r2)
     }
 
     /// Whether any of these writes is still on this phone (offline, or not yet sent).
@@ -313,9 +340,9 @@ final class BooksModel {
     /// wait in the outbox.
     func confirm(_ page: PageRow, outcomes: [String: [String: FieldOutcome]]) async -> Result<Confirmation, Problem> {
         let before = entries(on: page)
-        let ms = confirmMutations(aircraftId: aircraft.id, page: page, entries: before, outcomes: outcomes)
+        let ms = Self.inOrder(confirmMutations(aircraftId: aircraft.id, page: page, entries: before, outcomes: outcomes))
         guard offline != nil else { return await confirmOnline(page, before: before, outcomes: outcomes, ms) }
-        if let problem = await write(ms) { return .failure(Problem(text: problem)) }
+        if let problem = await send(ms) { return .failure(Problem(text: problem)) }
         // Sent: the rows' new updated_at (pulled back after the push) are Undo's bases. Still queued: Undo takes them back.
         var stamps: [String: String] = [:]
         for e in before { if let at = mirrorStamp("log_entry", e.id) { stamps[e.id] = at } }
