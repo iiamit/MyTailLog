@@ -31,3 +31,37 @@ export function overlayOpen(doc: Pick<Document, "querySelectorAll"> | null = typ
 export function boardKeysBlocked(e: Pick<KeyboardEvent, "defaultPrevented" | "isComposing">): boolean {
   return e.defaultPrevented || e.isComposing || gPrefixPending() || overlayOpen();
 }
+
+type Control = {
+  type?: string;
+  value?: string;
+  defaultValue?: string;
+  checked?: boolean;
+  defaultChecked?: boolean;
+  options?: ArrayLike<{ selected: boolean; defaultSelected: boolean }>;
+};
+type FormLike = { method?: string; elements: ArrayLike<unknown> };
+
+/**
+ * True when a form that saves something (not a GET filter or search form) holds a change the owner has not saved:
+ * a field whose value, check or selection differs from what the page rendered. Esc asks before dropping a panel then.
+ */
+export function unsavedFormChanges(
+  doc: { forms: ArrayLike<FormLike> } | null = typeof document === "undefined" ? null : document,
+): boolean {
+  if (!doc) return false;
+  for (const form of Array.from(doc.forms)) {
+    if ((form.method ?? "").toLowerCase() === "get") continue;
+    for (const raw of Array.from(form.elements)) {
+      const el = raw as Control;
+      const type = (el.type ?? "").toLowerCase();
+      if (["hidden", "submit", "button", "reset", "file", "image"].includes(type)) continue;
+      if (type === "checkbox" || type === "radio") {
+        if (el.checked !== el.defaultChecked) return true;
+      } else if (el.options && type.startsWith("select")) {
+        if (Array.from(el.options).some((o) => o.selected !== o.defaultSelected)) return true;
+      } else if (typeof el.value === "string" && el.value !== (el.defaultValue ?? "")) return true;
+    }
+  }
+  return false;
+}

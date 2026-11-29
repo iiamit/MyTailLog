@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { buttonClass } from "@/ui/Button";
-import { overlayOpen, setGPrefix } from "@/ui/keys";
-import { escapeTarget } from "@/lib/v2/urlState";
+import { overlayOpen, setGPrefix, unsavedFormChanges } from "@/ui/keys";
+import { escapeTarget, PANEL_PARAMS } from "@/lib/v2/urlState";
 
 // Settings › Accessibility "Single-key shortcuts" (WCAG 2.1.4).
 // shortcut: kept per browser in localStorage, not profile.preferences; move it there with the design choice.
@@ -137,6 +137,23 @@ export function Shortcuts() {
         ask();
         return;
       }
+      if (e.key === "Escape") {
+        // Esc closes the open panel, else clears the selection (03 §8, §11.1). It is not a character key, so it works
+        // with single-key shortcuts turned off (WCAG 2.1.4 covers character keys only). Dialogs and menus close
+        // themselves; in a field Esc stays the field's.
+        if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || inField(e.target) || sheet.current?.open || overlayOpen()) return;
+        gAt = 0;
+        setGPrefix(false);
+        setPending(false);
+        const search = new URLSearchParams(window.location.search);
+        const to = escapeTarget(pathname.replace(/^\/v2(?=\/)/, ""), search);
+        if (!to) return;
+        e.preventDefault();
+        const dropsPanel = PANEL_PARAMS.some((k) => search.has(k));
+        if (dropsPanel && unsavedFormChanges() && !window.confirm("Close this panel? What you typed here isn't saved.")) return;
+        router.replace(to, { scroll: false });
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey || inField(e.target) || !singleKeysOn()) return;
       if (sheet.current?.open) return;
       if (gAt && Date.now() - gAt < 1500) {
@@ -147,16 +164,6 @@ export function Shortcuts() {
         e.preventDefault();
         const to = goTarget(pathname, e.key);
         if (to) router.push(to);
-        return;
-      }
-      if (e.key === "Escape") {
-        // Esc closes the open panel, else clears the selection (03 §8, §11.1). Dialogs and menus close themselves.
-        if (overlayOpen()) return;
-        const to = escapeTarget(pathname.replace(/^\/v2(?=\/)/, ""), new URLSearchParams(window.location.search));
-        if (to) {
-          e.preventDefault();
-          router.replace(to, { scroll: false });
-        }
         return;
       }
       if (e.key === "?") {

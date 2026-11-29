@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { nextRowIndex } from "../src/lib/v2/rowNav";
 import { escapeTarget, historyModeFor } from "../src/lib/v2/urlState";
 import { ROLE_LINE, switchPath } from "../src/lib/v2/switcher";
-import { gPrefixPending, overlayOpen, setGPrefix, boardKeysBlocked } from "../src/ui/keys";
+import { gPrefixPending, overlayOpen, setGPrefix, boardKeysBlocked, unsavedFormChanges } from "../src/ui/keys";
 
 // WEB-22: shared j/k rows, a global Esc that drops the panel and then the selection, panels that push (03 §11.1),
 // and a switcher that keeps the sub-tab. WEB-12 shares the "keys are ignored" rules.
@@ -91,4 +91,26 @@ test("board keys are ignored after a g prefix and while a dialog or menu is open
 test("item detail answers m with its primary action", () => {
   const src = readFileSync(join(V2, "v2/aircraft/[id]/status/item/[itemKey]/page.tsx"), "utf8");
   assert.match(src, /<KeyAction keyName="m" href=\{actionHref\}/);
+});
+
+test("Esc works with single-key shortcuts off, and asks before dropping a panel with unsaved typing", () => {
+  const src = readFileSync(new URL("../src/ui/Shortcuts.tsx", import.meta.url), "utf8");
+  const esc = src.indexOf('if (e.key === "Escape")');
+  const guard = src.indexOf("!singleKeysOn()) return;");
+  assert.ok(esc > 0 && guard > esc, "Esc is handled before the single-key guard");
+  assert.match(src.slice(esc, guard), /unsavedFormChanges\(\)/);
+
+  const field = (value: string, defaultValue: string, type = "text") => ({ type, value, defaultValue });
+  const box = (checked: boolean, defaultChecked: boolean) => ({ type: "checkbox", checked, defaultChecked });
+  const select = (selected: boolean[], defaults: boolean[]) => ({
+    type: "select-one", options: selected.map((s, i) => ({ selected: s, defaultSelected: defaults[i] })),
+  });
+  const doc = (...forms: { method?: string; elements: unknown[] }[]) => ({ forms });
+  assert.equal(unsavedFormChanges(doc()), false);
+  assert.equal(unsavedFormChanges(doc({ method: "post", elements: [field("1200", "1200"), box(true, true), select([true, false], [true, false])] })), false, "as rendered");
+  assert.equal(unsavedFormChanges(doc({ method: "post", elements: [field("1200.4", "1200")] })), true, "typed in a field");
+  assert.equal(unsavedFormChanges(doc({ method: "post", elements: [box(false, true)] })), true, "a box unticked");
+  assert.equal(unsavedFormChanges(doc({ method: "post", elements: [select([false, true], [true, false])] })), true, "another option picked");
+  assert.equal(unsavedFormChanges(doc({ method: "get", elements: [field("oil", "")] })), false, "a filter or search form is not a panel's work");
+  assert.equal(unsavedFormChanges(doc({ method: "post", elements: [field("x", "", "hidden"), field("Save", "", "submit")] })), false, "hidden and buttons don't count");
 });
