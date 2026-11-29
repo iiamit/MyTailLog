@@ -57,6 +57,11 @@ suspend fun keptHangarSummary(file: File, fetch: suspend () -> HangarSummary?): 
     }
 }
 
+/** "Nov 29, 3:05 PM" in this phone's zone, from the Hangar summary's asOf; the raw text if it doesn't parse. */
+internal fun asOfText(asOf: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String = runCatching {
+    java.time.format.DateTimeFormatter.ofPattern("MMM d, h:mm a", java.util.Locale.US).format(java.time.Instant.parse(asOf).atZone(zone))
+}.getOrDefault(asOf)
+
 fun encodeStatus(s: StatusSnapshot) = buildJsonObject {
     put("body", json.encodeToJsonElement(StatusBody.serializer(), s.body)); s.computedAt?.let { put("computedAt", it) }
 }.toString()
