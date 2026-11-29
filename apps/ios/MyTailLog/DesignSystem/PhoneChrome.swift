@@ -67,7 +67,9 @@ struct PhoneHeader: View {
                             if line.syncing { ProgressView().controlSize(.mini).tint(section.onBoard2) }
                             if line.offline && !line.alarm && line.waiting == 0 { Icon("wifi-off", size: 14) }
                             if line.waiting > 0 && !line.alarm { Icon("cloud-upload", size: 14) }
-                            Text(line.syncText).dFont(.small).lineLimit(1)
+                            // Never truncated: the sync words are short and are the point of the line; the tail
+                            // (layout priority 1) gives way first on a narrow header (REL-01 audit, "synced 9:11 PM").
+                            Text(line.syncText).dFont(.small).lineLimit(1).fixedSize()
                                 .foregroundStyle(line.alarm ? Tokens.Colors.onAlarm : section.onBoard2)
                                 .padding(.horizontal, line.alarm ? 4 : 0)
                                 .background(line.alarm ? Tokens.Colors.alarm : .clear, in: RoundedRectangle(cornerRadius: 3))

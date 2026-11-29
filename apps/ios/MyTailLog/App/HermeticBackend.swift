@@ -8,21 +8,38 @@ import Foundation
 ///
 /// - `MTL_UI_TEST_ROOT_RESET=1` starts signed out with no device copy (Keychain session and the users folder go).
 /// - Scenarios: `ok` (every push is accepted) and `conflict` (every push comes back changed in two places).
+/// - Any later launch without `MTL_UI_TEST_ROOT` clears what a hermetic launch left (`clearLeftovers`): the fixture
+///   session would otherwise sign the next UI test in, and its unsigned token would be sent to a real server.
 @MainActor
 enum HermeticRoot {
+    /// Set while the simulator holds a session or device copy made against the stub.
+    static let usedKey = "hermetic.root.used"
+
     static func install(scenario: String, reset: Bool) {
         HermeticBackend.scenario = scenario
-        if reset {
-            SessionKeychain.delete()
-            SessionKeychain.emailVerifier = nil
-            let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            try? FileManager.default.removeItem(at: support.appending(path: "users", directoryHint: .isDirectory))
-            UserDefaults.standard.removeObject(forKey: "lastSync.\(HermeticBackend.userId)")
-        }
+        if reset { clear() }
+        UserDefaults.standard.set(true, forKey: usedKey)
         // No APNs here, so no permission prompt over the flows: reminders stay off on this simulator (Push.onKey).
         UserDefaults.standard.set(false, forKey: "push.on")
         URLProtocol.registerClass(HermeticBackend.self)
         OfflineStore.stubProtocols = [HermeticBackend.self]
+    }
+
+    /// An ordinary launch after a hermetic one starts signed out with no device copy. Returns whether it cleared.
+    @discardableResult
+    static func clearLeftovers(defaults: UserDefaults = .standard) -> Bool {
+        guard defaults.bool(forKey: usedKey) else { return false }
+        clear(defaults: defaults)
+        defaults.removeObject(forKey: usedKey)
+        return true
+    }
+
+    private static func clear(defaults: UserDefaults = .standard) {
+        SessionKeychain.delete()
+        SessionKeychain.emailVerifier = nil
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.removeItem(at: support.appending(path: "users", directoryHint: .isDirectory))
+        defaults.removeObject(forKey: "lastSync.\(HermeticBackend.userId)")
     }
 }
 

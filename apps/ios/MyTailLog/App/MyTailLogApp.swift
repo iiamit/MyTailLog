@@ -15,6 +15,9 @@ struct MyTailLogApp: App {
         // The real app against an in-app stub backend (REL-01); before SessionStore.shared reads the Keychain.
         if let scenario = ProcessInfo.processInfo.environment["MTL_UI_TEST_ROOT"] {
             HermeticRoot.install(scenario: scenario, reset: ProcessInfo.processInfo.environment["MTL_UI_TEST_ROOT_RESET"] != nil)
+        } else {
+            // A later ordinary launch on the same simulator never inherits the stub's session or device copy.
+            HermeticRoot.clearLeftovers()
         }
         #endif
         _store = State(initialValue: SessionStore.shared)

@@ -61,4 +61,20 @@ struct HermeticBackendTests {
         #expect(try body("GET", "/rest/v1/logbook").1 == Data("[]".utf8))
         #expect(try body("GET", "/api/page/x/image").0 == 404)
     }
+
+    /// A hermetic launch's fixture session must not sign in the next ordinary launch on the same simulator.
+    @MainActor @Test func ordinaryLaunchClearsWhatAHermeticLaunchLeft() throws {
+        let defaults = try #require(UserDefaults(suiteName: "HermeticBackendTests"))
+        defer { defaults.removePersistentDomain(forName: "HermeticBackendTests") }
+        let lastSync = "lastSync." + HermeticBackend.userId
+        defaults.set(Date(), forKey: lastSync)
+        #expect(HermeticRoot.clearLeftovers(defaults: defaults) == false, "nothing to clear without a hermetic launch")
+        #expect(defaults.object(forKey: lastSync) != nil)
+
+        defaults.set(true, forKey: HermeticRoot.usedKey)
+        #expect(HermeticRoot.clearLeftovers(defaults: defaults))
+        #expect(defaults.object(forKey: lastSync) == nil)
+        #expect(defaults.bool(forKey: HermeticRoot.usedKey) == false)
+        #expect(HermeticRoot.clearLeftovers(defaults: defaults) == false, "cleared once")
+    }
 }
