@@ -48,7 +48,7 @@ Email sign-in links on the phones depend on both. Android checks at install time
 
 ## Migrations: one file at a time
 
-Apply each new file in `supabase/migrations/` on its own, in order, to test first and then production, and check the result before the next one. Never paste several files into one run: a failure part-way leaves the schema between two files with no record of which ran. Apply a migration before deploying code that uses it; enum-adding migrations in particular must land first. Details in [`supabase/README.md`](../supabase/README.md).
+Apply each new file in `supabase/migrations/` on its own, in order, to test first and then production, and check the result before the next one. Never paste several files into one run: a failure part-way leaves the schema between two files with no record of which ran. Apply a migration before deploying code that uses it; enum-adding migrations in particular must land first. Two current cases: `0126_logbook_gap_unique.sql` must be applied before the web build that upserts gaps on its unique key, or every gap insert fails (logged as `[gaps] refresh insert failed`) until it lands; `0123` (the `hours_reading.oauth_client_id` column) must land before the build whose hours:write API writes it, and `0127` validates 0123's check in its own transaction. Details in [`supabase/README.md`](../supabase/README.md).
 
 ## The new design: `UI_V2_DEFAULT`
 
