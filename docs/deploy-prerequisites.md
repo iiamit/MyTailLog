@@ -71,6 +71,8 @@ Email sign-in links on the phones depend on both. Android checks at install time
 
 Apply each new file in `supabase/migrations/` on its own, in order, to test first and then production, and check the result before the next one. Never paste several files into one run: a failure part-way leaves the schema between two files with no record of which ran. Apply a migration before deploying code that uses it; enum-adding migrations in particular must land first. Two current cases: `0126_logbook_gap_unique.sql` must be applied before the web build that upserts gaps on its unique key, or every gap insert fails (logged as `[gaps] refresh insert failed`) until it lands; `0123` (the `hours_reading.oauth_client_id` column) must land before the build whose hours:write API writes it, and `0127` validates 0123's check in its own transaction. Details in [`supabase/README.md`](../supabase/README.md).
 
+Before and after each release's migrations, run the drift check against that project (`python scripts/migration-drift.py --project-ref <ref> --through <last file>`, with a personal access token in `SUPABASE_ACCESS_TOKEN`): it fails when a repository file is missing from the project's migration history or the project records a file the repository doesn't have. For 0130 on a large `change_log`, build the index `CONCURRENTLY` first, and after 0131 the change-log prune and receipt expiry stay off until you set their `sync_retention` flags; both are described in [`supabase/README.md`](../supabase/README.md#notes-for-01280134).
+
 ## The new design: `UI_V2_DEFAULT`
 
 `UI_V2_DEFAULT` in `apps/web/apphosting.yaml` is the cut-over switch for the new web design (direction D, `apps/web/src/app/v2`).

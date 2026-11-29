@@ -84,3 +84,63 @@ Before applying, replay every migration on a throwaway local Postgres:
 `supabase/tests/run-migrations.sh` (Postgres 15+ binaries, e.g.
 `brew install postgresql@17`). It stubs the Supabase objects
 (`tests/bootstrap.sql`), seeds rows before 0069, and runs `tests/checks.sql`.
+
+### Numbering gaps and odd names
+
+The numbers `0087`–`0089` and `0092`–`0105` were never used: no file with those
+numbers exists in any branch's history, so there is nothing to apply or look
+for. `0060` is used twice (both files are applied, see above), and
+`0075a`/`0075b` and `0077a`/`0077b` carry a letter because an enum value must be
+committed in its own file before the next file uses it. New files take the next free number.
+
+### Schema snapshot (`schema.sql`)
+
+`supabase/schema.sql` is `pg_dump --schema-only` of the schema every migration
+builds, replayed in a disposable Postgres by `scripts/schema-dump.py`. It is the
+place to read a function's current body, a table's policies and grants, or its
+indexes, without reconstructing them from the files that redefined them. The CI
+`database-transactions` job runs `python scripts/schema-dump.py --check` and
+fails when the committed file is stale; regenerate it with
+`python scripts/schema-dump.py` (same pinned `pgserver`/`psycopg` as CI) and
+commit it with the migration. It covers the application schemas only; the
+Supabase stand-ins in `tests/bootstrap.sql` (`auth`, `storage`, `extensions`)
+are left out.
+
+### Release checklist: migration drift
+
+Before and after applying migrations to a project, compare what it has recorded
+with the repository:
+
+```sh
+SUPABASE_ACCESS_TOKEN=... python scripts/migration-drift.py --project-ref <ref> [--through NNNN]
+```
+
+or run `select version, name from supabase_migrations.schema_migrations order by version`
+in the project's SQL editor, save the result as JSON, and pass `--applied file.json`.
+It lists repository files after the `0062` baseline with no record in the project,
+and recorded names the repository doesn't have, and exits 1 on either. Use
+`--through` with the last file you meant to apply. It only reads; it never runs
+in CI and never connects to a project on its own.
+
+### Notes for 0128–0134
+
+- **0130 indexes on a large table.** Migrations run inside a transaction, where
+  `CREATE INDEX CONCURRENTLY` can't. The plain build takes a SHARE lock (reads
+  continue, writes to that table wait). For a large `change_log`, `page` or
+  `log_entry`, build the same index first, outside a transaction, for example
+  `create index concurrently if not exists change_log_owner_seq_idx on public.change_log (owner_id, seq) where owner_id is not null;`
+  (and `change_log_row_seq_idx on public.change_log (row_id, seq)` for 0131);
+  the migration then finds it and only drops the superseded index.
+- **0131 retention flags.** `prune_retention()` runs from the daily job. It
+  always trims view logs older than two years; the change_log prune and the
+  90-day receipt expiry stay off until
+  `update sync_retention set change_log_prune_enabled = true, receipt_expiry_enabled = true;`
+  is run on that project.
+- **0132 storage scope.** It validates each of 0106's `NOT VALID` storage-path
+  checks that no existing row violates, and leaves the others `NOT VALID` with a
+  `WARNING` naming the constraint and the row count. Find those rows with, for
+  example,
+  `select id, aircraft_id, storage_path from page where storage_path is not null and not aircraft_storage_path(storage_path, aircraft_id);`
+  (likewise `page.thumbnail_path`, `document.storage_path`,
+  `squawk_photo.storage_path` and `thumbnail_path`, `hours_reading.photo_path`),
+  fix or remove them, then run 0132's block again.
