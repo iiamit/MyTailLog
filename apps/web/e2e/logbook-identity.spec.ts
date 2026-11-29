@@ -21,7 +21,9 @@ test("reference-page identity review fills setup without creating maintenance", 
   await page.route(`**/api/page/${pageId}/image`, (route) => route.fulfill({ contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1100"><rect width="800" height="1100" fill="white"/><text x="65" y="130" font-size="32">AIRCRAFT LOGBOOK</text><text x="65" y="230" font-size="26">Aircraft identification</text><text x="65" y="340" font-size="26">Serial number: 000123</text><text x="65" y="440" font-size="22">Synthetic test page</text></svg>' }));
   await page.goto(`${scratch.path}/logbooks/review`);
   await page.getByRole("link", { name: "Open in the desk" }).first().click();
-  await expect(page.getByText("No maintenance entries on this page.", { exact: false })).toBeVisible();
+  // The desk renders on the server; on the shared TEST project that can take longer than the default 5 s.
+  await page.waitForURL(`**${scratch.path}/logbooks/review/${pageId}`, { timeout: 30_000 });
+  await expect(page.getByText("No maintenance entries on this page.", { exact: false })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: /Mark page reviewed and next/ })).toBeDisabled();
   for (const [name, width, height] of [["desktop", 1440, 1000], ["phone", 390, 844], ["phone-landscape", 844, 390]] as const) {
     await page.setViewportSize({ width, height });
