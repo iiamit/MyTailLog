@@ -29,8 +29,9 @@ class OwnerWorkspaceScreenTest {
     @get:Rule val compose = createComposeRule()
     @get:Rule val tmp = TemporaryFolder()
     private lateinit var store: OfflineStore
-    private val calls = mutableListOf<String>()
-    private val requestUrls = mutableListOf<String>()
+    // The mock engine records on its own thread while the test reads; a copy-on-write list keeps reads safe.
+    private val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
+    private val requestUrls = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val aircraft = "11111111-1111-4111-a111-111111111111"
     private val component = "22222222-2222-4222-a222-222222222222"
     private val route = mutableStateOf(Routes.ENGINE_HISTORY)
