@@ -14,7 +14,7 @@ import {
   resolveAlerts, dueReminders, pendingFor, openChannels,
   type Channel, type LeadOverride, type Reminder, type SentRow,
 } from "@/lib/reminders";
-import { composeAircraft, composePush, phrase, type Composed } from "@/lib/notifications";
+import { composeAircraft, composePush, phrase, reminderVerdict, type Composed } from "@/lib/notifications";
 import { digestHtml, digestSubject } from "@/lib/reminderEmail";
 import {
   aircraftTargets, composeNewAds, newAdGroupsFor, newAdLeads, newAdLine, newAdReceipts, NEW_AD_WINDOW_DAYS, planNewAds,
@@ -262,6 +262,7 @@ async function remindUser(
     const due = mail.map((g, i) => ({
       aircraftId: g.aircraftId,
       title: composed[i].title,
+      verdict: reminderVerdict(g.reminders, g.today),
       lines: g.reminders.length === 1 ? [composed[i].body] : g.reminders.map((r) => phrase(r, g.today)),
     }));
     const ads = adMail.map((g) => ({ aircraftId: g.aircraftId, tail: g.tail, lines: g.leads.map((l) => newAdLine(l, g.tail)) }));

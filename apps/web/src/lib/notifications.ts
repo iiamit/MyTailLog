@@ -30,6 +30,32 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const i0 = (r: Reminder) => r.item?.label ?? "An item";
 const lapsedWord = (i: DueItem) => (i.source === "document" ? "expired" : "lapsed");
 
+/**
+ * The Verdict for one aircraft's reminders (12 §4): the overdue sentence naming the oldest lapse (14 C11), else
+ * "Nothing tracked is overdue. Next: …". Built only from what is being reminded today, so it never claims more
+ * than the email says.
+ */
+export function reminderVerdict(reminders: Reminder[], today: string): string {
+  // "Annual" reads "annual" mid-sentence; "AD 2011-10-09" and "VOR check" keep their capitals.
+  const lc = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
+  const lapsed = reminders
+    .filter((r) => (r.kind === "lapse" || r.kind === "weekly") && r.item)
+    .sort((a, b) => (a.item!.calendar?.dueDate ?? "9999").localeCompare(b.item!.calendar?.dueDate ?? "9999"));
+  const ago = (i: DueItem) => {
+    if (!i.calendar) return `${lapsedWord(i)} at ${h1(i.hours!.dueAt)} ${i.hours!.meter}`;
+    const days = Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${i.calendar.dueDate}T00:00:00Z`)) / 86_400_000));
+    return `${lapsedWord(i)} ${days === 0 ? "today" : `${plural(days, "day", "days")} ago`}`;
+  };
+  if (lapsed.length === 1) return `1 item is overdue: ${lapsed[0].item!.label} ${ago(lapsed[0].item!)}.`;
+  if (lapsed.length > 1) {
+    const oldest = lapsed[0].item!;
+    return `${lapsed.length} items are overdue. The oldest: ${lc(oldest.label)}, ${ago(oldest)}.`;
+  }
+  const next = reminders[0];
+  if (!next) return "Nothing tracked is overdue.";
+  return `Nothing tracked is overdue. Next: ${lc(phrase(next, today))}.`;
+}
+
 /** One line per reminder, for multi-item notifications and the email digest. */
 export function phrase(r: Reminder, today: string): string {
   if (r.kind === "visit") return `Shop visit the week of ${short(r.visit!.weekOf, today)}`;

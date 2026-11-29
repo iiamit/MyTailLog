@@ -1511,10 +1511,13 @@ CREATE FUNCTION public.onboarding_email_candidates(p_preview boolean DEFAULT fal
   with progress as (
     select p.id, p.email, p.full_name, p.onboarding_unsubscribe_token,
       p.created_at, p.created_at < campaign.launched_at as catchup,
+      coalesce((p.preferences->>'notify_due')::boolean, false) as reminders_on,
       first_aircraft.id as first_id, first_aircraft.tail_number as first_tail,
       first_aircraft.created_at as first_created,
       pending_aircraft.id as pending_id, pending_aircraft.tail_number as pending_tail,
       unextracted_aircraft.id as unextracted_id, unextracted_aircraft.tail_number as unextracted_tail,
+      ready_aircraft.id as ready_id, ready_aircraft.tail_number as ready_tail,
+      annual_aircraft.id as annual_id, annual_aircraft.tail_number as annual_tail,
       exists (
         select 1 from public.aircraft a join public.page pg on pg.aircraft_id = a.id
         where a.owner_id = p.id and not a.is_demo
@@ -1551,51 +1554,91 @@ CREATE FUNCTION public.onboarding_email_candidates(p_preview boolean DEFAULT fal
         and pg.created_at <= now() - interval '24 hours'
       order by pg.created_at, pg.id limit 1
     ) unextracted_aircraft on true
+    left join lateral (
+      select a.id, a.tail_number from public.aircraft a
+      where a.owner_id = p.id and not a.is_demo
+        and a.status_ready_at <= now() - interval '24 hours'
+      order by a.status_ready_at, a.id limit 1
+    ) ready_aircraft on true
+    left join lateral (
+      select a.id, a.tail_number from public.aircraft a
+      join public.maintenance_item m on m.aircraft_id = a.id and m.kind = 'annual' and m.last_done_date is not null
+      where a.owner_id = p.id and not a.is_demo
+        and coalesce(m.next_due_date, (date_trunc('month', m.last_done_date) + interval '13 months' - interval '1 day')::date)
+            between current_date and current_date + 60
+      order by coalesce(m.next_due_date, (date_trunc('month', m.last_done_date) + interval '13 months' - interval '1 day')::date), a.id
+      limit 1
+    ) annual_aircraft on true
     where (campaign.enabled or p_preview) and not p.is_admin and not p.onboarding_opt_out
       and p.email is not null
-  )
-  select progress.id, progress.email, progress.full_name,
-    progress.onboarding_unsubscribe_token, chosen.stage, progress.catchup,
-    case when chosen.stage = 'review' then progress.pending_id
-      when chosen.stage = 'extract' then progress.unextracted_id else progress.first_id end,
-    case when chosen.stage = 'review' then progress.pending_tail
-      when chosen.stage = 'extract' then progress.unextracted_tail else progress.first_tail end
-  from progress
-  cross join lateral (
-    select case
-      when progress.catchup then case
-        when progress.first_id is null and progress.created_at <= now() - interval '24 hours' then 'aircraft'
-        when not progress.has_page and not progress.has_entry
+  ),
+  logged as (
+    select l.user_id,
+      array_agg(l.stage) as stages,
+      bool_or(l.is_catchup) as had_catchup,
+      count(*) filter (where l.stage not in ('success', 'reminders_off', 'annual_handoff')) as setup_sent,
+      bool_or(l.sent_at > now() - interval '3 days') as recent
+    from public.onboarding_email_log l
+    group by l.user_id
+  ),
+  -- The setup choice of 0065, unchanged.
+  setup as (
+    select progress.id, chosen.stage, progress.catchup,
+      case when chosen.stage = 'review' then progress.pending_id
+        when chosen.stage = 'extract' then progress.unextracted_id else progress.first_id end as aircraft_id,
+      case when chosen.stage = 'review' then progress.pending_tail
+        when chosen.stage = 'extract' then progress.unextracted_tail else progress.first_tail end as tail
+    from progress
+    left join logged on logged.user_id = progress.id
+    cross join lateral (
+      select case
+        when progress.catchup then case
+          when progress.first_id is null and progress.created_at <= now() - interval '24 hours' then 'aircraft'
+          when not progress.has_page and not progress.has_entry
+            and progress.first_created <= now() - interval '7 days' then 'logbooks'
+          when progress.pending_id is not null and not progress.has_confirmed then 'review'
+          when progress.unextracted_id is not null and not progress.has_confirmed then 'extract'
+        end
+        when progress.has_confirmed then 'success'
+        when progress.pending_id is not null then 'review'
+        when progress.unextracted_id is not null then 'extract'
+        when progress.first_id is not null and not progress.has_page and not progress.has_entry
           and progress.first_created <= now() - interval '7 days' then 'logbooks'
-        when progress.pending_id is not null and not progress.has_confirmed then 'review'
-        when progress.unextracted_id is not null and not progress.has_confirmed then 'extract'
-      end
-      when progress.has_confirmed then 'success'
-      when progress.pending_id is not null then 'review'
-      when progress.unextracted_id is not null then 'extract'
-      when progress.first_id is not null and not progress.has_page and not progress.has_entry
-        and progress.first_created <= now() - interval '7 days' then 'logbooks'
-      when progress.first_id is null and progress.created_at <= now() - interval '24 hours'
-        then 'aircraft'
-    end as stage
-  ) chosen
-  where chosen.stage is not null
-    and not exists (
-      select 1 from public.onboarding_email_log l
-      where l.user_id = progress.id and l.stage = chosen.stage
-    )
-    and (not progress.catchup or not exists (
-      select 1 from public.onboarding_email_log l
-      where l.user_id = progress.id and l.is_catchup
-    ))
-    and (chosen.stage = 'success' or (
-      (select count(*) from public.onboarding_email_log l
-       where l.user_id = progress.id and l.stage <> 'success') < 3
-      and not exists (
-        select 1 from public.onboarding_email_log l
-        where l.user_id = progress.id and l.sent_at > now() - interval '3 days'
-      )
-    ));
+        when progress.first_id is null and progress.created_at <= now() - interval '24 hours'
+          then 'aircraft'
+      end as stage
+    ) chosen
+    where chosen.stage is not null
+      and not (chosen.stage = any (coalesce(logged.stages, '{}')))
+      and (not progress.catchup or not coalesce(logged.had_catchup, false))
+      and (chosen.stage = 'success' or (coalesce(logged.setup_sent, 0) < 3 and not coalesce(logged.recent, false)))
+  ),
+  -- After setup: the first unsent lifecycle stage that applies (the annual is time-bound, so it comes first).
+  lifecycle as (
+    select progress.id, life.stage, false as catchup, life.aircraft_id, life.tail
+    from progress
+    left join logged on logged.user_id = progress.id
+    cross join lateral (
+      select l.stage, l.aircraft_id, l.tail
+      from (values
+        (1, 'annual_handoff', progress.annual_id, progress.annual_tail),
+        (2, 'reminders_off', case when not progress.reminders_on then progress.ready_id end, progress.ready_tail)
+      ) as l(prio, stage, aircraft_id, tail)
+      where l.aircraft_id is not null and not (l.stage = any (coalesce(logged.stages, '{}')))
+      order by l.prio
+      limit 1
+    ) life
+    where not coalesce(logged.recent, false)
+  ),
+  chosen as (
+    select distinct on (c.id) c.*
+    from (select setup.*, 0 as prio from setup union all select lifecycle.*, 1 from lifecycle) c
+    order by c.id, c.prio
+  )
+  select progress.id, progress.email, progress.full_name, progress.onboarding_unsubscribe_token,
+    chosen.stage, chosen.catchup, chosen.aircraft_id, chosen.tail
+  from progress
+  join chosen on chosen.id = progress.id;
 $$;
 
 --
@@ -3264,6 +3307,20 @@ CREATE VIEW public.admin_growth_funnel AS
           WHERE public.owner_status_ready(p.id)) AS status_ready;
 
 --
+-- Name: onboarding_email_log; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.onboarding_email_log (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    user_id uuid NOT NULL,
+    stage text NOT NULL,
+    is_catchup boolean DEFAULT false NOT NULL,
+    claimed_at timestamp with time zone DEFAULT now() NOT NULL,
+    sent_at timestamp with time zone,
+    CONSTRAINT onboarding_email_log_stage_check CHECK ((stage = ANY (ARRAY['aircraft'::text, 'logbooks'::text, 'extract'::text, 'review'::text, 'success'::text, 'reminders_off'::text, 'annual_handoff'::text])))
+);
+
+--
 -- Name: record_room; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3294,6 +3351,57 @@ CREATE TABLE public.record_room (
     CONSTRAINT record_room_label_check CHECK (((length(label) >= 1) AND (length(label) <= 80))),
     CONSTRAINT record_room_map_window_check CHECK ((map_window = ANY (ARRAY['whole_life'::text, 'line_ahead'::text, 'last_5_years'::text])))
 );
+
+--
+-- Name: admin_onboarding_stage_outcomes; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_onboarding_stage_outcomes AS
+ SELECT stage,
+    (count(*))::integer AS sent,
+    (count(*) FILTER (WHERE
+        CASE stage
+            WHEN 'aircraft'::text THEN (EXISTS ( SELECT 1
+               FROM public.aircraft a
+              WHERE ((a.owner_id = l.user_id) AND (NOT a.is_demo) AND ((a.created_at >= l.sent_at) AND (a.created_at <= (l.sent_at + '72:00:00'::interval))))))
+            WHEN 'logbooks'::text THEN (EXISTS ( SELECT 1
+               FROM (public.page pg
+                 JOIN public.aircraft a ON ((a.id = pg.aircraft_id)))
+              WHERE ((a.owner_id = l.user_id) AND ((pg.created_at >= l.sent_at) AND (pg.created_at <= (l.sent_at + '72:00:00'::interval))))))
+            WHEN 'extract'::text THEN (EXISTS ( SELECT 1
+               FROM (public.page pg
+                 JOIN public.aircraft a ON ((a.id = pg.aircraft_id)))
+              WHERE ((a.owner_id = l.user_id) AND (pg.extraction_status = 'extracted'::public.extraction_status) AND ((pg.updated_at >= l.sent_at) AND (pg.updated_at <= (l.sent_at + '72:00:00'::interval))))))
+            WHEN 'review'::text THEN (EXISTS ( SELECT 1
+               FROM (public.log_entry e
+                 JOIN public.aircraft a ON ((a.id = e.aircraft_id)))
+              WHERE ((a.owner_id = l.user_id) AND e.owner_confirmed AND ((e.updated_at >= l.sent_at) AND (e.updated_at <= (l.sent_at + '72:00:00'::interval))))))
+            WHEN 'success'::text THEN (EXISTS ( SELECT 1
+               FROM public.aircraft a
+              WHERE ((a.owner_id = l.user_id) AND (NOT a.is_demo) AND ((a.status_ready_at >= l.sent_at) AND (a.status_ready_at <= (l.sent_at + '72:00:00'::interval))))))
+            WHEN 'reminders_off'::text THEN COALESCE(( SELECT ((p.preferences ->> 'notify_due'::text))::boolean AS bool
+               FROM public.profile p
+              WHERE (p.id = l.user_id)), false)
+            WHEN 'annual_handoff'::text THEN (EXISTS ( SELECT 1
+               FROM (public.record_room r
+                 JOIN public.aircraft a ON ((a.id = r.aircraft_id)))
+              WHERE ((a.owner_id = l.user_id) AND ((r.created_at >= l.sent_at) AND (r.created_at <= (l.sent_at + '14 days'::interval))))))
+            ELSE NULL::boolean
+        END))::integer AS reached_next,
+        CASE stage
+            WHEN 'aircraft'::text THEN 'added an aircraft within 72 h'::text
+            WHEN 'logbooks'::text THEN 'uploaded a page within 72 h'::text
+            WHEN 'extract'::text THEN 'a page read within 72 h'::text
+            WHEN 'review'::text THEN 'confirmed an entry within 72 h'::text
+            WHEN 'success'::text THEN 'Status ready within 72 h'::text
+            WHEN 'reminders_off'::text THEN 'reminders on now'::text
+            WHEN 'annual_handoff'::text THEN 'made a record room within 14 days'::text
+            ELSE NULL::text
+        END AS next_milestone,
+    max(sent_at) AS last_sent_at
+   FROM public.onboarding_email_log l
+  WHERE (sent_at IS NOT NULL)
+  GROUP BY stage;
 
 --
 -- Name: record_room_view; Type: TABLE; Schema: public; Owner: -
@@ -4133,20 +4241,6 @@ CREATE TABLE public.onboarding_email_campaign (
     launched_at timestamp with time zone DEFAULT now() NOT NULL,
     enabled boolean DEFAULT false NOT NULL,
     CONSTRAINT onboarding_email_campaign_id_check CHECK (id)
-);
-
---
--- Name: onboarding_email_log; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.onboarding_email_log (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    user_id uuid NOT NULL,
-    stage text NOT NULL,
-    is_catchup boolean DEFAULT false NOT NULL,
-    claimed_at timestamp with time zone DEFAULT now() NOT NULL,
-    sent_at timestamp with time zone,
-    CONSTRAINT onboarding_email_log_stage_check CHECK ((stage = ANY (ARRAY['aircraft'::text, 'logbooks'::text, 'extract'::text, 'review'::text, 'success'::text])))
 );
 
 --
@@ -10067,11 +10161,23 @@ GRANT ALL ON TABLE public.growth_event TO service_role;
 GRANT ALL ON TABLE public.admin_growth_funnel TO service_role;
 
 --
+-- Name: TABLE onboarding_email_log; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.onboarding_email_log TO service_role;
+
+--
 -- Name: TABLE record_room; Type: ACL; Schema: public; Owner: -
 --
 
 GRANT ALL ON TABLE public.record_room TO service_role;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.record_room TO authenticated;
+
+--
+-- Name: TABLE admin_onboarding_stage_outcomes; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_onboarding_stage_outcomes TO service_role;
 
 --
 -- Name: TABLE record_room_view; Type: ACL; Schema: public; Owner: -
@@ -10557,12 +10663,6 @@ GRANT ALL ON TABLE public.oil_analysis_sample TO service_role;
 --
 
 GRANT ALL ON TABLE public.onboarding_email_campaign TO service_role;
-
---
--- Name: TABLE onboarding_email_log; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.onboarding_email_log TO service_role;
 
 --
 -- Name: TABLE pending_transfer; Type: ACL; Schema: public; Owner: -
