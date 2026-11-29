@@ -13,12 +13,12 @@ import { setCookies } from "./helpers/route-harness";
 import { hashRoomToken, openRoom, roomEntries, roomEntriesByIds, roomEntryCounts, type Room } from "../src/lib/recordRoom";
 import { hashLinkToken, openLink } from "../src/lib/mechanicLink";
 import { createServiceClient } from "../src/lib/supabase/service";
-import { GET as roomPageRoute } from "../src/app/r/[token]/page/[pageId]/route";
-import { GET as roomDocRoute } from "../src/app/r/[token]/doc/[docId]/route";
-import { GET as roomSummaryRoute } from "../src/app/r/[token]/summary/route";
-import { GET as roomDossierRoute } from "../src/app/r/[token]/dossier/route";
-import { GET as linkPhotoRoute } from "../src/app/m/[token]/photo/[photoId]/route";
-import MechanicLinkPage from "../src/app/m/[token]/page";
+import { GET as roomPageRoute } from "../src/app/(v1)/r/[token]/page/[pageId]/route";
+import { GET as roomDocRoute } from "../src/app/(v1)/r/[token]/doc/[docId]/route";
+import { GET as roomSummaryRoute } from "../src/app/(v1)/r/[token]/summary/route";
+import { GET as roomDossierRoute } from "../src/app/(v1)/r/[token]/dossier/route";
+import { GET as linkPhotoRoute } from "../src/app/(v1)/m/[token]/photo/[photoId]/route";
+import MechanicLinkPage from "../src/app/(v1)/m/[token]/page";
 
 const A = "a1000000-0000-4000-8000-000000000001"; // the owner's aircraft
 const B = "b1000000-0000-4000-8000-000000000001"; // someone else's

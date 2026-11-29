@@ -243,7 +243,7 @@ test("the feed token the database makes (0150) has the shape the route accepts, 
   assert.match(sql, /'token', token\)/);
   assert.doesNotMatch(sql, /p_token_hash/, "callers no longer choose the token");
   // The Share action takes the token from the database, and sends no hash of its own.
-  const action = readFileSync(new URL("../src/app/v2/aircraft/[id]/share/calendarActions.ts", import.meta.url), "utf8");
+  const action = readFileSync(new URL("../src/app/(v2)/v2/aircraft/[id]/share/calendarActions.ts", import.meta.url), "utf8");
   assert.match(action, /rpc\("rotate_calendar_feed", \{ p_aircraft: aircraftId \}\)/);
   assert.doesNotMatch(action, /newFeedToken|p_token_hash/);
 });

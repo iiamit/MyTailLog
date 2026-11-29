@@ -13,6 +13,9 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   // Signed-in screens only: nothing in this tree is meant for search engines.
   robots: { index: false, follow: false },
+  // A pasted link still unfurls with the default card (/og.png, drawn in lib/og), as it did under the single root layout.
+  openGraph: { siteName: "MyTailLog", images: [{ url: "/og.png", width: 1200, height: 630, alt: "MyTailLog" }] },
+  twitter: { card: "summary_large_image", images: ["/og.png"] },
   itunes: { appId: "6795396758" },
 };
 

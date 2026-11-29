@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isSupportedFile, rasterizeFile } from "@/lib/capture/importFiles";
 import { makeThumbnail } from "@/lib/capture/thumbnail";
-import type { ExtractedEntry } from "@/app/aircraft/[id]/start/actions";
+import type { ExtractedEntry } from "@/app/(v1)/aircraft/[id]/start/actions";
 import { buttonClass } from "@/ui/Button";
 import { Field, fieldClass } from "@/ui/Form";
 import { TrustMark } from "@/ui/Marks";

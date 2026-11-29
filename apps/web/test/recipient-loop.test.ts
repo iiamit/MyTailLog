@@ -45,9 +45,9 @@ test("record room: any other room, or an ended link, gets the general prompt", (
 });
 
 test("the pages carry the loops: /m's footer, and the room's line inside \"In this room\" with no second copy below", () => {
-  const m = readFileSync(new URL("../src/app/m/[token]/page.tsx", import.meta.url), "utf8");
+  const m = readFileSync(new URL("../src/app/(v1)/m/[token]/page.tsx", import.meta.url), "utf8");
   assert.match(m, /<MechanicLinkFooter \/>/);
-  const r = readFileSync(new URL("../src/app/r/[token]/page.tsx", import.meta.url), "utf8");
+  const r = readFileSync(new URL("../src/app/(v1)/r/[token]/page.tsx", import.meta.url), "utf8");
   const inRoom = r.indexOf(">In this room</h3>");
   const aside = r.indexOf('<RoomLoop room={room} tail={tail} place="aside" />');
   assert.ok(inRoom > 0 && aside > inRoom && aside < r.indexOf("</aside>", inRoom), "the line sits in In this room");
