@@ -1,4 +1,8 @@
-import { test, expect } from "./fixtures";
+import { test, expect as baseExpect } from "./fixtures";
+import { chooseDesign } from "./design";
+// The binder's loading.tsx changes the URL first and streams the board behind a skeleton, so the time the server takes
+// now falls on the content checks after toHaveURL, not on the navigation. Give them the room the URL check has.
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 const actions = [
   { name: "Log a flight", path: /\/hours\?panel=reading$/, heading: "Add a reading", control: "Save reading" },
@@ -14,7 +18,7 @@ test("new design: every Add action opens its actual editor", async ({ page, scra
   test.setTimeout(120_000);
   // Production defaults to v1. Exercise the opt-in cookie and public URLs, not internal /v2 URLs.
   const status = `${scratch.path}/status`;
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(status)}`);
+  await chooseDesign(page, "v2", status);
   await expect(page.locator("aside.rail").getByRole("button", { name: /Add/ })).toBeVisible();
 
   for (const action of actions) {

@@ -36,7 +36,7 @@ data, derived rules and API in 09-data-and-api.md (authoritative where a field o
 
 | # | Rule | Consequence |
 |---|---|---|
-| 1 | Six destinations per aircraft, not fifteen. | Status, Logbooks, Maintenance, Aircraft, Documents, Share. Today's 15 rail items and 14 hub sub-tabs (web-inventory §2.4) fold into these six and at most five sub-tabs each. |
+| 1 | Six destinations per aircraft, not fifteen. | Status, Logbooks, Maintenance, Aircraft, Documents, Share. Today's 15 rail items and 14 hub sub-tabs (web-inventory §2.4) fold into these six and at most five sub-tabs each. The one exception is the owner's sixth Aircraft sub-tab, Costs, which no other role sees (14-decisions.md D22). |
 | 2 | One global Add and one Search or ask. | Every "add" entry point that today lives on a page header (Capture, Upload, Add an entry, Add a reading, Top off oil, Report a squawk, Upload a document) is also reachable from Add. Search and Ask are one field. |
 | 3 | Every fact has its page one click away. | Every screen that states a fact from the records has a right leaf (SourceMat) or a PageCite that opens it. |
 | 4 | Time is a second axis of navigation. | The Spine sits under every board head and moves the owner by date, from any section, into Logbooks › Map or Status › Plan ahead. |
@@ -116,7 +116,7 @@ click; opened from the hangar, they use the hangar rail.
 
 ## 4. Sections and sub-tabs
 
-Each section's board has a title (the tab's label unless stated) and up to five SubTabs (02 §3.10; links with aria-current, not ARIA tabs, per 11 §4 and 14-decisions.md A1). The first sub-tab
+Each section's board has a title (the tab's label unless stated) and up to five SubTabs (six on Aircraft for the owner, 14-decisions.md D22; 02 §3.10; links with aria-current, not ARIA tabs, per 11 §4 and 14-decisions.md A1). The first sub-tab
 is where the tab lands. Counts in braces are live (§13). Board actions are right-aligned in the board head; "primary" is the one Button hue
 (on-board) action, the rest are on-board secondary.
 
@@ -136,12 +136,13 @@ is where the tab lands. Counts in braces are live (§13). Board actions are righ
 | Maintenance | Squawks {n} | `/maintenance/squawks` | W-MAINT-03 | primary "Report a squawk" (all roles) |
 | Maintenance | Annual prep | `/maintenance/annual` | W-MAINT-04 | readout "Last annual {date}"; primary "Share with your IA" (owner) |
 | Maintenance | Records check {n} | `/maintenance/records-check` | W-MAINT-05 | readout "Checked after every review · last {date}" |
-| Aircraft | Hours and engine | `/hours` | W-AIRCRAFT-01 | primary "Add a reading" (owner and editors) |
+| Aircraft | Hours and engine | `/hours`, `/hours/engine` | W-AIRCRAFT-01 (Meters and Engine history views) | primary "Add a reading" (owner and editors); on Engine history, primary "Record an engine event" (owner and editors) instead |
 | Aircraft | Oil analysis | `/oil` | W-AIRCRAFT-02 | "Add oil" (owner and editors); primary "Import a lab report" (owner and editors) |
 | Aircraft | Equipment | `/equipment` | W-AIRCRAFT-03 | primary "Add equipment" (owner and editors) |
 | Aircraft | W&B | `/weight-balance` | W-AIRCRAFT-04 | primary "Add a revision" (owner and editors) |
+| Aircraft | Costs (owner only) | `/costs` | W-AIRCRAFT-06 | "Import a CSV", "Export CSV"; primary "Add an expense" |
 | Aircraft | Details | `/details` | W-AIRCRAFT-05 | none |
-| Documents | (no sub-tabs) | `/documents` | W-DOCS-01 | primary "Add a document" (owner and editors) |
+| Documents | (no sub-tabs) | `/documents`, `/inbox` | W-DOCS-01 (the inbox is its "Upload for review" mode) | primary "Add a document" (owner and editors) |
 | Share | Links and people (owner only) | `/share` | W-SHARE-01 | none |
 | Share | Pre-buy dossier | `/share/dossier` | W-SHARE-03 | "Share with a buyer" (owner); primary "Print or save PDF" |
 | Share | Maintenance summary | `/share/summary` | W-SHARE-04 | "Copy as text"; primary "Print or save PDF" |
@@ -158,8 +159,14 @@ Decisions recorded here (changes from direction B and from the mockups):
 - "Add pages" is a board action, not a sub-tab (d-web-map); its screen lights Pages.
 - Records check (W-MAINT-05) merges today's Records gap audit and Duplicates and fixes. Its gap rows open the gap on the map (W-BOOKS-04).
 - Aircraft › Details holds transfer and delete (moved from Share, as B decided). Aircraft sub-tab labels follow D ("Hours and engine",
-  "Oil analysis"); compressions stay on Oil analysis, oil-change intervals move to Hours and engine (d-w-engine).
-- Documents has no sub-tabs; the carry-aboard card and the vault are one screen.
+  "Oil analysis"); oil-change intervals move to Hours and engine (d-w-engine).
+- Engine history is not a sub-tab. It is Hours and engine's second view, chosen with a Segmented "Meters | Engine history" in the left
+  leaf (as Logbooks' "Map | List"), and holds each engine's installation periods with their overhauls, cylinder replacements, compression
+  tests, oil services, samples and top-offs. Compressions found in entries also stay listed on Oil analysis (14-decisions.md D21).
+- Costs is the owner's ledger (00 §6, 14-decisions.md D20). Its sub-tab is not rendered for editors or viewers, and a non-owner who opens
+  `/costs` lands on `/hours` (§9.3). It sits between W&B and Details.
+- Documents has no sub-tabs; the carry-aboard card and the vault are one screen. The document inbox is a mode of "Add a document"
+  ("Upload for review"), not a separate destination and not an item in the Add menu (14-decisions.md D23, C6).
 
 ## 5. Rail foot: Search or ask, Add, account
 
@@ -227,7 +234,7 @@ W-SWITCH-01, anatomy in 02-components.md §3.3 (popover under the RailPlate). Na
 | Rows | Every aircraft the user can open, current first with a check; each row shows tail, type, role line and the aircraft's verdict sentence (StatusSnapshot `verdict.text`). |
 | Footer | "Hangar" (`/hangar`), "Add an aircraft" (`/aircraft/new`). |
 | Switching | Keeps the section and sub-tab when the target has the same route: from `/aircraft/A/maintenance/squawks` to `/aircraft/B/maintenance/squawks`. The query string (selection, filters) is dropped because it belongs to aircraft A. |
-| Role fallback | If the target role cannot open that sub-tab (Review as a viewer, Links and people as a non-owner), open the section's landing route for that role. |
+| Role fallback | If the target role cannot open that sub-tab (Review as a viewer, Links and people or Costs as a non-owner), open the section's landing route for that role. |
 | Subject routes | From a route with a subject (`/status/item/…`, `/logbooks/entries/…`, `/logbooks/review/…`), switch to the parent sub-tab's base route. |
 
 ## 7. The spine: navigation by time
@@ -289,10 +296,11 @@ Shift+Enter ends it (acts as a drag); Esc clears the cursor.
 | W-BOOKS-11 Write an entry | today | "today" | Open the map |
 | W-BOOKS-12 List | the list's window | same as the map | as the map |
 | W-ASK-01 | none; matching stops drawn, others hidden | "{n} matches" | Open on the map |
-| W-AIRCRAFT-01 Hours and engine | last engine overhaul to today | "since overhaul" | Open the map |
+| W-AIRCRAFT-01 Hours and engine | last engine overhaul to today; on Engine history, the selected installation period | "since overhaul" / "{from} to {to}" | Open the map |
 | W-AIRCRAFT-02 Oil analysis | first sample to today | "{year} to today" | Open the map |
 | W-AIRCRAFT-03 Equipment | the selected part's install to removal or today | "{from} to {to}" | Open the map |
 | W-AIRCRAFT-04 W&B | the latest revision to today | "since {year}" | Open the map |
+| W-AIRCRAFT-06 Costs | the chosen period, or none | "{from} to {to}" or "whole life" | Open the map |
 | W-DOCS-01 | the selected document's date, or none | "{date}" or "whole life" | Open the map |
 | W-SHARE-01 Share hub | whole life | "whole record" | Open the map |
 | W-SHARE-03, 04, W-ACCOUNT-01, 02, W-HANGAR-01, 02 | no spine (W-HANGAR-01 cards carry a LifeStrip, 02 §4.3) | | |
@@ -382,11 +390,14 @@ Role columns: O owner, E editor, V viewer, P public. "✓" full, "R" read-only (
 | `/logbooks/review/[pageId]` | `entry`, `field`, `panel` (`crop`) | W-BOOKS-07 | Logbooks › Review | ✓ | ✓ | → `/logbooks/pages?page=[pageId]` |
 | `/ask` | `q` | W-ASK-01 | Logbooks (board "Search or ask") | ✓ | ✓ | ✓ |
 | `/hours` | `panel` (`reading`, `replacement`, `starting`) | W-AIRCRAFT-01 | Aircraft › Hours and engine | ✓ | ✓ | R |
+| `/hours/engine` | `engine`, `period`, `event`, `panel` (`event`, `position`) | W-AIRCRAFT-01 (Engine history view) | Aircraft › Hours and engine | ✓ | ✓ | R |
 | `/oil` | `sample` | W-AIRCRAFT-02 | Aircraft › Oil analysis | ✓ | ✓ | R |
 | `/equipment` | `part`, `proposal`, `panel` (`new`, `edit`, `remove`) | W-AIRCRAFT-03 | Aircraft › Equipment | ✓ | ✓ | R |
 | `/weight-balance` | `revision`, `panel` (`new`, `edit`) | W-AIRCRAFT-04 | Aircraft › W&B | ✓ | ✓ | R |
+| `/costs` | `from`, `to`, `expense`, `panel` (`new`, `edit`, `import`) | W-AIRCRAFT-06 | Aircraft › Costs | ✓ | → `/hours` | → `/hours` |
 | `/details` | | W-AIRCRAFT-05 | Aircraft › Details | ✓ | R | R |
 | `/documents` | `doc`, `panel` (`new`, `edit`) | W-DOCS-01 | Documents | ✓ | ✓ | R |
+| `/inbox` | `item` | W-DOCS-01 (Upload for review) | Documents | ✓ | ✓ (own uploads) | → `/documents` |
 | `/share` | `room`, `audience` | W-SHARE-01 | Share › Links and people | ✓ | → `/share/dossier` | → `/share/dossier` |
 | `/share/dossier` | | W-SHARE-03 | Share › Pre-buy dossier | ✓ | ✓ | ✓ |
 | `/share/summary` | | W-SHARE-04 | Share › Maintenance summary | ✓ | ✓ | ✓ |
@@ -445,6 +456,7 @@ Keep every redirect for at least 24 months; links in reminder, invitation and se
 | `/entries/new` | `/logbooks/entries/new` | 308 | Keeps `?corrects=`. |
 | `/entries/[entryId]` | `/logbooks/entries/[entryId]` | 308 | |
 | `/meters` | `/hours` | 308 | |
+| `/engine-history` | `/hours/engine` | 308 | A route of the first D builds, before Engine history folded into Hours and engine (14-decisions.md D21). |
 | `/oil-analysis` | `/oil` | 308 | |
 | `/timeline` | `/logbooks/map` | 308 | |
 | `/timeline?entry={entryId}` | `/logbooks/map?stop={entryId}` | 308 | |
@@ -601,7 +613,9 @@ Roles: owner (`aircraft.owner_id`), editor and viewer (`aircraft_share.role`). T
 | Write and sign an entry | yes | yes | no |
 | Report a squawk | yes | yes | yes |
 | Resolve, reopen, delete, send a squawk | yes | yes | no |
-| Log a flight, add oil, readings, equipment, W&B, documents | yes | yes | no |
+| Log a flight, add oil, readings, engine events, equipment, W&B, documents | yes | yes | no |
+| Upload to the document inbox | yes (sees every upload) | yes (sees own uploads) | no |
+| Costs ledger, and approving an invoice from the inbox | yes | no (not rendered) | no (not rendered) |
 | Edit aircraft details | yes | no | no |
 | Transfer, delete the aircraft | yes | no | no |
 | Record room links, people and roles | yes | no | no |

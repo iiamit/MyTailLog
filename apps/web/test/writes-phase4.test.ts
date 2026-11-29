@@ -349,12 +349,12 @@ test("mechanic links: 128-bit base62 tokens, 7/30/90 days, 1–20 squawks, a mai
   assert.ok(!linkActive({ expires_at: "2999-01-01T00:00:00Z", revoked_at: "2026-01-01T00:00:00Z" }));
 });
 
-test("phase 4 catalogue: every type has a write, and the Kotlin mirror lists it with the same base rule", () => {
-  const kt = readFileSync(new URL("../../core/domain/src/commonMain/kotlin/com/mytaillog/core/domain/Mutations.kt", import.meta.url), "utf8");
-  const fn: Record<string, string> = { never: "never", always: "always", ifId: "ifId" };
+test("phase 4 catalogue: every type has a write, and the Kotlin catalogue lists it with the same base rule", () => {
+  // The Kotlin core generates MutationCatalogue.kt from packages/shared/fixtures/mutations.json (TST-07).
+  const kt = JSON.parse(readFileSync(new URL("../../../packages/shared/fixtures/mutations.json", import.meta.url), "utf8")).types;
   for (const [type, { base }] of Object.entries(PHASE4_MUTATIONS)) {
     assert.equal(typeof writes[type as keyof typeof writes], "function", type);
-    assert.match(kt, new RegExp(`${fn[base]}\\([^)]*"${type.replace(".", "\\.")}"`), `${type} as ${base} in Mutations.kt`);
+    assert.equal(kt[type]?.base, base, `${type} as ${base} in mutations.json`);
   }
 });
 

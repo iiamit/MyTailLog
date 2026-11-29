@@ -49,6 +49,7 @@ class LiveCaptureTest {
         if (System.getenv("MTL_QA_REQUIRED") == "1") require(path != null && File(path).exists()) { "MTL_QA_USER must name the test account JSON" }
         assumeTrue("set MTL_QA_USER to run against the test server", path != null && File(path).exists())
         val creds = Json.parseToJsonElement(File(path!!).readText()).jsonObject
+        val QA = creds["aircraftId"]?.jsonPrimitive?.content ?: "d5c25951-f64a-5331-9b60-9ee02b456a25"
         val http = createHttpClient()
         val session = AuthApi(http, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY)
             .signInWithPassword(creds["email"]!!.jsonPrimitive.content, creds["password"]!!.jsonPrimitive.content)
@@ -83,5 +84,4 @@ class LiveCaptureTest {
         assertTrue(store.activity().any { it.text.startsWith("Sent: Airframe page") })
     }
 
-    private companion object { const val QA = "d5c25951-f64a-5331-9b60-9ee02b456a25" }
 }

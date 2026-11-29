@@ -1,11 +1,12 @@
 import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
 
 test("new design: a PDF is split and queued from Add logbook pages", async ({ page, scratch }) => {
   test.setTimeout(90_000);
   const admin = createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!);
   try {
-    await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/logbooks/add`)}`);
+    await chooseDesign(page, "v2", `${scratch.path}/logbooks/add`);
     await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/blank.pdf");
     await expect(page.getByText(/blank\.pdf split into 1 page/i)).toBeVisible({ timeout: 20_000 });
     await expect.poll(async () => (await admin.from("page").select("id").eq("aircraft_id", scratch.id)).data?.length ?? 0, { timeout: 60_000 }).toBeGreaterThan(0);

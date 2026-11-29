@@ -3,22 +3,35 @@ import { Route } from "lucide-react";
 import type { Section } from "@/lib/uiV2";
 import type { MapModel } from "@/lib/mapModel";
 import { SpineStrip } from "@/ui/SpineStrip";
+import { OfflineStrip } from "@/ui/OfflineStrip";
+import { ShowPageButton } from "@/ui/SourceView";
 
-/** The open section's coloured field (02 §3.8). Sets the section for every child through data-section. */
+export { SourceMat } from "@/ui/SourceView";
+
+/**
+ * The open section's coloured field (02 §3.8). Sets the section for every child through data-section. It fills its
+ * shell (h-full, flex-1) rather than the viewport, so on a phone, under the header and above the tab bar, nothing is
+ * cut off. The OfflineStrip comes first in the source and is drawn under the board head (v2.css orders the head first).
+ */
 export function Board({ section, children }: { section: Section; children: React.ReactNode }) {
   return (
     <main
       data-section={section}
-      className="board flex h-dvh min-w-0 flex-col bg-board px-[22px] pb-[22px] text-on-board max-lg:px-3 max-lg:pb-3"
+      className="board flex h-full min-h-0 min-w-0 flex-1 flex-col bg-board px-[22px] pb-[22px] text-on-board max-lg:px-3 max-lg:pb-3"
     >
+      <OfflineStrip />
       {children}
     </main>
   );
 }
 
-export type SubTab = { label: string; href: string; current?: boolean; count?: number; countLabel?: string };
+/** `phoneOnly`: shown below 768 only (Documents at the end of the Aircraft strip, 03 §15). */
+export type SubTab = { label: string; href: string; current?: boolean; count?: number; countLabel?: string; phoneOnly?: boolean };
 
-/** Title, sub-tabs and board actions (02 §3.9–3.10). `spine` lowers the head to 70px when a Spine follows. */
+/**
+ * Title, sub-tabs and board actions (02 §3.9–3.10). `spine` lowers the head to 70px when a Spine follows. Below 768
+ * the sub-tabs become a strip that scrolls sideways (03 §15); "Show page" appears below 1280 when the board has a mat.
+ */
 export function BoardHead({
   title,
   subTabs,
@@ -38,16 +51,19 @@ export function BoardHead({
         {title}
       </h1>
       {subTabs && subTabs.length > 0 && (
-        <nav aria-label={subTabsLabel ?? `${title} pages`} className="flex gap-0.5 self-end">
+        <nav
+          aria-label={subTabsLabel ?? `${title} pages`}
+          className="sub-tabs flex gap-0.5 self-end max-md:-mx-3 max-md:w-[calc(100%+24px)] max-md:overflow-x-auto max-md:px-3 max-md:[scrollbar-width:none]"
+        >
           {subTabs.map((t) => (
             <Link
               key={t.href}
               href={t.href}
               aria-current={t.current ? "page" : undefined}
               aria-label={t.count ? `${t.label}, ${t.countLabel ?? t.count}` : undefined}
-              className={`state-layer rounded-t-tab px-3.5 pt-[9px] pb-[11px] text-[15px] font-semibold ${
+              className={`state-layer shrink-0 rounded-t-tab px-3.5 pt-[9px] pb-[11px] text-[15px] font-semibold whitespace-nowrap max-md:min-h-11 ${
                 t.current ? "bg-leaf text-ink" : "text-on-board-2 hover:text-on-board"
-              }`}
+              } ${t.phoneOnly ? "md:hidden" : ""}`}
             >
               {t.label}
               {t.count ? ` ${t.count}` : ""}
@@ -55,7 +71,10 @@ export function BoardHead({
           ))}
         </nav>
       )}
-      {actions && <div className="mb-3 ml-auto flex items-center gap-2 text-[14px] text-on-board-2">{actions}</div>}
+      <div className="board-actions mb-3 ml-auto flex flex-wrap items-center gap-2 text-[14px] text-on-board-2">
+        {actions}
+        <ShowPageButton />
+      </div>
     </header>
   );
 }
@@ -119,7 +138,7 @@ export function Leaves({ split = "1.62fr 1fr", mapFirst, children }: { split?: s
   return (
     <div
       style={{ "--split": split } as React.CSSProperties}
-      className={`grid min-h-0 flex-1 gap-2.5 [grid-template-columns:var(--split)] ${mapFirst ? "max-[1179px]:[grid-template-columns:1fr] max-[1179px]:[&>*:nth-child(2)]:hidden" : "max-[1179px]:[grid-template-columns:1fr_1fr] max-[899px]:auto-rows-max max-[899px]:overflow-auto"} max-[899px]:[grid-template-columns:1fr]`}
+      className={`leaves grid min-h-0 flex-1 gap-2.5 [grid-template-columns:var(--split)] ${mapFirst ? "max-[1179px]:[grid-template-columns:1fr] max-[1179px]:[&>*:nth-child(2):not(.source-mat)]:hidden" : "max-[1179px]:[grid-template-columns:1fr_1fr] max-[899px]:auto-rows-max max-[899px]:overflow-auto"} max-[899px]:[grid-template-columns:1fr]`}
     >
       {children}
     </div>
@@ -143,24 +162,6 @@ export function Leaf({
       className={`relative min-w-0 overflow-auto rounded-leaf bg-leaf text-ink shadow-leaf ${flush ? "" : "px-7 pt-[22px] pb-5"} ${className}`}
     >
       {children}
-    </section>
-  );
-}
-
-/** The dark mat that holds a scanned page (02 §3.13). */
-export function SourceMat({ title, meta, children }: { title?: string; meta?: string; children?: React.ReactNode }) {
-  return (
-    <section
-      aria-label="Source page"
-      className="flex min-w-0 flex-col gap-3 overflow-auto rounded-leaf bg-mat p-[18px] text-on-cover shadow-leaf max-[899px]:hidden"
-    >
-      {title ? (
-        <div className="text-[13px] leading-[1.45] text-on-cover-2">
-          <h2 className="text-[15px] font-normal text-on-cover">{title}</h2>
-          {meta}
-        </div>
-      ) : null}
-      {children ?? <p className="m-auto text-[15px] text-on-cover-2">Select a row to see its page.</p>}
     </section>
   );
 }

@@ -33,6 +33,8 @@ export type AlertSettings = {
   visit: { enabled: boolean; lead_days: number };
   /** Local "HH:MM" in profile.time_zone (14-decisions.md K4); pushes only. */
   quiet_hours: { start: string; end: string };
+  /** M12.2: a line in the digest and inbox when a new AD names the aircraft's models. Opt-in. */
+  new_ads: boolean;
 };
 
 export const ALERT_DEFAULTS: AlertSettings = {
@@ -45,6 +47,7 @@ export const ALERT_DEFAULTS: AlertSettings = {
   weekly_while_lapsed: true,
   visit: { enabled: true, lead_days: 7 },
   quiet_hours: { start: "21:00", end: "07:00" },
+  new_ads: false,
 };
 
 /** Shape stored under profile.preferences.alerts (all fields optional). */
@@ -80,6 +83,7 @@ export function resolveAlerts(prefs: { alerts?: StoredAlerts } | null | undefine
     weekly_while_lapsed: boolOr(a.weekly_while_lapsed, d.weekly_while_lapsed),
     visit: { enabled: boolOr(a.visit?.enabled, d.visit.enabled), lead_days: numOr(a.visit?.lead_days, d.visit.lead_days) },
     quiet_hours: { start: hhmmOr(a.quiet_hours?.start, d.quiet_hours.start), end: hhmmOr(a.quiet_hours?.end, d.quiet_hours.end) },
+    new_ads: boolOr(a.new_ads, d.new_ads),
   };
 }
 

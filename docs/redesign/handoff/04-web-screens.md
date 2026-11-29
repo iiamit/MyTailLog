@@ -17,7 +17,7 @@ data names in 09-data-and-api.md (authoritative where this file disagrees).
 - Maintenance: [W-MAINT-01](#w-maint-01-ads-and-sbs) · [W-MAINT-02](#w-maint-02-find-ads) · [W-MAINT-03](#w-maint-03-squawks) · [W-MAINT-04](#w-maint-04-annual-prep) · [W-MAINT-05](#w-maint-05-records-check) · [W-MAINT-06](#w-maint-06-tracked-items-setup)
 - Logbooks: [W-BOOKS-01](#w-books-01-map) · [W-BOOKS-02](#w-books-02-map-one-book) · [W-BOOKS-03](#w-books-03-map-decade-zoom) · [W-BOOKS-04](#w-books-04-gap-selected) · [W-BOOKS-05](#w-books-05-pages-library) · [W-BOOKS-06](#w-books-06-add-pages-and-the-reading-queue) · [W-BOOKS-07](#w-books-07-review-desk) · [W-BOOKS-08](#w-books-08-review-all) · [W-BOOKS-09](#w-books-09-first-read) · [W-BOOKS-10](#w-books-10-entry-detail) · [W-BOOKS-11](#w-books-11-write-a-logbook-entry) · [W-BOOKS-12](#w-books-12-list-view-of-entries)
 - Global: [W-ASK-01](#w-ask-01-search-and-ask) · [W-ADD-01](#w-add-01-add-menu-and-log-a-flight) · [W-SWITCH-01](#w-switch-01-aircraft-switcher)
-- Aircraft: [W-AIRCRAFT-01](#w-aircraft-01-hours-and-engine) · [W-AIRCRAFT-02](#w-aircraft-02-oil-analysis) · [W-AIRCRAFT-03](#w-aircraft-03-equipment) · [W-AIRCRAFT-04](#w-aircraft-04-weight-and-balance) · [W-AIRCRAFT-05](#w-aircraft-05-aircraft-details-and-danger-zone)
+- Aircraft: [W-AIRCRAFT-01](#w-aircraft-01-hours-and-engine) · [W-AIRCRAFT-02](#w-aircraft-02-oil-analysis) · [W-AIRCRAFT-03](#w-aircraft-03-equipment) · [W-AIRCRAFT-04](#w-aircraft-04-weight-and-balance) · [W-AIRCRAFT-05](#w-aircraft-05-aircraft-details-and-danger-zone) · [W-AIRCRAFT-06](#w-aircraft-06-costs-owner-only)
 - Documents: [W-DOCS-01](#w-docs-01-documents-vault-and-carry-aboard-card)
 - Share: [W-SHARE-01](#w-share-01-share-hub) · [W-SHARE-02](#w-share-02-record-room-recipient-view) · [W-SHARE-03](#w-share-03-pre-buy-dossier) · [W-SHARE-04](#w-share-04-maintenance-summary)
 - Account: [W-ACCOUNT-01](#w-account-01-import-and-export-backups) · [W-ACCOUNT-02](#w-account-02-settings)
@@ -339,7 +339,7 @@ Right leaf: SourceMat for the selected row (default: the first row, in table ord
 | Footnote | `counts.pagesToReview`, `rate` | "Counted from entries you confirmed. Pages waiting for review do not move any date. Hours become dates at {rate phrase}." Rate phrases from `rate.basis`: "your recent flying, about {h} hours a week", "your recent hobbs time, about {h} hours a week", "your flying over the past year, about {h} hours a week", "your estimate of {h} hours a week". With pages waiting: "Review {n} pages" link (owner and editors). |
 | Reminders line | preferences | "Reminders: email and phone before each item, at your lead times." + "Change lead times" (`/account/settings#reminders`); when off: "Reminders are off." + "Turn them on". |
 
-**Notices** (Wells above the verdict, at most two, in this order).
+**Notices** (Wells below the Verdict and its second lines, at most two, in this order; the Verdict stays directly after the board title, 00 §4.1 and 14-decisions.md A2).
 | Notice | When | Copy and actions |
 |---|---|---|
 | At risk | a planned visit has `atRisk` items (09 §4.3) | "The {label} now falls {n} days before the {Mon D} visit." + "Move the visit to the week of {date}" (owner and editors) + "Leave it". |
@@ -1113,7 +1113,7 @@ Mockup: b-w-write. Route: `/aircraft/[id]/logbooks/entries/new` (`?book=&templat
 | Sign it (HungSection) | `signing_credential` | "Sign with" Select of the user's certificates + "Manage certificates" (`/account/settings#signing`); attestation Checkbox "I performed only the work described, I am allowed to sign it, and I mean this as my signature returning it to service."; Button secondary "Email me a signing code". After sending: "Signing code" (8-digit input, 4+4 groups), "Code sent to {email} at {time}. It expires in 10 minutes." + "Send a new code"; primary "Sign this entry"; note "Once signed it can't be edited. Mistakes are fixed with a correcting entry." |
 | Correction mode | `?corrects=` | Banner "Correcting the entry signed {date}: "{first words}"." The new entry stores `supersedes_entry_id`. |
 
-**Right leaf.** "Sticker preview" + "Paste it in the {book} logbook after page {n}"; Segmented sticker width (2 to 7 in, default 4); Segmented US Letter / A4; live sticker (tail · book, date, meters, work text, "Work performed by", "Electronically signed by {name} · {certificate}", the return-to-service line, "Entry ID and digest are added when you sign.", "Physical signature" rule); "Print at 100% scale on full-sheet adhesive paper and trim. Try plain paper first." + "When the page is scanned later, the ID links it back to this entry."
+**Right leaf.** "Sticker preview" + "Paste it in the {book} logbook after page {n}"; Segmented sticker width (2 to 7 in, default 4); Segmented US Letter / A4; live sticker (tail · book, date, meters, work text, "Work performed by", "Electronically signed by {name} · {certificate}", the return-to-service line, "Entry ID and digest are added when you sign.", "Physical signature" rule; no MyTailLog credit or logo, because the sticker goes into the legal logbook, 14-decisions.md D27); "Print at 100% scale on full-sheet adhesive paper and trim. Try plain paper first." + "When the page is scanned later, the ID links it back to this entry."
 
 **Validation and errors.** Missing required template fields name the field ("Enter the oil quantity."); "Choose a certificate to sign with." / "Add a certificate first." (link); "That certificate can't sign this kind of work." ; "Tick the statement to sign."; code: "That code doesn't match. Check the email and try again.", "That code has expired. Send a new one.", "Too many codes asked for. Try again in 15 minutes." S-OFF: draft edits allowed and saved locally; send code and sign disabled ("Signing needs a connection. Your draft is kept on this device.").
 
@@ -1207,11 +1207,13 @@ No mockup; component in 02-components.md §3.3, navigation rules in 03 §6. Popo
 
 ### W-AIRCRAFT-01 Hours and engine
 
-Mockups: d-w-engine (D), b-w-hours. Route: `/aircraft/[id]/hours` (anchors `#check`, `#readings`, `#replaced`, `#starting`, `#adsb`). Aircraft › Hours and engine. Primary "Add a reading" (editors). Split `1.5fr 1fr` (702 / 468). Replaces `/aircraft/[id]/meters`, the oil-change and engine-time half of `/aircraft/[id]/oil-analysis`, and the MyFlightBook "Sync hours" of `/maintenance`.
+Mockups: d-w-engine (D), b-w-hours. Routes: `/aircraft/[id]/hours` (Meters view; anchors `#check`, `#readings`, `#replaced`, `#starting`, `#adsb`) and `/aircraft/[id]/hours/engine` (Engine history view; `?engine=[componentId]`, `?period=[segmentId]`, `?event=[observationId]`, `?panel=event|position`). Aircraft › Hours and engine. Primary "Add a reading" (editors); "Record an engine event" on the Engine history view. Split `1.5fr 1fr` (702 / 468). Replaces `/aircraft/[id]/meters`, the oil-change and engine-time half of `/aircraft/[id]/oil-analysis`, the MyFlightBook "Sync hours" of `/maintenance`, and the separate Engine history screen of the first D builds (`/engine-history`, 14-decisions.md D21).
 
-**Purpose.** The meters behind every countdown and the engine's life since overhaul: where each reading came from, the ADS-B suggestion as one decision, the written-versus-calculated check, and meter replacements.
+**Purpose.** The meters behind every countdown and the engine's life: where each reading came from, the ADS-B suggestion as one decision, the written-versus-calculated check, meter replacements, and each engine's history through its installations and overhauls.
 
-**Left leaf, top to bottom.**
+**View switch.** A Segmented "Meters | Engine history" at the top of the left leaf, as Logbooks' "Map | List". Each view has its own URL; the sub-tab stays lit on both.
+
+**Left leaf, Meters view, top to bottom.**
 | Element | Binding | Copy / rule |
 |---|---|---|
 | Verdict | last overhaul, current tach, TBO, rate | "The engine has run {h} hours since its {year} overhaul. At about {rate} hours a week, the {tbo}-hour TBO comes about {year}." |
@@ -1229,13 +1231,25 @@ Mockups: d-w-engine (D), b-w-hours. Route: `/aircraft/[id]/hours` (anchors `#che
 
 **Add a reading** (board action; right leaf form, replacing the mat while open): Date (default today), Tach, Hobbs, Airframe, "Read from a photo" (as W-ADD-01). Validation as W-ADD-01. Toast "Reading saved."
 
-**Right leaf.** SourceMat with the page behind the selected row (the written figure's page for the check; the oil change's page); default the check's page when a disagreement exists, else the last oil change.
+**Left leaf, Engine history view, top to bottom.** Data and rules: `GET /api/aircraft/{id}/engine-history` (`docs/owner-records-api.md`).
+| Element | Binding | Copy / rule |
+|---|---|---|
+| Lede | | "Follow each engine through installations and overhauls. Compression values keep the pressure used in the original test; they are observations, not a diagnosis." |
+| Engine | complete engines in Equipment (`component_kind` engine) | Select when there is more than one engine, each with its position ("Left", "Right" or none); "Set position" (owner and editors). Accessories in the Engine category are not engines and are not listed. |
+| Installation periods | `groups` by `segmentId` | One section per period, newest first: "{from} to {to or "today"}" + why it ended ("removed", "overhauled", "cylinders replaced", "meter replaced"). Inside each: **Lifecycle** (overhauls and cylinder replacements with date, meter reading and source), **Compression** (per test: date, each cylinder's reading over the reference pressure as recorded, never normalised to 80 psi; points are not joined across a cylinder replacement), **Oil service** (intervals between confirmed oil changes in the period; meter replacements and overhaul boundaries are excluded), **Oil analysis** (samples assigned to this engine, linking W-AIRCRAFT-02) and **Oil added** (top-offs and the burn rate for the period when readings allow). |
+| Unassigned | `unassigned` | "Records without a unique engine installation stay here. Twin-engine and replaced-engine histories are never combined by guesswork." + "Add engine equipment" when installation dates are missing. |
+| Needs review | `needsReview` | Entries that mention compression without clear cylinder readings, each with "Review it" (to W-BOOKS-07; editors). |
+| No engine | no complete engine | "Start with an engine. Add its serial number and installation date so historical readings can be assigned accurately." + "Add engine equipment" (to W-AIRCRAFT-03, owner and editors). |
 
-**States.** No readings: "No readings yet. Add today's tach to start the countdowns." No engine overhaul found: the line starts at the first engine entry with "No overhaul found in the confirmed entries. Time since overhaul can't be counted yet." S-VIEW: no forms, no Remove, no ADS-B toggle. S-ERR per section.
+**Record an engine event** (board action on the Engine history view; right leaf form): Engine (Select), Date, What happened (Segmented "Compression test" · "Overhaul" · "Cylinder replacement"), per compression cylinder a reading and its reference pressure, the cylinders replaced, Meter (Tach / Hobbs) and reading (optional), Source entry or page (optional, from this aircraft only), Notes. Note "Record what the source says. This does not sign off maintenance or change a tracked item." Primary "Save event"; on an existing event "Delete event" (quiet, ConfirmDialog). A stale save shows S-WRITE-ERR ("Someone else changed this just now...") and keeps the newer record.
 
-**Spine.** Bracket last overhaul to today; label "since overhaul".
+**Right leaf.** SourceMat with the page behind the selected row (the written figure's page for the check; the oil change's page; on Engine history, the selected event's source page); default the check's page when a disagreement exists, else the last oil change.
 
-**Acceptance criteria.** [ ] Every reading shows its source. [ ] Every capability of today's Meters page (five sections) is here. [ ] ADS-B estimates are only suggestions and never move a due date until the owner enters a real reading. [ ] Written-versus-calculated disagreements show both pages and can be dismissed or sent to annual prep.
+**States.** No readings: "No readings yet. Add today's tach to start the countdowns." No engine overhaul found: the line starts at the first engine entry with "No overhaul found in the confirmed entries. Time since overhaul can't be counted yet." S-VIEW: no forms, no Remove, no ADS-B toggle, no Record an engine event. S-ERR per section.
+
+**Spine.** Meters: bracket last overhaul to today; label "since overhaul". Engine history: bracket the selected installation period; label "{from} to {to}".
+
+**Acceptance criteria.** [ ] Every reading shows its source. [ ] Every capability of today's Meters page (five sections) is here. [ ] ADS-B estimates are only suggestions and never move a due date until the owner enters a real reading. [ ] Written-versus-calculated disagreements show both pages and can be dismissed or sent to annual prep. [ ] Engine history is reached from the view switch, not a sub-tab, and `/engine-history` redirects to it. [ ] An engine event never changes a tracked item or a due date. [ ] Records that could belong to more than one installation stay under Unassigned.
 
 ### W-AIRCRAFT-02 Oil analysis
 
@@ -1249,7 +1263,7 @@ Mockup: b-w-oil (D renames the sub-tab "Oil analysis" and moves oil changes to H
 | Samples | samples | Table Sampled · Hours on oil · Iron · Copper · Silicon · Lab says; click selects (report on the right). |
 | Latest sample detail | latest sample | Collapsible "All elements and oil properties, {date}": elements (ppm) and properties (viscosity, flashpoint, fuel %, antifreeze %, water %, insolubles %, TBN, TAN), "Lab assessment: {text}". |
 | Oil added | `oil_addition` | "Oil added" + "last 3 of {n}"; rows "{date} · {q} qt at tach {value}"; "Show all"; per row "Remove" (editors, ConfirmDialog); burn rate readout "{x} hrs per quart · average on {meter}" with notes when top-offs were excluded or estimated. "Add oil" opens W-ADD-01 in oil mode. |
-| Compressions | compression readings found in entries | Table Date · #1 · #2 · #3 · #4 · Page; header "over 80 psi"; rows from unconfirmed entries show "Confirm source" (to W-BOOKS-07). A small line chart per cylinder in the collapsed "Show the trend". |
+| Compressions | compression readings found in entries | Table Date · #1 · #2 · #3 · #4 · Page; header "over 80 psi"; rows from unconfirmed entries show "Confirm source" (to W-BOOKS-07). A small line chart per cylinder in the collapsed "Show the trend". Compression tests recorded by hand and the per-engine history live on Hours and engine › Engine history; a link "See each engine's history" opens it. |
 | Import | `POST …/oil-analysis/import` | File picker (PDF, JPEG, PNG, WebP). Progress "Reading the report…". Result Toast "Imported {n} samples from {lab}." + warning when the report's unit differs from the tail: "The report names {unit}, not {tail}. Check it's the right report." Errors: allowance messages; "Couldn't read that report." |
 | Right leaf | selected sample's report | SourceMat holding the PDF page; caption "{lab} report, {date} sample" / "Imported {date} · values read by AI, confirmed by you"; "Open PDF". |
 
@@ -1306,6 +1320,26 @@ Mockup: b-w-details. Route: `/aircraft/[id]/details` (`#delete`, `#transfer`). A
 
 States: registry unreachable "The FAA registry couldn't be reached. Try again later." S-VIEW and editors: read-only fields, no danger zone. Spine: none ("whole life"). Acceptance: [ ] delete requires the typed tail and names the counts; [ ] transfer confirms with the recipient named; [ ] only the owner sees the danger zone.
 
+### W-AIRCRAFT-06 Costs (owner only)
+
+No mockup (added after the package, 00 §6 and 14-decisions.md D20). Route: `/aircraft/[id]/costs` (`?from=`, `?to=`, `?expense=[expenseId]`, `?panel=new|edit|import`). Aircraft › Costs, between W&B and Details. **Owner only:** the sub-tab is not rendered for editors or viewers, and they are sent to `/hours` (03 §9.3). Board actions "Import a CSV", "Export CSV", primary "Add an expense". Split `1.6fr 1fr` (720 / 450). Data and rules: `/api/aircraft/{id}/expenses` (`docs/owner-records-api.md`).
+
+**Purpose.** What the aircraft has cost the owner, kept beside the records it relates to: recorded spending and reserve estimates, each linked to its invoice, document or logbook entry, and a cost per measured hour where the meters support one.
+
+**Elements.**
+| Element | Binding | Copy / rule |
+|---|---|---|
+| Lede | | "Private to you. Recorded spending and reserve estimates are kept separate, and currencies are never added together." |
+| Period | `from`, `to` | DateInputs "From" and "Through" + "Apply period" (quiet). An end before the start: "Choose an end date on or after the start date." Empty: the whole record. |
+| Totals | `totals` per currency | One block per currency: "Recorded spending {amount}", "Reserve estimates {amount}"; when `actual_per_hour_minor` is present, "About {amount} per measured hour" + "{h} {meter} hours, {from} to {to}". The source and the measured interval are shown wherever the rate is. Without two valid readings on one meter inside the period: "Cost per hour needs two verified readings on the same meter within this period." Dates are never extrapolated, ADS-B estimates are never used, and a meter replacement is never subtracted across. |
+| Expenses | `expenses` | Table Date · Amount · Category · What (vendor, or the category) · Kind ("Recorded spending" / "Reserve estimate") · Linked ("Original invoice", "{document title}" to W-DOCS-01, or a PageCite to the entry). Row actions "Edit", "Delete" (ConfirmDialog "Delete this expense? The document and the logbook entry stay; only this cost is removed."). Empty: "No expenses in this period. Add a cost, upload an invoice for review, or import a CSV." |
+| Import a CSV (right leaf, `?panel=import`) | `POST …/expenses/import` | "Required columns: date, currency, amount_minor, category, cost_type, basis." + "Use minor units: USD 125.50 is 12550." + "Download the CSV template" and "Column guide and examples" (public help page). File picker "CSV file, up to 500 rows". Primary "Check and import". The whole file is checked first and imported as one change or not at all; a row error names its row and column. Importing the same file twice adds nothing. |
+| Expense form (right leaf, `?panel=new` or `edit`) | | Date (required), Amount (required; a refund is negative), Currency (default the last one used), Category (Maintenance, Fuel, Oil, Insurance, Hangar, Other), Cost type (Fixed / Variable), Kind (Recorded spending / Reserve estimate), Vendor, Payer, Link to a document (Select), Link to a logbook entry (Select), Notes. Primary "Save expense". A stale save shows S-WRITE-ERR and keeps the newer record. |
+| Invoices | | "Upload an invoice for review" (to W-DOCS-01, Upload for review). An approved invoice appears here with "Original invoice". |
+| Right leaf (default) | the selected expense's document or page | SourceMat; when nothing is linked, the expense's details. |
+
+States: no expenses at all "Nothing recorded yet. Add a cost, upload an invoice for review, or import a CSV." S-OFF: forms disabled. Editors and viewers never reach this screen. S-ERR. Spine: bracket the chosen period, or none ("whole life"). Acceptance: [ ] the sub-tab, the route and the data are owner only; [ ] spending and reserves, and different currencies, are never added together; [ ] the cost per hour shows its meter, hours and dates, or says why it is missing; [ ] a CSV import is all or nothing and safe to repeat; [ ] nothing from this screen appears in a record room, dossier, summary or annual packet.
+
 ---
 
 ## Documents
@@ -1321,7 +1355,8 @@ Mockup: b-w-docs. Route: `/aircraft/[id]/documents` (`?doc=[documentId]`, `?pane
 | Carry aboard | AROW categories | Heading "Carry aboard" + "the AROW papers"; four rows: Airworthiness ("On file" / "Not on file"), Registration ("To {date}"), Operating handbook, Weight and balance ("May be stale" linking W-AIRCRAFT-04 when stale). Button secondary "Print the carry-aboard list". |
 | Expiries | documents with `track_expiry` (09 §2.7) | "Expiry dates also on the due list" + rows with date, left, StatusMark; a tracked document without `expires_on` shows "Add the date" (owner and editors). These rows are the `doc:` DueItems of Status. |
 | Everything | all documents by category | Table Category · Document · Date · Linked to (PageCite of the linked entry, or blank). Categories in `document_type` order: Airworthiness certificate, Registration, Radio station licence, POH or AFM, Weight and balance, STCs, Form 337, Form 8130-3, ICA, Maintenance manuals, Insurance, Other. Click selects (document on the right). |
-| Add a document (right leaf form) | | Category (required), File (PDF or image up to 25 MB; DropZone or choose), Title (defaults to the file name), Reference number ("STC, form or tag number"), Document date, "Track its expiry" Checkbox (`track_expiry`; on by default for Registration and Insurance) revealing Expires on (`expires_on`), Renews every (months, `renews_every_months`) and Remind me (`remind_lead_days`, default 60), Link to an entry (Select, optional), Notes. Primary "Add document". Errors "That file is over 25 MB.", "Upload failed. Try again." Toast "Document added." |
+| Add a document (right leaf form) | | Category (required), File (PDF or image up to 25 MB; DropZone or choose), Title (defaults to the file name), Reference number ("STC, form or tag number"), Document date, "Track its expiry" Checkbox (`track_expiry`; on by default for Registration and Insurance) revealing Expires on (`expires_on`), Renews every (months, `renews_every_months`) and Remind me (`remind_lead_days`, default 60), Link to an entry (Select, optional), Notes. Primary "Add document". Errors "That file is over 25 MB.", "Upload failed. Try again." Toast "Document added." A Segmented at the top of the form chooses "File it now" (this form) or "Upload for review" (below). |
+| Upload for review (right leaf form; the document inbox, `/inbox`) | `/api/aircraft/{id}/inbox` (`docs/owner-records-api.md`) | For originals that need reading before they are filed: logbook pages, an invoice, an oil analysis report, or a document. DropZone (PDF or images), then each upload is read and proposed as one of those, with the proposed details beside the original. A person approves each proposal into place: logbook pages go to review like any page (W-BOOKS-07), an oil report adds samples to W-AIRCRAFT-02, a document is filed here, and an invoice becomes a private expense on W-AIRCRAFT-06 (owner only). Nothing is applied before approval. Editors see their own uploads; the owner sees all. Not in the Add menu (14-decisions.md D23). |
 | Selected document (right leaf) | | SourceMat with the document (PDF first page or image, ScanViewer), caption "{title}" / "{how added} · {type}, {pages} pages", "Download", "Open in a new tab"; under it "Category: {c} · {expiry or "no expiry"} · {linked entry or "not linked to a logbook entry"}" + editors: "Edit details" (same form), "Unlink" (toast "Unlinked. It's still in Documents."), "Delete" (ConfirmDialog "Delete {title}? It is removed from Documents and from any entry it's attached to."). |
 
 States: empty "No documents yet. Add the airworthiness certificate and registration first; they're two of the four papers you carry aboard." S-VIEW: no add, edit, unlink, delete. S-ERR. Spine: bracket the selected document's date or none. Acceptance: [ ] documents' details can be edited after upload; [ ] expiries feed the due list on Status; [ ] the carry-aboard card is printable.

@@ -34,6 +34,10 @@ capture() {
         printf 'Could not capture the accessibility tree for %s\n' "$name" >&2
         return 1
     fi
+    if ! grep -q 'package="com.mytaillog.app"' "$output/$name.xml"; then
+        printf 'MyTailLog is obscured by a system screen in %s; inspect the captured accessibility tree.\n' "$name" >&2
+        return 1
+    fi
     adb -s "$serial" exec-out screencap -p > "$output/$name.png"
     adb -s "$serial" shell rm /sdcard/owner-workspace-window.xml
 }

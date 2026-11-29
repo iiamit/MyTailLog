@@ -2,7 +2,7 @@ import { guard, logAccess, apiError, ApiError } from "@/lib/oauth/resource";
 import { createServiceClient } from "@/lib/supabase/service";
 import { getCurrentMeters } from "@/lib/aircraftHours";
 import { API_SOURCE, callerRef, toApiRow, type ApiReadingRow } from "@/lib/oauth/hoursWrite";
-import type { CurrentTach, CurrentHobbs, CurrentAirframe } from "@/lib/hobbsTach";
+import { meterOut } from "@/lib/oauth/v1Status";
 
 // GET  /api/v1/aircraft/{id}/hours — current tach/hobbs (reconciled) + readings.
 // POST /api/v1/aircraft/{id}/hours — append hobbs/tach reading(s) (hours:write).
@@ -12,16 +12,6 @@ export const dynamic = "force-dynamic";
 const SCOPE = "hours:read";
 const WRITE_SCOPE = "hours:write";
 const MAX_BATCH = 200;
-
-// Shape a reconciled meter for the API. `estimated` = derived from the other
-// meter via this aircraft's hobbs↔tach ratio (tach is rarely logged; we project
-// it from hobbs); `rough` = fell back to the default ratio.
-const meterOut = (m: CurrentTach | CurrentHobbs | CurrentAirframe) => ({
-  value: "tach" in m ? m.tach : "hobbs" in m ? m.hobbs : m.airframe,
-  estimated: m.estimated,
-  rough: m.rough,
-  as_of: m.asOf,
-});
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   try {

@@ -1,8 +1,12 @@
 // Due engine fixtures (fixtures/README.md): runs the TypeScript engine on each
 // case and writes packages/shared/fixtures/<rule>.json. Never edit the JSON by hand.
-//   cd apps/web && node --import tsx ../../packages/shared/scripts/build-due-fixtures.ts [--check]
+//   cd apps/web && node --import tsx ../../packages/shared/scripts/build-due-fixtures.ts [--check] [--case "<name>"]
 // --check exits 1 when a committed file differs (apps/web/test/due-fixtures.test.ts does the same).
+// --case prints one case's input and whole body (for a Kotlin parity failure, e.g. --case "fuzz 20261128#17").
+// due-fuzz.json.gz is stored gzipped (about 13 MB of JSON); staleness compares the unpacked text, and the file is
+// rewritten only when that text changes, so zlib versions do not churn it.
 import { readFileSync, writeFileSync } from "node:fs";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import {
   ALGO_VERSION, computeStatus, type DueInput, type DueItem, type StatusBody,
@@ -10,6 +14,7 @@ import {
   type AdComplianceRow, type DocumentRow,
 } from "../../../apps/web/src/lib/due/engine";
 import { planDate } from "../../../apps/web/src/lib/due/plan";
+import { FUZZ_COUNT, FUZZ_SEED, fuzzCases, type FuzzCase } from "./due-fuzz";
 
 const TODAY = "2026-11-18";
 const FIXTURES = new URL("../fixtures/", import.meta.url);
@@ -86,7 +91,9 @@ const ready = (rows: Partial<DueInput> = {}, annualDone = "2026-06-10"): DueInpu
 const pick = <K extends keyof DueItem>(keys: K[]) => (i: DueItem) =>
   Object.fromEntries(keys.map((k) => [k, i[k]])) as Pick<DueItem, K>;
 type View = (b: StatusBody) => unknown;
-const views: Record<string, { rule: string; view: View }> = {
+// Each case also carries `full`, the whole StatusBody, which the Kotlin test compares both ways (TST-07). A view
+// marked `whole` is the full body already, so its cases carry no separate `full`.
+const views: Record<string, { rule: string; view: View; whole?: true }> = {
   "due-calendar": {
     rule: "09 §3.2 calendar limit, §3.1 unconfirmed gate",
     view: (b) => ({ items: b.items.map(pick(["key", "label", "rule", "status", "calendar", "first", "firstDate", "lastDone", "waitingEntryId"])) }),
@@ -115,6 +122,20 @@ const views: Record<string, { rule: string; view: View }> = {
   "plan-date": {
     rule: "09 §3.3 meter on a date, §4.4 plan ahead, 08 C-PLAN-01",
     view: (b) => b,
+  },
+  // 09 §3.12 item 6 and §3.11 visit_risk: a planned visit whose Monday is after an item's first date.
+  "visit-risk": {
+    rule: "09 §3.12 item 6 visit at risk, §3.11 visit_risk, §3.1 unconfirmed gate",
+    view: (b) => ({
+      visits: { planned: b.visits.planned.map((v) => ({ id: v.id, status: v.status, weekOf: v.weekOf, clearsBeforeLapse: v.clearsBeforeLapse, atRisk: v.atRisk })) },
+      items: b.items.map(pick(["key", "status", "firstDate", "visitId"])),
+    }),
+  },
+  // 09 §7: the demo aircraft on the reference day, the whole body (verdict, 11 items, 2 suggested visits).
+  "snapshot-N734DM-2026-11-18": {
+    rule: "09 §7 snapshot of N734DM on 2026-11-18, 09 §4.3 StatusSnapshot",
+    view: (b) => b,
+    whole: true,
   },
 };
 const PLAN_VISITS = { horizonMonths: 24, limit: 6 };
@@ -511,7 +532,63 @@ const cases: Record<string, Case[]> = {
       },
     },
   ],
+
+  // 09 §3.12 item 6: the phones recompute first dates for local changes and flag a planned visit whose week is
+  // too late. Oil is due at 2420.8 hobbs; at 3 h a week from 2410.8 it is projected Dec 12.
+  "visit-risk": [
+    { name: "a planned visit after oil's projected date: oil is at risk", input: risky("2027-01-04", ["mx:mx-oil_change"]) },
+    { name: "a planned visit before every first date: nothing is at risk", input: risky("2026-12-07", ["mx:mx-oil_change"]) },
+    {
+      name: "a logged flight moves oil ahead of the visit week",
+      input: risky("2026-12-07", ["mx:mx-oil_change"], { hours_reading: [reading("2026-11-10", 2165.3, 2410.8), reading("2026-11-17", 2172.2, 2418.0)] }),
+    },
+    {
+      name: "unconfirmed: an AI-read hobbs entry does not put the visit at risk",
+      input: risky("2026-12-07", ["mx:mx-oil_change"], { log_entry: [entry("e-ai-h", { logbook_id: "lb-engine", entry_date: "2026-11-17", tach: 2172.2, hobbs: 2418.0, trust: "ai_read" })] }),
+    },
+    { name: "a calendar item due before the visit week is at risk", input: risky("2027-01-04", ["mx:mx-transponder"]) },
+    { name: "an overdue item in a planned visit is listed but not at risk", input: risky("2026-11-23", ["mx:mx-vor", "mx:mx-oil_change"]) },
+    { name: "an item done at the visit is not at risk", input: risky("2027-01-04", ["mx:mx-transponder", "mx:mx-oil_change"], {}, "c-done") },
+    {
+      name: "a visit in the shop still checks its items",
+      input: risky("2026-11-30", ["mx:mx-oil_change"], { hours_reading: [reading("2026-11-10", 2165.3, 2410.8), reading("2026-11-17", 2172.2, 2418.0)] }, null, "in_shop"),
+    },
+    { name: "done and cancelled visits are not checked", input: { ...risky("2027-01-04", ["mx:mx-oil_change"], {}, null, "done"), planned_visit: [
+      { id: "v-r", status: "done", week_of: "2027-01-04", visit_date: null, provider_id: null },
+      { id: "v-c", status: "cancelled", week_of: "2027-01-11", visit_date: null, provider_id: null },
+    ] } },
+    { name: "a visit awaiting records is listed; its items are not held out of suggestions", input: risky("2027-01-04", ["mx:mx-oil_change", "mx:mx-transponder"], {}, null, "awaiting_records") },
+  ],
+
+  "snapshot-N734DM-2026-11-18": [
+    { name: "N734DM on Nov 18, 2026: verdict, 11 items, 2 suggested visits", input: snapshotN734DM() },
+  ],
 };
+
+/** Oil, transponder and VOR at 3 h a week, with one planned visit holding `keys` (09 §3.12 item 6). */
+function risky(weekOf: string, keys: string[], o: Partial<DueInput> = {}, doneCompletion: string | null = null, status = "planned"): DueInput {
+  return ready({
+    aircraft: aircraft({ expected_hours_per_week: 3, home_base: "KBED" }),
+    maintenance_item: [
+      mx("oil_change", { last_done_date: "2026-09-01", last_done_hours: 2370.8 }),
+      mx("transponder", { last_done_date: "2024-12-03" }),
+      mx("vor", { last_done_date: "2026-10-12" }),
+    ],
+    planned_visit: [{ id: "v-r", status, week_of: weekOf, visit_date: null, provider_id: null }],
+    planned_visit_item: keys.map((k, n) => ({ visit_id: "v-r", item_key: k, done_completion_id: n === 0 ? doneCompletion : null })),
+    ...o,
+  });
+}
+
+/** 09 §7: the worked example (09 §3.5) with every item the demo aircraft tracks, 11 in all. */
+function snapshotN734DM(): DueInput {
+  const p = plannable();
+  return {
+    ...p,
+    maintenance_item: [...(p.maintenance_item ?? []), mx("engine_tbo", { last_done_date: "2005-06-14", last_done_hours: 1450 })],
+    document: [...(p.document ?? []), doc({ id: "doc-reg", type: "registration", expires_on: "2028-03-31" })],
+  };
+}
 
 /** The worked example plus the annual and ELT inspection and an insurance policy with no date on file. */
 function plannable(o: Partial<DueInput> = {}): DueInput {
@@ -523,10 +600,35 @@ function plannable(o: Partial<DueInput> = {}): DueInput {
   };
 }
 
+/** Null-valued keys dropped (the parity diff treats a missing key as null), to keep the fuzz file small. */
+function compact(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(compact);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== undefined).map(([k, x]) => [k, compact(x)]));
+  return v;
+}
+
+/** One fuzz case as committed: the compacted input (exactly what Kotlin reads) and the body computed from it. */
+function fuzzRow(c: FuzzCase) {
+  const input = compact(c.input) as FuzzCase["input"];
+  const plan = input._plan;
+  const body = computeStatus(input, c.today, plan ? PLAN_VISITS : {});
+  return {
+    name: c.name, today: c.today, input,
+    expected: compact(body), ...(plan ? { plan: compact(planDate(body, plan.date, plan.hoursPerWeek)) } : {}),
+  };
+}
+
+/** due-fuzz.json(.gz): seeded random inputs (scripts/due-fuzz.ts), each with the whole body (and the plan for `_plan`). */
+function buildFuzz(): string {
+  const head = { rule: "09 §3.1–3.6 differential fuzz (TS vs Kotlin), whole body", algoVersion: ALGO_VERSION, seed: FUZZ_SEED, count: FUZZ_COUNT };
+  // One case per line, so a reader can parse case by case and a failure names its line.
+  return `${JSON.stringify(head).slice(0, -1)},"cases":[\n${fuzzCases().map((c) => JSON.stringify(fuzzRow(c))).join(",\n")}\n]}\n`;
+}
+
 export function build(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [file, list] of Object.entries(cases)) {
-    const { rule, view } = views[file];
+    const { rule, view, whole } = views[file];
     const names = new Set<string>();
     const body = {
       rule,
@@ -536,28 +638,45 @@ export function build(): Record<string, string> {
         names.add(c.name);
         const today = c.today ?? TODAY;
         const plan = c.input._plan;
-        const expected = plan
-          ? planDate(computeStatus(c.input, today, PLAN_VISITS), plan.date, plan.hoursPerWeek)
-          : view(computeStatus(c.input, today));
-        return { name: c.name, today, input: c.input, expected };
+        const full = computeStatus(c.input, today, plan ? PLAN_VISITS : {});
+        const expected = plan ? planDate(full, plan.date, plan.hoursPerWeek) : view(full);
+        return whole ? { name: c.name, today, input: c.input, expected } : { name: c.name, today, input: c.input, expected, full };
       }),
     };
     out[`${file}.json`] = JSON.stringify(body, null, 2) + "\n";
   }
+  out["due-fuzz.json.gz"] = buildFuzz();
   return out;
 }
 
+/** A committed fixture as text (gunzipped for `.gz`), LF line endings; null when missing. */
+function committed(file: string): string | null {
+  try {
+    const raw = readFileSync(new URL(file, FIXTURES));
+    return (file.endsWith(".gz") ? gunzipSync(raw).toString("utf8") : raw.toString("utf8")).replace(/\r\n/g, "\n");
+  } catch { return null; }
+}
+
 export function stale(): string[] {
-  return Object.entries(build()).filter(([file, text]) => {
-    try { return readFileSync(new URL(file, FIXTURES), "utf8") !== text; } catch { return true; }
-  }).map(([file]) => file);
+  return Object.entries(build()).filter(([file, text]) => committed(file) !== text).map(([file]) => file);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  if (process.argv.includes("--check")) {
+  const one = process.argv.indexOf("--case");
+  if (one > 0) {
+    const name = process.argv[one + 1];
+    const fuzz = /^fuzz (\d+)#(\d+)$/.exec(name);
+    const found = fuzz ? fuzzRow(fuzzCases(Number(fuzz[2]) + 1, Number(fuzz[1]))[Number(fuzz[2])])
+      : Object.entries(build()).filter(([f]) => !f.endsWith(".gz")).flatMap(([, t]) => JSON.parse(t).cases).find((c: { name: string }) => c.name === name);
+    if (!found) { console.error(`No case named "${name}".`); process.exit(1); }
+    console.log(JSON.stringify(found, null, 2));
+  } else if (process.argv.includes("--check")) {
     const bad = stale();
     if (bad.length) { console.error(`Stale fixtures: ${bad.join(", ")}. Run the generator.`); process.exit(1); }
   } else {
-    for (const [file, text] of Object.entries(build())) writeFileSync(new URL(file, FIXTURES), text);
+    for (const [file, text] of Object.entries(build())) {
+      if (committed(file) === text) continue;
+      writeFileSync(new URL(file, FIXTURES), file.endsWith(".gz") ? gzipSync(text, { level: 9 }) : text);
+    }
   }
 }

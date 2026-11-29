@@ -54,3 +54,8 @@ kotlin {
         }
     }
 }
+
+// KMP lint does not inherit dependencies of generated common sources.
+tasks.matching { it.name.contains("lint", ignoreCase = true) }.configureEach {
+    dependsOn(generateFixturesDir)
+}

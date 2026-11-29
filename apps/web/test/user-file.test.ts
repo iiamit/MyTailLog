@@ -131,9 +131,9 @@ const SERVING = [
   "api/aircraft/[id]/squawk-photos/[photoId]/route.ts",
   "api/aircraft/[id]/inbox/[item]/file/route.ts",
   "api/aircraft/[id]/blob/route.ts",
-  "r/[token]/doc/[docId]/route.ts",
-  "r/[token]/page/[pageId]/route.ts",
-  "m/[token]/photo/[photoId]/route.ts",
+  "(v1)/r/[token]/doc/[docId]/route.ts",
+  "(v1)/r/[token]/page/[pageId]/route.ts",
+  "(v1)/m/[token]/photo/[photoId]/route.ts",
 ];
 
 test("every user-file route serves through userFileResponse and sets no content type of its own", () => {

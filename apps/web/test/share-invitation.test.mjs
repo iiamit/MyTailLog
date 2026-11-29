@@ -7,7 +7,7 @@ import { sendEmail } from "../src/lib/email.ts";
 
 // Execute the real server action with only its Next/Supabase boundaries mocked.
 // Keep the real email transport, intercepting fetch so no messages leave tests.
-const source = readFileSync(new URL("../src/app/aircraft/[id]/share/actions.ts", import.meta.url), "utf8");
+const source = readFileSync(new URL("../src/app/(v1)/aircraft/[id]/share/actions.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;

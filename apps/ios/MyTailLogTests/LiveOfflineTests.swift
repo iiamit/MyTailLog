@@ -15,7 +15,7 @@ final class LiveOfflineTests: XCTestCase {
         defer { UserDefaults.standard.removeObject(forKey: "MTLForceOffline"); try? FileManager.default.removeItem(at: root) }
         UserDefaults.standard.removeObject(forKey: "MTLForceOffline")
         let api = URL(string: "https://mfb-test.mytaillog.com")!
-        let aircraft = "d5c25951-f64a-5331-9b60-9ee02b456a25" // N734QA in the TEST project
+        let aircraft = creds["aircraftId"] ?? "d5c25951-f64a-5331-9b60-9ee02b456a25" // N734QA by default
         var store: OfflineStore? = OfflineStore(userId: "qa-live-test", apiURL: api, root: root)
         store!.token = { session.accessToken }
         await store!.sync()

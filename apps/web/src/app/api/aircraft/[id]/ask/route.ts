@@ -65,6 +65,10 @@ export async function POST(
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
 
+  // An aircraft the caller can't read is a 404 before any AI setup, like every other aircraft route (TST-02).
+  const { data: aircraft } = await supabase.from("aircraft").select("id").eq("id", id).maybeSingle();
+  if (!aircraft) return NextResponse.json({ error: "Aircraft not found." }, { status: 404 });
+
   const gate = await prepareAi(supabase, user.id);
   if ("error" in gate) {
     return NextResponse.json({ error: gate.error }, { status: gate.status });

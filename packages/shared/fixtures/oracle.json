@@ -1,0 +1,391 @@
+{
+  "rule": "09 §3 and 12 §4 worked examples, written by hand from the spec (never generated)",
+  "algoVersion": 2,
+  "about": "Each `expect` key is a path into the StatusBody: dots between fields, [n] for an index, [field=value] for the element whose field equals value, and a final .length for an array's size. TypeScript (apps/web/test/due-oracle.test.ts) and Kotlin (DueOracleTest.kt) both check every path, so a rule bug cannot pass by regenerating the fixtures.",
+  "cases": [
+    {
+      "name": "09 §3.5 worked example: N734DM on Nov 18, 2026 at 3 h a week",
+      "spec": "09 §3.2, §3.3, §3.5 worked example, §3.6; 12 §4 'Overdue with a scope'",
+      "note": "09 §3.5 says the seat-rail AD is 'about 10 h early' at the Feb 22 visit. Its own rule step 9 (hours_remaining minus hours flown from today to M+2, rounded) on the example's numbers, which also give the stated 'about Mar 23', is 53.5 - 42.0 = 11.5, so 12. The rule is what is checked here.",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": { "id": "ac-n734dm", "tail_number": "N734DM", "expected_hours_per_week": 3, "home_base": "KBED" },
+        "logbook": [{ "id": "lb-af", "type": "airframe" }, { "id": "lb-en", "type": "engine" }, { "id": "lb-pr", "type": "prop" }, { "id": "lb-av", "type": "avionics" }],
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-11-10", "tach": 2165.3, "hobbs": 2410.8, "source": "manual" }],
+        "service_provider": [
+          { "id": "sp-torres", "name": "M. Torres", "kind": "mechanic", "airport": "KBED", "is_default": true },
+          { "id": "sp-aero", "name": "AeroCheck Instruments", "kind": "avionics_shop", "airport": "KBED", "is_default": true }
+        ],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual inspection (91.409)", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2026-06-10", "last_done_hours": 2100 },
+          { "id": "mx-oil", "kind": "oil_change", "label": "Oil change", "regulatory": false, "interval_months": null, "interval_hours": 50, "last_done_date": "2026-09-01", "last_done_hours": 2370.8, "provider_id": "sp-torres" },
+          { "id": "mx-xpdr", "kind": "transponder", "label": "Transponder test (91.413)", "regulatory": true, "interval_months": 24, "interval_hours": null, "last_done_date": "2024-12-03", "last_done_hours": null, "provider_id": "sp-aero" },
+          { "id": "mx-pitot", "kind": "pitot_static", "label": "Pitot-static (91.411)", "regulatory": true, "interval_months": 24, "interval_hours": null, "last_done_date": "2024-12-03", "last_done_hours": null, "provider_id": "sp-aero", "ifr_only": true },
+          { "id": "mx-vor", "kind": "vor", "label": "VOR check (91.171)", "regulatory": true, "interval_months": 1, "interval_hours": null, "last_done_date": "2026-10-12", "last_done_hours": null, "ifr_only": true },
+          { "id": "mx-eltb", "kind": "elt_battery", "label": "ELT battery", "regulatory": true, "interval_months": null, "interval_hours": null, "last_done_date": null, "last_done_hours": null, "expires_on": "2027-02-28" }
+        ],
+        "ad_compliance": [
+          { "id": "ad-seat", "kind": "ad", "reference": "2011-10-09", "recurring": true, "status": "complied", "interval_months": null, "interval_hours": 100, "complied_date": "2026-03-01", "complied_hours": 2118.8 }
+        ]
+      },
+      "expect": {
+        "situation": "attention",
+        "rate.basis": "owner_estimate",
+        "rate.hoursPerWeek": 3,
+        "rate.confidence": "low",
+        "meters.tach.stitched": 2165.3,
+        "meters.hobbs.stitched": 2410.8,
+        "items.length": 7,
+        "items[key=mx:mx-vor].status": "overdue",
+        "items[key=mx:mx-vor].calendar.dueDate": "2026-11-11",
+        "items[key=mx:mx-vor].calendar.daysLeft": -7,
+        "items[key=mx:mx-oil].status": "due_soon",
+        "items[key=mx:mx-oil].hours.meter": "hobbs",
+        "items[key=mx:mx-oil].hours.dueAt": 2420.8,
+        "items[key=mx:mx-oil].hours.remaining": 10,
+        "items[key=mx:mx-oil].hours.projectedDate": "2026-12-12",
+        "items[key=mx:mx-oil].first": "hours",
+        "items[key=mx:mx-xpdr].status": "due_soon",
+        "items[key=mx:mx-xpdr].calendar.dueDate": "2026-12-31",
+        "items[key=mx:mx-xpdr].calendar.daysLeft": 43,
+        "items[key=mx:mx-xpdr].calendar.calendarMonthRule": true,
+        "items[key=mx:mx-pitot].calendar.dueDate": "2026-12-31",
+        "items[key=mx:mx-eltb].status": "current",
+        "items[key=mx:mx-eltb].calendar.dueDate": "2027-02-28",
+        "items[key=mx:mx-annual].calendar.dueDate": "2027-06-30",
+        "items[key=ad:ad-seat].status": "current",
+        "items[key=ad:ad-seat].hours.dueAt": 2218.8,
+        "items[key=ad:ad-seat].hours.remaining": 53.5,
+        "items[key=ad:ad-seat].hours.projectedDate": "2027-03-23",
+        "verdict.text": "1 item has lapsed: VOR check, 7 days ago (IFR only).",
+        "verdict.emphasis[0][0]": 0,
+        "verdict.emphasis[0][1]": 17,
+        "verdict.lines.length": 0,
+        "visits.suggested.length": 2,
+        "visits.suggested[0].weekOf": "2026-12-07",
+        "visits.suggested[0].place": "KBED",
+        "visits.suggested[0].items.length": 4,
+        "visits.suggested[0].items[0].key": "mx:mx-oil",
+        "visits.suggested[0].items[key=mx:mx-vor].status": "overdue",
+        "visits.suggested[0].items[key=mx:mx-xpdr].earlyBy.days": 22,
+        "visits.suggested[0].clearsBeforeLapse": 3,
+        "visits.suggested[1].weekOf": "2027-02-22",
+        "visits.suggested[1].items.length": 2,
+        "visits.suggested[1].items[0].key": "mx:mx-eltb",
+        "visits.suggested[1].items[1].key": "ad:ad-seat",
+        "visits.suggested[1].items[key=mx:mx-eltb].earlyBy.days": 4,
+        "visits.suggested[1].items[key=ad:ad-seat].earlyBy.hours": 12,
+        "visits.suggested[0].items[key=mx:mx-oil].earlyBy.hours": 1,
+        "lineAhead.to": "2027-11-18",
+        "lineAhead.rings[itemKey=mx:mx-vor].date": "2026-11-18",
+        "lineAhead.rings[itemKey=mx:mx-oil].dateKind": "projected"
+      }
+    },
+    {
+      "name": "12 §4 verdict: one overdue item is named with its lapse",
+      "spec": "12 §4 Verdict rule 1; 09 §3.2 calendar-month rule",
+      "today": "2026-11-07",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM" },
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-11-01", "tach": 2165.3, "hobbs": null, "source": "manual" }],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2026-06-10", "last_done_hours": 2100 },
+          { "id": "mx-xpdr", "kind": "transponder", "label": "Transponder", "regulatory": true, "interval_months": 24, "interval_hours": null, "last_done_date": "2024-10-15", "last_done_hours": null }
+        ]
+      },
+      "expect": {
+        "situation": "attention",
+        "items[key=mx:mx-xpdr].calendar.dueDate": "2026-10-31",
+        "items[key=mx:mx-xpdr].status": "overdue",
+        "verdict.text": "1 item is overdue: Transponder check lapsed 7 days ago.",
+        "verdict.emphasis[0][1]": 17,
+        "counts.overdue": 1
+      }
+    },
+    {
+      "name": "12 §4 verdict: due soon names the next item by hours",
+      "spec": "12 §4 Verdict rule 2; 09 §3.3 basis none",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM" },
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-11-10", "tach": 2165.3, "hobbs": 2410.8, "source": "manual" }],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2026-06-10", "last_done_hours": 2100 },
+          { "id": "mx-oil", "kind": "oil_change", "label": "Oil change", "regulatory": false, "interval_months": null, "interval_hours": 50, "last_done_date": "2026-09-01", "last_done_hours": 2370.5 }
+        ]
+      },
+      "expect": {
+        "rate.basis": "none",
+        "items[key=mx:mx-oil].status": "due_soon",
+        "items[key=mx:mx-oil].hours.remaining": 9.7,
+        "items[key=mx:mx-oil].hours.projectedDate": null,
+        "items[key=mx:mx-oil].hours.projectionBasis": "none",
+        "items[key=mx:mx-oil].first": "hours",
+        "items[key=mx:mx-oil].advisory": true,
+        "verdict.text": "Nothing tracked is overdue. Next: oil change in about 9.7 hours.",
+        "verdict.emphasis[0][1]": 26
+      }
+    },
+    {
+      "name": "12 §4 verdict: all clear names the next item and its date",
+      "spec": "12 §4 situation variant 'All clear'; 09 §3.6",
+      "today": "2026-10-01",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM" },
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-09-25", "tach": 2165.3, "hobbs": null, "source": "manual" }],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2025-12-03", "last_done_hours": 2000 }
+        ]
+      },
+      "expect": {
+        "situation": "all_clear",
+        "items[key=mx:mx-annual].calendar.daysLeft": 91,
+        "items[key=mx:mx-annual].status": "current",
+        "verdict.text": "Nothing tracked is due in the next 90 days. Next: annual, Dec 31, 2026.",
+        "verdict.emphasis[0][1]": 42
+      }
+    },
+    {
+      "name": "12 §4 verdict: annual month, items ride along",
+      "spec": "12 §4 situation variant 'Annual month'; 09 §3.6 and §3.4 60-day horizon",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM" },
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-11-10", "tach": 2165.3, "hobbs": null, "source": "manual" }],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2025-12-03", "last_done_hours": 2000 },
+          { "id": "mx-xpdr", "kind": "transponder", "label": "Transponder", "regulatory": true, "interval_months": 24, "interval_hours": null, "last_done_date": "2024-12-03", "last_done_hours": null },
+          { "id": "mx-pitot", "kind": "pitot_static", "label": "Pitot-static", "regulatory": true, "interval_months": 24, "interval_hours": null, "last_done_date": "2024-12-03", "last_done_hours": null }
+        ]
+      },
+      "expect": {
+        "situation": "annual_month",
+        "verdict.text": "The annual is due by Dec 31, 2026. 2 items can ride along.",
+        "lineAhead.to": "2027-01-17",
+        "lineAhead.rings.length": 3
+      }
+    },
+    {
+      "name": "12 §4 verdict: nothing to show before setup",
+      "spec": "12 §4 Verdict rule 4; 09 §3.6 setup",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM" },
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-11-10", "tach": 2165.3, "hobbs": null, "source": "manual" }],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": null, "last_done_hours": null }
+        ]
+      },
+      "expect": {
+        "situation": "setup",
+        "items[key=mx:mx-annual].status": "no_record",
+        "verdict.text": "Nothing to show yet. Scan or add your logbooks to see what's due.",
+        "verdict.emphasis.length": 0,
+        "lineAhead.to": "2026-11-18",
+        "lineAhead.rings.length": 0
+      }
+    },
+    {
+      "name": "12 §4 second lines: unconfirmed entries waiting and a stale tach reading",
+      "spec": "12 §4 Verdict rules 5 and 6",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM" },
+        "logbook": [{ "id": "lb-af", "type": "airframe" }],
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-09-02", "tach": 2160.1, "hobbs": null, "source": "manual" }],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2026-06-10", "last_done_hours": 2100 },
+          { "id": "mx-100", "kind": "hundred_hour", "label": "100-hour", "regulatory": true, "interval_months": null, "interval_hours": 100, "last_done_date": "2026-06-10", "last_done_hours": 2100 }
+        ],
+        "log_entry": [
+          { "id": "e1", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" }, { "id": "e2", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" },
+          { "id": "e3", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" }, { "id": "e4", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" },
+          { "id": "e5", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" }, { "id": "e6", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" },
+          { "id": "e7", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" }, { "id": "e8", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" },
+          { "id": "e9", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" }, { "id": "e10", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" },
+          { "id": "e11", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" }, { "id": "e12", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" },
+          { "id": "e13", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" }, { "id": "e14", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" },
+          { "id": "e15", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" }, { "id": "e16", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" },
+          { "id": "e17", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" }, { "id": "e18", "logbook_id": "lb-af", "entry_date": null, "trust": "ai_read" }
+        ]
+      },
+      "expect": {
+        "items[key=mx:mx-100].hours.dueAt": 2200,
+        "items[key=mx:mx-100].hours.remaining": 39.9,
+        "verdict.lines.length": 2,
+        "verdict.lines[0]": "18 entries read by AI are waiting for you. They don't count until you confirm them.",
+        "verdict.lines[1]": "Hours are from your last tach reading on Sep 2. Log a flight to update."
+      }
+    },
+    {
+      "name": "09 §3.2 calendar limits: month end, exact months clamped, leap day, expiry and documents",
+      "spec": "09 §3.2 calendar limit table and status",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM" },
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-11-10", "tach": 2165.3, "hobbs": null, "source": "manual" }],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2026-06-10", "last_done_hours": 2100 },
+          { "id": "mx-c1", "kind": "custom", "label": "Battery check", "regulatory": false, "interval_months": 1, "interval_hours": null, "last_done_date": "2026-10-31", "last_done_hours": null },
+          { "id": "mx-c6", "kind": "custom", "label": "Seat belts", "regulatory": false, "interval_months": 6, "interval_hours": null, "last_done_date": "2026-08-31", "last_done_hours": null },
+          { "id": "mx-pitot", "kind": "pitot_static", "label": "Pitot-static", "regulatory": true, "interval_months": 24, "interval_hours": null, "last_done_date": "2024-02-29", "last_done_hours": null },
+          { "id": "mx-elt", "kind": "elt", "label": "ELT", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2026-01-31", "last_done_hours": null },
+          { "id": "mx-xpdr", "kind": "transponder", "label": "Transponder", "regulatory": true, "interval_months": 24, "interval_hours": null, "last_done_date": null, "last_done_hours": null }
+        ],
+        "document": [
+          { "id": "doc-reg", "type": "registration", "title": null, "expires_on": "2027-01-10", "track_expiry": true },
+          { "id": "doc-ins", "type": "insurance", "title": "Hull and liability", "expires_on": "2027-01-10", "track_expiry": true, "remind_lead_days": 30 },
+          { "id": "doc-radio", "type": "radio_license", "title": null, "expires_on": null, "track_expiry": true },
+          { "id": "doc-poh", "type": "poh_afm", "title": null, "expires_on": "2026-01-01", "track_expiry": false }
+        ]
+      },
+      "expect": {
+        "items[key=mx:mx-c1].calendar.dueDate": "2026-11-30",
+        "items[key=mx:mx-c1].calendar.calendarMonthRule": false,
+        "items[key=mx:mx-c1].status": "due_soon",
+        "items[key=mx:mx-c6].calendar.dueDate": "2027-02-28",
+        "items[key=mx:mx-pitot].calendar.dueDate": "2026-02-28",
+        "items[key=mx:mx-pitot].calendar.calendarMonthRule": true,
+        "items[key=mx:mx-pitot].status": "overdue",
+        "items[key=mx:mx-elt].calendar.dueDate": "2027-01-31",
+        "items[key=mx:mx-xpdr].status": "no_record",
+        "items[key=doc:doc-reg].status": "due_soon",
+        "items[key=doc:doc-reg].calendar.daysLeft": 53,
+        "items[key=doc:doc-reg].label": "Registration",
+        "items[key=doc:doc-ins].status": "current",
+        "items[key=doc:doc-radio].status": "no_record",
+        "items[key=doc:doc-poh]": null,
+        "items.length": 9
+      }
+    },
+    {
+      "name": "09 §3.2 status thresholds: 90 days, 5 days for a VOR check, due today, 10 hours",
+      "spec": "09 §3.2 status table",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM" },
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-11-10", "tach": 2165.3, "hobbs": null, "source": "manual" }],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2026-06-10", "last_done_hours": 2100 },
+          { "id": "mx-d90", "kind": "custom", "label": "Ninety", "regulatory": false, "interval_months": 3, "interval_hours": null, "last_done_date": "2026-11-16", "last_done_hours": null },
+          { "id": "mx-d91", "kind": "custom", "label": "Ninety-one", "regulatory": false, "interval_months": 3, "interval_hours": null, "last_done_date": "2026-11-17", "last_done_hours": null },
+          { "id": "mx-vor5", "kind": "vor", "label": "VOR", "regulatory": true, "interval_months": 1, "interval_hours": null, "last_done_date": "2026-10-24", "last_done_hours": null },
+          { "id": "mx-vor6", "kind": "vor", "label": "VOR", "regulatory": true, "interval_months": 1, "interval_hours": null, "last_done_date": "2026-10-25", "last_done_hours": null },
+          { "id": "mx-vor0", "kind": "vor", "label": "VOR", "regulatory": true, "interval_months": 1, "interval_hours": null, "last_done_date": "2026-10-19", "last_done_hours": null },
+          { "id": "mx-h10", "kind": "custom", "label": "Ten hours", "regulatory": false, "interval_months": null, "interval_hours": 50, "last_done_date": "2026-10-01", "last_done_hours": 2125.3 },
+          { "id": "mx-h101", "kind": "custom", "label": "Ten point one", "regulatory": false, "interval_months": null, "interval_hours": 50, "last_done_date": "2026-10-01", "last_done_hours": 2125.4 },
+          { "id": "mx-h0", "kind": "custom", "label": "Zero", "regulatory": false, "interval_months": null, "interval_hours": 50, "last_done_date": "2026-10-01", "last_done_hours": 2115.3 }
+        ]
+      },
+      "expect": {
+        "items[key=mx:mx-d90].calendar.daysLeft": 90,
+        "items[key=mx:mx-d90].status": "due_soon",
+        "items[key=mx:mx-d91].calendar.daysLeft": 91,
+        "items[key=mx:mx-d91].status": "current",
+        "items[key=mx:mx-vor5].calendar.daysLeft": 5,
+        "items[key=mx:mx-vor5].status": "due_soon",
+        "items[key=mx:mx-vor6].status": "current",
+        "items[key=mx:mx-vor0].calendar.daysLeft": 0,
+        "items[key=mx:mx-vor0].status": "due_soon",
+        "items[key=mx:mx-h10].hours.remaining": 10,
+        "items[key=mx:mx-h10].status": "due_soon",
+        "items[key=mx:mx-h101].hours.remaining": 10.1,
+        "items[key=mx:mx-h101].status": "current",
+        "items[key=mx:mx-h0].hours.remaining": 0,
+        "items[key=mx:mx-h0].status": "overdue"
+      }
+    },
+    {
+      "name": "09 §3.3 projection and first: both limits, the earlier named first",
+      "spec": "09 §3.3 rate rule 4, projected date, 'First'",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM", "expected_hours_per_week": 3 },
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-11-10", "tach": 2165.3, "hobbs": null, "source": "manual" }],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2026-06-10", "last_done_hours": 2100 },
+          { "id": "mx-hrs", "kind": "custom", "label": "Hours first", "regulatory": false, "interval_months": 12, "interval_hours": 50, "last_done_date": "2026-06-01", "last_done_hours": 2130 },
+          { "id": "mx-cal", "kind": "custom", "label": "Calendar first", "regulatory": false, "interval_months": 1, "interval_hours": 50, "last_done_date": "2026-11-10", "last_done_hours": 2130 }
+        ]
+      },
+      "expect": {
+        "rate.basis": "owner_estimate",
+        "items[key=mx:mx-hrs].calendar.dueDate": "2027-06-01",
+        "items[key=mx:mx-hrs].hours.remaining": 14.7,
+        "items[key=mx:mx-hrs].hours.projectedDate": "2026-12-23",
+        "items[key=mx:mx-hrs].first": "hours",
+        "items[key=mx:mx-hrs].firstDate": "2026-12-23",
+        "items[key=mx:mx-hrs].status": "current",
+        "items[key=mx:mx-cal].calendar.dueDate": "2026-12-10",
+        "items[key=mx:mx-cal].first": "calendar",
+        "items[key=mx:mx-cal].firstDate": "2026-12-10",
+        "items[key=mx:mx-cal].status": "due_soon"
+      }
+    },
+    {
+      "name": "09 §3.1 unconfirmed gate: AI-read, replaced and ADS-B estimates never count",
+      "spec": "09 §3.1",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM" },
+        "logbook": [{ "id": "lb-af", "type": "airframe" }, { "id": "lb-av", "type": "avionics" }],
+        "hours_reading": [
+          { "id": "hr-1", "reading_date": "2026-11-10", "tach": 2165.3, "hobbs": null, "source": "manual" },
+          { "id": "hr-2", "reading_date": "2026-11-15", "tach": 2200.0, "hobbs": null, "source": "adsb_estimate" }
+        ],
+        "log_entry": [
+          { "id": "e-old", "logbook_id": "lb-af", "entry_date": "2025-03-15", "trust": "confirmed" },
+          { "id": "e-new", "logbook_id": "lb-af", "entry_date": "2026-06-01", "tach": 2300.0, "trust": "ai_read" },
+          { "id": "e-a", "logbook_id": "lb-av", "entry_date": "2024-12-03", "trust": "signed", "signature_name": "AeroCheck Instruments" },
+          { "id": "e-b", "logbook_id": "lb-av", "entry_date": "2025-12-03", "trust": "confirmed", "replaced_by_entry_id": "e-c" }
+        ],
+        "item_completion": [
+          { "id": "c-old", "maintenance_item_id": "mx-annual", "ad_compliance_id": null, "log_entry_id": "e-old", "done_date": "2025-03-15", "done_hours": 2050 },
+          { "id": "c-new", "maintenance_item_id": "mx-annual", "ad_compliance_id": null, "log_entry_id": "e-new", "done_date": "2026-06-01", "done_hours": 2120 },
+          { "id": "c-a", "maintenance_item_id": "mx-xpdr", "ad_compliance_id": null, "log_entry_id": "e-a", "done_date": "2024-12-03", "done_hours": null },
+          { "id": "c-b", "maintenance_item_id": "mx-xpdr", "ad_compliance_id": null, "log_entry_id": "e-b", "done_date": "2025-12-03", "done_hours": null }
+        ],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2026-06-01", "last_done_hours": 2120 },
+          { "id": "mx-xpdr", "kind": "transponder", "label": "Transponder", "regulatory": true, "interval_months": 24, "interval_hours": null, "last_done_date": "2025-12-03", "last_done_hours": null }
+        ]
+      },
+      "expect": {
+        "meters.tach.stitched": 2165.3,
+        "meters.tach.readingId": "hr-1",
+        "items[key=mx:mx-annual].lastDone.date": "2025-03-15",
+        "items[key=mx:mx-annual].lastDone.entryId": "e-old",
+        "items[key=mx:mx-annual].waitingEntryId": "e-new",
+        "items[key=mx:mx-annual].calendar.dueDate": "2026-03-31",
+        "items[key=mx:mx-annual].status": "overdue",
+        "items[key=mx:mx-xpdr].lastDone.date": "2024-12-03",
+        "items[key=mx:mx-xpdr].lastDone.trust": "signed",
+        "items[key=mx:mx-xpdr].lastDone.signer": "AeroCheck Instruments",
+        "items[key=mx:mx-xpdr].calendar.dueDate": "2026-12-31",
+        "verdict.lines[0]": "1 entry read by AI is waiting for you. It doesn't count until you confirm it."
+      }
+    },
+    {
+      "name": "09 §3.6 situations: a live buyer room means preparing a sale",
+      "spec": "09 §3.6 situation table; 12 §4 'Preparing a sale'",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": { "id": "ac-1", "tail_number": "N734DM" },
+        "hours_reading": [{ "id": "hr-1", "reading_date": "2026-11-10", "tach": 2165.3, "hobbs": null, "source": "manual" }],
+        "maintenance_item": [
+          { "id": "mx-annual", "kind": "annual", "label": "Annual", "regulatory": true, "interval_months": 12, "interval_hours": null, "last_done_date": "2026-06-10", "last_done_hours": 2100 },
+          { "id": "mx-xpdr", "kind": "transponder", "label": "Transponder", "regulatory": true, "interval_months": 24, "interval_hours": null, "last_done_date": "2024-12-03", "last_done_hours": null }
+        ],
+        "record_room": [
+          { "audience": "buyer", "expires_at": "2027-01-15T00:00:00Z", "revoked_at": null },
+          { "audience": "buyer", "expires_at": "2027-03-01T00:00:00Z", "revoked_at": "2026-11-01T00:00:00Z" }
+        ]
+      },
+      "expect": {
+        "situation": "preparing_sale",
+        "verdict.text": "A buyer's record room is open until Jan 15, 2027. 1 item is due before then.",
+        "lineAhead.to": "2027-11-18"
+      }
+    }
+  ]
+}

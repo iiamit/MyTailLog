@@ -55,7 +55,7 @@ Sections (board fill, text on board, text-on-leaf ink):
 | setup (sign-in, onboarding, camera) | #3a3f46 | #ffffff | rgba(255,255,255,.92) | #3a3f46 |
 White text on every section except books passes 5.6:1 or better; books uses dark text (10.1:1).
 
-## 3. Dark palette (night hangar; phone follows the system setting, web offers Light, Dark, Match system)
+## 3. Dark palette (night hangar; every platform follows the system by default and offers Match system, Light and Dark in Settings › Appearance, 14-decisions.md C8)
 Dark is not an inversion. Leaves become a warm charcoal, boards darken one step, and the scanned page stays a scanned page.
 | Token | Hex |
 |---|---|

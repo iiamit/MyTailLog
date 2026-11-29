@@ -136,7 +136,7 @@ test("logbook_ids: meters and the line-ahead window stay aircraft-wide; only ent
 
 // --- The record room's page and routes use these functions (a revert of the wiring fails here) --------------------
 
-const app = (p: string) => readFileSync(new URL(`../src/app/r/[token]/${p}`, import.meta.url), "utf8");
+const app = (p: string) => readFileSync(new URL(`../src/app/(v1)/r/[token]/${p}`, import.meta.url), "utf8");
 
 test("the room page and its summary and dossier routes build through roomView, never the unscoped builders", () => {
   const files = { page: app("page.tsx"), summary: app("summary/route.ts"), dossier: app("dossier/route.ts") };

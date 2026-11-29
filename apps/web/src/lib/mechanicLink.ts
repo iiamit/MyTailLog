@@ -166,3 +166,23 @@ export function viewIpHash(ip: string | null): string | null {
   const day = new Date().toISOString().slice(0, 10);
   return createHash("sha256").update(`${ip}|${day}|${process.env.ENCRYPTION_KEY ?? ""}`).digest("hex").slice(0, 32);
 }
+
+const LINK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Revoke through revoke_mechanic_link() (0133): one way, never reopened. The caller has already checked edit
+ * access; 42501 here means it ended in between (the share was just removed), which is a 403, not a 500 a
+ * native client would retry.
+ */
+export async function revokeLink(
+  supabase: Db,
+  aircraftId: string,
+  linkId: string,
+): Promise<{ id: string; revokedAt: string; alreadyRevoked: boolean } | { error: string; code: string; status: number }> {
+  if (!LINK_ID.test(linkId)) return { error: "Link not found.", code: "not_found", status: 404 };
+  const { data, error } = await supabase.rpc("revoke_mechanic_link", { p_aircraft: aircraftId, p_link: linkId });
+  if (error?.code === "42501") return { error: "You don't have edit access to this aircraft.", code: "viewer_read_only", status: 403 };
+  if (error) return { error: error.message, code: "failed", status: 500 };
+  if (!data) return { error: "Link not found.", code: "not_found", status: 404 };
+  return { id: linkId, revokedAt: data.revokedAt, alreadyRevoked: data.alreadyRevoked === true };
+}

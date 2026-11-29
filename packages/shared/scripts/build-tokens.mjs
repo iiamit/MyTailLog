@@ -302,10 +302,100 @@ export function build(json) {
   return { css: buildCss(tokens), swift: buildSwift(tokens), kotlin: buildKotlin(tokens) };
 }
 
+// ---------------------------------------------------------------- contrast (11 §2, §13)
+const channel = (c) => {
+  const s = c / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+
+/** WCAG 2.x contrast of fg over bg ([r,g,b,a]); a translucent fg is composited over bg first. */
+export function contrastRatio(fg, bg) {
+  const a = fg[3] ?? 1;
+  const over = [0, 1, 2].map((i) => fg[i] * a + bg[i] * (1 - a));
+  const [l1, l2] = [luminance(over), luminance(bg)].sort((x, y) => y - x);
+  return (l1 + 0.05) / (l2 + 0.05);
+}
+
+const SECTIONS = ["status", "books", "maint", "aircraft", "docs", "share", "setup"];
+const LINES = ["airframe", "engine", "propeller", "avionics", "other", "engine-2"];
+
+/**
+ * The text/background pairs the design uses (01 §2 to §4, 11 §2), each with its minimum: 4.5:1 for text,
+ * 7:1 for body ink on leaves, 3:1 for non-text marks (control edges, focus rings, alarm marks).
+ */
+export function contrastPairs(json) {
+  const tokens = new Map(flatten(json).filter((t) => t.type === "color").map((t) => [`color.${t.path.slice(1).join(".")}`, t]));
+  const pairs = [];
+  const add = (fg, bg, min, use) => {
+    for (const theme of ["light", "dark"]) {
+      const f = tokens.get(fg), b = tokens.get(bg);
+      if (!f || !b) throw new Error(`Contrast pair names a missing token: ${!f ? fg : bg}`);
+      pairs.push({ theme, fg, bg, min, use, fgValue: theme === "dark" ? f.dark ?? f.value : f.value, bgValue: theme === "dark" ? b.dark ?? b.value : b.value });
+    }
+  };
+  for (const bg of ["color.leaf", "color.leaf-2"]) {
+    add("color.ink", bg, 7, "body text");
+    add("color.ink-2", bg, 4.5, "secondary text");
+    add("color.ink-3", bg, 4.5, "secondary labels");
+    add("color.alarm-text", bg, 4.5, "alarm-coloured text");
+    add("color.control-border", bg, 3, "control edges");
+    add("color.focus", bg, 3, "focus ring");
+    add("color.alarm", bg, 3, "alarm marks and fills");
+  }
+  for (const bg of ["color.cover", "color.cover-2"]) {
+    add("color.on-cover", bg, 4.5, "rail text");
+    add("color.on-cover-2", bg, 4.5, "rail secondary text");
+  }
+  add("color.on-alarm", "color.alarm", 4.5, "text on an alarm fill");
+  add("color.on-alarm-bg", "color.alarm-bg", 4.5, "text on the alarm slip");
+  add("color.alarm-text", "color.alarm-bg", 4.5, "alarm text on the alarm slip");
+  for (const s of SECTIONS) {
+    add(`color.on-section.${s}`, `color.section.${s}`, 4.5, "text on a section board");
+    add(`color.on-section-2.${s}`, `color.section.${s}`, 4.5, "secondary text on a section board");
+    add(`color.section-ink.${s}`, "color.leaf", 4.5, "section ink on a leaf");
+  }
+  for (const l of LINES) add(`color.line.${l}`, "color.leaf", 4.5, "logbook line ink and its name label");
+  return pairs;
+}
+
+/**
+ * Known misses, each with the reason it is accepted for now. A pair listed here that starts passing is
+ * reported as stale so the list only shrinks. Key: "<theme> <fg> on <bg>".
+ */
+export const CONTRAST_EXCEPTIONS = {
+  "light color.line.other on color.leaf":
+    "3.25:1. The line itself passes the 3:1 mark minimum, but its name label needs 4.5:1. 01 §4 says every ink passes 4.5:1, so the hex needs a design fix; until then the label must not rely on this ink alone.",
+  "light color.line.engine-2 on color.leaf":
+    "3.90:1. The second engine line is for twin-engine aircraft, which are not supported yet (01 §4 'future'); fix the hex before twin support ships.",
+};
+
+export function checkContrast(json, exceptions = CONTRAST_EXCEPTIONS) {
+  const failures = [];
+  const exceptionsUsed = [];
+  const passing = new Set();
+  for (const p of contrastPairs(json)) {
+    const ratio = contrastRatio(rgba(p.fgValue), rgba(p.bgValue));
+    const key = `${p.theme} ${p.fg} on ${p.bg}`;
+    if (ratio + 1e-9 >= p.min) passing.add(key);
+    else if (exceptions[key]) exceptionsUsed.push({ ...p, ratio, reason: exceptions[key] });
+    else failures.push({ ...p, ratio });
+  }
+  const staleExceptions = Object.keys(exceptions).filter((k) => passing.has(k));
+  return { failures, exceptionsUsed, staleExceptions };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = build(JSON.parse(readFileSync(SRC, "utf8")));
+  const json = JSON.parse(readFileSync(SRC, "utf8"));
+  const out = build(json);
   const check = process.argv.includes("--check");
   let stale = 0;
+  if (check) {
+    const { failures, staleExceptions } = checkContrast(json);
+    for (const f of failures) console.error(`contrast: ${f.theme} ${f.fg} on ${f.bg} is ${f.ratio.toFixed(2)}:1, needs ${f.min}:1 (${f.use})`);
+    for (const k of staleExceptions) console.error(`contrast: exception "${k}" now passes; remove it from CONTRAST_EXCEPTIONS`);
+    stale += failures.length + staleExceptions.length;
+  }
   for (const [k, file] of Object.entries(OUT)) {
     if (check) {
       if (!existsSync(file) || readFileSync(file, "utf8") !== out[k]) {
@@ -319,7 +409,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   }
   if (stale) {
-    console.error("Run: node packages/shared/scripts/build-tokens.mjs");
+    console.error("Regenerate with node packages/shared/scripts/build-tokens.mjs, or fix the contrast pairs listed above (11 §2).");
     process.exit(1);
   }
 }

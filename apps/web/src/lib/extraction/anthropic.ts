@@ -103,6 +103,9 @@ function stubColumnMapping(prompt: string): { index: number; field: string; conf
   });
 }
 
+/** The annual date the stubbed page read returns (e2e/v2-setup.spec.ts checks it). */
+const E2E_STUB_ANNUAL_DATE = "2026-07-14";
+
 // E2E test double: when E2E_STUB_AI is set (ONLY in the Playwright test env —
 // never in prod/apphosting.yaml), getAnthropic returns this instead of a real
 // client, so AI flows are deterministic and free. Returns canned JSON shaped for
@@ -121,6 +124,22 @@ function e2eStubClient(): Anthropic {
       // (a file whose columns it can't name still fails the route's own
       // "map a Date column" check). Deliberately dumber than production.
       text = JSON.stringify({ columns: stubColumnMapping(stubPromptText(body)) });
+    } else if ("entries" in props && "raw_text" in props) {
+      // Logbook page read (setup's "Find it on a scanned page", W-SETUP-01): one dated annual sign-off. It lands
+      // AI-read and unconfirmed like any real read; only the owner's "That's right" moves the annual.
+      const description = "Annual inspection completed IAW 14 CFR Part 43 Appendix D. Aircraft found airworthy.";
+      text = JSON.stringify({
+        detected_page_count: 1,
+        raw_text: description,
+        unread_rotated_content: false,
+        content_kinds: [],
+        identity_suggestions: [],
+        entries: [{
+          entry_date: E2E_STUB_ANNUAL_DATE, hobbs: null, tach: 1204.6, description, work_performed: null, parts: null,
+          signature_name: "E2E Inspector", mechanic_cert_number: null, ad_refs: [], sb_refs: [],
+          confidence: 0.9, field_confidence: [], field_boxes: [], continues_next: false, is_continuation: false,
+        }],
+      });
     } else if ("samples" in props) {
       // oil analysis report
       text = JSON.stringify({

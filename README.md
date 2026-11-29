@@ -261,7 +261,9 @@ A lightweight monorepo:
 - **`apps/web`** — the Next.js app (this is what deploys). **Standalone**: its own
   `package.json`, `package-lock.json`, and `apphosting.yaml`. Firebase App Hosting
   builds it with the backend **root directory set to `apps/web`**. The new design
-  lives in `src/app/v2`, `src/ui` and `src/lib/v2`; the current design in the rest.
+  lives in `src/app/(v2)` (its own root layout; the proxy rewrites public URLs to
+  `/v2/...`), `src/ui` and `src/lib/v2`; the current design in `src/app/(v1)`.
+  Unmatched URLs render `src/app/global-not-found.tsx`.
 - **`apps/ios`** — the native iPhone and iPad app (SwiftUI); see
   [`apps/ios/README.md`](apps/ios/README.md) and [`docs/release-ios.md`](docs/release-ios.md).
 - **`apps/android`** — the native Android app (Jetpack Compose); see

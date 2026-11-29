@@ -1,0 +1,327 @@
+{
+  "rule": "09 §5.3 mutation catalogue (lib/sync/mutations.ts MUTATIONS, MAX_MUTATIONS)",
+  "algoVersion": 1,
+  "maxPerPush": 100,
+  "types": {
+    "entry.create": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "entry.update": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "entry.confirm": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "entry.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "entry.merge": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "entry.setLinks": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "entries.confirmClean": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "page.review": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "page.details": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "page.reorder": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "page.delete": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "page.extract": {
+      "base": "never",
+      "online": true,
+      "anyRole": false
+    },
+    "page.register": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "batch.create": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "page.duplicateDecision": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "gap.setStatus": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "gap.create": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "reading.create": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "reading.update": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "reading.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "meterReset.create": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "meterReset.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "mx.upsert": {
+      "base": "ifId",
+      "online": false,
+      "anyRole": false
+    },
+    "mx.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "mx.complete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "mx.seedStandard": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "ad.upsert": {
+      "base": "ifId",
+      "online": false,
+      "anyRole": false
+    },
+    "ad.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "ad.track": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "component.upsert": {
+      "base": "ifId",
+      "online": false,
+      "anyRole": false
+    },
+    "component.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "component.remove": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "component.reinstall": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "proposals.confirm": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "proposals.dismiss": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "mx.scan": {
+      "base": "never",
+      "online": true,
+      "anyRole": false
+    },
+    "equipment.scan": {
+      "base": "never",
+      "online": true,
+      "anyRole": false
+    },
+    "squawk.create": {
+      "base": "never",
+      "online": false,
+      "anyRole": true
+    },
+    "squawk.resolve": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "squawk.reopen": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "squawk.update": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "squawk.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "oil.create": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "oil.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "document.update": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "document.setEntry": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "document.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "wb.upsert": {
+      "base": "ifId",
+      "online": false,
+      "anyRole": false
+    },
+    "wb.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "visit.create": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "visit.update": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "visit.setStatus": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "visitSuggestion.dismiss": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "provider.upsert": {
+      "base": "ifId",
+      "online": false,
+      "anyRole": false
+    },
+    "provider.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "squawkPhoto.create": {
+      "base": "never",
+      "online": false,
+      "anyRole": true
+    },
+    "squawkPhoto.delete": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "document.setExpiry": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "timeCheck.dismiss": {
+      "base": "never",
+      "online": false,
+      "anyRole": false
+    },
+    "aircraft.setExpectedHours": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "aircraft.setSituation": {
+      "base": "always",
+      "online": false,
+      "anyRole": false
+    },
+    "reminder.snooze": {
+      "base": "never",
+      "online": false,
+      "anyRole": true
+    },
+    "aircraft.enroll": {
+      "base": "never",
+      "online": true,
+      "anyRole": false
+    },
+    "backup.run": {
+      "base": "never",
+      "online": true,
+      "anyRole": false
+    }
+  }
+}

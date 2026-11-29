@@ -1,0 +1,100 @@
+{
+  "rule": "09 §3 and §3.12 rule to fixture map (TST-07)",
+  "about": "Each rule names the fixture files that cover it and how many cases each must hold (`match`: cases whose name or spec contains that text). Rules the phones mirror (`offline: true`, 09 §3.12) must be covered by fixtures that the Kotlin core runs on the Android host and the iOS simulator. Server-only rules name the TypeScript tests that cover them. apps/web/test/fixture-manifest.test.ts and DueFixturesTest.kt fail when a listed file is missing or holds too few cases. Written by hand: add a rule here when 09 §3 gains one.",
+  "rules": [
+    {
+      "id": "3.1", "title": "Inputs and the unconfirmed gate", "offline": true,
+      "fixtures": [
+        { "file": "due-calendar.json", "match": "unconfirmed", "min": 5 },
+        { "file": "plan-date.json", "match": "unconfirmed", "min": 1 },
+        { "file": "visits.json", "match": "unconfirmed", "min": 2 },
+        { "file": "visit-risk.json", "match": "unconfirmed", "min": 1 },
+        { "file": "oracle.json", "match": "§3.1", "min": 1 },
+        { "file": "due-fuzz.json.gz", "min": 2000 }
+      ]
+    },
+    {
+      "id": "3.2", "title": "Due items and status (calendar limit, hours limit, status)", "offline": true,
+      "fixtures": [
+        { "file": "due-calendar.json", "min": 20 },
+        { "file": "due-hours.json", "min": 10 },
+        { "file": "status-thresholds.json", "min": 8 },
+        { "file": "oracle.json", "match": "§3.2", "min": 3 },
+        { "file": "due-fuzz.json.gz", "min": 2000 }
+      ]
+    },
+    {
+      "id": "3.3", "title": "Hours projected to dates (rate, projected date, first, meter on a date)", "offline": true,
+      "fixtures": [
+        { "file": "projection.json", "min": 8 },
+        { "file": "plan-date.json", "min": 5 },
+        { "file": "oracle.json", "match": "§3.3", "min": 2 },
+        { "file": "due-fuzz.json.gz", "min": 2000 }
+      ]
+    },
+    {
+      "id": "3.4", "title": "Line ahead", "offline": false,
+      "fixtures": [
+        { "file": "verdict.json", "match": "line-ahead", "min": 1 },
+        { "file": "snapshot-N734DM-2026-11-18.json", "min": 1 },
+        { "file": "due-fuzz.json.gz", "min": 2000 }
+      ]
+    },
+    {
+      "id": "3.5", "title": "Suggested visits", "offline": false,
+      "fixtures": [
+        { "file": "visits.json", "min": 10 },
+        { "file": "oracle.json", "match": "§3.5", "min": 1 },
+        { "file": "snapshot-N734DM-2026-11-18.json", "min": 1 }
+      ]
+    },
+    {
+      "id": "3.6", "title": "Situation of the aircraft and the verdict (12 §4)", "offline": false,
+      "fixtures": [
+        { "file": "verdict.json", "min": 15 },
+        { "file": "oracle.json", "match": "§3.6", "min": 2 },
+        { "file": "oracle.json", "match": "12 §4", "min": 5 }
+      ]
+    },
+    {
+      "id": "3.7", "title": "Map model (stops, interchanges, eras)", "offline": true,
+      "fixtures": [
+        { "file": "map-grouping.json", "min": 5 },
+        { "file": "map-model.json", "min": 2 },
+        { "file": "map-layout.json", "min": 2 }
+      ]
+    },
+    { "id": "3.8", "title": "Gaps: detection and evidence", "offline": false, "fixtures": [], "tests": ["apps/web/test/gaps-refresh.test.ts", "apps/web/test/writes-gaps.test.ts"] },
+    { "id": "3.9", "title": "Reading pipeline rules", "offline": false, "fixtures": [], "tests": ["apps/web/test/reading-queue.test.ts", "apps/web/test/capture-v2.test.ts", "apps/web/test/duplicates.test.ts"] },
+    { "id": "3.10", "title": "Written versus calculated time", "offline": false, "fixtures": [], "tests": ["apps/web/test/writes-phase4.test.ts"] },
+    { "id": "3.11", "title": "Reminder composition", "offline": false, "fixtures": [], "tests": ["apps/web/test/reminders.test.ts"] },
+    {
+      "id": "3.12.1", "title": "Offline: current meters from the snapshot plus local readings, stitched", "offline": true,
+      "fixtures": [{ "file": "due-hours.json", "match": "meter reset", "min": 2 }, { "file": "due-fuzz.json.gz", "min": 2000 }]
+    },
+    {
+      "id": "3.12.2", "title": "Offline: hours remaining and the projected date", "offline": true,
+      "fixtures": [{ "file": "projection.json", "min": 8 }, { "file": "due-hours.json", "min": 10 }]
+    },
+    {
+      "id": "3.12.3", "title": "Offline: next due after a local Mark done", "offline": true,
+      "fixtures": [{ "file": "due-calendar.json", "match": "unconfirmed: owner Mark done", "min": 1 }, { "file": "due-calendar.json", "min": 20 }]
+    },
+    {
+      "id": "3.12.4", "title": "Offline: status by the 3.2 thresholds", "offline": true,
+      "fixtures": [{ "file": "status-thresholds.json", "min": 8 }, { "file": "oracle.json", "match": "status thresholds", "min": 1 }]
+    },
+    {
+      "id": "3.12.5", "title": "Offline: Plan ahead lapses for a scrubbed date", "offline": true,
+      "fixtures": [{ "file": "plan-date.json", "min": 5 }]
+    },
+    {
+      "id": "3.12.6", "title": "Offline: visit at risk", "offline": true,
+      "fixtures": [{ "file": "visit-risk.json", "min": 8 }]
+    },
+    {
+      "id": "3.12.7", "title": "Offline: map stops and interchanges from local rows", "offline": true,
+      "fixtures": [{ "file": "map-grouping.json", "min": 5 }]
+    }
+  ]
+}

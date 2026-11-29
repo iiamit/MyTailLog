@@ -1,13 +1,35 @@
 name: Mobile test-backend checks
 
+# Android and iOS live checks against the TEST backend (never production). Nightly,
+# plus on demand. The nightly run skips cleanly with a notice until the
+# MTL_QA_USER_JSON secret exists; a manual dispatch without it fails (MTL_QA_REQUIRED=1).
 on:
+  schedule:
+    - cron: "37 8 * * *" # nightly ~08:37 UTC, after e2e.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # Decides once, on a cheap runner, whether the QA account exists; the device jobs
+  # are skipped (not failed) on a scheduled run without it.
+  account:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.account.outputs.ready }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Require the QA account (a scheduled run without it skips)
+        id: account
+        env:
+          MTL_QA_USER_JSON: ${{ secrets.MTL_QA_USER_JSON }}
+          MTL_QA_REQUIRED: ${{ github.event_name == 'schedule' && '0' || '1' }}
+        run: bash scripts/mobile-live-account.sh
+
   android-live:
+    needs: account
+    if: needs.account.outputs.ready == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,7 +44,6 @@ jobs:
           MTL_QA_USER_JSON: ${{ secrets.MTL_QA_USER_JSON }}
           MTL_QA_REQUIRED: "1"
         run: |
-          test -n "$MTL_QA_USER_JSON" || { echo 'Configure MTL_QA_USER_JSON with the test-backend QA account'; exit 1; }
           account_file="$(mktemp)"
           trap 'rm -f "$account_file"' EXIT
           chmod 600 "$account_file"
@@ -34,6 +55,8 @@ jobs:
             --tests com.mytaillog.app.LiveShareTest \
             --tests com.mytaillog.app.LiveTimeZoneTest
   ios-live:
+    needs: account
+    if: needs.account.outputs.ready == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,7 +74,6 @@ jobs:
           MTL_QA_USER_JSON: ${{ secrets.MTL_QA_USER_JSON }}
           MTL_QA_REQUIRED: "1"
         run: |
-          test -n "$MTL_QA_USER_JSON" || { echo 'Configure MTL_QA_USER_JSON with the test-backend QA account'; exit 1; }
           brew install xcodegen
           xcodegen generate --spec project-ci.yml
           SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+' | sed 's/ *$//')

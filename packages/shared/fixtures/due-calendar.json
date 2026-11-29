@@ -90,6 +90,120 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "annual_month",
+        "verdict": {
+          "text": "The annual is due by Dec 31, 2026.",
+          "emphasis": [
+            [
+              0,
+              33
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-1"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-1"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2026-12-31",
+              "daysLeft": 43,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-12-31",
+            "lastDone": {
+              "date": "2025-12-03",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-01-17",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2026-12-31",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -180,6 +294,120 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "1 item is overdue: Annual lapsed 232 days ago.",
+          "emphasis": [
+            [
+              0,
+              17
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-2"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-2"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "overdue",
+            "calendar": {
+              "dueDate": "2026-03-31",
+              "daysLeft": -232,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-03-31",
+            "lastDone": {
+              "date": "2025-03-15",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2026-11-18",
+              "dateKind": "calendar",
+              "status": "overdue"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 1,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -270,6 +498,120 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "annual_month",
+        "verdict": {
+          "text": "The annual is due by Nov 30, 2026.",
+          "emphasis": [
+            [
+              0,
+              33
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-3"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-3"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2026-11-30",
+              "daysLeft": 12,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-11-30",
+            "lastDone": {
+              "date": "2025-11-30",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-01-17",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2026-11-30",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -360,6 +702,120 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: annual in 74 days.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-4"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-4"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2027-01-31",
+              "daysLeft": 74,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-01-31",
+            "lastDone": {
+              "date": "2026-01-31",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-01-31",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -490,6 +946,164 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: transponder check in 43 days.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-5"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-5"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-transponder",
+            "source": "maintenance",
+            "kind": "transponder",
+            "label": "Transponder check",
+            "rule": "91.413 · every 24 months",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2026-12-31",
+              "daysLeft": 43,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-12-31",
+            "lastDone": {
+              "date": "2024-12-03",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-transponder",
+              "line": "avionics",
+              "date": "2026-12-31",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -620,6 +1234,164 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "1 item has lapsed: Pitot-static check, 263 days ago (IFR only).",
+          "emphasis": [
+            [
+              0,
+              17
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-6"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-6"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-pitot_static",
+            "source": "maintenance",
+            "kind": "pitot_static",
+            "label": "Pitot-static check",
+            "rule": "91.411 · every 24 months",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": true,
+            "status": "overdue",
+            "calendar": {
+              "dueDate": "2026-02-28",
+              "daysLeft": -263,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-02-28",
+            "lastDone": {
+              "date": "2024-02-29",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-pitot_static",
+              "line": "avionics",
+              "date": "2026-11-18",
+              "dateKind": "calendar",
+              "status": "overdue"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 1,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -750,6 +1522,164 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: ELT inspection, Feb 28, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-7"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-7"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-elt",
+            "source": "maintenance",
+            "kind": "elt",
+            "label": "ELT inspection",
+            "rule": "91.207 · every 12 months",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-02-28",
+              "daysLeft": 102,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-02-28",
+            "lastDone": {
+              "date": "2026-02-10",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-elt",
+              "line": "avionics",
+              "date": "2027-02-28",
+              "dateKind": "calendar",
+              "status": "current"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -880,6 +1810,192 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "1 item has lapsed: VOR check, 7 days ago (IFR only).",
+          "emphasis": [
+            [
+              0,
+              17
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-8"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-8"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-vor",
+            "source": "maintenance",
+            "kind": "vor",
+            "label": "VOR check",
+            "rule": "91.171 · every 30 days",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": true,
+            "status": "overdue",
+            "calendar": {
+              "dueDate": "2026-11-11",
+              "daysLeft": -7,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-11-11",
+            "lastDone": {
+              "date": "2026-10-12",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [
+            {
+              "id": null,
+              "suggestionKey": "eb1d4e80efc8821b",
+              "status": "suggested",
+              "weekOf": "2027-06-21",
+              "visitDate": null,
+              "place": "home",
+              "providerIds": [],
+              "items": [
+                {
+                  "key": "mx:mx-annual",
+                  "earlyBy": {
+                    "days": 7
+                  },
+                  "status": "current",
+                  "done": false
+                },
+                {
+                  "key": "mx:mx-vor",
+                  "earlyBy": null,
+                  "status": "overdue",
+                  "done": false
+                }
+              ],
+              "clearsBeforeLapse": 1,
+              "atRisk": []
+            }
+          ],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-vor",
+              "line": "avionics",
+              "date": "2026-11-18",
+              "dateKind": "calendar",
+              "status": "overdue"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 1,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -1010,6 +2126,197 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: VOR check in 4 days.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-9"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-9"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-vor",
+            "source": "maintenance",
+            "kind": "vor",
+            "label": "VOR check",
+            "rule": "91.171 · every 30 days",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": true,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2026-11-22",
+              "daysLeft": 4,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-11-22",
+            "lastDone": {
+              "date": "2026-10-23",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [
+            {
+              "id": null,
+              "suggestionKey": "eb1d4e80efc8821b",
+              "status": "suggested",
+              "weekOf": "2027-06-21",
+              "visitDate": null,
+              "place": "home",
+              "providerIds": [],
+              "items": [
+                {
+                  "key": "mx:mx-annual",
+                  "earlyBy": {
+                    "days": 7
+                  },
+                  "status": "current",
+                  "done": false
+                },
+                {
+                  "key": "mx:mx-vor",
+                  "earlyBy": null,
+                  "status": "due_soon",
+                  "done": false
+                }
+              ],
+              "clearsBeforeLapse": 2,
+              "atRisk": [
+                {
+                  "itemKey": "mx:mx-vor",
+                  "firstDate": "2026-11-22"
+                }
+              ]
+            }
+          ],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-vor",
+              "line": "avionics",
+              "date": "2026-11-22",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -1140,6 +2447,197 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: VOR check, Nov 24, 2026.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-10"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-10"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-vor",
+            "source": "maintenance",
+            "kind": "vor",
+            "label": "VOR check",
+            "rule": "91.171 · every 30 days",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": true,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2026-11-24",
+              "daysLeft": 6,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-11-24",
+            "lastDone": {
+              "date": "2026-10-25",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [
+            {
+              "id": null,
+              "suggestionKey": "eb1d4e80efc8821b",
+              "status": "suggested",
+              "weekOf": "2027-06-21",
+              "visitDate": null,
+              "place": "home",
+              "providerIds": [],
+              "items": [
+                {
+                  "key": "mx:mx-annual",
+                  "earlyBy": {
+                    "days": 7
+                  },
+                  "status": "current",
+                  "done": false
+                },
+                {
+                  "key": "mx:mx-vor",
+                  "earlyBy": null,
+                  "status": "current",
+                  "done": false
+                }
+              ],
+              "clearsBeforeLapse": 2,
+              "atRisk": [
+                {
+                  "itemKey": "mx:mx-vor",
+                  "firstDate": "2026-11-24"
+                }
+              ]
+            }
+          ],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-vor",
+              "line": "avionics",
+              "date": "2026-11-24",
+              "dateKind": "calendar",
+              "status": "current"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -1270,6 +2768,197 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: VOR check today.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-11"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-11"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-vor",
+            "source": "maintenance",
+            "kind": "vor",
+            "label": "VOR check",
+            "rule": "91.171 · every 30 days",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": true,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2026-11-18",
+              "daysLeft": 0,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-11-18",
+            "lastDone": {
+              "date": "2026-10-19",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [
+            {
+              "id": null,
+              "suggestionKey": "eb1d4e80efc8821b",
+              "status": "suggested",
+              "weekOf": "2027-06-21",
+              "visitDate": null,
+              "place": "home",
+              "providerIds": [],
+              "items": [
+                {
+                  "key": "mx:mx-annual",
+                  "earlyBy": {
+                    "days": 7
+                  },
+                  "status": "current",
+                  "done": false
+                },
+                {
+                  "key": "mx:mx-vor",
+                  "earlyBy": null,
+                  "status": "due_soon",
+                  "done": false
+                }
+              ],
+              "clearsBeforeLapse": 2,
+              "atRisk": [
+                {
+                  "itemKey": "mx:mx-vor",
+                  "firstDate": "2026-11-18"
+                }
+              ]
+            }
+          ],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-vor",
+              "line": "avionics",
+              "date": "2026-11-18",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -1400,6 +3089,164 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: annual, Jun 30, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-12"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-12"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-belts",
+            "source": "maintenance",
+            "kind": "custom",
+            "label": "Seat belts",
+            "rule": "every 6 months",
+            "line": "airframe",
+            "regulatory": false,
+            "advisory": true,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-02-28",
+              "daysLeft": 102,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-02-28",
+            "lastDone": {
+              "date": "2026-08-31",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-belts",
+              "line": "airframe",
+              "date": "2027-02-28",
+              "dateKind": "calendar",
+              "status": "current"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -1530,6 +3377,164 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: battery check in 12 days.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-13"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-13"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-cust",
+            "source": "maintenance",
+            "kind": "custom",
+            "label": "Battery check",
+            "rule": "every month",
+            "line": "airframe",
+            "regulatory": false,
+            "advisory": true,
+            "ifrOnly": false,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2026-11-30",
+              "daysLeft": 12,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-11-30",
+            "lastDone": {
+              "date": "2026-10-31",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-cust",
+              "line": "airframe",
+              "date": "2026-11-30",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -1660,6 +3665,164 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: annual, Jun 30, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-14"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-14"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-prop_overhaul",
+            "source": "maintenance",
+            "kind": "prop_overhaul",
+            "label": "Propeller overhaul",
+            "rule": "every 72 months",
+            "line": "prop",
+            "regulatory": false,
+            "advisory": true,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-05-20",
+              "daysLeft": 183,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-05-20",
+            "lastDone": {
+              "date": "2021-05-20",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-prop_overhaul",
+              "line": "prop",
+              "date": "2027-05-20",
+              "dateKind": "calendar",
+              "status": "current"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -1782,6 +3945,156 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: ELT battery, Feb 28, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-15"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-15"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-elt_battery",
+            "source": "maintenance",
+            "kind": "elt_battery",
+            "label": "ELT battery",
+            "rule": "91.207 · by expiry date",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-02-28",
+              "daysLeft": 102,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-02-28",
+            "lastDone": null,
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-elt_battery",
+              "line": "avionics",
+              "date": "2027-02-28",
+              "dateKind": "calendar",
+              "status": "current"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -1904,6 +4217,156 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: ELT battery in 27 days.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-16"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-16"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-elt_battery",
+            "source": "maintenance",
+            "kind": "elt_battery",
+            "label": "ELT battery",
+            "rule": "91.207 · by expiry date",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2026-12-15",
+              "daysLeft": 27,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-12-15",
+            "lastDone": null,
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-elt_battery",
+              "line": "avionics",
+              "date": "2026-12-15",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -2034,6 +4497,164 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "1 item is overdue: AD 2011-10-09 lapsed 8 days ago.",
+          "emphasis": [
+            [
+              0,
+              17
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-17"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-17"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "ad:ad-1",
+            "source": "ad",
+            "kind": "ad",
+            "label": "AD 2011-10-09",
+            "rule": "every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "overdue",
+            "calendar": {
+              "dueDate": "2026-11-10",
+              "daysLeft": -8,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-11-10",
+            "lastDone": {
+              "date": "2025-11-10",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "ad:ad-1",
+              "line": "airframe",
+              "date": "2026-11-18",
+              "dateKind": "calendar",
+              "status": "overdue"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 1,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -2156,6 +4777,156 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: AD 2011-10-09 in 48 days.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-18"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-18"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "ad:ad-2",
+            "source": "ad",
+            "kind": "ad",
+            "label": "AD 2011-10-09",
+            "rule": "once",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2027-01-05",
+              "daysLeft": 48,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-01-05",
+            "lastDone": null,
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "ad:ad-2",
+              "line": "airframe",
+              "date": "2027-01-05",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -2263,6 +5034,120 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: annual, Jun 30, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-19"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-19"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -2381,6 +5266,147 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: annual, Jun 30, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-20"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-20"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "ad:ad-4",
+            "source": "ad",
+            "kind": "ad",
+            "label": "AD 2011-10-09",
+            "rule": "once",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "no_record",
+            "calendar": null,
+            "hours": null,
+            "first": null,
+            "firstDate": null,
+            "lastDone": null,
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": [
+            "ad:ad-4"
+          ]
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 1,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -2497,6 +5523,149 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: registration in 53 days.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-21"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-21"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "doc:doc-reg",
+            "source": "document",
+            "kind": "registration",
+            "label": "Registration",
+            "rule": "expiry date",
+            "line": null,
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2027-01-10",
+              "daysLeft": 53,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-01-10",
+            "lastDone": null,
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -2613,6 +5782,149 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: annual, Jun 30, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-22"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-22"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "doc:doc-ins",
+            "source": "document",
+            "kind": "insurance",
+            "label": "Hull and liability",
+            "rule": "expiry date",
+            "line": null,
+            "regulatory": false,
+            "advisory": true,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-01-10",
+              "daysLeft": 53,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-01-10",
+            "lastDone": null,
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -2725,6 +6037,145 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: annual, Jun 30, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-23"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-23"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "doc:doc-radio",
+            "source": "document",
+            "kind": "radio_license",
+            "label": "Radio licence",
+            "rule": "expiry date",
+            "line": null,
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "no_record",
+            "calendar": null,
+            "hours": null,
+            "first": null,
+            "firstDate": null,
+            "lastDone": null,
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 1,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -2826,6 +6277,120 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: annual, Jun 30, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-24"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-24"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -2886,6 +6451,95 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "setup",
+        "verdict": {
+          "text": "Nothing to show yet. Scan or add your logbooks to see what's due.",
+          "emphasis": [],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-25"
+          },
+          "hobbs": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "no_record",
+            "calendar": null,
+            "hours": null,
+            "first": null,
+            "firstDate": null,
+            "lastDone": null,
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2026-11-18",
+          "rings": [],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 1,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -3008,6 +6662,156 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: annual, Jun 30, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-26"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-26"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-wheel",
+            "source": "maintenance",
+            "kind": "custom",
+            "label": "Wheel bearings",
+            "rule": "every 24 months",
+            "line": "airframe",
+            "regulatory": false,
+            "advisory": true,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-04-01",
+              "daysLeft": 134,
+              "calendarMonthRule": false
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-04-01",
+            "lastDone": null,
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-wheel",
+              "line": "airframe",
+              "date": "2027-04-01",
+              "dateKind": "calendar",
+              "status": "current"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -3169,6 +6973,164 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: transponder check in 43 days.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-27"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-27"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-transponder",
+            "source": "maintenance",
+            "kind": "transponder",
+            "label": "Transponder check",
+            "rule": "91.413 · every 24 months",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2026-12-31",
+              "daysLeft": 43,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-12-31",
+            "lastDone": {
+              "date": "2024-12-03",
+              "hours": null,
+              "entryId": "e-xpdr",
+              "pageId": "pg-58",
+              "pageLabel": "Avionics p. 58",
+              "trust": "signed",
+              "signer": "AeroCheck Instruments"
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-transponder",
+              "line": "avionics",
+              "date": "2026-12-31",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -3303,6 +7265,122 @@
             "waitingEntryId": "e-new"
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "1 item is overdue: Annual lapsed 232 days ago.",
+          "emphasis": [
+            [
+              0,
+              17
+            ]
+          ],
+          "lines": [
+            "1 entry read by AI is waiting for you. It doesn't count until you confirm it."
+          ]
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-28"
+          },
+          "hobbs": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "overdue",
+            "calendar": {
+              "dueDate": "2026-03-31",
+              "daysLeft": -232,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-03-31",
+            "lastDone": {
+              "date": "2025-03-15",
+              "hours": 2050,
+              "entryId": "e-old",
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": "e-new",
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2026-11-18",
+              "dateKind": "calendar",
+              "status": "overdue"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 1,
+          "dueSoon": 0,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -3477,6 +7555,164 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: transponder check in 43 days.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-29"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-29"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-transponder",
+            "source": "maintenance",
+            "kind": "transponder",
+            "label": "Transponder check",
+            "rule": "91.413 · every 24 months",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2026-12-31",
+              "daysLeft": 43,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2026-12-31",
+            "lastDone": {
+              "date": "2024-12-03",
+              "hours": null,
+              "entryId": "e-a",
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-transponder",
+              "line": "avionics",
+              "date": "2026-12-31",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -3619,6 +7855,149 @@
             "waitingEntryId": "e-ai"
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: annual, Jun 30, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": [
+            "1 entry read by AI is waiting for you. It doesn't count until you confirm it."
+          ]
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-30"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-30"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-elt",
+            "source": "maintenance",
+            "kind": "elt",
+            "label": "ELT inspection",
+            "rule": "91.207 · every 12 months",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "no_record",
+            "calendar": null,
+            "hours": null,
+            "first": null,
+            "firstDate": null,
+            "lastDone": null,
+            "waitingEntryId": "e-ai",
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": [
+            "mx:mx-elt"
+          ]
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 1,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -3759,6 +8138,164 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "attention",
+        "verdict": {
+          "text": "Nothing tracked is overdue. Next: ELT inspection in 74 days.",
+          "emphasis": [
+            [
+              0,
+              26
+            ]
+          ],
+          "lines": []
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-31"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-31"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-elt",
+            "source": "maintenance",
+            "kind": "elt",
+            "label": "ELT inspection",
+            "rule": "91.207 · every 12 months",
+            "line": "avionics",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "due_soon",
+            "calendar": {
+              "dueDate": "2027-01-31",
+              "daysLeft": 74,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-01-31",
+            "lastDone": {
+              "date": "2026-01-20",
+              "hours": null,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-elt",
+              "line": "avionics",
+              "date": "2027-01-31",
+              "dateKind": "calendar",
+              "status": "due_soon"
+            },
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": []
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 1,
+          "noRecord": 0,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     },
     {
@@ -3891,6 +8428,149 @@
             "waitingEntryId": null
           }
         ]
+      },
+      "full": {
+        "aircraftId": "ac-n734dm",
+        "algoVersion": 2,
+        "today": "2026-11-18",
+        "situation": "all_clear",
+        "verdict": {
+          "text": "Nothing tracked is due in the next 90 days. Next: annual, Jun 30, 2027.",
+          "emphasis": [
+            [
+              0,
+              42
+            ]
+          ],
+          "lines": [
+            "1 entry read by AI is waiting for you. It doesn't count until you confirm it."
+          ]
+        },
+        "meters": {
+          "tach": {
+            "face": 2165.3,
+            "stitched": 2165.3,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-32"
+          },
+          "hobbs": {
+            "face": 2410.8,
+            "stitched": 2410.8,
+            "asOf": "2026-11-10",
+            "source": "manual",
+            "readingId": "hr-2026-11-10-32"
+          },
+          "airframe": {
+            "face": null,
+            "stitched": null,
+            "asOf": null,
+            "source": null,
+            "readingId": null
+          }
+        },
+        "rate": {
+          "hoursPerDay": 0,
+          "hoursPerWeek": 0,
+          "basis": "none",
+          "meter": "tach",
+          "sampleCount": 0,
+          "windowStart": null,
+          "windowEnd": null,
+          "confidence": "none"
+        },
+        "items": [
+          {
+            "key": "mx:mx-annual",
+            "source": "maintenance",
+            "kind": "annual",
+            "label": "Annual",
+            "rule": "91.409 · every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "current",
+            "calendar": {
+              "dueDate": "2027-06-30",
+              "daysLeft": 224,
+              "calendarMonthRule": true
+            },
+            "hours": null,
+            "first": "calendar",
+            "firstDate": "2027-06-30",
+            "lastDone": {
+              "date": "2026-06-10",
+              "hours": 2100,
+              "entryId": null,
+              "pageId": null,
+              "pageLabel": null,
+              "trust": "confirmed",
+              "signer": null
+            },
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          },
+          {
+            "key": "ad:ad-5",
+            "source": "ad",
+            "kind": "ad",
+            "label": "AD 2011-10-09",
+            "rule": "every 12 months",
+            "line": "airframe",
+            "regulatory": true,
+            "advisory": false,
+            "ifrOnly": false,
+            "status": "no_record",
+            "calendar": null,
+            "hours": null,
+            "first": null,
+            "firstDate": null,
+            "lastDone": null,
+            "waitingEntryId": null,
+            "providerId": null,
+            "visitId": null,
+            "reminder": {
+              "nextAt": null,
+              "kind": null,
+              "snoozedUntil": null
+            }
+          }
+        ],
+        "visits": {
+          "suggested": [],
+          "planned": []
+        },
+        "lineAhead": {
+          "from": "2026-11-18",
+          "to": "2027-11-18",
+          "rings": [
+            {
+              "itemKey": "mx:mx-annual",
+              "line": "airframe",
+              "date": "2027-06-30",
+              "dateKind": "calendar",
+              "status": "current"
+            }
+          ],
+          "undated": [
+            "ad:ad-5"
+          ]
+        },
+        "counts": {
+          "overdue": 0,
+          "dueSoon": 0,
+          "noRecord": 1,
+          "pagesToReview": 0,
+          "pagesBeingRead": 0,
+          "openSquawks": 0
+        }
       }
     }
   ]

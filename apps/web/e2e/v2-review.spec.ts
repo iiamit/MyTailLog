@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
 
 test("new design: a read page is confirmed from the review desk", async ({ page, scratch }) => {
   test.setTimeout(60_000);
@@ -19,7 +20,7 @@ test("new design: a read page is confirmed from the review desk", async ({ page,
   }).select("id").single();
   expect(entryError).toBeNull();
 
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/logbooks/review`)}`);
+  await chooseDesign(page, "v2", `${scratch.path}/logbooks/review`);
   await page.getByRole("link", { name: "Open in the desk" }).first().click();
   await expect.poll(() => new URL(page.url()).pathname).toBe(`${scratch.path}/logbooks/review/${pageId}`);
   for (const composing of [{ isComposing: true, keyCode: 13 }, { isComposing: false, keyCode: 229 }]) {
@@ -49,7 +50,7 @@ test("review desk refuses to overwrite an entry changed after rendering", async 
   const { data: entry, error: insertError } = await admin.from("log_entry").insert({ aircraft_id: scratch.id,
     logbook_id: book!.id, page_id: pageId, entry_date: "2026-03-14", description: "Inspected landing gear" }).select("id").single();
   expect(insertError).toBeNull();
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/logbooks/review/${pageId}`)}`);
+  await chooseDesign(page, "v2", `${scratch.path}/logbooks/review/${pageId}`);
   await expect(page.getByRole("button", { name: /Confirm page and next/ })).toBeVisible();
   const { error: editError } = await admin.from("log_entry").update({ description: "Updated on another device" }).eq("id", entry!.id);
   expect(editError).toBeNull();
@@ -76,7 +77,7 @@ test("confirming on the v2 review desk updates the gap list", async ({ page, scr
     from_date: "1998-01-01", to_date: "2005-01-01", source: "coverage_rule" }).select("id").single();
   expect(gapError).toBeNull();
 
-  await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/logbooks/review/${pageId}`)}`);
+  await chooseDesign(page, "v2", `${scratch.path}/logbooks/review/${pageId}`);
   await page.getByRole("button", { name: /Confirm page and next/ }).click();
   await expect.poll(async () => (await admin.from("page").select("review_status").eq("id", pageId).single()).data?.review_status).toBe("confirmed");
   await expect.poll(async () => (await admin.from("logbook_gap").select("status").eq("id", gap!.id).single()).data?.status).toBe("filled");

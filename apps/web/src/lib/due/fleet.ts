@@ -8,6 +8,8 @@ type Table = keyof typeof DUE_TABLE_COLUMNS;
 type ScopedRow = Record<string, unknown> & { aircraft_id: string };
 export type FleetStatus = {
   snap: ReturnType<typeof computeStatus>;
+  /** The rows the snapshot was computed from (the v1 dashboard needs AD statuses, lib/due/v1.ts v1SummaryOf). */
+  input: MapInput;
   waiting: number;
   confirmed: number;
 };
@@ -54,8 +56,10 @@ export async function loadFleetStatus(
     for (const aircraft of visible) {
       const rows = grouped.get(aircraft.id)!;
       const entries = rows.log_entry ?? [];
+      const input = { ...rows, aircraft } as unknown as MapInput;
       result.set(aircraft.id, {
-        snap: computeStatus({ ...rows, aircraft } as unknown as MapInput, today),
+        snap: computeStatus(input, today),
+        input,
         waiting: new Set(entries.filter((e) => !e.owner_confirmed && e.page_id).map((e) => e.page_id)).size,
         confirmed: entries.filter((e) => e.owner_confirmed).length,
       });
