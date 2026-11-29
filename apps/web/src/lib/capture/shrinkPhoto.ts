@@ -87,12 +87,18 @@ export async function shrinkPhoto(file: File, opts: ShrinkOptions = {}, codec: P
     if (fits && file.size <= maxBytes && SERVER_TYPES.has(file.type)) return file;
 
     let quality = PHOTO_JPEG_QUALITY;
-    let blob = await codec.encode(image, size, quality);
-    // Meet the byte cap: lower quality first, then shrink by 20% steps. Bounded so a stubborn file can't loop forever.
-    for (let i = 0; blob.size > maxBytes && i < 12; i++) {
-      if (quality > MIN_QUALITY + 1e-9) quality = Math.max(MIN_QUALITY, Math.round((quality - 0.1) * 100) / 100);
-      else size = { width: Math.max(1, Math.floor(size.width * 0.8)), height: Math.max(1, Math.floor(size.height * 0.8)) };
+    let blob: Blob;
+    try {
       blob = await codec.encode(image, size, quality);
+      // Meet the byte cap: lower quality first, then shrink by 20% steps. Bounded so a stubborn file can't loop forever.
+      for (let i = 0; blob.size > maxBytes && i < 12; i++) {
+        if (quality > MIN_QUALITY + 1e-9) quality = Math.max(MIN_QUALITY, Math.round((quality - 0.1) * 100) / 100);
+        else size = { width: Math.max(1, Math.floor(size.width * 0.8)), height: Math.max(1, Math.floor(size.height * 0.8)) };
+        blob = await codec.encode(image, size, quality);
+      }
+    } catch {
+      // A canvas that can't encode (memory, an old browser) must not block the upload: the server gives its own answer.
+      return file;
     }
     return new File([blob], jpegName(file.name), { type: "image/jpeg", lastModified: file.lastModified });
   } finally {

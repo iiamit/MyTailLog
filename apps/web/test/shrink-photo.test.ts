@@ -120,6 +120,17 @@ test("PDFs and undecodable files pass through untouched", async () => {
   assert.equal(await shrinkPhoto(heic, {}, broken), heic);
 });
 
+test("a photo the canvas can't encode is uploaded as chosen rather than failing", async () => {
+  let closed = false;
+  const codec: PhotoCodec = {
+    decode: async () => ({ width: 8000, height: 6000, close: () => { closed = true; } }),
+    encode: () => Promise.reject(new Error("out of memory")),
+  };
+  const big = new File([new Uint8Array(10)], "big.jpg", { type: "image/jpeg" });
+  assert.equal(await shrinkPhoto(big, {}, codec), big);
+  assert.ok(closed, "the decoded bitmap is released");
+});
+
 test("shrinkFormPhoto swaps the form's file for the shrunk one", async () => {
   const f = fakeCodec(8000, 6000, () => 2_000_000);
   const form = new FormData();
