@@ -52,6 +52,38 @@ test("new design: an aircraft this account can't open renders the new-design Not
   await expect(page.getByRole("link", { name: /^Go to N/ })).toHaveCount(0);
 });
 
+test("new design: an address no screen serves renders the new-design Not found, not the public 404", async ({ page, scratch }) => {
+  test.setTimeout(60_000);
+  await optIn(page, `${scratch.path}/status`);
+  // A typo inside the aircraft: the binder's Not found, with the rail and the way back to this aircraft.
+  await page.goto(`${scratch.path}/no-such-section`);
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "v2");
+  await expect(page.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: `Go to ${scratch.tail}` })).toHaveAttribute("href", `${scratch.path}/status`);
+  await expect(page.locator("aside.rail"), "the rail stays usable").toBeVisible();
+  await expect(page.locator(".app-header")).toHaveCount(0);
+  // Deeper under a section the new design serves.
+  await page.goto(`${scratch.path}/status/no-such-thing`);
+  await expect(page.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
+  await expect(page.locator("aside.rail")).toBeVisible();
+  // Under the account: the new design's Not found outside the binder.
+  await page.goto("/account/no-such-page");
+  await expect(page.locator("html")).toHaveAttribute("data-ui", "v2");
+  await expect(page.getByRole("heading", { level: 1, name: "Not found" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Go to the hangar" })).toBeVisible();
+  await expect(page.locator(".app-header")).toHaveCount(0);
+});
+
+test("new design: an aircraft's address answers with a real 307 to its Status board", async ({ page, scratch }) => {
+  test.setTimeout(60_000);
+  await optIn(page, `${scratch.path}/status`);
+  for (const [from, to] of [["", "/status"], ["/logbooks", "/logbooks/map"], ["/maintenance", "/maintenance/items"]]) {
+    const res = await page.request.get(`${scratch.path}${from}`, { maxRedirects: 0 });
+    expect(res.status(), `${from || "/"} redirects in the proxy, not inside a streamed page`).toBe(307);
+    expect(new URL(res.headers().location, "http://x").pathname).toBe(`${scratch.path}${to}`);
+  }
+});
+
 /** Font files a page asks for: requests made while it loads, plus any <link rel=preload as=font>. */
 async function fontsOf(page: Page, open: () => Promise<unknown>): Promise<Set<string>> {
   const seen = new Set<string>();

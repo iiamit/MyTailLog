@@ -63,7 +63,8 @@ test("shell states: not-found in the new design and inside the binder, an error 
     assert.ok(existsSync(join(app, p)), `missing ${p}`);
   }
   const sections = join(app, "(v2)/v2/aircraft/[id]");
-  const folders = readdirSync(sections).filter((n) => statSync(join(sections, n)).isDirectory());
+  // Section folders only: the [...missing] catch-all just calls notFound().
+  const folders = readdirSync(sections).filter((n) => statSync(join(sections, n)).isDirectory() && !n.startsWith("["));
   assert.ok(folders.length >= 10);
   for (const folder of folders) {
     assert.ok(existsSync(join(sections, folder, "error.tsx")), `section ${folder} has no error.tsx`);
