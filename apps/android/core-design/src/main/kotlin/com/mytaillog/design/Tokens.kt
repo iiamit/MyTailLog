@@ -125,7 +125,7 @@ val LightColors = MyTailLogColors(
     lineEngine = Color(0xFFA8326B),
     linePropeller = Color(0xFF4A4F57),
     lineAvionics = Color(0xFF0F7FA6),
-    lineOther = Color(0xFF8A8F97),
+    lineOther = Color(0xFF6F747C),
     lineEngine2 = Color(0xFFC45F8F),
 )
 

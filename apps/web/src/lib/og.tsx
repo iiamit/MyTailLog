@@ -18,7 +18,7 @@ export const SITE = "https://mytaillog.com";
 const C = {
   cover: "#17191e", onCover: "#f2f1ec", onCover2: "#a9adb6",
   leaf: "#ffffff", leaf2: "#f4f4f1", ink: "#15171b", ink2: "#454a52", ink3: "#636973", rule: "#d9dad5", current: "#2f7533",
-  lines: ["#23318f", "#a8326b", "#4a4f57", "#0f7fa6", "#8a8f97"], // airframe, engine, propeller, avionics, other
+  lines: ["#23318f", "#a8326b", "#4a4f57", "#0f7fa6", "#6f747c"], // airframe, engine, propeller, avionics, other
 };
 
 export type OgCard = {

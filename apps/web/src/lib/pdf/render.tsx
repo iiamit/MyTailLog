@@ -20,7 +20,7 @@ let fontsReady = false;
 
 const C = {
   ink: "#15171b", ink2: "#454a52", ink3: "#636973", rule: "#d9dad5", leaf2: "#f4f4f1", alarm: "#c42e15",
-  line: { airframe: "#23318f", engine: "#a8326b", prop: "#4a4f57", avionics: "#0f7fa6", other: "#8a8f97" } as Record<string, string>,
+  line: { airframe: "#23318f", engine: "#a8326b", prop: "#4a4f57", avionics: "#0f7fa6", other: "#6f747c" } as Record<string, string>,
 };
 const W = 532; // US Letter content width at 40 pt margins
 

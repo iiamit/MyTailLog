@@ -38,3 +38,11 @@ test("a seeded low-contrast token fails the check", () => {
   const { failures } = checkContrast(seeded);
   assert.ok(failures.some((f) => f.theme === "light" && f.fg === "color.ink-3" && f.bg === "color.leaf"), "ink-3 on leaf fails");
 });
+
+test("the Other logbook ink passes 4.5:1 on the leaf in light without an exception (01 §4)", async () => {
+  const { CONTRAST_EXCEPTIONS } = await import("../../../packages/shared/scripts/build-tokens.mjs");
+  assert.ok(!("light color.line.other on color.leaf" in CONTRAST_EXCEPTIONS));
+  const hex = json.color.line.other.$value;
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  assert.ok(contrastRatio([...rgb, 1], [255, 255, 255, 1]) >= 4.5, `${hex} on #ffffff`);
+});

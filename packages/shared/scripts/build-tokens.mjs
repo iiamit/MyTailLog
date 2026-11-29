@@ -364,8 +364,6 @@ export function contrastPairs(json) {
  * reported as stale so the list only shrinks. Key: "<theme> <fg> on <bg>".
  */
 export const CONTRAST_EXCEPTIONS = {
-  "light color.line.other on color.leaf":
-    "3.25:1. The line itself passes the 3:1 mark minimum, but its name label needs 4.5:1. 01 §4 says every ink passes 4.5:1, so the hex needs a design fix; until then the label must not rely on this ink alone.",
   "light color.line.engine-2 on color.leaf":
     "3.90:1. The second engine line is for twin-engine aircraft, which are not supported yet (01 §4 'future'); fix the hex before twin support ships.",
 };

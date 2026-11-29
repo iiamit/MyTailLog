@@ -64,3 +64,11 @@ test("the axe baseline no longer excuses forced-colour contrast in the rail or t
   );
   assert.deepEqual(forcedContrast, []);
 });
+
+test("the selected Status filter chip keeps its own StatusMark visible (no ink fill under an ink dot)", () => {
+  const src = readFileSync(fileURLToPath(new URL("../src/ui/StatusSpread.tsx", import.meta.url)), "utf8");
+  const chip = /filter === f \? "([^"]+)"/.exec(src)?.[1];
+  assert.ok(chip, "selected chip classes");
+  assert.doesNotMatch(chip!, /\bbg-ink\b/);
+  assert.match(chip!, /\bborder-2\b/);
+});

@@ -141,8 +141,10 @@ export function StatusSpread({ aircraftId, today, items, lineAhead, lanes, filte
                   replace
                   scroll={false}
                   aria-current={filter === f ? "true" : undefined}
-                  className={`state-layer inline-flex min-h-[34px] items-center gap-2 rounded-full border px-3 text-caption ${
-                    filter === f ? "border-ink bg-ink text-leaf" : "border-control-border text-ink"
+                  // Selected: a 2px ink edge on the leaf-2 fill, not an ink fill, so the chip's own StatusMark (an ink dot
+                  // for Current, the alarm ring for Due soon) stays visible.
+                  className={`state-layer inline-flex min-h-[34px] items-center gap-2 rounded-full text-caption ${
+                    filter === f ? "border-2 border-ink bg-leaf-2 px-[11px] text-ink" : "border border-control-border px-3 text-ink"
                   }`}
                 >
                   {f === "all" ? FILTER_LABEL.all : <StatusMark kind={f} compact label={FILTER_LABEL[f]} />}

@@ -36,8 +36,7 @@ async function maskOf(png: Buffer): Promise<Mask> {
 
 /**
  * The StatusMark whose word is exactly `word` (02 §5.2: mark plus word), in the due table's State column.
- * The filter chips above the table carry compact marks too, and the selected chip's ink fill hides its
- * own ink dot, so they are not the marks this check compares.
+ * The filter chips above the table carry compact marks too, so they are not the marks this check compares.
  */
 const markFor = (page: Page, word: string) =>
   page.locator("table td span:has(> span[aria-hidden])").and(page.getByText(word, { exact: true })).first();
