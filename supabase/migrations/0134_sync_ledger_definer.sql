@@ -16,6 +16,12 @@
 --     helper in a schema PostgREST does not expose (supabase/config.toml
 --     api.schemas), which stores a receipt only for the mutation that
 --     apply_sync_write is running in the same transaction.
+--
+-- Left open, on purpose: record_sync_result() still stores an `ok` receipt for
+-- the writes that don't run inside apply_sync_write (the push route calls it
+-- with the user's own JWT), so a client calling that RPC directly can still
+-- mark one of its own mutation ids as done. That only harms the caller's own
+-- change. Closing it means writing receipts with the service role instead.
 -- ===========================================================================
 
 create schema if not exists sync_private;
