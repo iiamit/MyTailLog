@@ -17,6 +17,8 @@ final class TabModel {
     var addRequest: AddAction?
     /// Notifications or Reminders over the shell.
     var sheet: AccountSheet?
+    /// The hangar (M-HANGAR-01) over the shell, from the switcher's "All aircraft".
+    var hangarOpen = false
 
     /// Opens what a link asks for (05 §5.5); `nil` section keeps the open one.
     func go(_ landing: Landing) {

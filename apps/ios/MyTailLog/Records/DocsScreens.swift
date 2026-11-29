@@ -292,6 +292,8 @@ func pdfData(_ pages: [CGImage]) -> Data? {
 struct AddDocSheet: View {
     let recs: Recs
     let startType: String?
+    /// From the Add sheet: the document inbox as this sheet's second mode (M6.4), several files to read.
+    var inbox: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var ready: [PickedDoc] = []
     @State private var type: String = ""
@@ -320,6 +322,7 @@ struct AddDocSheet: View {
                     }
                 }
             }
+            if let inbox { Button("Several to read? Upload them to the document inbox", action: inbox).buttonStyle(.quiet).padding(.top, Tokens.Space.s2) }
             ChoiceRow(label: "What is it?", options: [("", "Choose")] + docTypes, selection: $type)
             TextBox(label: "Name it (optional)", text: $name)
             if expiringTypes.contains(type) { DateRow(label: "Expires", date: $expires, pastOnly: false, clearable: true) }

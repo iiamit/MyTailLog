@@ -156,6 +156,7 @@ struct StatusContent: View {
             }
             ForEach(snap.verdict.lines, id: \.self) { Small($0) }
             if snap.nothingTracked { Small("Scan the logbooks so we can find when they were last done.") }
+            if snap.nothingTracked, let recs, recs.canEdit, recs.id == snap.aircraftId { SeedStandardButton(recs: recs) }
             if let fresh = snap.freshness() { Small(fresh) }
             if model.failed { StatusError(retry: retry, compact: true) }
         }
@@ -217,6 +218,29 @@ struct DueGroups: View {
                 }
             }
         }
+    }
+}
+
+/// The one action that fills an empty Status (12 §9): the same queued mx.seedStandard as Maintenance's empty list, so it
+/// works offline and the server seeds exactly what the web does.
+private struct SeedStandardButton: View {
+    let recs: Recs
+    @State private var asked = false
+
+    var body: some View {
+        Button {
+            asked = true
+            if recs.change("mx.seedStandard", "maintenance_item", newId(), "Set up the standard inspections", [:]) == nil { asked = false }
+        } label: {
+            HStack(spacing: Tokens.Space.s2) {
+                if asked { ProgressView().tint(Tokens.Colors.leaf) }
+                Text(asked ? "Adding the standard inspections" : "Add the standard inspections")
+            }
+        }
+        .buttonStyle(.primary)
+        .disabled(asked)
+        .padding(.top, Tokens.Space.s2)
+        .id(recs.id)
     }
 }
 
