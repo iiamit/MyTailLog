@@ -3641,6 +3641,178 @@
       }
     },
     {
+      "name": "refused: a linked entry that isn't an entry id",
+      "today": "2026-11-18",
+      "input": {
+        "aircraft": {
+          "id": "ac-n734dm",
+          "tail_number": "N734DM",
+          "enrollment_date": null,
+          "enrollment_tach": null,
+          "enrollment_hobbs": null,
+          "enrollment_airframe": null,
+          "expected_hours_per_week": 3,
+          "situation_override": null
+        },
+        "logbook": [
+          {
+            "id": "lb-af",
+            "type": "airframe"
+          },
+          {
+            "id": "lb-en",
+            "type": "engine"
+          },
+          {
+            "id": "lb-av",
+            "type": "avionics"
+          }
+        ],
+        "hours_reading": [
+          {
+            "id": "hr-1",
+            "reading_date": "2026-08-01",
+            "tach": 2120,
+            "hobbs": 2361.5,
+            "source": "manual"
+          },
+          {
+            "id": "hr-2",
+            "reading_date": "2026-09-20",
+            "tach": 2142.6,
+            "hobbs": 2386.9,
+            "source": "manual"
+          },
+          {
+            "id": "hr-3",
+            "reading_date": "2026-11-10",
+            "tach": 2165.3,
+            "hobbs": 2410.8,
+            "source": "manual"
+          }
+        ],
+        "maintenance_item": [
+          {
+            "id": "mx-annual",
+            "kind": "annual",
+            "label": "Annual inspection (91.409)",
+            "regulatory": true,
+            "interval_months": 12,
+            "interval_hours": null,
+            "last_done_date": "2025-11-20",
+            "last_done_hours": 2050,
+            "next_due_date": null,
+            "next_due_hours": null,
+            "meter": null,
+            "line": null,
+            "provider_id": null,
+            "ifr_only": false,
+            "expires_on": null
+          },
+          {
+            "id": "mx-100",
+            "kind": "hundred_hour",
+            "label": "100-hour inspection (91.409)",
+            "regulatory": true,
+            "interval_months": null,
+            "interval_hours": 100,
+            "last_done_date": "2026-03-02",
+            "last_done_hours": 2080.4,
+            "next_due_date": null,
+            "next_due_hours": null,
+            "meter": null,
+            "line": null,
+            "provider_id": null,
+            "ifr_only": false,
+            "expires_on": null
+          },
+          {
+            "id": "mx-oil",
+            "kind": "oil_change",
+            "label": "Oil change",
+            "regulatory": false,
+            "interval_months": null,
+            "interval_hours": 50,
+            "last_done_date": "2026-08-01",
+            "last_done_hours": 2361.5,
+            "next_due_date": null,
+            "next_due_hours": null,
+            "meter": null,
+            "line": null,
+            "provider_id": null,
+            "ifr_only": false,
+            "expires_on": null
+          },
+          {
+            "id": "mx-vor",
+            "kind": "vor",
+            "label": "VOR check (91.171)",
+            "regulatory": true,
+            "interval_months": 1,
+            "interval_hours": null,
+            "last_done_date": "2026-10-01",
+            "last_done_hours": null,
+            "next_due_date": null,
+            "next_due_hours": null,
+            "meter": null,
+            "line": null,
+            "provider_id": null,
+            "ifr_only": true,
+            "expires_on": null
+          },
+          {
+            "id": "mx-xpdr",
+            "kind": "transponder",
+            "label": "Transponder test (91.413)",
+            "regulatory": true,
+            "interval_months": 24,
+            "interval_hours": null,
+            "last_done_date": "2024-12-03",
+            "last_done_hours": null,
+            "next_due_date": null,
+            "next_due_hours": null,
+            "meter": null,
+            "line": null,
+            "provider_id": null,
+            "ifr_only": false,
+            "expires_on": null
+          },
+          {
+            "id": "mx-eltb",
+            "kind": "elt_battery",
+            "label": "ELT battery",
+            "regulatory": true,
+            "interval_months": null,
+            "interval_hours": null,
+            "last_done_date": null,
+            "last_done_hours": null,
+            "next_due_date": null,
+            "next_due_hours": null,
+            "meter": null,
+            "line": null,
+            "provider_id": null,
+            "ifr_only": false,
+            "expires_on": "2027-03-31"
+          }
+        ]
+      },
+      "request": {
+        "date": "2026-11-18",
+        "hours": null,
+        "meter": "tach",
+        "vor": null,
+        "itemId": "mx-annual",
+        "itemLabel": "Annual inspection (91.409)",
+        "linkEntryId": "lb-af"
+      },
+      "expected": {
+        "problem": "That entry isn't on this aircraft.",
+        "label": null,
+        "payload": null,
+        "item": null
+      }
+    },
+    {
       "name": "refused: VOR check without a place",
       "today": "2026-11-18",
       "input": {

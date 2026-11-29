@@ -96,6 +96,8 @@ test("mark done: refusals", () => {
   assert.equal(markDoneProblem({ ...base, date: "2026-11-19" }, "2026-11-18"), "Pick a date on or before today.");
   assert.equal(markDoneProblem({ ...base, hours: Number.NaN }, "2026-11-18"), "Hours must be zero or a positive number.");
   assert.equal(markDoneProblem({ ...base, meter: "odometer" as MeterName }, "2026-11-18"), "Pick a valid meter.");
+  assert.equal(markDoneProblem({ ...base, linkEntryId: "page-12" }, "2026-11-18"), "That entry isn't on this aircraft.");
+  assert.equal(markDoneProblem({ ...base, linkEntryId: "5e7a1c2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d" }, "2026-11-18"), null);
   const vor = { place: "KBED VOT", bearingError: "+1°", logbookId: "lb", signature: "Pat Owner" };
   assert.equal(markDoneProblem({ ...base, vor }, "2026-11-18"), null);
   for (const k of ["place", "bearingError", "logbookId", "signature"] as const)

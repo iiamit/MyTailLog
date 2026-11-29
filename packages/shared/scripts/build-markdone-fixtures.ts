@@ -98,6 +98,8 @@ const cases: Case[] = [
     request: req({ itemId: "mx-100", itemLabel: "100-hour inspection (91.409)", hours: -1 }) },
   { name: "refused: VOR check without a signature", input: aircraft(),
     request: req({ itemId: "mx-vor", itemLabel: "VOR check (91.171)", vor: { ...vor, signature: "   " } }) },
+  { name: "refused: a linked entry that isn't an entry id", input: aircraft(),
+    request: req({ itemId: "mx-annual", itemLabel: "Annual inspection (91.409)", linkEntryId: "lb-af" }) },
   { name: "refused: VOR check without a place", input: aircraft(),
     request: req({ itemId: "mx-vor", itemLabel: "VOR check (91.171)", vor: { ...vor, place: "" } }) },
 ];

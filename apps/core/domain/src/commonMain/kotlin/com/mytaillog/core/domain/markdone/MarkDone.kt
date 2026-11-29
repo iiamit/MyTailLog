@@ -45,6 +45,7 @@ object MarkDone {
     const val TYPE = "mx.complete"
     const val TABLE = "maintenance_item"
     private val METERS = setOf("tach", "hobbs", "airframe")
+    private val UUID = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
     private val ISO_DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 
     /** Why Save can't go ahead, in the app's words; null when the request is fine. */
@@ -57,6 +58,9 @@ object MarkDone {
         val v = req.vor
         if (v != null && (v.place.isBlank() || v.bearingError.isBlank() || v.logbookId.isBlank() || v.signature.isBlank()))
             return "A VOR check needs the place, the bearing error, the logbook and your name (14 CFR 91.171(d))."
+        // The server refuses the same (apps/web/src/lib/writes/maintenance.ts); a VOR check ignores the link.
+        val link = req.linkEntryId
+        if (v == null && link != null && !UUID.matches(link)) return "That entry isn't on this aircraft."
         return null
     }
 

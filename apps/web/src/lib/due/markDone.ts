@@ -42,6 +42,7 @@ export const MARK_DONE_TYPE = "mx.complete";
 const METERS: readonly string[] = ["tach", "hobbs", "airframe"];
 
 const blank = (s: string | null | undefined) => (s ?? "").trim() === "";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Why Save can't go ahead, in the app's words; null when the request is fine. */
 export function markDoneProblem(req: MarkDoneRequest, today: string): string | null {
@@ -52,6 +53,8 @@ export function markDoneProblem(req: MarkDoneRequest, today: string): string | n
   const v = req.vor;
   if (v && (blank(v.place) || blank(v.bearingError) || blank(v.logbookId) || blank(v.signature)))
     return "A VOR check needs the place, the bearing error, the logbook and your name (14 CFR 91.171(d)).";
+  // The server refuses the same (lib/writes/maintenance.ts); a VOR check ignores the link.
+  if (!v && req.linkEntryId != null && !UUID.test(req.linkEntryId)) return "That entry isn't on this aircraft.";
   return null;
 }
 
