@@ -81,6 +81,9 @@ fun Shell(
     onLinkHandled: () -> Unit = {},
     keys: kotlinx.coroutines.flow.Flow<KeyCommand>? = null,
     initialLanding: Landing? = null,
+    /** Search and Ask (06 M-ASK-01): the search square on top-level headers and Ctrl+K open it. */
+    searchAsk: SearchAskViewModel? = null,
+    online: Boolean = true,
 ) {
     val unsent = capture?.store?.sync?.collectAsStateWithLifecycle()?.value?.let { it.waiting + it.pages } ?: 0
     val account: @Composable () -> Unit = { AccountSettings(email, onSignOut, unsent) }
@@ -93,6 +96,13 @@ fun Shell(
     }
     // A link (notification, widget, shortcut, App Action) or a keyboard command becomes a landing (05 §5.5).
     var go by remember { mutableStateOf(initialLanding) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(aircraft?.aircraft?.id) { searchAsk?.show(aircraft?.aircraft?.id) }
+    val searchLabel = stringResource(R.string.ask_open)
+    val searchAction = remember(searchAsk, aircraft != null, searchLabel) {
+        if (searchAsk != null && aircraft != null) com.mytaillog.design.SearchAction(searchLabel) { searching = true } else null
+    }
+    val canSearch by androidx.compose.runtime.rememberUpdatedState(searchAction != null)
     val known = status?.ui?.aircraft.orEmpty()
     // Wait for the linked aircraft to be open, so its screens exist; an aircraft not on this account opens the current one.
     val ready = aircraft != null && (link?.aircraftId == null || link.aircraftId == aircraft.aircraft.id || known.none { it.aircraft.id == link.aircraftId })
@@ -107,16 +117,21 @@ fun Shell(
                 KeyCommand.LogFlight -> go = landing(AppLink(null, LinkTarget.Flight))
                 KeyCommand.Settings -> go = landing(AppLink(null, LinkTarget.Settings))
                 KeyCommand.Sync -> { capture?.kick(); status?.refresh?.invoke() }
+                KeyCommand.Search -> if (canSearch) searching = true
                 KeyCommand.Back -> Unit // the activity sends it to the back dispatcher
             }
         }
     }
     // An inbox row's deep link: the same route table, in place.
     val open: (String?) -> Unit = { raw -> parseAppLink(raw)?.let { l -> l.aircraftId?.let { id -> status?.select?.invoke(id) }; go = landing(l) } }
-    androidx.compose.runtime.CompositionLocalProvider(LocalOwnerBooks provides books) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalOwnerBooks provides books, com.mytaillog.design.LocalSearchAction provides searchAction) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (isTablet(maxWidth.value.toInt(), maxHeight.value.toInt())) TabletShell(account, status, books, recs, go, { go = null }, notify, open)
         else PhoneShell(compactHeight = maxHeight < TABLET_MIN_HEIGHT_DP.dp, account = account, status = status, books = books, capture = capture, recs = recs, go = go, onGone = { go = null }, notify = notify, open = open)
+        // A full-screen cover over the shell (06 §1.2), so the tab the owner was on is where Cancel returns.
+        if (searching && searchAsk != null) {
+            SearchAskScreen(searchAsk, aircraft?.aircraft?.tailNumber, online, onOpen = { t -> searching = false; go = searchLanding(t) }, onClose = { searching = false })
+        }
     }
     }
 }

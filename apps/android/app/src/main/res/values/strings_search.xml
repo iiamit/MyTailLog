@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Search and Ask (06 M-ASK-01) and the offline page copy (05 §7.3). -->
+<resources>
+    <string name="ask_open">Search or ask</string>
+    <string name="ask_field">Search or ask about %1$s</string>
+    <string name="ask_field_plain">Search or ask</string>
+    <string name="ask_recent">Recent</string>
+    <string name="ask_try">Try</string>
+    <string name="ask_try_engine">When was the engine last overhauled?</string>
+    <string name="ask_try_annual">Last annual</string>
+    <string name="ask_try_elt">ELT battery</string>
+    <string name="ask_try_gtn">GTN 650</string>
+    <string name="ask_row">Ask: %1$s</string>
+    <string name="ask_offline">Asking needs signal. Search still works on this phone.</string>
+    <string name="ask_needs_signal">Asking needs signal. Search works on this phone.</string>
+    <string name="ask_allowance">%1$d of %2$d questions left today.</string>
+    <string name="ask_reading">Reading the logbooks</string>
+    <plurals name="ask_answer_from">
+        <item quantity="one">Answer from %1$d confirmed entry</item>
+        <item quantity="other">Answer from %1$d confirmed entries</item>
+    </plurals>
+    <string name="ask_no_answer_head">No answer</string>
+    <string name="ask_footer">Answers come from confirmed entries.</string>
+    <string name="ask_new_question">New question</string>
+    <string name="ask_open_page">open page</string>
+    <plurals name="search_count">
+        <item quantity="one">%1$d match on this phone</item>
+        <item quantity="other">%1$d matches on this phone</item>
+    </plurals>
+    <string name="search_group_entries">Entries</string>
+    <string name="search_group_items">Tracked items</string>
+    <string name="search_group_ads">ADs</string>
+    <string name="search_group_documents">Documents</string>
+    <string name="search_group_squawks">Squawks</string>
+    <string name="search_group_equipment">Equipment</string>
+    <string name="search_ai_read">Read by AI</string>
+    <string name="keys_search">Search or ask</string>
+    <string name="offline_copy_channel">Offline copy</string>
+    <string name="offline_copy_progress">Saving pages for offline: %1$d of %2$d</string>
+</resources>

@@ -37,6 +37,10 @@ class MyTailLogApp : Application() {
     val captureApi by lazy { CaptureApi(http, BuildConfig.API_URL, token) }
     val recordsApi by lazy { RecordsApi(http, BuildConfig.API_URL, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token) }
     val notifyApi by lazy { NotifyApi(http, BuildConfig.API_URL, token) }
+    /** Ask (06 M-ASK-01) through the web's Ask route. */
+    val askApi by lazy { com.mytaillog.core.api.AskApi(http, BuildConfig.API_URL, token) }
+    /** The page cache's ceiling and full-copy switches (05 §7.3); Settings writes them. */
+    val cacheSettings by lazy { PrefsCacheSettings(this) }
     /** profile.time_zone follows this phone's zone (14-decisions.md K4). */
     val timeZone by lazy { TimeZoneSync(ProfileApi(http, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token)::saveTimeZone) }
 
@@ -77,11 +81,25 @@ class MyTailLogApp : Application() {
         }
     }
 
+    private var cache: PageImageCache? = null
+
+    /** The signed-in user's page images on disk (05 §7.1): `filesDir/{userId}/cache`. */
+    @Synchronized
+    fun pageCache(store: OfflineStore): PageImageCache {
+        val root = File(store.dir, "cache")
+        cache?.takeIf { it.root == root }?.let { return it }
+        return PageImageCache(root, cacheSettings, pinned = {
+            runCatching { pinnedPages(store.mirror.mirrorPages(), store.mirror.citedPageIds(), cacheSettings) }.getOrDefault(emptySet())
+        }).also { cache = it }
+    }
+
     suspend fun currentOffline(): OfflineStore? = account.session.first()?.user?.id?.let { offline(it) }
 
     /** Sign-out deletes the user's directory: mirror, outbox, held pages and cached copies (05 §7.1). */
     suspend fun forget(userId: String) = withContext(NonCancellable) { storeLock.withLock {
         SyncWorker.cancel(this@MyTailLogApp)
+        OfflineCopyWorker.cancel(this@MyTailLogApp)
+        cache = null
         if (offline?.userId == userId) { offline?.close(); offline = null }
         File(filesDir, userId).deleteRecursively()
         // Widgets and launcher shortcuts name the aircraft; they go with the account (05 §8.6).
