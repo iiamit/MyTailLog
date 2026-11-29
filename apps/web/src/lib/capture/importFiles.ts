@@ -102,7 +102,7 @@ function getPdfLib(): Promise<typeof import("pdfjs-dist")> {
     pdfLib = import("pdfjs-dist").then((lib) => {
       // Self-hosted from public/ (same origin) so the app's CSP (`script-src
       // 'self'`) allows the worker — a CDN URL is blocked and breaks PDF upload.
-      // public/pdf.worker.min.mjs must match this pdfjs-dist version (6.1.200);
+      // public/pdf.worker.min.mjs must match this pdfjs-dist version (6.5.438);
       // re-copy from node_modules/pdfjs-dist/build/ on upgrade.
       lib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
       return lib;

@@ -87,6 +87,21 @@ jobs:
       - run: npm run typecheck --prefix ../mobile
       - run: npm run build --prefix ../mobile
 
+  # Blocks high and critical advisories in production npm dependencies. The weekly
+  # schedule above re-runs it, so a newly published advisory fails CI even when the
+  # code has not changed.
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # Dependabot coverage, CI wiring, and the gate itself against a seeded
+      # vulnerable lockfile (must fail) and a clean one (must pass).
+      - run: python3 scripts/test-dependency-audit.py
+      - run: bash scripts/npm-audit-gate.sh apps/web apps/mobile
+
   database-transactions:
     # pgserver ships Python 3.12 wheels; keep the disposable DB runner explicit.
     runs-on: ubuntu-24.04

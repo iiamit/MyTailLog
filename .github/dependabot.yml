@@ -1,4 +1,8 @@
 version: 2
+# Every lockfile and Gradle build is listed here; scripts/test-dependency-audit.py
+# fails CI if one goes missing. The cooldown below delays version updates only:
+# Dependabot security updates ignore it and open as soon as an advisory lands.
+# CI also blocks high and critical npm advisories (scripts/npm-audit-gate.sh).
 updates:
   # Keep the SHA-pinned GitHub Actions current (they can't self-update once pinned).
   - package-ecosystem: github-actions
@@ -12,10 +16,15 @@ updates:
     commit-message:
       prefix: ci
 
-  # npm deps. Group minor/patch into one weekly PR to keep the noise down;
-  # majors come as individual PRs so they get a proper look.
+  # npm deps for the web app and the legacy Capacitor app, each with its own
+  # lockfile (the repo root has none). Group minor/patch into one weekly PR per
+  # app to keep the noise down; majors come as individual PRs so they get a
+  # proper look. Security updates get their own group so they never wait behind
+  # routine bumps.
   - package-ecosystem: npm
-    directory: "/"
+    directories:
+      - "/apps/web"
+      - "/apps/mobile"
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
@@ -24,7 +33,36 @@ updates:
     commit-message:
       prefix: deps
     groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
       minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+
+  # Native Android app and the shared Kotlin Multiplatform core (version catalog
+  # in apps/core/gradle/libs.versions.toml).
+  - package-ecosystem: gradle
+    directories:
+      - "/apps/android"
+      - "/apps/core"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: deps
+    groups:
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+      minor-and-patch:
+        applies-to: version-updates
         update-types:
           - minor
           - patch

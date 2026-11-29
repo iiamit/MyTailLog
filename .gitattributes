@@ -1,0 +1,51 @@
+# Line endings: the repository stores LF, and checkouts keep LF on every OS.
+# Several tests byte-compare generated files (tokens.css, due/map fixtures, the
+# pdf.js worker, the mobile schema), so a Windows checkout with core.autocrlf=true
+# used to show false failures. This file overrides the local autocrlf setting.
+* text=auto eol=lf
+
+# Force LF for the source and generated formats the build and tests read.
+*.json text eol=lf
+*.css text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.js text eol=lf
+*.sql text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.kt text eol=lf
+*.kts text eol=lf
+*.swift text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.csv text eol=lf
+*.svg text eol=lf
+gradlew text eol=lf
+
+# Windows-only scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binaries: never convert or diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.pdf binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.jar binary
+*.zip binary
+*.keystore binary
+*.jks binary
+*.mp4 binary
+*.mov binary
