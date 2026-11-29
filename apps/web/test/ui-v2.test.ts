@@ -64,11 +64,13 @@ test("today's routes move to their v2 homes (03 §10)", () => {
   assert.equal(v1ToV2("/aircraft/a/timeline", q()), "/aircraft/a/logbooks/map");
   assert.equal(v1ToV2("/aircraft/a/audit", q()), "/aircraft/a/maintenance/records-check");
   assert.equal(v1ToV2("/aircraft/a/export", q()), "/account/data?aircraft=a#export");
-  for (const p of ["/aircraft/a/import", "/aircraft/a/ask", "/aircraft/a/status", "/aircraft/a",
+  assert.equal(v1ToV2("/aircraft/a/import", q()), "/account/data?aircraft=a#import", "the CSV wizard lives in Account › Import (WEB-06)");
+  assert.equal(v1ToV2("/aircraft/a/import/", q()), "/account/data?aircraft=a#import");
+  for (const p of ["/aircraft/a/ask", "/aircraft/a/status", "/aircraft/a",
     "/r/token", "/r/token/page/p", "/m/token", "/help", "/"])
     assert.equal(v1ToV2(p, q()), null, `${p} is unchanged or still v1`);
   // Every destination is a route the v2 tree serves.
-  for (const p of ["/aircraft/a/start", "/aircraft/a/compliance", "/aircraft/a/squawks", "/aircraft/a/upload", "/aircraft/a/pages", "/aircraft/a/review",
+  for (const p of ["/aircraft/a/start", "/aircraft/a/import", "/aircraft/a/compliance", "/aircraft/a/squawks", "/aircraft/a/upload", "/aircraft/a/pages", "/aircraft/a/review",
     "/aircraft/a/oil-analysis", "/aircraft/a/duplicates", "/aircraft/a/annual", "/aircraft/a/summary", "/aircraft/a/prebuy", "/profile"]) {
     const to = v1ToV2(p, q())!;
     assert.ok(v2Rewrite(to.split(/[?#]/)[0]), `${p} → ${to} is served by v2`);

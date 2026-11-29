@@ -165,8 +165,7 @@ export function v2Rewrite(pathname: string): string | null {
   return `/v2${pathname.replace(/\/$/, "")}`;
 }
 
-// Today's routes the new design fully replaces (03 §10.1–10.2). Left out, so they keep rendering v1: /import (the
-// CSV wizard is still v1).
+// Today's routes the new design fully replaces (03 §10.1–10.2).
 const ACCOUNT_MOVES: Record<string, string> = {
   "/dashboard": "/hangar",
   "/aircraft/enroll": "/aircraft/new",
@@ -201,6 +200,7 @@ export function v1ToV2(pathname: string, search: URLSearchParams): string | null
   const a = `/aircraft/${m[1]}`;
   const rest = m[2];
   if (rest === "export") return `/account/data?aircraft=${encodeURIComponent(m[1])}#export`;
+  if (rest === "import") return `/account/data?aircraft=${encodeURIComponent(m[1])}#import`; // the CSV wizard (WEB-06)
   if (rest === "entries/new") return `${a}/logbooks/entries/new${search.toString() ? `?${search}` : ""}`;
   const entry = search.get("entry");
   if (rest === "timeline" && entry) return `${a}/logbooks/map?stop=${encodeURIComponent(entry)}`;
