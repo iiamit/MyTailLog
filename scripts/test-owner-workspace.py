@@ -49,9 +49,10 @@ def main() -> None:
                         raise
             print('All migrations applied', flush=True)
             psql = Path(pgserver.__file__).parent / 'pginstall/bin/psql'
-            for name in ('checks.sql', 'owner-workspace.sql', 'document-mime.sql', 'p0-integrity.sql'):
+            for name in ('checks.sql', 'owner-workspace.sql', 'document-mime.sql', 'p0-integrity.sql', 'data-hardening.sql'):
                 result = subprocess.run(
-                    [str(psql), uri, '-X', '-q', '-v', 'ON_ERROR_STOP=1',
+                    # Options before the connection string: psql on Windows does not permute arguments.
+                    [str(psql), '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', uri,
                      '-f', str(ROOT / 'supabase/tests' / name)],
                     text=True,
                     capture_output=True,
