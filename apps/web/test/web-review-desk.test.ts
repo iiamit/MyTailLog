@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { ConfirmDialog } from "../src/ui/ConfirmDialog";
 import { boardKeysBlocked, setGPrefix } from "../src/ui/keys";
 
@@ -74,4 +75,26 @@ test("ConfirmDialog names its action and puts Cancel first, focused on open", ()
   assert.ok(cancel > 0 && act > cancel, "Cancel comes before the action");
   const src = readFileSync(new URL("../src/ui/ConfirmDialog.tsx", import.meta.url), "utf8");
   assert.match(src, /cancel\.current\?\.focus\(\)/);
+});
+
+test("the desk renders attachments and links in the D skin: leaf tokens and 44px targets", async () => {
+  assert.match(desk, /<EntryExtras[\s\S]*?variant="d"[\s\S]*?\/>/);
+  const { EntryExtras } = await import("../src/components/review/EntryExtras");
+  const props = {
+    entryId: "e1", base: "2026-01-01", aircraftId: "a1", pageId: "p1", canEdit: true,
+    attachments: [{ id: "d1", title: "Yellow tag", file_name: null, updated_at: "2026-01-01" }],
+    links: [{ label: "AD 2011-10-09", url: "https://example.test/ad" }],
+  };
+  const router = { push() {}, replace() {}, refresh() {}, back() {}, forward() {}, prefetch() {}, bfcacheId: "test" };
+  const render = (extra: object) =>
+    renderToStaticMarkup(createElement(AppRouterContext.Provider, { value: router as never }, createElement(EntryExtras, { ...props, ...extra })));
+  const d = render({ variant: "d" });
+  assert.doesNotMatch(d, /(border-line|bg-panel2?|focus:border-accent|text-faint|text-accent)/, "a v1 class on the desk");
+  for (const m of d.matchAll(/<(button|input|select)[^>]*>/g)) {
+    if (/type="file"/.test(m[0])) continue;
+    assert.match(m[0], /(h-11|min-h-11)/, `under 44px: ${m[0]}`);
+  }
+  assert.match(d, /<label class="[^"]*min-h-11[^"]*">\+ Add file/);
+  const v1 = render({});
+  assert.match(v1, /border-line/, "the v1 card keeps its look");
 });

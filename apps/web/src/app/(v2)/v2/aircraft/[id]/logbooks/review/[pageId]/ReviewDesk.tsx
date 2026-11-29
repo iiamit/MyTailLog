@@ -355,6 +355,7 @@ export function ReviewDesk(p: {
                       canEdit={p.canEdit}
                       attachments={p.extras[cur.id].attachments}
                       links={p.extras[cur.id].links}
+                      variant="d"
                     />
                   </details>
                 )}
