@@ -359,7 +359,7 @@ fun AddDocSheet(recs: Recs, startType: String?, onDone: () -> Unit) {
     var expires by rememberSaveable { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        scope.launch { ready += withContext(Dispatchers.IO) { uris.mapNotNull { runCatching { readPicked(context, it) }.getOrNull() } } }
+        scope.launch { ready += withContext(Dispatchers.IO) { uris.mapNotNull { runCatching { readPickedForUpload(context, it) }.getOrNull() } } }
     }
     val scanner = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
         val pdf = GmsDocumentScanningResult.fromActivityResultIntent(r.data)?.pdf ?: return@rememberLauncherForActivityResult
