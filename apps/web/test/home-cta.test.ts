@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CREATE_ACCOUNT_PATH, HOME_CREATE_HREF, bumpPublicCount, clicksPerView, createAccountRedirect, isCountableVisit, type PublicMetric } from "../src/lib/publicCount";
+import { CREATE_ACCOUNT_PATH, HOME_CREATE_HREF, bumpPublicCount, clicksPerView, createAccountRedirect, isCountableVisit, shouldCount, type PublicMetric } from "../src/lib/publicCount";
 
 // GRO-10: the home page leads with the four PRODUCT.md pillars and the first-session promise, drops release-state
 // hedging, and counts home → create-account clicks per visit on our own server (migration 0200), with no script.
@@ -63,7 +63,7 @@ function harness(error: { message: string } | null = null) {
 
 test("the redirect counts a home click after responding, then 303s to account creation", async () => {
   const h = harness();
-  const res = createAccountRedirect(new Request("https://mytaillog.com/api/cta/create-account?from=home", { headers: { "user-agent": BROWSER } }), h.schedule, () => h.db);
+  const res = createAccountRedirect(new Request("https://mytaillog.com/api/cta/create-account?from=home", { headers: { "user-agent": BROWSER, "x-forwarded-for": "198.51.100.7" } }), h.schedule, () => h.db);
   assert.equal(res.status, 303);
   assert.equal(res.headers.get("location"), CREATE_ACCOUNT_PATH);
   assert.equal(res.headers.get("cache-control"), "no-store");
@@ -110,4 +110,20 @@ test("migration 0200 stores two daily totals only, writable through the service-
   assert.match(sql, /revoke all on function bump_public_count\(text\) from public, anon, authenticated;/);
   assert.match(sql, /grant execute on function bump_public_count\(text\) to service_role;/);
   assert.match(sql, /revoke all on admin_home_cta from anon, authenticated;/);
+});
+
+test("a burst from one visitor counts once; other visitors still count", async () => {
+  const req = (ip: string) => new Request("https://mytaillog.com/api/cta/create-account?from=home", { headers: { "user-agent": BROWSER, "x-forwarded-for": `${ip}, 10.0.0.1` } });
+  const h = harness();
+  for (let i = 0; i < 20; i++) assert.equal(createAccountRedirect(req("203.0.113.9"), h.schedule, () => h.db).status, 303, "always redirected");
+  createAccountRedirect(req("203.0.113.10"), h.schedule, () => h.db);
+  for (const t of h.scheduled) await t();
+  assert.deepEqual(h.calls, ["home_create_click", "home_create_click"], "one per visitor");
+  // Views: a few per minute per visitor, then the window resets.
+  const view = hdrs({ "user-agent": BROWSER, "x-forwarded-for": "192.0.2.44" });
+  const t0 = new Date("2026-11-29T10:00:00Z");
+  const counted = Array.from({ length: 10 }, () => shouldCount(view, "home_view", t0)).filter(Boolean).length;
+  assert.equal(counted, 3);
+  assert.equal(shouldCount(view, "home_view", new Date(t0.getTime() + 61_000)), true, "next minute counts again");
+  assert.match(HOME, /shouldCount\(await headers\(\), "home_view"\)/);
 });

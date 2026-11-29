@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { HOME_CREATE_HREF, bumpPublicCount, isCountableVisit } from "@/lib/publicCount";
+import { HOME_CREATE_HREF, bumpPublicCount, shouldCount } from "@/lib/publicCount";
 import { PublicTheme } from "@/components/PublicTheme";
 import { ReadSection, Tag } from "@/components/public/Read";
 import { StoreBadges } from "@/components/StoreBadges";
@@ -55,7 +55,7 @@ export default async function Home() {
   const { data: { user } } = await db.auth.getUser();
   // Signed-out create-account clicks go through a first-party counting redirect; views are counted here (GRO-10).
   const start = user ? "/hangar" : HOME_CREATE_HREF;
-  if (!user && isCountableVisit(await headers())) after(() => bumpPublicCount(createServiceClient(), "home_view"));
+  if (!user && shouldCount(await headers(), "home_view")) after(() => bumpPublicCount(createServiceClient(), "home_view"));
   const startLabel = user ? "Open your hangar" : "Create a free account";
 
   return (
