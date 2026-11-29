@@ -65,6 +65,7 @@ test("every API route and method has a matrix row, and every row names a live ro
     if (row.gate === "aircraft" || row.gate === "owner-row") assert.ok(row.gate === "owner-row" || row.min, `${k}: an aircraft row needs min`);
     if (row.gate === "public" || row.outsider === "empty" || row.anon || row.allow) assert.ok(row.why, `${k}: say why this route is open or differs`);
     if (row.allow) assert.ok(!row.allow.some((s) => [401, 403, 404].includes(s)), `${k}: allow must not contain a refusal status`);
+    if (row.status) assert.equal(row.gate, "public", `${k}: status is for public rows`);
   }
 });
 
@@ -233,6 +234,7 @@ for (const r of ROUTES) {
         for (const caller of ["anon", "outsider"] as const)
           test(`${method} public: ${caller} gets nothing of A's and writes nothing`, async () => {
             const out = await run(caller);
+            if (row.status) assert.equal(out.status, row.status, `${key} ${caller}: expected ${row.status}, got ${out.status} ${out.text.slice(0, 160)}`);
             assertNoLeak(out, `${key} ${caller}`, { aircraftData: false, ownerData: false });
             assert.deepEqual(out.db.writes.filter(touchesA).map((w) => `${w.op} ${w.table}`), [], `${key} ${caller} wrote to A`);
           });

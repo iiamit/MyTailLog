@@ -1,6 +1,7 @@
 // The tenants the HTTP authorization matrix runs as (TST-02): aircraft A belongs to the owner and is shared with an
 // editor and a viewer; the outsider owns aircraft B and nothing on A. Every row and file on A carries "CANARY" text
 // and an A-prefixed id, so a response that leaks A's data to someone without access is caught by a string search.
+import { createHash } from "node:crypto";
 import { FakeSupabase, type FakeUser, type Row } from "./fake-supabase";
 
 export const A = "a0000000-0000-4000-8000-000000000001";
@@ -21,8 +22,10 @@ export const IDS = {
   logbook: aid(10), page: aid(11), entry: aid(12), document: aid(13), squawk: aid(14), photo: aid(15), gap: aid(16),
   room: aid(17), link: aid(18), expense: aid(19), inbox: aid(20), component: aid(21), observation: aid(22),
   visit: aid(23), item: aid(24), notification: aid(25), mutation: aid(26), batch: aid(27), roomView: aid(28),
-  hours: aid(29), oil: aid(30), challenge: aid(31),
+  hours: aid(29), oil: aid(30), challenge: aid(31), feed: aid(32),
 };
+/** The token of A's calendar feed (0150), whose row is revoked: the feed must answer it like an unknown token. */
+export const FEED_TOKEN = "CanaryRevokedFeedToken_0123456789abcdefghij";
 /** Each signed-in user's own signing certificate (signing_credential is private to its user). */
 export const CREDENTIAL: Record<string, string> = {
   owner: aid(50), editor: aid(51), viewer: aid(52), outsider: bid(50), admin: aid(53),
@@ -91,6 +94,7 @@ export function buildWorld(): FakeSupabase {
   db.insert("sync_mutation", { id: IDS.mutation, user_id: owner.id, aircraft_id: A, type: "squawk.update", status: "conflict", request: { id: IDS.mutation, type: "squawk.update", aircraftId: A, payload: { id: IDS.squawk, description: c("mutation") } }, response: { status: "conflict", theirs: { description: c("theirs") } }, resolved_at: null, created_at: NOW });
   db.insert("change_log", { id: 1, aircraft_id: A, table_name: "squawk", row_id: IDS.squawk, op: "update", created_at: NOW });
   db.insert("device_token", { id: aid(40), user_id: owner.id, token: `${CANARY}-ME-device`, platform: "ios" });
+  db.insert("calendar_feed", onA({ id: IDS.feed, created_by: owner.id, token_hash: createHash("sha256").update(FEED_TOKEN).digest("hex"), revoked_at: NOW, last_fetched_at: null }));
 
   // Third-party API (0033, 0040): OAuth access tokens as oidc-provider stores them, and the grants behind them.
   const now = Math.floor(Date.now() / 1000);

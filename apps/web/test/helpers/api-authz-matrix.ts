@@ -11,7 +11,7 @@
 //   oauth      /api/v1 resource server: an OAuth access token only; a first-party session token is refused.
 //   admin      profile.is_admin only; everyone else gets 401/404.
 //   public     no session needed by design (`why` says what protects it); still must not leak A's data or write.
-import { IDS, CREDENTIAL } from "./authz-world";
+import { IDS, CREDENTIAL, FEED_TOKEN } from "./authz-world";
 
 export type Level = "viewer" | "editor" | "owner";
 export type Gate = "aircraft" | "owner-row" | "signed-in" | "cron" | "oauth" | "admin" | "public";
@@ -40,6 +40,8 @@ export type MatrixRow = {
   /** Cross-aircraft run: the outsider calls with their own aircraft B and A's child ids (default: when the route
    * has a child id in its path). Expected refusal statuses. */
   cross?: number[] | false;
+  /** public only: the status every caller (anonymous and the outsider) must get. */
+  status?: number;
   why?: string;
 };
 
@@ -194,6 +196,11 @@ export const MATRIX: Record<string, MatrixRow> = {
     cross: [400, 403, 404],
   },
   "PATCH /api/aircraft/[id]/record-rooms/[roomId]": { gate: "aircraft", min: "owner", body: () => json({ revoke: true }) },
+  "DELETE /api/aircraft/[id]": {
+    gate: "aircraft", min: "owner", body: () => json({ confirmTail: "N1CANARY" }), allow: [409],
+    why: "the owner check comes first (a shared editor or viewer is 403, a stranger 404); A holds a signed entry, which blocks deletion for the owner too (409, a documented business refusal after the gate)",
+  },
+  "POST /api/aircraft/[id]/transfer": { gate: "aircraft", min: "owner", body: () => json({ newOwnerEmail: "outsider@example.test", keepAccessAs: "none" }) },
 
   // ---------------------------------------------------------------- OAuth hand-offs (cookie session, redirect flows)
   "GET /api/backup/[provider]/authorize": { gate: "public", why: "redirects to /login without a session, else to the provider; no data read" },
@@ -232,7 +239,15 @@ export const MATRIX: Record<string, MatrixRow> = {
   "OPTIONS /api/oidc/[...path]": { gate: "public", why: "the OAuth authorization server's own endpoints (oidc-provider)" },
   "GET /api/onboarding/unsubscribe": { gate: "public", query: () => "?token=forged", why: "a signed unsubscribe token from the email, verified before any write" },
   "POST /api/onboarding/unsubscribe": { gate: "public", query: () => "?token=forged", why: "one-click unsubscribe (RFC 8058) with the signed token" },
-  "GET /api/ui": { gate: "public", query: () => "?design=v2&next=/hangar", why: "sets the design cookie and redirects; no data" },
+  "GET /api/ui": { gate: "public", query: () => "?design=v2&next=/hangar", status: 405, why: "inert: answers 405 and changes nothing, so a link on another site cannot flip anyone's design" },
+  "POST /api/ui": {
+    gate: "public", body: () => ({ form: { design: "v2", next: "/hangar" } }), status: 303,
+    why: "saves the caller's own design choice (their own profile row, or a cookie when signed out) and redirects to a same-origin page; a cross-site form is refused by the Fetch Metadata / Origin check",
+  },
+  "GET /api/calendar/[token]": {
+    gate: "public", status: 404,
+    why: "a private calendar feed: the token is the only key (lib/calendarFeed.ts). A's feed token here is revoked, so it answers like an unknown token, with a 404 and nothing of A's",
+  },
 };
 
 /** Route parameter values for a target. `[id]` means the aircraft under /api/aircraft and /api/v1, else the row. */
@@ -246,7 +261,7 @@ export function paramValue(route: string, name: string, t: Target): string | str
   const map: Record<string, string> = {
     gapId: t.ids.gap, linkId: t.ids.link, roomId: t.ids.room, photoId: t.ids.photo, observation: t.ids.observation,
     component: t.ids.component, expense: t.ids.expense, item: t.ids.inbox, visitId: t.ids.visit, entryId: t.ids.entry,
-    pageId: t.ids.page, mutationId: t.ids.mutation, provider: "gdrive",
+    pageId: t.ids.page, mutationId: t.ids.mutation, provider: "gdrive", token: `${FEED_TOKEN}.ics`,
   };
   if (!(name in map)) throw new Error(`api-authz-matrix: no value for route parameter [${name}] in ${route}`);
   return map[name];

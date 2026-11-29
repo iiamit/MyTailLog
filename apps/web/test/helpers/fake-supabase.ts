@@ -74,6 +74,40 @@ export class FakeSupabase {
         this.writes.push({ who: `user:${who.user.email}`, table: "sync_mutation", op: "insert", rows: [{ id: m.id, user_id: who.user.id }] });
         return { data: args.p_result };
       },
+      // 0134: security definer; closes only auth.uid()'s own open conflict, true when one was closed.
+      resolve_sync_conflict: (args, { who }) => {
+        if (who.kind !== "user") return denied("Authentication required");
+        if (args.p_resolution !== "take_theirs" && args.p_resolution !== "discard") return { error: { code: "22023", message: "Unsupported resolution" }, status: 400 };
+        const row = (this.tables.sync_mutation ?? []).find((r) =>
+          r.user_id === who.user.id && r.id === args.p_id && r.status === "conflict" && r.resolved_at == null);
+        if (!row) return { data: false };
+        Object.assign(row, { resolution: args.p_resolution, resolved_at: new Date().toISOString() });
+        this.writes.push({ who: this.whoName(who), table: "sync_mutation", op: "update", rows: [row] });
+        return { data: true };
+      },
+      // 0133: security definer; 42501 unless the caller can edit p_aircraft, null when the link is not on it.
+      // Sets revoked_at once and never clears it.
+      revoke_mechanic_link: (args, { who }) => {
+        if (who.kind !== "user" || !editable({ target_aircraft: args.p_aircraft }, who)) return denied("You don't have edit access to this aircraft.");
+        const link = (this.tables.mechanic_link ?? []).find((r) => r.id === args.p_link && r.aircraft_id === args.p_aircraft);
+        if (!link) return { data: null };
+        const alreadyRevoked = link.revoked_at != null;
+        link.revoked_at ??= new Date().toISOString();
+        this.writes.push({ who: this.whoName(who), table: "mechanic_link", op: "update", rows: [link] });
+        return { data: { id: link.id, revokedAt: link.revoked_at, alreadyRevoked } };
+      },
+      // 0015: security definer; only the owner, to an existing account other than their own (plain raises, P0001).
+      transfer_aircraft: (args, { who }) => {
+        const ac = (this.tables.aircraft ?? []).find((a) => a.id === args.target_aircraft);
+        if (who.kind !== "user" || !ac || ac.owner_id !== who.user.id) return { error: { code: "P0001", message: "Only the owner can transfer this aircraft" }, status: 400 };
+        const email = String(args.new_owner_email ?? "").toLowerCase();
+        const next = this.users.find((u) => u.email.toLowerCase() === email);
+        if (!next) return { error: { code: "P0001", message: `No MyTailLog account for ${email}` }, status: 400 };
+        if (next.id === who.user.id) return { error: { code: "P0001", message: "You already own this aircraft" }, status: 400 };
+        ac.owner_id = next.id;
+        this.writes.push({ who: this.whoName(who), table: "aircraft", op: "update", rows: [ac] });
+        return { data: null };
+      },
       // 0108: security invoker, raises 42501 unless the caller can edit the page's aircraft.
       confirm_scanned_document: (args, { who }) => {
         const page = (this.tables.page ?? []).find((p) => p.id === args.p_page);
