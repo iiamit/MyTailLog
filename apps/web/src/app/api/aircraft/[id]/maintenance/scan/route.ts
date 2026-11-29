@@ -46,7 +46,7 @@ export async function POST(
   // not move a compliance signal (M3). The owner reviews entries, then scans.
   const { data: entries } = await supabase
     .from("log_entry")
-    .select("id, entry_date, description, work_performed, parts")
+    .select("id, entry_date, tach, hobbs, description, work_performed, parts")
     .eq("aircraft_id", id)
     .eq("owner_confirmed", true)
     .order("entry_date", { ascending: true, nullsFirst: true })
@@ -56,6 +56,8 @@ export async function POST(
     .map((e) => ({
       entry_id: e.id,
       date: e.entry_date,
+      tach: e.tach,
+      hobbs: e.hobbs,
       text: entryText(e),
     }))
     .filter((e) => e.text.length > 0);
@@ -69,15 +71,15 @@ export async function POST(
   }
 
   try {
-    const { updated, detected } = await runWithAiContext(
+    const { updated, detected, recorded, rejected } = await runWithAiContext(
       {
         provider: gate.provider,
         apiKey: gate.apiKey,
         onUsage: (u) => logAiUsage(user.id, "maintenance-scan", u, gate.ownKey),
       },
-      () => applyMaintenanceFromEntries(supabase, id, inputs),
+      () => applyMaintenanceFromEntries(supabase, id, inputs, user.id),
     );
-    return NextResponse.json({ ok: true, updated, detected, entryCount: inputs.length });
+    return NextResponse.json({ ok: true, updated, detected, recorded, rejected, entryCount: inputs.length });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Maintenance scan failed.";
     return NextResponse.json({ error: message }, { status: 500 });
