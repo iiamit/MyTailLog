@@ -468,6 +468,20 @@ export function matches(text: string, q: string | undefined): boolean {
   return q.toLowerCase().split(/\s+/).filter(Boolean).every((t) => hay.includes(t));
 }
 
+/**
+ * The map stops to light for a set of matching entries (W-ASK-01 "map of matches", `/logbooks/map?q=`): every stop
+ * that holds at least one of the entries.
+ */
+export function litStopIds(stops: { id: string; entryIds: string[] }[], entryIds: Iterable<string>): Set<string> {
+  const want = new Set(entryIds);
+  return new Set(stops.filter((s) => s.entryIds.some((e) => want.has(e))).map((s) => s.id));
+}
+
+/** Every searchable text field of an entry, joined (the list view's and the map's `q` match the same text). */
+export function entrySearchText(t: { description: string | null; work_performed: string | null; parts: string | null; signature_name: string | null; mechanic_cert_number: string | null; ad_refs: string[] | null; sb_refs: string[] | null }): string {
+  return [t.description, t.work_performed, t.parts, t.signature_name, t.mechanic_cert_number, ...(t.ad_refs ?? []), ...(t.sb_refs ?? [])].filter(Boolean).join(" ");
+}
+
 /** Year groups, newest first, "Undated" last. */
 export function groupByYear<T extends { entry_date: string | null }>(rows: T[]): { year: string; rows: T[] }[] {
   const sorted = [...rows].sort((a, b) => (b.entry_date ?? "").localeCompare(a.entry_date ?? ""));

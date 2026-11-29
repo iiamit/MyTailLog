@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Leaf, Leaves, SourceMat } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
 import { fieldClass } from "@/ui/Form";
 import { openSource } from "@/ui/SourceView";
+import { RouteMap, type StopInfo } from "@/ui/RouteMap";
+import type { MapModel } from "@/lib/mapModel";
 import { entryBox, type Box } from "@/lib/v2/books";
 import { enterAction, pushRecent, readRecent, readsAsQuestion, submitQuery } from "@/lib/v2/ask";
 
+/** What the map of matches needs, loaded on the server (the Logbooks map's model). */
+export type AskMap = { model: MapModel; stopInfo: Record<string, StopInfo>; ringNames: Record<string, string> };
 type Citation = { id: string; date: string | null; label: string; snippet: string; pageId: string | null };
 type Match = { id: string; entry_date: string | null; description: string | null; work_performed: string | null; page_id?: string | null; field_boxes?: Record<string, Box | null> | null };
 const SUGGESTIONS = [
@@ -20,7 +24,7 @@ const SUGGESTIONS = [
   "What avionics have been installed?",
 ];
 
-export function AskDesk({ aircraftId, initialQuestion }: { aircraftId: string; initialQuestion: string }) {
+export function AskDesk({ aircraftId, tail, initialQuestion, map }: { aircraftId: string; tail: string; initialQuestion: string; map: AskMap | null }) {
   const [question, setQuestion] = useState(initialQuestion);
   const [asked, setAsked] = useState("");
   const [answer, setAnswer] = useState("");
@@ -36,6 +40,8 @@ export function AskDesk({ aircraftId, initialQuestion }: { aircraftId: string; i
   const field = useRef<HTMLInputElement>(null);
   const a = `/aircraft/${aircraftId}`;
   const mode = enterAction(question);
+  const lit = useMemo(() => [...new Set([...matches.map((m) => m.id), ...citations.map((c) => c.id)])], [matches, citations]);
+  const mapQuery = (asked || question).trim();
 
   // The field is the page's subject: arriving here (from `/`, Ctrl+K or a link) puts the cursor in it, text selected.
   useEffect(() => {
@@ -74,7 +80,7 @@ export function AskDesk({ aircraftId, initialQuestion }: { aircraftId: string; i
     const q = raw.trim();
     if (!q || busy) return;
     setRecent(pushRecent(aircraftId, q));
-    setQuestion(q); setAsked(q); setBusy(true); setError(""); setAnswer(""); setCitations([]); setSelected(null); setMatches([]); setSearchError(""); setSearching(true);
+    setQuestion(q); setAsked(q); setBusy(true); setError(""); setAnswer(""); setCitations([]); setSelected(null);
     try {
       const response = await fetch(`/api/aircraft/${aircraftId}/ask`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: q }),
@@ -135,6 +141,15 @@ export function AskDesk({ aircraftId, initialQuestion }: { aircraftId: string; i
       {question.trim() && !searchError && <section aria-label="Matching entries" className="mt-6 border-t border-rule pt-4">
         <h2 className="text-heading">Matching entries</h2>
         {searching ? <p role="status" className="mt-2 text-small text-ink-3">Searching confirmed entries…</p> : matches.length ? <ul className="mt-2 space-y-2">{matches.map((m) => <li key={m.id}><Link href={`${a}/logbooks/entries/${m.id}`} className="block rounded-control border border-control-border p-3 text-small hover:bg-leaf-2"><strong>{m.entry_date ?? "Undated"}</strong><MatchCrop pageId={m.page_id ?? null} box={entryBox({ field_boxes: m.field_boxes ?? null })} /><span className="mt-1 block text-ink-2">{(m.description || m.work_performed || "Entry").slice(0, 220)}</span></Link></li>)}</ul> : <p className="mt-2 text-small text-ink-3">No confirmed entries match these words.</p>}
+      </section>}
+      {map && question.trim() && lit.length > 0 && <section aria-labelledby="ask-map" className="mt-6 border-t border-rule pt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="ask-map" className="text-heading">{lit.length} {lit.length === 1 ? "match" : "matches"} on the map</h2>
+          {enterAction(mapQuery) === "search" && <Link href={`${a}/logbooks/map?q=${encodeURIComponent(mapQuery.slice(0, 200))}`} className="text-small font-semibold text-board-ink underline">Open on the map</Link>}
+        </div>
+        <div className="mt-2">
+          <RouteMap model={map.model} tail={tail} base={`${a}/logbooks/map`} aircraftPath={a} params={{ q: mapQuery.slice(0, 200) }} selected={null} stopInfo={map.stopInfo} ringNames={map.ringNames} lit={lit} push />
+        </div>
       </section>}
       <Link href={`${a}/logbooks/list${question.trim() ? `?q=${encodeURIComponent(question.trim())}` : ""}`} className="mt-6 inline-block text-small font-semibold text-board-ink underline">Search matching entries instead</Link>
     </Leaf>
