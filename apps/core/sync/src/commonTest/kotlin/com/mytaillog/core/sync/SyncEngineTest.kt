@@ -245,7 +245,7 @@ class SyncEngineTest {
         rig.queue("p1", type = "page.register", target = RowRef("page", "p1"))
         // The process died mid-push: the mutation was marked sending and never acknowledged.
         rig.outbox.outboxQueries.markSending(listOf("p1"))
-        val restarted = SyncEngine(rig.api, rig.mirror, rig.outbox) { rig.clock }
+        val restarted = SyncEngine(rig.api, rig.mirror, rig.outbox, { rig.clock })
         assertEquals("pending", rig.status("p1"))
         rig.api.answer = { PushResult(it.id, PushResult.Status.Ok, row = obj("id" to "p1", "aircraft_id" to "a1", "extraction_status" to "queued")) }
         restarted.push()
