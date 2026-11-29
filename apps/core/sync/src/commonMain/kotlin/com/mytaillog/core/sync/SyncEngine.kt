@@ -69,12 +69,16 @@ class SyncEngine(
     // Write path
     // ---------------------------------------------------------------------------------------
 
-    /** Queue one change (05 §6.4). Refuses unknown and online-only types and a missing base, as the server would. */
-    fun enqueue(m: Mutation, label: String, target: RowRef? = null, baseRow: JsonObject? = null, dependsOn: String? = null) {
+    /**
+     * Queue one change (05 §6.4). Refuses unknown and online-only types and a missing base, as the server would.
+     * [createdAt] (epoch ms) places a change made earlier, such as one carried over from the previous app (05 §29.3), in
+     * its true order; by default the change is made now.
+     */
+    fun enqueue(m: Mutation, label: String, target: RowRef? = null, baseRow: JsonObject? = null, dependsOn: String? = null, createdAt: Long? = null) {
         require(Mutations.isKnown(m.type)) { "Unknown change type: ${m.type}" }
         require(!Mutations.isOnlineOnly(m.type)) { "${m.type} is online only and is never queued" }
         require(!Mutations.needsBase(m.type, m.payload) || m.base != null) { "${m.type} needs the base it was made from" }
-        q.enqueue(m.id, m.aircraftId, m.type, m.payload.toString(), target?.table, target?.id, m.base, baseRow?.toString(), label, now(), dependsOn)
+        q.enqueue(m.id, m.aircraftId, m.type, m.payload.toString(), target?.table, target?.id, m.base, baseRow?.toString(), label, createdAt ?: now(), dependsOn)
     }
 
     /**

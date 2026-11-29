@@ -12,6 +12,10 @@ import com.mytaillog.core.db.mirror.MirrorDatabase
 import com.mytaillog.core.db.outbox.OutboxDatabase
 import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.sync.Conflicts
+import com.mytaillog.core.sync.LegacyFound
+import com.mytaillog.core.sync.LegacyImport
+import com.mytaillog.core.sync.LegacyImporter
+import com.mytaillog.core.sync.LegacyManifest
 import com.mytaillog.core.sync.FieldDiff
 import com.mytaillog.core.sync.PushReport
 import com.mytaillog.core.sync.Resolution
@@ -20,8 +24,11 @@ import com.mytaillog.core.sync.SyncEngine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
@@ -201,6 +208,67 @@ class OfflineCore(dir: String, baseUrl: String) {
     fun rawJson(table: String, id: String): String? = mirror.raw(table, id)?.toString()
 
     fun cursor(): Long = mirror.cursor()
+
+    // --- The previous app's unsent work (05 §29.3; Swift reads the old files, the core decides) ---------------
+
+    private val legacy = LegacyImporter(engine, outbox, mirror, ::nowMs)
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
+
+    private fun legacyFound(actionsJson: String, capturesJson: String, documentsJson: String): LegacyFound {
+        fun rows(json: String) = Json.parseToJsonElement(json).jsonArray.map { row ->
+            row.jsonObject.mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull }
+        }
+        return LegacyFound.of(rows(actionsJson), rows(capturesJson), Json.parseToJsonElement(documentsJson).jsonArray.map { it.toString() })
+    }
+
+    /**
+     * What the old app left, from its rows (`actionsJson` and `capturesJson`: arrays of column maps read with
+     * [LegacyCapacitor]'s SQL; `documentsJson`: the `uploads/*.json` objects) as
+     * {changes, pages, documents, notice, welcome, batches: [{batchId, aircraftId, logbookId, handwritten, pages: [{id, capturedAt}]}],
+     * documentList: [{id, aircraftId, type, title, fileName, mimeType}]}. Batch ids are new on every call.
+     */
+    @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
+    fun legacySummaryJson(actionsJson: String, capturesJson: String, documentsJson: String): String {
+        val found = legacyFound(actionsJson, capturesJson, documentsJson)
+        return buildJsonObject {
+            put("changes", found.changes); put("pages", found.pages); put("documents", found.documentCount)
+            put("notice", found.notice()); put("welcome", found.welcome())
+            put("batches", buildJsonArray {
+                for (b in LegacyImport.batches(found.captures) { kotlin.uuid.Uuid.random().toString() }) add(buildJsonObject {
+                    put("batchId", b.batchId); put("aircraftId", b.aircraftId); put("logbookId", b.logbookId); put("handwritten", b.handwritten)
+                    put("pages", buildJsonArray { for (p in b.pages) add(buildJsonObject { put("id", p.id); put("capturedAt", p.capturedAt) }) })
+                })
+            })
+            put("documentList", buildJsonArray {
+                for (d in found.documents) add(buildJsonObject {
+                    put("id", d.id); put("aircraftId", d.aircraftId); put("type", d.type); put("title", d.title); put("fileName", d.fileName); put("mimeType", d.mimeType)
+                })
+            })
+        }.toString()
+    }
+
+    /** Queues the old changes (in order, once) and returns {queued, refused, alreadyHere} as id arrays. */
+    fun legacyImportActionsJson(actionsJson: String): String {
+        val r = legacy.importActions(legacyFound(actionsJson, "[]", "[]").actions)
+        fun ids(l: List<String>) = buildJsonArray { l.forEach { add(JsonPrimitive(it)) } }
+        return buildJsonObject { put("queued", ids(r.queued)); put("refused", ids(r.refused)); put("alreadyHere", ids(r.alreadyHere)) }.toString()
+    }
+
+    /** The manifest Swift keeps for the import; `mutationIdsJson` and `fileJobIdsJson` are arrays of ids. */
+    fun legacyManifestJson(userId: String, mutationIdsJson: String, fileJobIdsJson: String): String {
+        fun ids(json: String) = Json.parseToJsonElement(json).jsonArray.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        return LegacyManifest(userId, ids(mutationIdsJson), ids(fileJobIdsJson), nowMs()).toJson()
+    }
+
+    /** Imported work still on this phone (the old files may go at 0), or -1 when the manifest can't be read. */
+    fun legacyPending(manifestJson: String): Int = LegacyManifest.fromJson(manifestJson)?.let(legacy::pending) ?: -1
+
+    /** The manifest's user, or null when it can't be read. */
+    fun legacyManifestUser(manifestJson: String): String? = LegacyManifest.fromJson(manifestJson)?.userId
+
+    fun legacyLog(text: String) = legacy.log(text)
 
     fun close() {
         http.close()

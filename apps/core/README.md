@@ -32,4 +32,8 @@ From `apps/android` the same modules are addressable as `:core:<module>:…` (fo
 
 ## Not here
 
-The file transfer itself is platform code (WorkManager on Android, URLSession background uploads on iOS). Not built: FTS5 search, the Capacitor import (05 §29.3; the native apps sync fresh instead) and SKIE (Swift calls the core's plain Objective-C API).
+The file transfer itself is platform code (WorkManager on Android, URLSession background uploads on iOS). Not built: FTS5 search and SKIE (Swift calls the core's plain Objective-C API).
+
+## The Capacitor import (05 §29.3)
+
+`:sync`'s `LegacyImport.kt` holds what both apps share for owners updating from the Capacitor build (apps/mobile): where its files are (`LegacyCapacitor`: `mytaillogSQLite.db` in iOS `Library/CapacitorDatabase/` or Android `databases/`, held documents in `uploads/`), the SQL that reads `action_queue` and `capture_queue`, the mapping of each old change to an outbox change (`LegacyImport.mapAction`: the four 1.x types translated as the server's legacy route does, contract rows queued as they are with their id, unknown and online-only types kept as refused with the reason), the grouping of held pages into scans, the notice and welcome lines, and `LegacyImporter`, which queues the changes in their original order and says when every imported change and file has been accepted or discarded (`LegacyManifest`), the only time the old files may go. Each app reads the old files with its own SQLite, read-only, and moves the pages and documents into its file jobs. `LegacyFixtureTest` runs it against the synthetic database in `packages/shared/fixtures/capacitor` (`build-fixture.mjs` writes it).
