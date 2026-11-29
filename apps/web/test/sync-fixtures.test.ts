@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { build, stale } from "../../../packages/shared/scripts/build-sync-fixtures";
-import { ALWAYS_SEND, COLUMN_ALIAS, ID_KEY, NESTED, type MutationType } from "../src/lib/sync/mutations";
+import { ALWAYS_SEND, COLUMN_ALIAS, ID_KEY, MAX_MUTATIONS, MUTATIONS, MUTATION_TYPES, NESTED, isAnyRole, isOnlineOnly, type MutationType } from "../src/lib/sync/mutations";
+import { PHASE4_MUTATIONS, writes } from "../src/lib/writes";
 import { pushV2 } from "../src/lib/sync/v2";
 import type { Db } from "../src/lib/writes";
 
@@ -20,7 +21,19 @@ const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../../../pack
 
 test("sync fixtures: committed files are current", () => {
   assert.deepEqual(stale(), [], "sync fixtures are stale: cd apps/web && node --import tsx ../../packages/shared/scripts/build-sync-fixtures.ts");
-  assert.equal(Object.keys(build()).length, 2);
+  assert.equal(Object.keys(build()).length, 3);
+});
+
+test("mutations.json is the server's catalogue, and every type has a write (TST-07)", () => {
+  // The Kotlin core generates MutationCatalogue.kt from this file, so the phones queue exactly what the server accepts.
+  const m = fixture("mutations.json");
+  assert.equal(m.maxPerPush, MAX_MUTATIONS);
+  assert.deepEqual(Object.keys(m.types), MUTATION_TYPES);
+  for (const t of MUTATION_TYPES) {
+    assert.deepEqual(m.types[t], { base: MUTATIONS[t].base, online: isOnlineOnly(t), anyRole: isAnyRole(t) }, t);
+    assert.equal(typeof writes[t], "function", t);
+  }
+  for (const [t, rule] of Object.entries(PHASE4_MUTATIONS)) assert.equal(m.types[t]?.base, rule.base, t);
 });
 
 test("sync-columns.json is the server's column table", () => {
