@@ -1,4 +1,5 @@
 import java.util.zip.GZIPInputStream
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -135,6 +136,11 @@ val generateMutationCatalogue = tasks.register("generateMutationCatalogue") {
 // Tests read the fixtures at run time; declare them so a regenerated fixture reruns the tests.
 tasks.withType<AbstractTestTask>().configureEach {
     inputs.dir(rootDir.resolve("../../packages/shared/fixtures")).withPathSensitivity(PathSensitivity.RELATIVE)
+    // A parity failure names each case and path in its message; print it in the CI log.
+    testLogging {
+        exceptionFormat = TestExceptionFormat.FULL
+        showCauses = true
+    }
 }
 
 kotlin {
