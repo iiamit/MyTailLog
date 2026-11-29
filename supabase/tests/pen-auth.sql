@@ -69,4 +69,66 @@ do $$ begin
 exception when insufficient_privilege then null; end $$;
 reset role;
 
+-- ---------------------------------------------------------------- PEN-06: oauth_client CHECKs (0226)
+-- A direct PostgREST write (the authenticated role, RLS satisfied by owner_id) must still pass the redirect and name rules.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000c"}';
+do $$
+declare bad text;
+begin
+  foreach bad in array array[
+    'javascript:alert(document.cookie)', 'JavaScript://%0aalert(1)', 'data:text/html,hi', 'com.evil.app:/cb',
+    'http://evil.example/cb', 'https://mytaillog.com@evil.example/cb', 'https://evil.example/cb#frag',
+    'https://evil.example/c b', E'https://evil.example/cb\n', 'https://', 'ftp://evil.example/'
+  ] loop
+    begin
+      insert into oauth_client (owner_id, name, redirect_uris, scopes)
+      values ('02250000-0000-4000-a000-00000000000c', 'Hangar Sync', array[bad], array['openid']);
+      raise exception 'redirect % was accepted', bad;
+    exception when check_violation then null;
+    end;
+  end loop;
+end $$;
+do $$ begin
+  insert into oauth_client (owner_id, name, redirect_uris, scopes)
+  values ('02250000-0000-4000-a000-00000000000c', 'Hangar Sync', array['https://ok.example/cb', 'javascript:alert(1)'], array['openid']);
+  raise exception 'one bad redirect among good ones was accepted';
+exception when check_violation then null; end $$;
+do $$ begin
+  insert into oauth_client (owner_id, name, redirect_uris, scopes)
+  values ('02250000-0000-4000-a000-00000000000c', 'Hangar Sync', '{}', array['openid']);
+  raise exception 'a client with no redirect was accepted';
+exception when check_violation then null; end $$;
+do $$
+declare bad text;
+begin
+  foreach bad in array array['MyTailLog Official Export', 'my tail log backup', 'My-Tai1-Log', 'MYTAILL0G', '', '   ', E'Sync\u0007'] loop
+    begin
+      insert into oauth_client (owner_id, name, redirect_uris, scopes)
+      values ('02250000-0000-4000-a000-00000000000c', bad, array['https://ok.example/cb'], array['openid']);
+      raise exception 'name % was accepted', bad;
+    exception when check_violation then null;
+    end;
+  end loop;
+end $$;
+-- Good clients are accepted: https with a port, path and query, and each loopback form.
+insert into oauth_client (client_id, owner_id, name, redirect_uris, scopes)
+values ('pen06-good', '02250000-0000-4000-a000-00000000000c', 'Hangar Sync',
+        array['https://hangar.example:8443/oauth/cb?x=1', 'http://localhost:3000/cb', 'http://127.0.0.1/cb', 'http://[::1]:8080/'],
+        array['openid']);
+-- An update is checked too: a good client can't be switched to a javascript: redirect.
+do $$ begin
+  update oauth_client set redirect_uris = array['javascript:alert(1)'] where client_id = 'pen06-good';
+  raise exception 'an update to a javascript: redirect was accepted';
+exception when check_violation then null; end $$;
+do $$ begin
+  update oauth_client set name = 'MyTailLog' where client_id = 'pen06-good';
+  raise exception 'an update to a MyTailLog name was accepted';
+exception when check_violation then null; end $$;
+reset role;
+do $$ begin
+  assert (select redirect_uris[1] from oauth_client where client_id = 'pen06-good') = 'https://hangar.example:8443/oauth/cb?x=1',
+    'the refused update left the client as it was';
+end $$;
+
 rollback;

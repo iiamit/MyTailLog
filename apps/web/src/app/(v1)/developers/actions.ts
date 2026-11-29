@@ -5,24 +5,11 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { encryptSecret } from "@/lib/crypto";
 import { DATA_SCOPES } from "@/lib/oauth/scopes";
+import { impersonatesUs, invalidRedirect } from "@/lib/oauth/clientRules";
 
 // Opaque client secret for confidential (server-to-server) clients.
 function generateSecret(): string {
   return randomBytes(32).toString("base64url");
-}
-
-// Redirect URIs are an EXACT-match allowlist (anti open-redirect). Only https,
-// or http on localhost for development. No fragments, no wildcards.
-function invalidRedirect(u: string): boolean {
-  try {
-    const url = new URL(u);
-    if (url.hash) return true;
-    if (url.protocol === "https:") return false;
-    if (url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) return false;
-    return true;
-  } catch {
-    return true;
-  }
 }
 
 function parseForm(formData: FormData): { name: string; uris: string[]; scopes: string[]; error?: string } {
@@ -35,9 +22,12 @@ function parseForm(formData: FormData): { name: string; uris: string[]; scopes: 
   const scopes = ["openid", ...(formData.get("offline_access") === "on" ? ["offline_access"] : []), ...picked];
 
   if (!name) return { name, uris, scopes, error: "Give the app a name." };
+  if (name.length > 80) return { name, uris, scopes, error: "Keep the app name to 80 characters." };
+  if (impersonatesUs(name)) return { name, uris, scopes, error: "The app name can't include MyTailLog." };
+  if (uris.length > 10) return { name, uris, scopes, error: "Use at most 10 redirect URIs." };
   if (uris.length === 0) return { name, uris, scopes, error: "Add at least one redirect URI." };
   const bad = uris.find(invalidRedirect);
-  if (bad) return { name, uris, scopes, error: `Invalid redirect URI: ${bad} (https, or http://localhost).` };
+  if (bad) return { name, uris, scopes, error: `Invalid redirect URI: ${bad} (https, or http://localhost, 127.0.0.1 or [::1]).` };
   if (picked.length === 0) return { name, uris, scopes, error: "Select at least one scope." };
   return { name, uris, scopes };
 }
@@ -70,7 +60,7 @@ export async function createOAuthApp(
     })
     .select("client_id")
     .single();
-  if (error) return { error: error.message };
+  if (error) return { error: error.code === "23514" ? "Check the app name and redirect URIs." : "Couldn't register the app. Try again." };
   revalidatePath("/developers");
   return { clientId: data.client_id, clientSecret: secret ?? undefined };
 }
@@ -89,7 +79,7 @@ export async function rotateOAuthSecret(clientId: string): Promise<{ error?: str
     .from("oauth_client")
     .update({ client_secret_cipher: encryptSecret(secret), is_confidential: true, updated_at: new Date().toISOString() })
     .eq("client_id", clientId);
-  if (error) return { error: error.message };
+  if (error) return { error: "Couldn't rotate the secret. Try again." };
   revalidatePath("/developers");
   return { secret };
 }
@@ -115,7 +105,7 @@ export async function updateOAuthAppScopes(clientId: string, formData: FormData)
     .from("oauth_client")
     .update({ scopes, updated_at: new Date().toISOString() })
     .eq("client_id", clientId);
-  if (error) return { error: error.message };
+  if (error) return { error: "Couldn't update the scopes. Try again." };
   revalidatePath("/developers");
   return {};
 }
@@ -128,7 +118,7 @@ export async function deleteOAuthApp(clientId: string): Promise<{ error?: string
   if (!user) return { error: "Not signed in." };
   // RLS-scoped; cascades to grants + access logs via FK.
   const { error } = await supabase.from("oauth_client").delete().eq("client_id", clientId);
-  if (error) return { error: error.message };
+  if (error) return { error: "Couldn't delete the app. Try again." };
   revalidatePath("/developers");
   return {};
 }

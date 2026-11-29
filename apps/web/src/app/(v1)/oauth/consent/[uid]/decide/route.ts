@@ -2,6 +2,9 @@ import { toNode, toFetchResponse } from "@/lib/oauth/bridge";
 import { getOAuthProvider } from "@/lib/oauth/provider";
 import { createClient } from "@/lib/supabase/server";
 import { publicOrigin } from "@/lib/publicOrigin";
+import { createServiceClient } from "@/lib/supabase/service";
+import { sendEmail } from "@/lib/email";
+import { grantNoticeEmail, redirectHost, wantsAccountWide } from "@/lib/oauth/consent";
 
 // Handles the consent form submission: resolves the oidc login+consent
 // interaction and records the per-aircraft grant (the Resource Server's authz
@@ -62,21 +65,23 @@ async function decide(request: Request, uid: string): Promise<Response> {
   const clientId = String(details.params.client_id);
   const requested = String(details.params.scope ?? "").split(" ").filter(Boolean);
 
-  // Default to an account-wide grant ("all my aircraft, now and future"); the
-  // owner can choose "Only selected" on the consent screen (share_scope=selected).
-  const allAircraft = form.get("share_scope") !== "selected";
+  // Default to per-aircraft grants: an account-wide grant ("all my aircraft, now
+  // and future") only when the owner explicitly picks it (share_scope=all).
+  const allAircraft = wantsAccountWide(form);
 
   // For the "selected" path, NEVER trust the submitted ids: keep only aircraft
   // this user actually OWNS (possibly none — a brand-new account can still
   // authorize). RLS (0035) enforces the same on write; this is a clean filter.
   let ownedIds: string[] = [];
+  let ownedTails: string[] = [];
   if (!allAircraft && aircraftIds.length > 0) {
     const { data: owned } = await supabase
       .from("aircraft")
-      .select("id")
+      .select("id, tail_number")
       .eq("owner_id", accountId)
       .in("id", aircraftIds);
     ownedIds = (owned ?? []).map((a) => a.id);
+    ownedTails = (owned ?? []).map((a) => a.tail_number);
   }
 
   // The oidc grant carries the requested scopes; the per-aircraft restriction is
@@ -156,5 +161,47 @@ async function decide(request: Request, uid: string): Promise<Response> {
     { login: { accountId }, consent: { grantId } },
     { mergeWithLastSubmission: false },
   );
+  await notifyOwnerOfGrant({
+    to: user.email,
+    clientId,
+    grantId,
+    redirectUri: details.params.redirect_uri,
+    aircraft: allAircraft ? "all" : ownedTails,
+    scopes: dataScopes,
+    origin: publicOrigin(request),
+  });
   return toFetchResponse(res);
+}
+
+/**
+ * Every approval is emailed to the owner, with where to revoke it. Best effort:
+ * a delivery problem is logged (without the address) and never blocks consent.
+ */
+async function notifyOwnerOfGrant(n: {
+  to: string | undefined;
+  clientId: string;
+  grantId: string;
+  redirectUri: unknown;
+  aircraft: string[] | "all";
+  scopes: string[];
+  origin: string;
+}) {
+  if (!n.to) return;
+  try {
+    const { data: client } = await createServiceClient()
+      .from("oauth_client")
+      .select("name")
+      .eq("client_id", n.clientId)
+      .maybeSingle();
+    const mail = grantNoticeEmail({
+      appName: client?.name ?? "An app",
+      redirectHost: redirectHost(n.redirectUri),
+      aircraft: n.aircraft,
+      scopes: n.scopes,
+      origin: n.origin,
+    });
+    await sendEmail({ to: n.to, ...mail, idempotencyKey: `oauth-grant:${n.grantId}` });
+  } catch (e) {
+    console.error("[oidc] grant notice email failed:", (e as Error).message);
+  }
 }

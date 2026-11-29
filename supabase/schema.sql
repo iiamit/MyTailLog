@@ -1546,6 +1546,49 @@ CREATE FUNCTION public.my_mfb_status() RETURNS TABLE(client_id text, mfb_usernam
 $$;
 
 --
+-- Name: oauth_client_name_ok(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.oauth_client_name_ok(name text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    SET search_path TO 'pg_catalog'
+    AS $$
+  select name is not null
+    and length(btrim(name)) between 1 and 80
+    and name !~ '[[:cntrl:]]'
+    and translate(regexp_replace(lower(name), '[^a-z0-9|!]', '', 'g'), 'i1|!0', 'llllo') !~ 'mytalllog';
+$$;
+
+--
+-- Name: oauth_redirect_uri_ok(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.oauth_redirect_uri_ok(uri text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    SET search_path TO 'pg_catalog'
+    AS $_$
+  select uri is not null
+    and length(uri) <= 2000
+    and uri !~ '[[:space:][:cntrl:]#]'
+    and (
+      uri ~ '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?].*)?$'
+      or uri ~ '^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?([/?].*)?$'
+    );
+$_$;
+
+--
+-- Name: oauth_redirect_uris_ok(text[]); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.oauth_redirect_uris_ok(uris text[]) RETURNS boolean
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    SET search_path TO 'pg_catalog', 'public'
+    AS $$
+  select coalesce(cardinality(uris), 0) between 1 and 10
+    and not exists (select 1 from unnest(uris) u where not public.oauth_redirect_uri_ok(u));
+$$;
+
+--
 -- Name: onboarding_email_candidates(boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -5146,11 +5189,25 @@ ALTER TABLE ONLY public.oauth_aircraft_grant
     ADD CONSTRAINT oauth_aircraft_grant_pkey PRIMARY KEY (id);
 
 --
+-- Name: oauth_client oauth_client_name_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.oauth_client
+    ADD CONSTRAINT oauth_client_name_check CHECK (public.oauth_client_name_ok(name)) NOT VALID;
+
+--
 -- Name: oauth_client oauth_client_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.oauth_client
     ADD CONSTRAINT oauth_client_pkey PRIMARY KEY (client_id);
+
+--
+-- Name: oauth_client oauth_client_redirect_uris_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE public.oauth_client
+    ADD CONSTRAINT oauth_client_redirect_uris_check CHECK (public.oauth_redirect_uris_ok(redirect_uris)) NOT VALID;
 
 --
 -- Name: oidc_payloads oidc_payloads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -9803,6 +9860,30 @@ GRANT ALL ON FUNCTION public.my_backup_destinations() TO service_role;
 REVOKE ALL ON FUNCTION public.my_mfb_status() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_mfb_status() TO authenticated;
 GRANT ALL ON FUNCTION public.my_mfb_status() TO service_role;
+
+--
+-- Name: FUNCTION oauth_client_name_ok(name text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.oauth_client_name_ok(name text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.oauth_client_name_ok(name text) TO authenticated;
+GRANT ALL ON FUNCTION public.oauth_client_name_ok(name text) TO service_role;
+
+--
+-- Name: FUNCTION oauth_redirect_uri_ok(uri text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.oauth_redirect_uri_ok(uri text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.oauth_redirect_uri_ok(uri text) TO authenticated;
+GRANT ALL ON FUNCTION public.oauth_redirect_uri_ok(uri text) TO service_role;
+
+--
+-- Name: FUNCTION oauth_redirect_uris_ok(uris text[]); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.oauth_redirect_uris_ok(uris text[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.oauth_redirect_uris_ok(uris text[]) TO authenticated;
+GRANT ALL ON FUNCTION public.oauth_redirect_uris_ok(uris text[]) TO service_role;
 
 --
 -- Name: FUNCTION onboarding_email_candidates(p_preview boolean); Type: ACL; Schema: public; Owner: -
