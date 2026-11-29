@@ -93,3 +93,7 @@ env:
   - variable: UI_V2_DEFAULT
     value: "on"
     availability: [RUNTIME]
+
+  - variable: ONBOARDING_EXCLUDE_EMAILS
+    secret: MFB_TEST_ONBOARDING_EXCLUDE_EMAILS
+    availability: [RUNTIME]
