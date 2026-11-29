@@ -1,3 +1,5 @@
+import java.util.zip.GZIPInputStream
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
@@ -16,7 +18,7 @@ val unpackFixtures = tasks.register("unpackFixtures") {
     doLast {
         val dir = out.get().asFile.apply { mkdirs() }
         src.listFiles { f -> f.name.endsWith(".json.gz") }.orEmpty().forEach { gz ->
-            java.util.zip.GZIPInputStream(gz.inputStream()).use { input ->
+            GZIPInputStream(gz.inputStream()).use { input ->
                 dir.resolve(gz.name.removeSuffix(".gz")).outputStream().use { input.copyTo(it) }
             }
         }
