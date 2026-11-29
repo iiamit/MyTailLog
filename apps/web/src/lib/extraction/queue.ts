@@ -5,8 +5,9 @@ import { withJobLease } from "@/lib/jobLease";
 import { extractPage } from "./pipeline";
 import { configureImageWorker } from "@/lib/images/guard";
 import { prepareAi, reserveAiCall, releaseAiReservation, runWithAiContext, logAiUsage } from "./aiContext";
-import { batchProgress, pageReadSummary, MAX_READ_ATTEMPTS, type EntryForLook } from "./queueRules";
-import { readingDonePush, readingProgressPush } from "@/lib/pushPayload";
+import { pageReadSummary, MAX_READ_ATTEMPTS, type EntryForLook } from "./queueRules";
+import { readingDonePush } from "@/lib/pushPayload";
+import { sendReadingProgress } from "./readingProgress";
 
 // ===========================================================================
 // The server reading queue (09 §3.9.1). Pages uploaded into the queue are read
@@ -134,30 +135,6 @@ export async function completeBatch(svc: Svc, batchId: string): Promise<boolean>
     if (stampError) throw stampError;
     return completed;
   }) ?? false;
-}
-
-/**
- * Reading progress for the phones of the person who uploaded the batch (05 §12, Android's ongoing note): a data
- * push per batch per worker round, never for a finished batch (its "pages are read" push replaces the note).
- * Best effort: a failed progress push never holds up reading.
- */
-export async function sendReadingProgress(svc: Svc, batchId: string): Promise<boolean> {
-  const { data: batch } = await svc.from("scan_batch").select("aircraft_id, created_by, expected_pages, completed_at").eq("id", batchId).maybeSingle();
-  if (!batch?.created_by || batch.completed_at) return false;
-  const [{ data: pages }, { data: devices }] = await Promise.all([
-    svc.from("page").select("batch_id, extraction_status, needs_look, duplicate_of_page_id").eq("batch_id", batchId),
-    svc.from("device_token").select("*").eq("user_id", batch.created_by).eq("platform", "android"),
-  ]);
-  // Only Android builds with the device record (app version) read progress data messages.
-  if (!devices?.some((d) => d.app_version)) return false;
-  const p = batchProgress(pages ?? [], batch.expected_pages);
-  const { sendToDevices } = await import("@/app/api/push/devices");
-  const result = await sendToDevices(devices, readingProgressPush({
-    batchId, aircraftId: batch.aircraft_id, read: p.read, total: Math.max(p.expected, p.uploaded),
-    active: p.queued + p.reading, waiting: p.waitingAllowance,
-  }));
-  if (result.dead.length) await svc.from("device_token").delete().in("token", result.dead);
-  return result.sent > 0;
 }
 
 /** Resume batches even when the last page finished in a process that died before completion. */

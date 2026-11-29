@@ -5,7 +5,7 @@
 // channel, offer the right actions and dedupe it (a reading batch's progress and its "pages are read" note share one
 // notification). Kinds:
 //   due              a reminder (Coming due channel). iOS category DUE (one completable item: Mark done, Remind me in a
-//                    week, Review) or DUE_MANY (Remind me in a week, Review); several aircraft get no actions.
+//                    week, Open the page) or DUE_MANY (Remind me in a week, Review); several aircraft get no actions.
 //   visit            items that fit one visit (Coming due). iOS category VISIT (Plan the visit, Remind me Friday).
 //   reading_done     a reading batch finished (Pages read). iOS category PAGES_READ (Review the N, Later).
 //   reading_progress pages of a batch being read (Reading progress, low). Android only: iOS shows progress in its Live
@@ -128,8 +128,22 @@ export function apnsHeaders(msg: PushMessage, nowMs = Date.now()): Record<string
 // Reminder pushes (the daily cron)
 // ---------------------------------------------------------------------------
 
-/** The item list a "Remind me" action snoozes, capped so the payload stays far under the 4 KB both services allow. */
+/** The item list a "Remind me" action snoozes, capped by count and then by size (PUSH_BUDGET_BYTES). */
 export const MAX_PUSH_ITEMS = 12;
+
+/**
+ * Both services refuse a payload over 4 KB (APNs: the JSON body; FCM: the data). Items are dropped from the end until
+ * the larger of the two fits this budget, which leaves room for the services' own framing.
+ */
+export const PUSH_BUDGET_BYTES = 3500;
+
+const utf8 = new TextEncoder();
+/** The bytes the larger of the two services would carry for [msg]. */
+export function pushBytes(msg: PushMessage): number {
+  const apns = utf8.encode(JSON.stringify(apnsBody(msg))).length;
+  const fcm = utf8.encode(JSON.stringify(fcmMessage("", msg).data)).length;
+  return Math.max(apns, fcm);
+}
 
 /** Item keys a phone can complete with Mark done (maintenance items and ADs; documents and visits can't be). */
 const COMPLETABLE = /^(mx|ad):/;
@@ -144,15 +158,24 @@ export function reminderPush(
   c: { aircraftId: string; title: string; body: string; deepLink: string; kind: string; items: Item[]; visitId?: string | null },
 ): PushMessage {
   const visit = c.kind === "visit" || c.kind === "visit_risk";
-  const items = c.items.slice(0, MAX_PUSH_ITEMS);
-  const data: Record<string, string> = { deepLink: c.deepLink, aircraftId: c.aircraftId };
-  if (items.length) data.items = JSON.stringify(items);
-  if (c.visitId) data.visitId = c.visitId;
-  const category = visit ? "VISIT"
-    : items.length === 0 ? undefined
-    : c.items.length === 1 && COMPLETABLE.test(c.items[0].itemKey) ? "DUE"
-    : "DUE_MANY";
-  return { kind: visit ? "visit" : "due", title: c.title, body: c.body, data, ...(category ? { category } : {}) };
+  const build = (items: Item[]): PushMessage => {
+    const data: Record<string, string> = { deepLink: c.deepLink, aircraftId: c.aircraftId };
+    if (items.length) data.items = JSON.stringify(items);
+    if (c.visitId) data.visitId = c.visitId;
+    const category = visit ? "VISIT"
+      : items.length === 0 ? undefined
+      : c.items.length === 1 && COMPLETABLE.test(c.items[0].itemKey) ? "DUE"
+      : "DUE_MANY";
+    return { kind: visit ? "visit" : "due", title: c.title, body: c.body, data, ...(category ? { category } : {}) };
+  };
+  // Long item keys and due signatures can push a full list over the limit; the snooze then covers the items that fit.
+  let items = c.items.slice(0, MAX_PUSH_ITEMS);
+  let msg = build(items);
+  while (items.length && pushBytes(msg) > PUSH_BUDGET_BYTES) {
+    items = items.slice(0, -1);
+    msg = build(items);
+  }
+  return msg;
 }
 
 /** Several aircraft in one push: no actions, since a snooze or Mark done needs one aircraft. */

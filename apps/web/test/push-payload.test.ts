@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  apnsBody, apnsHeaders, CHANNELS, fcmMessage, fleetPush, MAX_PUSH_ITEMS, pushData, readingDonePush, readingProgressPush,
+  apnsBody, apnsHeaders, CHANNELS, fcmMessage, fleetPush, MAX_PUSH_ITEMS, PUSH_BUDGET_BYTES, pushBytes, pushData, readingDonePush, readingProgressPush,
   reminderPush, sendsToIos, type PushMessage,
 } from "../src/lib/pushPayload";
 import { composeAircraft, composePush } from "../src/lib/notifications";
@@ -21,7 +21,7 @@ test("every kind names its Android channel, and kind and channel_id always win o
   assert.equal(d.batchId, "b1");
 });
 
-test("a single completable item gets DUE (Mark done, Remind me in a week, Review) with its items for the snooze", () => {
+test("a single completable item gets DUE (Mark done, Remind me in a week, Open the page) with its items for the snooze", () => {
   const p = reminderPush({ ...base, kind: "lead", items: items(1) });
   assert.equal(p.kind, "due");
   assert.equal(p.category, "DUE");
@@ -44,6 +44,24 @@ test("visit reminders get VISIT and carry the visit id; the item list is capped 
   assert.equal(JSON.parse(v.data!.items).length, MAX_PUSH_ITEMS);
   assert.ok(Buffer.byteLength(JSON.stringify(apnsBody(v))) < 4096);
   assert.ok(Buffer.byteLength(JSON.stringify(fcmMessage("t", v))) < 4096);
+});
+
+test("long item keys: items are dropped until both services' payloads fit, instead of the push being refused", () => {
+  // The write path allows item keys up to about 200 characters and due signatures up to 100.
+  const long = Array.from({ length: 12 }, (_, i) => ({ itemKey: `mx:${String(i).padStart(3, "0")}${"k".repeat(196)}`, dueSignature: "s".repeat(100) }));
+  const title = "N734DM: ".concat("T".repeat(120));
+  const body = "B".repeat(240);
+  for (const kind of ["lead", "visit"]) {
+    const p = reminderPush({ ...base, title, body, kind, items: long, visitId: kind === "visit" ? "v1" : null });
+    const kept = JSON.parse(p.data!.items) as { itemKey: string }[];
+    assert.ok(kept.length > 0 && kept.length < long.length, `kept ${kept.length}`);
+    assert.deepEqual(kept.map((k) => k.itemKey), long.slice(0, kept.length).map((k) => k.itemKey), "the first items are kept, in order");
+    assert.ok(pushBytes(p) <= PUSH_BUDGET_BYTES);
+    assert.ok(Buffer.byteLength(JSON.stringify(apnsBody(p))) < 4096);
+    assert.ok(Buffer.byteLength(JSON.stringify(fcmMessage("t", p).data)) < 4096);
+  }
+  // A short list is left whole.
+  assert.equal(JSON.parse(reminderPush({ ...base, kind: "lead", items: items(12) }).data!.items).length, 12);
 });
 
 test("FCM: data only (no notification block), so the app draws the channel and actions even in the background", () => {
