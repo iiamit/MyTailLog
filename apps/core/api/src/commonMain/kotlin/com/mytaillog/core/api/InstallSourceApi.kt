@@ -19,7 +19,7 @@ import kotlinx.serialization.json.put
 data class StoreCampaign(val source: String, val medium: String? = null, val campaign: String? = null)
 
 private const val MAX_TAG = 64
-private val TAG = Regex("^[\w.\-:+ ]+$")
+private val TAG = Regex("""^[\w.\-:+ ]+$""")
 
 /** A short printable tag, as the web keeps them (apps/web/src/lib/signupSource.ts clean), or null. */
 internal fun cleanTag(value: String?): String? = value?.trim()?.take(MAX_TAG)?.takeIf { it.isNotEmpty() && TAG.matches(it) }
