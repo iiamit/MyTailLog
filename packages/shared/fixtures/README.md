@@ -10,6 +10,8 @@ TypeScript server, the web client and the Kotlin Multiplatform core
 
 - Files are **generated** from the TypeScript implementation, never written by
   hand. A test fails when a committed fixture is stale, as with the tokens.
+  Two files are the exception and are written by hand: `oracle.json` (spec
+  examples) and `manifest.json` (the rule map), described below.
 - One file per rule: `due-calendar.json`, `due-hours.json`,
   `status-thresholds.json`, `projection.json`, `plan-date.json`,
   `visit-risk.json`, `map-grouping.json`, `map-*.json`, and
@@ -23,12 +25,47 @@ TypeScript server, the web client and the Kotlin Multiplatform core
   (`profile.time_zone`, UTC when null; 14-decisions.md K4). Only unconfirmed-gate
   inputs (`trust`) decide what counts (09 §3.1).
 
+## Parity checks (TST-07)
+
+- **Whole body, both ways.** Every case in the due files carries `full`, the whole
+  StatusBody, next to its readable `expected` view. `DueFixturesTest.kt` compares
+  `full` (and `expected` where it is a whole body: `plan-date`, the snapshot) in
+  both directions: a field added, dropped or changed on one side only fails. A
+  missing key equals `null` (TypeScript drops `undefined`, Kotlin writes `null`).
+- **Version.** Each file's `algoVersion` must equal the engine's `ALGO_VERSION` on
+  both sides; bump it with any rule change.
+- **Fuzz.** `due-fuzz.json.gz`: about 2,000 seeded random inputs
+  (`scripts/due-fuzz.ts`, seed in the file) with the whole body and, for inputs
+  with `_plan`, the Plan ahead result. Stored gzipped (about 13 MB of JSON), one case
+  per line, nulls dropped. The Kotlin build unpacks it (`unpackFixtures` task) for the
+  Android host and iOS simulator tests. To see the TypeScript side of a failing case:
+  `cd apps/web && node --import tsx ../../packages/shared/scripts/build-due-fixtures.ts --case "fuzz 20261128#17"`.
+- **Oracle.** `oracle.json`: the worked examples of 09 §3 and 12 §4 with expected
+  values written by hand from the spec, checked by `apps/web/test/due-oracle.test.ts`
+  and `DueOracleTest.kt`. It breaks the golden-master loop: a rule bug in the
+  TypeScript engine would regenerate the other files, but not this one.
+- **Manifest.** `manifest.json` maps every rule of 09 §3.1–3.11 and each item of
+  §3.12 to the fixtures (or, for server-only rules, the tests) that cover it, with
+  minimum case counts. `apps/web/test/fixture-manifest.test.ts` and
+  `DueFixturesTest.kt` fail when a file is missing or too thin.
+- **Mutation catalogue.** `mutations.json` is the server's push catalogue
+  (`lib/sync/mutations.ts` MUTATIONS). The Kotlin build generates
+  `MutationCatalogue.kt` from it (`generateMutationCatalogue`), and `MutationsTest`
+  re-reads it at run time.
+- **v1 differential.** `apps/web/test/status-differential.test.ts` runs every input
+  through the v1 adapter (`lib/due/v1.ts`, zero divergence required) and the legacy
+  `lib/status.ts` (kept for the Capacitor app; divergences reported by reason).
+
 ## Status
 
 - Due engine (phase 1): `due-*.json`, `status-thresholds.json`, `projection.json`,
   `verdict.json` from `scripts/build-due-fixtures.ts`.
 - Visits (phase 4): `visits.json` (09 §3.5 suggested visits and §4.3 VisitView, with the
   unconfirmed-gate cases) from the same script. Phones mirror the grouping too (09 §8 question 2).
+- Visit at risk (09 §3.12 item 6): `visit-risk.json`, planned visits whose week is after an item's
+  first date, from the same script.
+- Snapshot (09 §7): `snapshot-N734DM-2026-11-18.json`, the whole body for the demo aircraft on the
+  reference day (verdict, 11 items, 2 suggested visits).
 - Plan ahead (phase 5): `plan-date.json` (09 §3.3 meter on a date, §4.4) from the same script. Each `input`
   carries `_plan: { date, hoursPerWeek }` (null = the rate in use); the status under it is computed with Plan
   ahead's visit options (24 months, up to 6). `expected` is the §4.4 body. Run by `DueFixturesTest.kt` via `PlanDate.kt`.

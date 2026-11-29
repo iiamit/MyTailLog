@@ -28,7 +28,7 @@ From `apps/android` the same modules are addressable as `:core:<module>:…` (fo
 
 ## Fixtures
 
-`packages/shared/fixtures/*.json` are the conformance vectors generated from the TypeScript implementation (13-build-plan.md §2.3). `:domain`'s `FixturesTest` reads every file there and fails on invalid JSON; `DueFixturesTest` and `MapFixturesTest` run the due, plan and map cases against the Kotlin ports, so a change to the web's rules that isn't ported fails here. The absolute path is generated into the test source set at build time (`generateFixturesDir`), so Android host and iOS simulator tests read the same files.
+`packages/shared/fixtures/*.json` are the conformance vectors generated from the TypeScript implementation (13-build-plan.md §2.3). `:domain`'s `FixturesTest` reads every file there and fails on invalid JSON; `DueFixturesTest` and `MapFixturesTest` run the due, plan and map cases against the Kotlin ports, so a change to the web's rules that isn't ported fails here. The absolute path is generated into the test source set at build time (`generateFixturesDir`), so Android host and iOS simulator tests read the same files. `due-fuzz.json.gz` (about 2,000 seeded cases) is unpacked by `unpackFixtures`; `DueFixturesTest` compares whole bodies both ways and checks each file's `algoVersion`, `DueOracleTest` runs the hand-written spec examples in `oracle.json`, and `MutationCatalogue.kt` is generated from `mutations.json` (`generateMutationCatalogue`). See `packages/shared/fixtures/README.md`.
 
 ## Not here
 
