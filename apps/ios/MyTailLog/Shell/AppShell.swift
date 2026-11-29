@@ -35,16 +35,17 @@ struct RootView: View {
             Group {
                 if store.session == nil || store.needsSignIn {
                     SignInView()
-                } else if let status {
+                } else {
                     // M-HANGAR-01/02/03: the hangar while the account has no aircraft of its own, Add an aircraft, setup.
-                    HangarGate(aircraft: status.aircraft, currentTail: status.current?.tailNumber,
-                               loaded: status.noAircraft || !status.aircraft.isEmpty, online: !(offline?.isOffline ?? false),
-                               service: hangarAPI, loadStatus: setupStatus, select: { status.select($0) },
-                               refresh: { Task { await status.refresh() } }) {
+                    // One path whether or not Status has loaded, so the shell keeps its identity (and its state) when it does.
+                    let model = status
+                    HangarGate(aircraft: model?.aircraft ?? [], currentTail: model?.current?.tailNumber,
+                               loaded: model.map { $0.noAircraft || !$0.aircraft.isEmpty } ?? false,
+                               online: !(offline?.isOffline ?? false),
+                               service: hangarAPI, loadStatus: setupStatus, select: { model?.select($0) },
+                               refresh: { Task { await model?.refresh() } }) {
                         LayoutShell(layout: layout, size: window.size, insets: window.safeAreaInsets)
                     }
-                } else {
-                    LayoutShell(layout: layout, size: window.size, insets: window.safeAreaInsets)
                 }
             }
             .background { if store.session != nil && !store.needsSignIn { KeyCommands(tablet: layout == .binder || layout == .duo) } }
