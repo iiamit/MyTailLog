@@ -55,6 +55,7 @@ test("FCM: data only (no notification block), so the app draws the channel and a
   assert.equal(m.data.channel_id, "due");
   assert.equal(m.data.title, base.title);
   assert.equal(m.data.body, base.body);
+  assert.equal(m.data.category, "DUE", "Android offers the category's actions from the data");
   assert.equal(m.android.priority, "HIGH");
   for (const v of Object.values(m.data)) assert.equal(typeof v, "string", "FCM data values must be strings");
 });

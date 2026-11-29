@@ -115,7 +115,7 @@ export async function completeBatch(svc: Svc, batchId: string): Promise<boolean>
         .eq("user_id", batch.created_by).eq("kind", "reading_done").contains("payload", { batchId }).limit(1).maybeSingle();
       if (noticeError) throw noticeError;
       if (!notice) throw new Error("Reading finished without its inbox message.");
-      const { data: devices, error: devicesError } = await svc.from("device_token").select("token, platform").eq("user_id", batch.created_by);
+      const { data: devices, error: devicesError } = await svc.from("device_token").select("*").eq("user_id", batch.created_by);
       if (devicesError) throw devicesError;
       if (devices?.length) {
         const { sendToDevices } = await import("@/app/api/push/devices");
@@ -146,9 +146,10 @@ export async function sendReadingProgress(svc: Svc, batchId: string): Promise<bo
   if (!batch?.created_by || batch.completed_at) return false;
   const [{ data: pages }, { data: devices }] = await Promise.all([
     svc.from("page").select("batch_id, extraction_status, needs_look, duplicate_of_page_id").eq("batch_id", batchId),
-    svc.from("device_token").select("token, platform").eq("user_id", batch.created_by).eq("platform", "android"),
+    svc.from("device_token").select("*").eq("user_id", batch.created_by).eq("platform", "android"),
   ]);
-  if (!devices?.length) return false;
+  // Only Android builds with the device record (app version) read progress data messages.
+  if (!devices?.some((d) => d.app_version)) return false;
   const p = batchProgress(pages ?? [], batch.expected_pages);
   const { sendToDevices } = await import("@/app/api/push/devices");
   const result = await sendToDevices(devices, readingProgressPush({

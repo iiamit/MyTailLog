@@ -26,7 +26,7 @@ export async function POST(req: Request) {
   // device_token is owner-scoped and this is the owner asking about themselves —
   // filtered by user.id, never by anything the caller supplied.
   const db = createServiceClient();
-  const { data, error } = await db.from("device_token").select("token, platform").eq("user_id", user.id);
+  const { data, error } = await db.from("device_token").select("*").eq("user_id", user.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   const devices = data ?? [];

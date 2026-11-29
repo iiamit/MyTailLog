@@ -315,7 +315,7 @@ async function pushReminder(
   const alert = composePush(composed);
   if (!alert) return;
   try {
-    const { data } = await supabase.from("device_token").select("token, platform").eq("user_id", userId);
+    const { data } = await supabase.from("device_token").select("*").eq("user_id", userId);
     const devices = data ?? [];
     if (devices.length === 0) return;
 

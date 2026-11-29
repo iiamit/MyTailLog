@@ -20,7 +20,7 @@ export async function POST(req: Request) {
 
   // device_token is owner-scoped; the service client reads the caller's own tokens, filtered by user.id only.
   const db = createServiceClient();
-  const { data: tokens, error } = await db.from("device_token").select("token, platform").eq("user_id", user.id);
+  const { data: tokens, error } = await db.from("device_token").select("*").eq("user_id", user.id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
   let devices = 0;

@@ -48,9 +48,31 @@ const SILENT: ReadonlySet<PushKind> = new Set(["sync", "reading_progress"]);
 
 export const sendsToIos = (kind: PushKind) => !ANDROID_ONLY.has(kind);
 
-/** The data both platforms read: the caller's fields plus `kind` and `channel_id`, which always win. */
+/**
+ * The data both platforms read: the caller's fields plus `kind`, `channel_id` and `category` (the actions to offer;
+ * Android reads it from the data, iOS from `aps.category` too), which always win.
+ */
 export function pushData(msg: PushMessage): Record<string, string> {
-  return { ...(msg.data ?? {}), kind: msg.kind, channel_id: CHANNELS[msg.kind] };
+  const { category: _spoofed, ...rest } = msg.data ?? {};
+  void _spoofed;
+  return { ...rest, kind: msg.kind, channel_id: CHANNELS[msg.kind], ...(msg.category ? { category: msg.category } : {}) };
+}
+
+/** Whether a legacy Android device gets this push at all: it can only show alerts. */
+export const sendsToLegacyAndroid = (kind: PushKind) => !SILENT.has(kind);
+
+/**
+ * FCM for a legacy Android device: one registered without an app version, which is the Capacitor app (1.x) and the
+ * native builds before the device record. They show only notification messages drawn by the system, on the one
+ * channel they create ("due"), so they keep the pre-2.0 message: a `notification` block plus the data.
+ */
+export function fcmLegacyMessage(token: string, msg: PushMessage) {
+  return {
+    token,
+    notification: { title: msg.title, body: msg.body },
+    data: pushData(msg),
+    android: { ttl: "43200s", priority: "HIGH", notification: { channel_id: "due" } },
+  };
 }
 
 /** FCM HTTP v1 `message` for one token: data only, with the alert's words inside the data. */
