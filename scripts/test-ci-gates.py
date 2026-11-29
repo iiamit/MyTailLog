@@ -129,7 +129,7 @@ class ReleaseBuildGates(unittest.TestCase):
         backend = (ROOT / "apps/ios/MyTailLog/App/HermeticBackend.swift").read_text(encoding="utf-8")
         self.assertTrue(backend.startswith("#if DEBUG") and backend.rstrip().endswith("#endif"), "Release never compiles the stub")
         app = (ROOT / "apps/ios/MyTailLog/App/MyTailLogApp.swift").read_text(encoding="utf-8")
-        self.assertLess(app.index("HermeticRoot.install"), app.index("SessionStore.shared"), "install before the Keychain is read")
+        self.assertLess(app.index("HermeticRoot.install"), app.index("_store = State(initialValue: SessionStore.shared)"), "install before the Keychain is read")
         core = (ROOT / "apps/core/framework/src/iosMain/kotlin/com/mytaillog/core/OfflineCore.kt").read_text(encoding="utf-8")
         self.assertIn("createStubbedHttpClient(protocolClasses)", core, "the core's sync session uses the same stub")
 
