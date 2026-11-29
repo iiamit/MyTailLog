@@ -14,15 +14,20 @@ import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.PullPage
 import com.mytaillog.core.domain.PushResult
 import com.mytaillog.core.domain.SyncChange
+import com.mytaillog.core.domain.markdone.MarkDone
+import com.mytaillog.core.domain.markdone.MarkDoneRequest
+import com.mytaillog.core.domain.markdone.buildMarkDone
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 expect fun inMemoryDriver(schema: SqlSchema<QueryResult.Value<Unit>>): SqlDriver
@@ -539,4 +544,46 @@ class SyncEngineTest {
         assertEquals(2L, rig.mirror.count("aircraft"))
         assertEquals(null, rig.mirror.knownAircraft())
     }
+
+    /**
+     * NAT-03: Mark done made offline waits in the outbox, survives a failed sync, then goes up as one `mx.complete` with
+     * the item's base when the phone is back online; the accepted row lands in the mirror, so Status moves after sync.
+     */
+    @Test
+    fun anOfflineMarkDoneWaitsThenSyncsAndTheItemMoves() = runTest {
+        val rig = Rig()
+        val item = buildJsonObject {
+            put("id", "mx1"); put("aircraft_id", "a1"); put("kind", "annual"); put("label", "Annual")
+            put("last_done_date", "2025-11-20"); put("updated_at", "t0")
+        }
+        rig.mirror.apply(PullPage(listOf(SyncChange("maintenance_item", "mx1", SyncChange.Op.Upsert, 1, item)), 1, false))
+        val built = buildMarkDone("m1", MarkDoneRequest("mx1", "Annual", "2026-11-18", 2166.0, "tach"), "2026-11-18")
+        rig.clock += 1
+        rig.engine.enqueue(Mutation("m1", MarkDone.TYPE, "a1", built.payload!!, base = "t0"), built.label!!, RowRef(MarkDone.TABLE, "mx1"), item)
+
+        rig.api.down = true
+        assertTrue(rig.engine.sync().offline)
+        assertEquals("pending", rig.status("m1"), "an offline completion stays on the phone")
+        assertEquals(1L, rig.engine.summary().waiting)
+        assertTrue(rig.api.batches.isEmpty())
+
+        rig.api.down = false
+        rig.clock += 16 * 60_000L // past the longest backoff
+        val accepted = buildJsonObject {
+            put("id", "mx1"); put("aircraft_id", "a1"); put("kind", "annual"); put("label", "Annual")
+            put("last_done_date", "2026-11-18"); put("last_done_hours", 2166.0); put("updated_at", "t1")
+        }
+        rig.api.answer = { m -> PushResult(m.id, PushResult.Status.Ok, accepted) }
+        assertEquals(1, rig.engine.sync().ok)
+        val sent = rig.api.batches.single().single()
+        assertEquals("mx.complete", sent.type)
+        assertEquals("t0", sent.base)
+        assertEquals("m1", sent.payload["entryId"]!!.jsonPrimitive.content)
+        assertEquals("m1", sent.payload["completionId"]!!.jsonPrimitive.content)
+        assertEquals("true", sent.payload["recordCompletion"]!!.jsonPrimitive.content)
+        assertNull(rig.status("m1"), "accepted: gone from the outbox")
+        assertEquals(0L, rig.engine.summary().waiting)
+        assertEquals("2026-11-18", rig.mirror.raw("maintenance_item", "mx1")!!["last_done_date"]!!.jsonPrimitive.content)
+    }
+
 }
