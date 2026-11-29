@@ -7,7 +7,8 @@ import { updateAircraftDetails } from "@/lib/writes/aircraft";
 import { createServiceClient } from "@/lib/supabase/service";
 import { writeSession } from "@/lib/v2/session";
 import { tailMatches, type DetailsField } from "@/lib/v2/details";
-import { deleteAircraft, transferAircraft } from "@/app/aircraft/[id]/share/actions";
+import { deleteAircraft } from "@/app/aircraft/[id]/share/actions";
+import { transferOwnedAircraft } from "@/lib/aircraftLifecycle";
 import type { ActionState } from "../equipment/ActionForm";
 
 const FIELDS = ["make", "model", "year", "serial_number", "engine_serials", "prop_serials", "home_base"] as const;
@@ -42,27 +43,20 @@ export async function applyRegistryValue(aircraftId: string, field: DetailsField
 /**
  * Transfer to another account (C-DETAILS-02). The owner-checked RPC moves the aircraft; then, with the owner
  * no longer able to write them, the service client revokes live record rooms and mechanic links and, when asked,
- * gives the old owner view access.
+ * gives the old owner view access (lib/aircraftLifecycle, shared with POST /api/aircraft/{id}/transfer).
  */
 export async function transfer(aircraftId: string, _p: ActionState, f: FormData): Promise<ActionState> {
   const email = String(f.get("email") ?? "").trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter the new owner's email." };
-  const { user } = await writeSession(aircraftId);
+  const { supabase, user } = await writeSession(aircraftId);
   if (!user) return { error: "Not signed in." };
-  const r = await transferAircraft(aircraftId, email);
-  if (r.error) return { error: r.error };
-  let followUp = "ok";
-  try {
-    const svc = createServiceClient();
-    const now = new Date().toISOString();
-    await svc.from("record_room").update({ revoked_at: now }).eq("aircraft_id", aircraftId).is("revoked_at", null);
-    await svc.from("mechanic_link").update({ revoked_at: now }).eq("aircraft_id", aircraftId).is("revoked_at", null);
-    if (f.get("keep") === "on" && user.email)
-      await svc.from("aircraft_share").insert({ aircraft_id: aircraftId, invited_email: user.email.toLowerCase(), role: "viewer", invited_by: user.id });
-  } catch {
-    // The aircraft has moved; only the clean-up failed. Say so on the hangar rather than undo a transfer.
-    followUp = "partial";
-  }
+  const r = await transferOwnedAircraft(supabase, createServiceClient, user, aircraftId, {
+    newOwnerEmail: email,
+    keepAccessAs: f.get("keep") === "on" ? "viewer" : "none",
+  });
+  if ("error" in r) return { error: r.error };
+  // The aircraft has moved; only the clean-up failed. Say so on the hangar rather than undo a transfer.
+  const followUp = r.partial ? "partial" : "ok";
   revalidatePath("/dashboard");
   redirect(`/dashboard?transferred=${followUp}`);
 }
