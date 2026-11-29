@@ -135,7 +135,7 @@ export default async function StatusPage({
     </div>
   );
 
-  // Visits (C-PLAN-02, C-PLAN-03): caps on the line ahead, notices above the verdict, the VisitPanel on the right.
+  // Visits (C-PLAN-02, C-PLAN-03): caps on the line ahead, notices below the verdict, the VisitPanel on the right.
   const byKey = new Map(snap.items.map((i) => [i.key, i]));
   const allVisits = [...snap.visits.planned, ...snap.visits.suggested];
   const caps = allVisits.map((v) => {
@@ -198,8 +198,11 @@ export default async function StatusPage({
   const setupLayout = usesSetupLayout(snap.situation, snap.items, loaded.input.log_entry ?? []);
   const verdict = (
     <>
-      {(notices.length > 0 || errNote) && <div className="mb-4 flex flex-col gap-2">{errNote}{notices}</div>}
-      <Verdict verdict={snap.verdict} overdue={snap.counts.overdue > 0} />
+      <Verdict
+        verdict={snap.verdict}
+        overdue={snap.counts.overdue > 0}
+        notices={notices.length > 0 || errNote ? <>{errNote}{notices}</> : null}
+      />
       {snap.situation === "setup" && context.canEdit && (
         <div className="mt-3">
           <Button variant="primary" href={`${a}/setup`}>Finish setup</Button>

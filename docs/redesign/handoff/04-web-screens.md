@@ -312,8 +312,8 @@ both limits. The page behind the selected row is on the right leaf.
 **Layout (left leaf, top to bottom).**
 | Region | Size | Content |
 |---|---|---|
-| Notices (optional) | auto | At-risk notice, in-shop prompt, announcement (rules below). |
-| Verdict | type.lede 22px, max 34ch, up to 3 lines | The sentence (02 §5.1). |
+| Verdict | type.lede 22px, max 34ch, up to 3 lines | The sentence (02 §5.1) and its second lines. |
+| Notices (optional) | auto | At-risk notice, in-shop prompt, announcement (rules below), after the Verdict and its second lines. |
 | Line ahead | full leaf width (667px inner), 226px tall (10 §8.3 viewBox 680 × 226) | LineAhead over 12 months; "Not on the line" line under it when items have no date. |
 | Legend chips | 40px row | FilterChips with counts. |
 | Due table | auto | DueTable (02 §5.8) grouped by horizon. |

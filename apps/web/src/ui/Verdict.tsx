@@ -18,8 +18,20 @@ export function verdictParts(v: Pick<VerdictBody, "text" | "emphasis">): { text:
 /**
  * The opening sentence (02 §5.1). The server composes it; this only renders. When something is overdue the bold
  * runs are alarm ink and a StatusMark sits beside the sentence, so the state is never colour alone (W-STATUS-01).
+ * `notices` (visit Wells, an error) come after the sentence and its second lines, never before: the Verdict is the
+ * first thing after the board title (00 §4.1, 14 A2, 04 W-STATUS-01 Notices; WEB-20).
  */
-export function Verdict({ verdict, overdue, as: Tag = "h2" }: { verdict: VerdictBody; overdue?: boolean; as?: "h2" | "p" }) {
+export function Verdict({
+  verdict,
+  overdue,
+  as: Tag = "h2",
+  notices,
+}: {
+  verdict: VerdictBody;
+  overdue?: boolean;
+  as?: "h2" | "p";
+  notices?: React.ReactNode;
+}) {
   return (
     <div className="mb-2.5">
       {overdue && (
@@ -43,6 +55,7 @@ export function Verdict({ verdict, overdue, as: Tag = "h2" }: { verdict: Verdict
           {l}
         </p>
       ))}
+      {notices ? <div className="mt-4 flex flex-col gap-2">{notices}</div> : null}
     </div>
   );
 }
