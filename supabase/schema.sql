@@ -1896,7 +1896,7 @@ end $$;
 CREATE FUNCTION public.register_device_token(p_token text, p_platform text, p_app_version text DEFAULT NULL::text, p_locale text DEFAULT NULL::text, p_time_zone text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
-    AS $
+    AS $$
 begin
   if auth.uid() is null then
     raise exception 'Not signed in';
@@ -1911,7 +1911,7 @@ begin
     case when length(p_time_zone) between 1 and 64 then p_time_zone end
   );
 end;
-$;
+$$;
 
 --
 -- Name: release_background_job(text, uuid); Type: FUNCTION; Schema: public; Owner: -
