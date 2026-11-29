@@ -73,7 +73,7 @@ final class PageImageCache {
     /// The copy on this phone when it is the current `version` (or no version is known); nil otherwise.
     func current(_ pageId: String, thumb: Bool, version: String?) -> Data? {
         guard let held = index.lookup(pageId: pageId, thumb: thumb) else { return nil }
-        if let version, held.version != PageCacheIndex.Companion.shared.versionTag(version: version) { return nil }
+        if let version, !index.isCurrent(pageId: pageId, thumb: thumb, version: version) { return nil }
         return read(held)
     }
 
@@ -83,8 +83,8 @@ final class PageImageCache {
     }
 
     func has(_ pageId: String, thumb: Bool, version: String?) -> Bool {
-        guard let held = index.lookup(pageId: pageId, thumb: thumb) else { return false }
-        return version == nil || held.version == PageCacheIndex.Companion.shared.versionTag(version: version)
+        guard index.lookup(pageId: pageId, thumb: thumb) != nil else { return false }
+        return version == nil || index.isCurrent(pageId: pageId, thumb: thumb, version: version)
     }
 
     private func read(_ image: CachedImage) -> Data? {
