@@ -118,6 +118,15 @@ On an existing deployment, use an expand-and-contract rollout:
 
 A fresh database can apply all files in filename order. On a live database, do not apply the lockdown before its callers deploy, and do not roll back to a web build that uses direct writes after the lockdown.
 
+### Migrations 0165 and 0195–0200: lifecycle emails and the public sample
+
+1. Apply 0165, 0195, 0196 and 0198–0200. Leave **0197 pending** on a live environment: it introduces email stages that the previous server cannot render.
+2. Deploy the server that supports `reminders_off` and `annual_handoff`, verify all traffic reaches it, and let old requests drain. The native apps also need its `POST /api/aircraft/{id}/setup` route before release.
+3. Apply 0197, verify the onboarding exclusions and preview the candidates. The next scheduled run can send the annual handoff once per eligible account with a non-demo aircraft's annual due within 60 days; opt-outs and the three-day email spacing still apply.
+4. Run `apps/web/scripts/seed-sample-room.ts` once per environment with that deployment's encryption key. Verify the selected aircraft is the public demo before using `--assign-owner`; confirm `/sample-room` opens its read-only room without signing in.
+
+After 0197, do not roll back to a server that cannot render the new email stages.
+
 ## The new design: `UI_V2_DEFAULT`
 
 `UI_V2_DEFAULT` in `apps/web/apphosting.yaml` is the cut-over switch for the new web design (direction D, `apps/web/src/app/v2`).
