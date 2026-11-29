@@ -37,28 +37,13 @@ export function TransferForm({ action, tail }: { action: Action; tail: string })
       </div>
       <dialog ref={dialog} aria-label={`Transfer ${tail}`} className="m-auto max-w-[440px] rounded-leaf bg-leaf p-6 text-ink shadow-leaf backdrop:bg-mat/60">
         <p className="text-body">
-          Transfer {tail} to {email.trim()}? If they already have an account it moves now, and you can&apos;t undo that yourself. If not, they get a link to accept it.
+          Transfer {tail} to {email.trim()}? You can&apos;t undo this yourself.
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" autoFocus className={buttonClass("quiet", "m")} onClick={() => dialog.current?.close()}>Cancel</button>
           <button type="submit" className={buttonClass("alarm", "m")} onClick={() => dialog.current?.close()}>Transfer {tail}</button>
         </div>
       </dialog>
-    </form>
-  );
-}
-
-/** A pending transfer's one action: cancel it, which stops the buyer's link at once. */
-export function PendingTransferForm({ action, tail }: { action: Action; tail: string }) {
-  const [state, run, pending] = useActionState(action, null);
-  return (
-    <form action={run} className="flex flex-col gap-3">
-      <Err state={state} />
-      <div>
-        <button type="submit" disabled={pending} className={buttonClass("secondary", "m")}>
-          Cancel the transfer of {tail}
-        </button>
-      </div>
     </form>
   );
 }

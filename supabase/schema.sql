@@ -420,25 +420,6 @@ CREATE FUNCTION public.can_read_inbox_blob(p_path text) RETURNS boolean
 $$;
 
 --
--- Name: cancel_pending_transfer(uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.cancel_pending_transfer(p_aircraft uuid) RETURNS boolean
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-declare n integer;
-begin
-  if auth.uid() is null or not exists (select 1 from aircraft where id = p_aircraft and owner_id = auth.uid()) then
-    raise exception 'Only the owner can cancel this transfer' using errcode = '42501';
-  end if;
-  update pending_transfer set status = 'cancelled', closed_at = now()
-   where aircraft_id = p_aircraft and status = 'pending';
-  get diagnostics n = row_count;
-  return n > 0;
-end $$;
-
---
 -- Name: change_pages(uuid, uuid[], text, uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -525,62 +506,6 @@ begin
   return found;
 end;
 $$;
-
---
--- Name: claim_pending_transfer(text); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.claim_pending_transfer(p_token_hash text) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-declare
-  t pending_transfer%rowtype;
-  v_me uuid := auth.uid();
-  v_email text;
-  v_owner uuid;
-  v_tail text;
-  v_old_email text;
-begin
-  if v_me is null then
-    raise exception 'Sign in to claim this transfer' using errcode = '42501';
-  end if;
-  select * into t from pending_transfer where token_hash = p_token_hash for update;
-  if t.id is null then
-    raise exception 'This transfer link isn''t valid' using errcode = 'P0002';
-  end if;
-  if t.status = 'claimed' then
-    raise exception 'This transfer was already claimed' using errcode = 'PT409';
-  elsif t.status = 'cancelled' then
-    raise exception 'The owner cancelled this transfer' using errcode = 'PT410';
-  elsif t.status = 'expired' or t.expires_at <= now() then
-    raise exception 'This transfer link has expired' using errcode = 'PT410';
-  end if;
-  select lower(email) into v_email from auth.users where id = v_me;
-  if v_email is distinct from t.buyer_email then
-    raise exception 'This transfer is for a different email address' using errcode = '42501';
-  end if;
-  select owner_id, tail_number into v_owner, v_tail from aircraft where id = t.aircraft_id for update;
-  if v_owner is distinct from t.from_owner then
-    raise exception 'This aircraft changed hands after the link was made' using errcode = 'PT409';
-  end if;
-  if v_me = v_owner then
-    raise exception 'You already own this aircraft' using errcode = '22023';
-  end if;
-
-  update aircraft set owner_id = v_me where id = t.aircraft_id;
-  delete from aircraft_share where aircraft_id = t.aircraft_id and lower(invited_email) = v_email;
-  if t.keep_access_as = 'viewer' then
-    select lower(email) into v_old_email from auth.users where id = t.from_owner;
-    if v_old_email is not null then
-      insert into aircraft_share (aircraft_id, invited_email, role, invited_by)
-        values (t.aircraft_id, v_old_email, 'viewer', v_me)
-        on conflict (aircraft_id, invited_email) do update set role = 'viewer';
-    end if;
-  end if;
-  update pending_transfer set status = 'claimed', claimed_by = v_me, closed_at = now() where id = t.id;
-  return jsonb_build_object('aircraft_id', t.aircraft_id, 'tail', v_tail);
-end $$;
 
 SET default_table_access_method = heap;
 
@@ -923,43 +848,6 @@ begin
   update scanned_document set applied=true,summary='Confirmed and applied by the owner' where id=d.id;
   update page set review_status='confirmed',needs_look=false where id=p_page;
 end $_$;
-
---
--- Name: create_pending_transfer(uuid, text, text, text); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.create_pending_transfer(p_aircraft uuid, p_buyer_email text, p_token_hash text, p_keep_access text DEFAULT 'none'::text) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-declare
-  v_email text := lower(btrim(coalesce(p_buyer_email, '')));
-  v_tail text;
-  made pending_transfer%rowtype;
-begin
-  select tail_number into v_tail from aircraft where id = p_aircraft and owner_id = auth.uid() for update;
-  if auth.uid() is null or v_tail is null then
-    raise exception 'Only the owner can transfer this aircraft' using errcode = '42501';
-  end if;
-  if v_email = (select lower(email) from auth.users where id = auth.uid()) then
-    raise exception 'You already own this aircraft' using errcode = '22023';
-  end if;
-  if coalesce(p_keep_access, '') not in ('viewer', 'none') then
-    raise exception 'keep_access must be viewer or none' using errcode = '22023';
-  end if;
-  update pending_transfer set status = 'expired', closed_at = now()
-   where aircraft_id = p_aircraft and status = 'pending' and expires_at <= now();
-  if exists (select 1 from pending_transfer where aircraft_id = p_aircraft and status = 'pending') then
-    raise exception 'A transfer of this aircraft is already pending. Cancel it first.' using errcode = '23505';
-  end if;
-  -- The same creation cap as record rooms and calendar links (09 §4.14): 20 a day per aircraft.
-  if (select count(*) from pending_transfer where aircraft_id = p_aircraft and created_at > now() - interval '1 day') >= 20 then
-    raise exception 'That''s 20 transfer links today for this aircraft. Try again tomorrow.' using errcode = 'PT429';
-  end if;
-  insert into pending_transfer (aircraft_id, from_owner, buyer_email, token_hash, keep_access_as)
-    values (p_aircraft, auth.uid(), v_email, p_token_hash, p_keep_access) returning * into made;
-  return jsonb_build_object('id', made.id, 'expires_at', made.expires_at, 'tail', v_tail);
-end $$;
 
 --
 -- Name: create_planned_visit(uuid, jsonb, text[]); Type: FUNCTION; Schema: public; Owner: -
@@ -4279,30 +4167,6 @@ CREATE TABLE public.onboarding_email_campaign (
 );
 
 --
--- Name: pending_transfer; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.pending_transfer (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    aircraft_id uuid NOT NULL,
-    from_owner uuid NOT NULL,
-    buyer_email text NOT NULL,
-    token_hash text NOT NULL,
-    keep_access_as text DEFAULT 'none'::text NOT NULL,
-    status text DEFAULT 'pending'::text NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    expires_at timestamp with time zone DEFAULT (now() + '14 days'::interval) NOT NULL,
-    claimed_by uuid,
-    closed_at timestamp with time zone,
-    CONSTRAINT pending_transfer_buyer_email_check CHECK (((buyer_email = lower(buyer_email)) AND ((length(buyer_email) >= 3) AND (length(buyer_email) <= 254)) AND (buyer_email ~~ '_%@_%._%'::text))),
-    CONSTRAINT pending_transfer_check CHECK (((expires_at > created_at) AND (expires_at <= (created_at + '30 days'::interval)))),
-    CONSTRAINT pending_transfer_check1 CHECK (((status = 'pending'::text) = (closed_at IS NULL))),
-    CONSTRAINT pending_transfer_keep_access_as_check CHECK ((keep_access_as = ANY (ARRAY['viewer'::text, 'none'::text]))),
-    CONSTRAINT pending_transfer_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'claimed'::text, 'cancelled'::text, 'expired'::text]))),
-    CONSTRAINT pending_transfer_token_hash_check CHECK ((token_hash ~ '^[0-9a-f]{64}$'::text))
-);
-
---
 -- Name: planned_visit; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5080,20 +4944,6 @@ ALTER TABLE ONLY public.page
     ADD CONSTRAINT page_pkey PRIMARY KEY (id);
 
 --
--- Name: pending_transfer pending_transfer_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.pending_transfer
-    ADD CONSTRAINT pending_transfer_pkey PRIMARY KEY (id);
-
---
--- Name: pending_transfer pending_transfer_token_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.pending_transfer
-    ADD CONSTRAINT pending_transfer_token_hash_key UNIQUE (token_hash);
-
---
 -- Name: planned_visit_item planned_visit_item_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5867,18 +5717,6 @@ CREATE INDEX page_queue_idx ON public.page USING btree (extraction_status, creat
 --
 
 CREATE INDEX page_unread_rotated_idx ON public.page USING btree (aircraft_id) WHERE unread_rotated_content;
-
---
--- Name: pending_transfer_from_owner_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX pending_transfer_from_owner_idx ON public.pending_transfer USING btree (from_owner);
-
---
--- Name: pending_transfer_one_per_aircraft; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX pending_transfer_one_per_aircraft ON public.pending_transfer USING btree (aircraft_id) WHERE (status = 'pending'::text);
 
 --
 -- Name: planned_visit_aircraft_idx; Type: INDEX; Schema: public; Owner: -
@@ -7498,27 +7336,6 @@ ALTER TABLE ONLY public.page
     ADD CONSTRAINT page_queued_by_fkey FOREIGN KEY (queued_by) REFERENCES auth.users(id) ON DELETE SET NULL;
 
 --
--- Name: pending_transfer pending_transfer_aircraft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.pending_transfer
-    ADD CONSTRAINT pending_transfer_aircraft_id_fkey FOREIGN KEY (aircraft_id) REFERENCES public.aircraft(id) ON DELETE CASCADE;
-
---
--- Name: pending_transfer pending_transfer_claimed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.pending_transfer
-    ADD CONSTRAINT pending_transfer_claimed_by_fkey FOREIGN KEY (claimed_by) REFERENCES auth.users(id) ON DELETE SET NULL;
-
---
--- Name: pending_transfer pending_transfer_from_owner_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.pending_transfer
-    ADD CONSTRAINT pending_transfer_from_owner_fkey FOREIGN KEY (from_owner) REFERENCES auth.users(id) ON DELETE CASCADE;
-
---
 -- Name: planned_visit planned_visit_aircraft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8760,20 +8577,6 @@ CREATE POLICY page_read ON public.page FOR SELECT USING (public.has_aircraft_acc
 CREATE POLICY page_update ON public.page FOR UPDATE USING (public.can_edit_aircraft(aircraft_id)) WITH CHECK (public.can_edit_aircraft(aircraft_id));
 
 --
--- Name: pending_transfer; Type: ROW SECURITY; Schema: public; Owner: -
---
-
-ALTER TABLE public.pending_transfer ENABLE ROW LEVEL SECURITY;
-
---
--- Name: pending_transfer pending_transfer_owner_read; Type: POLICY; Schema: public; Owner: -
---
-
-CREATE POLICY pending_transfer_owner_read ON public.pending_transfer FOR SELECT TO authenticated USING (((from_owner = auth.uid()) AND (EXISTS ( SELECT 1
-   FROM public.aircraft a
-  WHERE ((a.id = pending_transfer.aircraft_id) AND (a.owner_id = auth.uid()))))));
-
---
 -- Name: planned_visit; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -9329,14 +9132,6 @@ GRANT ALL ON FUNCTION public.can_read_inbox_blob(p_path text) TO authenticated;
 GRANT ALL ON FUNCTION public.can_read_inbox_blob(p_path text) TO service_role;
 
 --
--- Name: FUNCTION cancel_pending_transfer(p_aircraft uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.cancel_pending_transfer(p_aircraft uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.cancel_pending_transfer(p_aircraft uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.cancel_pending_transfer(p_aircraft uuid) TO service_role;
-
---
 -- Name: FUNCTION change_pages(p_aircraft uuid, p_ids uuid[], p_action text, p_book uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -9365,14 +9160,6 @@ GRANT ALL ON FUNCTION public.claim_background_job(p_key text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.claim_backup_schedule(p_schedule_id uuid, p_lease_minutes integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.claim_backup_schedule(p_schedule_id uuid, p_lease_minutes integer) TO service_role;
-
---
--- Name: FUNCTION claim_pending_transfer(p_token_hash text); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.claim_pending_transfer(p_token_hash text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.claim_pending_transfer(p_token_hash text) TO authenticated;
-GRANT ALL ON FUNCTION public.claim_pending_transfer(p_token_hash text) TO service_role;
 
 --
 -- Name: TABLE page; Type: ACL; Schema: public; Owner: -
@@ -9449,14 +9236,6 @@ GRANT ALL ON FUNCTION public.confirm_review_entries(p_aircraft uuid, p_page uuid
 REVOKE ALL ON FUNCTION public.confirm_scanned_document(p_page uuid, p_base timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.confirm_scanned_document(p_page uuid, p_base timestamp with time zone) TO authenticated;
 GRANT ALL ON FUNCTION public.confirm_scanned_document(p_page uuid, p_base timestamp with time zone) TO service_role;
-
---
--- Name: FUNCTION create_pending_transfer(p_aircraft uuid, p_buyer_email text, p_token_hash text, p_keep_access text); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.create_pending_transfer(p_aircraft uuid, p_buyer_email text, p_token_hash text, p_keep_access text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.create_pending_transfer(p_aircraft uuid, p_buyer_email text, p_token_hash text, p_keep_access text) TO authenticated;
-GRANT ALL ON FUNCTION public.create_pending_transfer(p_aircraft uuid, p_buyer_email text, p_token_hash text, p_keep_access text) TO service_role;
 
 --
 -- Name: FUNCTION create_planned_visit(p_aircraft uuid, p_visit jsonb, p_keys text[]); Type: ACL; Schema: public; Owner: -
@@ -10731,66 +10510,6 @@ GRANT ALL ON TABLE public.oil_analysis_sample TO service_role;
 --
 
 GRANT ALL ON TABLE public.onboarding_email_campaign TO service_role;
-
---
--- Name: TABLE pending_transfer; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.pending_transfer TO service_role;
-
---
--- Name: COLUMN pending_transfer.id; Type: ACL; Schema: public; Owner: -
---
-
-GRANT SELECT(id) ON TABLE public.pending_transfer TO authenticated;
-
---
--- Name: COLUMN pending_transfer.aircraft_id; Type: ACL; Schema: public; Owner: -
---
-
-GRANT SELECT(aircraft_id) ON TABLE public.pending_transfer TO authenticated;
-
---
--- Name: COLUMN pending_transfer.from_owner; Type: ACL; Schema: public; Owner: -
---
-
-GRANT SELECT(from_owner) ON TABLE public.pending_transfer TO authenticated;
-
---
--- Name: COLUMN pending_transfer.buyer_email; Type: ACL; Schema: public; Owner: -
---
-
-GRANT SELECT(buyer_email) ON TABLE public.pending_transfer TO authenticated;
-
---
--- Name: COLUMN pending_transfer.keep_access_as; Type: ACL; Schema: public; Owner: -
---
-
-GRANT SELECT(keep_access_as) ON TABLE public.pending_transfer TO authenticated;
-
---
--- Name: COLUMN pending_transfer.status; Type: ACL; Schema: public; Owner: -
---
-
-GRANT SELECT(status) ON TABLE public.pending_transfer TO authenticated;
-
---
--- Name: COLUMN pending_transfer.created_at; Type: ACL; Schema: public; Owner: -
---
-
-GRANT SELECT(created_at) ON TABLE public.pending_transfer TO authenticated;
-
---
--- Name: COLUMN pending_transfer.expires_at; Type: ACL; Schema: public; Owner: -
---
-
-GRANT SELECT(expires_at) ON TABLE public.pending_transfer TO authenticated;
-
---
--- Name: COLUMN pending_transfer.closed_at; Type: ACL; Schema: public; Owner: -
---
-
-GRANT SELECT(closed_at) ON TABLE public.pending_transfer TO authenticated;
 
 --
 -- Name: TABLE planned_visit; Type: ACL; Schema: public; Owner: -

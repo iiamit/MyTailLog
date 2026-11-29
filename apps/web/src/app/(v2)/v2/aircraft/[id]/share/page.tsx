@@ -21,7 +21,6 @@ import { changeRoom, invite, removePerson, removeRoom, setRole } from "./actions
 import { CopyLink, CreateRoomForm, type Audience, type Choice } from "./ShareForms";
 import { CalendarFeed } from "./CalendarFeed";
 import { shareTabs } from "./tabs";
-import { pendingTransferFor } from "@/lib/pendingTransfer";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -50,7 +49,7 @@ export default async function ShareHub({
   const a = `/aircraft/${id}`;
   if (!context.isOwner) redirect(`${a}/share/dossier`);
 
-  const [{ data: rooms }, { data: books }, { data: docs }, { data: shares }, { data: profile }, due, { data: feed }, transferPending] = await Promise.all([
+  const [{ data: rooms }, { data: books }, { data: docs }, { data: shares }, { data: profile }, due, { data: feed }] = await Promise.all([
     supabase.from("record_room").select(ROOM_LIST_COLS).eq("aircraft_id", id).order("created_at", { ascending: false }),
     supabase.from("logbook").select("id, type, title").eq("aircraft_id", id).order("created_at"),
     supabase.from("document").select("id, type, title, file_name, document_date").eq("aircraft_id", id).not("storage_path", "is", null).order("created_at"),
@@ -60,8 +59,6 @@ export default async function ShareHub({
     // M12.1: the live calendar feed, if any. A missing table (migration not applied yet) reads as none.
     Promise.resolve(supabase.from("calendar_feed").select("created_at, last_fetched_at").eq("aircraft_id", id).is("revoked_at", null).maybeSingle())
       .catch(() => ({ data: null })),
-    // Owner decision 3: a transfer waiting for the buyer to accept. A missing table (0195 not applied) reads as none.
-    pendingTransferFor(supabase, id).catch(() => null),
   ]);
   const roomIds = (rooms ?? []).map((r) => r.id);
   const [{ data: views }, confirmed] = await Promise.all([
@@ -274,15 +271,6 @@ export default async function ShareHub({
                 </form>
               </HungSection>
             </div>
-
-            {transferPending && (
-              <HungSection title="Transfer waiting">
-                <p className="text-small text-ink-2">
-                  {transferPending.buyer_email} has until {fmtDate(transferPending.expires_at.slice(0, 10))} to accept {context.reg}. It stays yours until then.{" "}
-                  <Link href={`${a}/details#transfer`} className="font-semibold text-board-ink underline decoration-dotted">Manage the transfer</Link>
-                </p>
-              </HungSection>
-            )}
 
             <div id="calendar" className="scroll-mt-4">
               <HungSection title="Calendar feed">

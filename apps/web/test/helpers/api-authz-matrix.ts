@@ -201,8 +201,6 @@ export const MATRIX: Record<string, MatrixRow> = {
     why: "the owner check comes first (a shared editor or viewer is 403, a stranger 404); A holds a signed entry, which blocks deletion for the owner too (409, a documented business refusal after the gate)",
   },
   "POST /api/aircraft/[id]/transfer": { gate: "aircraft", min: "owner", body: () => json({ newOwnerEmail: "outsider@example.test", keepAccessAs: "none" }) },
-  "POST /api/aircraft/[id]/transfer/pending": { gate: "aircraft", min: "owner", body: () => json({ newOwnerEmail: "buyer-no-account@example.test", keepAccessAs: "none" }) },
-  "DELETE /api/aircraft/[id]/transfer/pending": { gate: "aircraft", min: "owner" },
 
   // ---------------------------------------------------------------- OAuth hand-offs (cookie session, redirect flows)
   "GET /api/backup/[provider]/authorize": { gate: "public", why: "redirects to /login without a session, else to the provider; no data read" },

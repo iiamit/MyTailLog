@@ -23,10 +23,9 @@ test("record room: a buyer's room (preset or dossier) gets the transfer line, ta
     assert.equal(isBuyerRoom(room), true);
     for (const place of ["aside", "footer"] as const) {
       const out = html(createElement(RoomLoop, { room, tail: "N734DM", place }));
-      assert.ok(out.includes("If you buy N734DM, the owner can transfer this index and its pages to you, even before you have an account."), place);
-      // A transfer moves to an account; a buyer without one gets a link to claim it after signing up (0195).
+      assert.ok(out.includes("If you buy N734DM, the owner can transfer this index and its pages to you."), place);
+      // Honest about how a transfer works today: it moves to an account, so the buyer makes one.
       assert.ok(out.includes("free MyTailLog account in your name"));
-      assert.ok(out.includes("even before you have an account"), "a buyer with no account can still receive a transfer (0195)");
       // The link goes straight to account creation, tagged.
       assert.deepEqual(hrefs(out), ["https://mytaillog.com/login?mode=create&ref=record-room-buyer"]);
       // 12-copy-and-voice §3: Page, not scan.

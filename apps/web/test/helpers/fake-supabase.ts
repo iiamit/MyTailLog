@@ -19,7 +19,7 @@ export const ANON_KEY = "fake-anon-key";
 export const SECRET_KEY = "sb_secret_fake_service_key";
 
 /** Tables only the aircraft's owner can read or write (0080 record_room, 0118 aircraft_expense, 0015 share). */
-const OWNER_ONLY = new Set(["aircraft_expense", "record_room", "record_room_view", "backup_run", "pending_transfer"]);
+const OWNER_ONLY = new Set(["aircraft_expense", "record_room", "record_room_view", "backup_run"]);
 /** Tables only the owner and editors can read (0076 mlink_manage, mlink_view_read). */
 const EDITOR_ONLY = new Set(["mechanic_link", "mechanic_link_view"]);
 /** Spec-allowed viewer writes (0115 and the SEC rule in lib/sync/mutations): a squawk they report, its photos, a snooze. */
@@ -107,30 +107,6 @@ export class FakeSupabase {
         ac.owner_id = next.id;
         this.writes.push({ who: this.whoName(who), table: "aircraft", op: "update", rows: [ac] });
         return { data: null };
-      },
-      // 0195: security definer; owner only. One pending transfer per aircraft; the row keeps only the token hash.
-      create_pending_transfer: (args, { who }) => {
-        const ac = (this.tables.aircraft ?? []).find((a) => a.id === args.p_aircraft);
-        if (who.kind !== "user" || !ac || ac.owner_id !== who.user.id) return denied("Only the owner can transfer this aircraft");
-        if ((this.tables.pending_transfer ?? []).some((r) => r.aircraft_id === ac.id && r.status === "pending")) {
-          return { error: { code: "23505", message: "A transfer of this aircraft is already pending. Cancel it first." }, status: 409 };
-        }
-        const row: Row = {
-          id: crypto.randomUUID(), aircraft_id: ac.id, from_owner: who.user.id, buyer_email: String(args.p_buyer_email).toLowerCase(),
-          token_hash: args.p_token_hash, keep_access_as: args.p_keep_access, status: "pending",
-          expires_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
-        };
-        this.insert("pending_transfer", row);
-        this.writes.push({ who: this.whoName(who), table: "pending_transfer", op: "insert", rows: [row] });
-        return { data: { id: row.id, expires_at: row.expires_at, tail: ac.tail_number } };
-      },
-      cancel_pending_transfer: (args, { who }) => {
-        const ac = (this.tables.aircraft ?? []).find((a) => a.id === args.p_aircraft);
-        if (who.kind !== "user" || !ac || ac.owner_id !== who.user.id) return denied("Only the owner can cancel this transfer");
-        const rows = (this.tables.pending_transfer ?? []).filter((r) => r.aircraft_id === ac.id && r.status === "pending");
-        for (const r of rows) r.status = "cancelled";
-        if (rows.length) this.writes.push({ who: this.whoName(who), table: "pending_transfer", op: "update", rows });
-        return { data: rows.length > 0 };
       },
       // 0108: security invoker, raises 42501 unless the caller can edit the page's aircraft.
       confirm_scanned_document: (args, { who }) => {

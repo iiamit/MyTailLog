@@ -88,14 +88,6 @@ const nextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
-      // A transfer claim link carries its token in the URL too (0195).
-      {
-        source: "/transfer/:path*",
-        headers: [
-          { key: "Referrer-Policy", value: "no-referrer" },
-          { key: "X-Robots-Tag", value: "noindex, nofollow" },
-        ],
-      },
       {
         source: "/sw.js",
         headers: [
