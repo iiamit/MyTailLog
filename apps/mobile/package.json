@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.1",
   "type": "module",
-  "description": "MyTailLog mobile app (Capacitor + Vite + React) — offline-first, self-hosted sync.",
+  "description": "MyTailLog mobile app (Capacitor + Vite + React) \u2014 offline-first, self-hosted sync.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -43,8 +43,8 @@
     "@capacitor/cli": "8.5.3",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^6.3.0",
     "typescript": "^7.0.2",
-    "vite": "^6.0.5"
+    "vite": "^8.3.8"
   }
 }
