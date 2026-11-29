@@ -66,11 +66,15 @@ export function OfflineWatch() {
   return null;
 }
 
-/** OfflineStrip (03 §16, §18): a quiet notice under the board head while the browser is offline. */
+/**
+ * OfflineStrip (03 §16, §18): a quiet notice under the board head while the browser is offline. The container is a
+ * polite live region that is always mounted (so going offline is announced) but has no status role: the board's own
+ * status messages stay the only role="status" on screen.
+ */
 export function OfflineStrip() {
   const online = useOnline();
   return (
-    <div role="status" className="offline-strip">
+    <div aria-live="polite" className="offline-strip">
       {online ? null : (
         <p className="mb-2.5 flex items-center gap-2 rounded-leaf bg-cover px-3.5 py-2 text-[14px] font-semibold text-on-cover">
           <WifiOff aria-hidden size={16} className="shrink-0" />
