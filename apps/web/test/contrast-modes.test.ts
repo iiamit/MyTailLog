@@ -144,3 +144,26 @@ test("forced colours: hollow map shapes stay hollow and solid ones stay solid (1
   // Hit targets stay transparent.
   assert.equal(forcedFill({ tag: "circle", attrs: { fill: "transparent" } }), null);
 });
+
+test("increased contrast: rule takes the original rule-2 (not ink-2), and boards darken one step to the dark theme's fills", () => {
+  const more = block("prefers-contrast: more").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...more.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, sel, body]) => ({ sel: sel.trim(), body }));
+  const root = rules.find((r) => /^\[data-ui="v2"\][^ ]*$/.test(r.sel));
+  const desc = rules.find((r) => /^\[data-ui="v2"\]\S* \*$/.test(r.sel));
+  assert.ok(root && desc, "a root block and a descendant block");
+  // Redefining rule-2 where rule reads it would resolve rule to ink-2 too.
+  assert.match(root!.body, /--color-rule: var\(--color-rule-2\)/);
+  assert.doesNotMatch(root!.body, /--color-rule-2:/);
+  assert.match(desc!.body, /--color-rule-2: var\(--color-ink-2\)/);
+
+  const tokens = readFileSync(fileURLToPath(new URL("../src/ui/tokens.css", import.meta.url)), "utf8");
+  const darkStart = tokens.indexOf('[data-ui="v2"][data-theme="dark"]');
+  const dark = tokens.slice(darkStart, tokens.indexOf("}", darkStart));
+  for (const s of ["status", "books", "maint", "aircraft", "docs", "share", "setup"]) {
+    const want = new RegExp(`--color-section-${s}: ([^;]+);`).exec(dark)?.[1];
+    assert.ok(want, `dark theme has section ${s}`);
+    assert.match(root!.body, new RegExp(`--color-section-${s}: ${want!.replace(/[()]/g, "\$&")};`), `${s} board darkens one step`);
+  }
+  const books2 = /--color-on-section-2-books: ([^;]+);/.exec(dark)![1];
+  assert.ok(root!.body.includes(`--color-on-section-2-books: ${books2};`), "the books board's secondary text follows its darker fill");
+});

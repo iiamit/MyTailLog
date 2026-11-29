@@ -273,12 +273,28 @@ html[data-ui="v2"] > body {
 }
 
 /* ---- Increased contrast and forced colours (11 §8, WEB-17) ------------------------------------------------------
-   prefers-contrast: more: ink-3 becomes ink-2, rules step up (rule to rule-2; rule-2 to ink-2, since ink-3 is now ink-2), focus rings thicken
-   to 3px, and the dashed "no record" ring gains a "?" glyph. The selector outranks the light and dark theme blocks. */
+   prefers-contrast: more: ink-3 becomes ink-2, rules step up (rule to rule-2; rule-2 to ink-2, since ink-3 is now ink-2), board
+   colours darken one step, focus rings thicken to 3px, and the dashed "no record" ring gains a "?" glyph. The selector
+   outranks the light and dark theme blocks.
+   rule takes the theme's rule-2 on the root; rule-2 steps to ink-2 only on its descendants. Custom properties inherit
+   their computed value, so descendants get the original rule-2 colour for rule (redefining both on one element would
+   resolve rule to ink-2 as well).
+   The one-step-darker boards are the dark theme's board fills with their on-board text (01 §2), so every board keeps a
+   contrast pair that is already checked; in the dark theme this is a no-op. */
 @media (prefers-contrast: more) {
   [data-ui="v2"]:not([data-contrast="x"]):not([data-theme="x"]) {
     --color-ink-3: var(--color-ink-2);
     --color-rule: var(--color-rule-2);
+    --color-section-status: #2433a3;
+    --color-section-books: #c99a0e;
+    --color-section-maint: #0a5f5e;
+    --color-section-aircraft: #296a2d;
+    --color-section-docs: #784119;
+    --color-section-share: #5d3aa3;
+    --color-section-setup: #2c3036;
+    --color-on-section-2-books: rgba(28,22,0,0.78);
+  }
+  [data-ui="v2"]:not([data-contrast="x"]):not([data-theme="x"]) * {
     --color-rule-2: var(--color-ink-2);
   }
   [data-ui="v2"] :focus-visible {
