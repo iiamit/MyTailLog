@@ -74,6 +74,8 @@ jobs:
       - run: npm ci
       # Generated design tokens (CSS, Swift, Kotlin) must match tokens.json.
       - run: node ../../packages/shared/scripts/build-tokens.mjs --check
+      # Banned words in user-facing copy, web, iOS and Android (12 §3, 13 §7.2); allowlist beside the script.
+      - run: node ../../packages/shared/scripts/check-strings.mjs
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test

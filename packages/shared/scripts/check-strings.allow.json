@@ -1,0 +1,35 @@
+{
+  "$comment": "Allowed hits for check-strings.mjs. Each entry: file (repo path, or a prefix ending in /), text (case-insensitive regex matched against the whole string) and reason. Add an entry only for quoted paper voice, required legal text, proper nouns, or values that are never shown; reword app copy instead.",
+  "allow": [
+    {
+      "file": "apps/",
+      "text": "\\bmagic[- ]links?\\b",
+      "reason": "\"Magic link\" is the name of the email sign-in method, not a claim about the product."
+    },
+    {
+      "file": "apps/web/src/app/login/page.tsx",
+      "text": "^magic$",
+      "reason": "The sign-in form's internal mode value for the magic-link method; never rendered as copy."
+    },
+    {
+      "file": "apps/web/src/app/help/page.tsx",
+      "text": "\\bMagic Keyboard\\b",
+      "reason": "Apple's Magic Keyboard (proper noun); a product name, not a claim."
+    },
+    {
+      "file": "apps/web/src/app/",
+      "text": "^When was the transponder last certified\\?$",
+      "reason": "An example question about the mechanic's 91.413 transponder certification, not a claim about anything the app produces."
+    },
+    {
+      "file": "apps/web/src/app/page.tsx",
+      "text": "found airworthy and return",
+      "reason": "Paper voice (12 §2): a sample logbook entry quoted verbatim, shown as the mechanic's words."
+    },
+    {
+      "file": "apps/web/src/app/aircraft/[id]/",
+      "text": "^\\s*Airworthiness\\s*$",
+      "reason": "Baseline: the v1 screens' section label (status, maintenance, compliance, audit). Those screens are removed at the v2 cut-over; v2 uses Status."
+    }
+  ]
+}
