@@ -10,18 +10,27 @@ function testJwks(): string {
 }
 
 // E2E harness (Phase 0). Runs the real app in Chromium against the dedicated
-// TEST Supabase project — see docs/e2e-regression-plan.md.
+// local Supabase stack (or the bounded hosted canary) — see docs/e2e-regression-plan.md.
 //
 // Env:
 //   E2E_BASE_URL            point at an already-running app (skips webServer)
-//   TEST_SUPABASE_URL/_ANON_KEY/_SECRET_KEY   the TEST project (NOT prod)
+//   TEST_SUPABASE_URL/_ANON_KEY/_SECRET_KEY   local stack or dedicated TEST (NOT prod)
 //   TEST_USER_EMAIL/_PASSWORD                 the harness account (auth.setup.ts)
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+const hosted = process.env.E2E_HOSTED_SMOKE === "1";
+const databaseURL = process.env.TEST_SUPABASE_URL;
+if (hosted) {
+  if (databaseURL !== "https://arpirbajxbrjbkldteaz.supabase.co" || baseURL !== "https://mfb-test.mytaillog.com") {
+    throw new Error("Hosted smoke requires the dedicated TEST database and deployed test website");
+  }
+} else if (databaseURL && databaseURL !== "http://127.0.0.1:54321") {
+  throw new Error("Full browser regressions require local Supabase; use E2E_HOSTED_SMOKE=1 for bounded hosted checks");
+}
 
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
-  // Integration tests share a small TEST database; parallel writes exhaust its IO budget.
+  // Fixtures mutate the same harness account within a run; keep browser writes ordered.
   workers: process.env.CI ? 1 : undefined,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -41,6 +50,10 @@ export default defineConfig({
     { name: "setup", testMatch: /auth\.setup\.ts/ },
     {
       name: "chromium",
+      ...(hosted ? {
+        testMatch: /(?:hosted-smoke|oauth-mfb-exchange)\.spec\.ts$/,
+        grep: /deployed services|MyFlightBook full OAuth exchange/,
+      } : {}),
       use: { ...devices["Desktop Chrome"], storageState: "e2e/.auth/user.json" },
       dependencies: ["setup"],
     },
@@ -59,6 +72,7 @@ export default defineConfig({
           NEXT_PUBLIC_SUPABASE_URL: process.env.TEST_SUPABASE_URL ?? "",
           NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.TEST_SUPABASE_ANON_KEY ?? "",
           SUPABASE_SECRET_KEY: process.env.TEST_SUPABASE_SECRET_KEY ?? "",
+          STORAGE_BACKEND: "supabase",
           NEXT_PUBLIC_SITE_URL: "http://localhost:3000",
           // Sharing tests exercise the unsent-email notice without sending mail.
           RESEND_API_KEY: "",

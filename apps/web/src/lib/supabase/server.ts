@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import type { Database } from "@/lib/database.types";
 
@@ -7,7 +8,8 @@ import type { Database } from "@/lib/database.types";
  * Reads/writes the auth session from Next's cookie store. Access is gated by
  * row-level security using the signed-in user's JWT.
  */
-export async function createClient() {
+// React invalidates this cache between requests; sessions are never shared across users.
+export const createClient = cache(async function createClient() {
   const cookieStore = await cookies();
 
   return createServerClient<Database>(
@@ -31,4 +33,6 @@ export async function createClient() {
       },
     },
   );
-}
+});
+
+export const getUser = cache(async () => (await createClient()).auth.getUser());

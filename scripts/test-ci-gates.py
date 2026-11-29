@@ -32,14 +32,23 @@ def triggers(workflow):
 
 
 class E2eLegs(unittest.TestCase):
-    def test_all_browser_runs_queue_for_the_shared_test_database(self):
-        groups = []
+    def test_full_regressions_use_local_services_without_hosted_secrets(self):
         for job in ("e2e", "e2e-v2"):
             block = jobs("e2e.yml")[job]
-            groups.append(re.search(r"^      group: (.+)$", block, re.M).group(1))
-            self.assertIn("      queue: max", block, "retain every pending PR gate")
-            self.assertNotIn("      cancel-in-progress: true", block)
-        self.assertEqual(groups[0], groups[1], "both designs use the same database")
+            self.assertIn("scripts/start-local-e2e.sh", block)
+            self.assertNotIn("secrets.TEST_", block)
+            self.assertNotIn("supabase-test-browser", block)
+            self.assertIn("stop --no-backup", block)
+
+    def test_hosted_canary_is_bounded_and_never_runs_on_pull_requests(self):
+        self.assertNotIn("pull_request", triggers("hosted-smoke.yml"))
+        self.assertIn("workflow_dispatch:", triggers("hosted-smoke.yml"))
+        self.assertNotIn("push:", triggers("hosted-smoke.yml"))
+        block = jobs("hosted-smoke.yml")["hosted-smoke"]
+        self.assertIn("E2E_BASE_URL: https://mfb-test.mytaillog.com", block)
+        self.assertIn("hosted-smoke.spec.ts oauth-mfb-exchange.spec.ts", block)
+        self.assertIn("--retries=0", block)
+        self.assertIn("timeout-minutes: 10", block)
 
     def test_required_pr_check_keeps_its_name_and_the_old_design(self):
         e2e = jobs("e2e.yml")["e2e"]

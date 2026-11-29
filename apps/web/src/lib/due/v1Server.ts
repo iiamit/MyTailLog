@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { getUser } from "@/lib/supabase/server";
 import type { DueInput, StatusBody } from "./engine";
 import { dueSnapshot } from "./load";
 import { v1StatusItems } from "./v1";
@@ -9,7 +9,7 @@ export type V1Status = { snap: StatusBody; input: DueInput; items: StatusItem[] 
 
 /** The signed-in user's id, looked up once per request (the v1 layout and its page both need it). */
 const currentUserId = cache(async (): Promise<string | null> => {
-  const { data } = await (await createClient()).auth.getUser();
+  const { data } = await getUser();
   return data.user?.id ?? null;
 });
 
