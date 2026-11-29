@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { addAircraftHref, adLeadTargets, adPageTrackHref, aircraftPrefill, catalogMakeFor, countLeads, leadsSentence, relatedMakers } from "../src/lib/adLeads";
-import { FEED_ITEMS, adModelFeed, adModelFeedPath, rfc822 } from "../src/lib/faa/adFeed";
+import { FEED_ITEMS, adModelFeed, adModelFeedPath, feedTime, mergeFeedAds, rfc822 } from "../src/lib/faa/adFeed";
 import { makeBySlug } from "../src/lib/faa/adCatalog";
 import { adModelMetadata } from "../src/lib/og";
 import { v1ToV2, v2ToV1 } from "../src/lib/uiV2";
@@ -166,4 +166,33 @@ test("the feed keeps the newest items only, and dates read as RFC 822", () => {
   const empty = adModelFeed({ name: "Cessna 172N", pagePath: "/ads/cessna/172n", ads: [], now: new Date("2026-11-29T00:00:00Z") });
   assert.equal(XMLValidator.validate(empty), true);
   assert.match(empty, /<lastBuildDate>Sun, 29 Nov 2026 00:00:00 GMT<\/lastBuildDate>/);
+});
+
+test("the feed merges series ADs with the model's, once each, newest first, and marks them", () => {
+  const exact = [AD(3, { first_seen_at: "2020-03-01T00:00:00Z" }), AD(1, { first_seen_at: "2020-01-01T00:00:00Z" })];
+  const series = [
+    { ...AD(2, { first_seen_at: "2020-02-01T00:00:00Z" }), series: "172" },
+    { ...AD(3), series: "172" }, // also names the model: listed once, as the model's
+  ];
+  const merged = mergeFeedAds(exact, series);
+  assert.deepEqual(merged.map((a) => a.ad_number), ["2020-03-03", "2020-02-02", "2020-01-01"]);
+  const body = adModelFeed({ name: "Cessna 172N", pagePath: "/ads/cessna/172n", ads: merged });
+  assert.equal(XMLValidator.validate(body), true);
+  const items = new XMLParser({ isArray: (n) => n === "item" }).parse(body).rss.channel.item as { description: string }[];
+  assert.match(items[1].description, /names the 172 series, which may cover the Cessna 172N\./);
+  assert.doesNotMatch(items[0].description, /series/);
+  assert.match(read("../src/app/(v1)/ads/[make]/[model]/rss.xml/route.ts"), /mergeFeedAds\(data\.ads\.exact, data\.ads\.series/);
+});
+
+test("a newly published AD is dated when the catalog first saw it, not on its future effective date", () => {
+  const fresh = AD(1, { effective_date: "2026-12-30", first_seen_at: "2026-11-25T06:00:00Z" });
+  const old = AD(2, { effective_date: "2001-05-10", first_seen_at: "2025-06-01T00:00:00Z" }); // loaded by the first fill
+  assert.equal(new Date(feedTime(fresh)!).toISOString(), "2026-11-25T06:00:00.000Z");
+  assert.equal(new Date(feedTime(old)!).toISOString(), "2001-05-10T00:00:00.000Z");
+  assert.equal(feedTime(AD(3, { effective_date: null, first_seen_at: null })), null);
+  const body = adModelFeed({ name: "Cessna 172N", pagePath: "/ads/cessna/172n", ads: mergeFeedAds([old, fresh], []) });
+  const ch = new XMLParser({ isArray: (n) => n === "item" }).parse(body).rss.channel;
+  assert.equal(ch.item[0].pubDate, "Wed, 25 Nov 2026 06:00:00 GMT");
+  assert.match(ch.item[0].description, /^Effective 2026-12-30\./, "the effective date stays in the text");
+  assert.equal(ch.lastBuildDate, "Wed, 25 Nov 2026 06:00:00 GMT");
 });
