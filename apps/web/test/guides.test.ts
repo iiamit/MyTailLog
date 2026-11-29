@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import GuidesIndexPage from "../src/app/(v1)/guides/page";
-import GuidePage from "../src/app/(v1)/guides/[slug]/page";
+import GuidePage, { generateMetadata as guideMetadataFor } from "../src/app/(v1)/guides/[slug]/page";
 import FaqPage from "../src/app/(v1)/faq/page";
 import { GUIDES, GUIDE_GROUPS, GUIDE_SLUGS, guideJsonLd, jsonLdScript, type Guide } from "../src/lib/guides";
 import { staticSitemapPages } from "../src/lib/sitemapPages";
@@ -64,7 +64,13 @@ test("regulatory guides cite the rules they explain", () => {
   const cites = (slug: string) => (GUIDES[slug as keyof typeof GUIDES] as Guide).references?.map((r) => r.label).join(" ") ?? "";
   assert.match(cites("annual-inspection-prep"), /91\.409/);
   assert.match(cites("transponder-pitot-static-checks"), /91\.413[\s\S]*91\.411[\s\S]*91\.171/);
-  assert.match(cites("finding-logbook-gaps"), /91\.417[\s\S]*AC 43-9C/);
+  assert.match(cites("finding-logbook-gaps"), /91\.417[\s\S]*AC 43-9D/);
+  // AC 43-9C was cancelled by AC 43-9D on 2025-09-22: cite the current revision, through the link that follows it.
+  for (const slug of GUIDE_SLUGS) {
+    assert.doesNotMatch(JSON.stringify(GUIDES[slug]), /43-9C/, slug);
+    for (const r of (GUIDES[slug] as Guide).references ?? [])
+      if (/AC 43-9/.test(r.label)) assert.match(r.href, /document\.current\/documentNumber\/43-9$/, slug);
+  }
   for (const slug of GUIDE_SLUGS)
     for (const r of (GUIDES[slug] as Guide).references ?? []) assert.match(r.href, /^https:\/\/(www\.ecfr\.gov|www\.faa\.gov)\//, `${slug}: ${r.href}`);
 });
@@ -123,6 +129,30 @@ test("every guide page renders its sections and valid Article / HowTo JSON-LD", 
     assertValidArticle(slug, blocks[0]);
     assert.deepEqual(blocks[0], guideJsonLd(slug, g));
   }
+});
+
+test("every guide page has a self-referencing canonical and an article card", async () => {
+  for (const slug of GUIDE_SLUGS) {
+    const g = GUIDES[slug] as Guide;
+    const meta = await guideMetadataFor({ params: Promise.resolve({ slug }) });
+    assert.equal(meta.alternates?.canonical, `/guides/${slug}`, slug);
+    const og = meta.openGraph as { type?: string; publishedTime?: string; modifiedTime?: string; url?: string };
+    assert.equal(og.type, "article", slug);
+    assert.equal(og.publishedTime, g.published, slug);
+    assert.equal(og.modifiedTime, g.updated, slug);
+    assert.equal(og.url, `https://mytaillog.com/guides/${slug}`, slug);
+  }
+});
+
+test("guide sentences stay readable: none runs to 25 words (12 §1 aims for under 20)", () => {
+  const long: string[] = [];
+  for (const slug of GUIDE_SLUGS) {
+    const g = GUIDES[slug] as Guide;
+    for (const text of [g.description, g.lede, ...g.sections.flat()])
+      for (const sentence of text.split(/(?<=[.?!])\s+(?=[A-Z0-9"])/))
+        if (sentence.split(/\s+/).length >= 25) long.push(`${slug}: ${sentence}`);
+  }
+  assert.deepEqual(long, []);
 });
 
 test("JSON-LD can't close its script element", () => {

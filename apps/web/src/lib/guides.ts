@@ -34,7 +34,11 @@ const CFR = {
   "91.413": { label: "14 CFR 91.413, ATC transponder tests and inspections", href: ECFR_91("E", "91.413") },
   "91.417": { label: "14 CFR 91.417, Maintenance records", href: ECFR_91("E", "91.417") },
   part43: { label: "14 CFR Part 43, including Appendices E and F", href: "https://www.ecfr.gov/current/title-14/chapter-I/subchapter-C/part-43" },
-  ac43_9c: { label: "FAA AC 43-9C, Maintenance Records (FAA advisory circulars)", href: "https://www.faa.gov/regulations_policies/advisory_circulars" },
+  // The FAA's document.current link always opens the AC's current revision (43-9D replaced 43-9C on 2025-09-22).
+  ac43_9: {
+    label: "FAA AC 43-9D, Maintenance Records and FAA Form 8130-3 Return to Service",
+    href: "https://www.faa.gov/regulations_policies/advisory_circulars/index.cfm/go/document.current/documentNumber/43-9",
+  },
 } satisfies Record<string, GuideReference>;
 
 const HELP = {
@@ -58,7 +62,7 @@ const HELP = {
 export const GUIDES = {
   "annual-inspection-prep": {
     title: "Preparing records for your annual inspection",
-    description: "A step-by-step way to have the logbooks, due items, recurring ADs and open squawks ready before the annual, with an evidence packet for your IA.",
+    description: "Get the logbooks, due items, recurring ADs and open squawks ready before the annual, with an evidence packet for your IA.",
     lede: "The inspection is your inspector's work. Having the records ready is yours, and it starts weeks before the airplane goes in.",
     kind: "HowTo",
     group: "rituals",
@@ -67,25 +71,25 @@ export const GUIDES = {
     sections: [
       ["Know what the annual covers", "14 CFR 91.409(a) calls for an annual inspection within the preceding 12 calendar months. Calendar months means the day doesn't matter: an annual signed any day in March 2026 is good through March 31, 2027. The inspection is done and signed by someone authorized under Part 43, usually an IA."],
       ["Start from the last confirmed annual", "Status shows the annual due date from the last annual entry you confirmed. If none is confirmed yet, photograph the page with the last annual and confirm the entry beside the scan. Entries read by AI don't count until you confirm them."],
-      ["List what falls due before the annual", "Open Maintenance, then Annual prep. It lists the items that fall due before the annual and can ride along with it, recurring ADs, open squawks for the shop, and loose ends in the records. Take that list to the call where you book the shop."],
+      ["List what falls due before the annual", "Open Maintenance, then Annual prep. It shows the items that fall due before the annual or can ride along with it. It also lists recurring ADs, open squawks for the shop, and loose ends in the records. Take that list to the call where you book the shop."],
       ["Review the recurring ADs", "Each recurring AD shows its last recorded compliance and the next due date or tach time. Check each one against the signed logbook entry. Whether an AD applies to your aircraft is for your mechanic to decide, not the app."],
       ["Close the loose ends", "Confirm entries still waiting for review, explain or fill suspected gaps, and log a current tach reading. A suspected gap can simply be a page that isn't scanned yet."],
       ["Prepare the annual packet", "Choose Prepare annual packet. Download the PDF summary on its own, or pick scanned pages and Documents for an evidence ZIP. No originals go in unless you pick them. Unconfirmed entries and records gaps stay marked in the packet."],
       ["Bring the books as well", "The packet is an index and a copy. The paper logbooks remain the record under 14 CFR 91.417, and your IA will want them. After the annual, scan the new entry and confirm it so Status moves the next due date."],
     ],
-    references: [CFR["91.409"], CFR["91.403"], CFR["91.417"], CFR.ac43_9c],
+    references: [CFR["91.409"], CFR["91.403"], CFR["91.417"], CFR.ac43_9],
     help: [HELP.annualPacket, HELP.maintenance, HELP.audit],
   },
   "prebuy-records-handoff": {
     title: "What to hand a pre-buy mechanic",
-    description: "How to share an aircraft's maintenance history with a buyer or their mechanic: a record room link, a printable dossier, and what a copy can and can't do.",
+    description: "Share an aircraft's maintenance history with a buyer or their mechanic: a record room link, a printable dossier, and what a copy can't replace.",
     lede: "A pre-buy goes more smoothly when the records reach the mechanic before the airplane does.",
     kind: "HowTo",
     group: "rituals",
     published: "2026-11-29",
     updated: "2026-11-29",
     sections: [
-      ["Expect the usual requests", "Expect requests for the airframe, engine and propeller logbooks, AD compliance records, Form 337s for major repairs and alterations, the current weight and balance, and the equipment list. Put permanent records such as 337s in Documents so they can be shared too."],
+      ["Expect the usual requests", "Expect requests for the airframe, engine and propeller logbooks and the AD compliance records. Buyers also ask for Form 337s for major repairs and alterations, the current weight and balance, and the equipment list. Put permanent records such as 337s in Documents so they can be shared too."],
       ["Confirm before you share", "A record room shows only the entries you've confirmed. Review what AI has read first, so the history the buyer sees is the whole history. Unconfirmed entries are left out rather than shown as fact."],
       ["Open a record room", "Under Share, create a record room link for the buyer or their mechanic. Choose what it holds: the maintenance summary, whole logbooks with their page scans, and individual documents. They don't need an account to open it."],
       ["Set an end date", "A link expires after 7 to 180 days, and you can revoke it at any time. The list shows how many times each link was opened. Transferring the aircraft revokes every link."],
@@ -93,7 +97,7 @@ export const GUIDES = {
       ["Know what a copy is", "Anything downloaded from a record room is a copy. Revoking the link doesn't recall it. The paper logbooks go with the aircraft and remain the record under 14 CFR 91.417."],
       ["At the sale", "The full ZIP export holds every entry and scan, and it imports into another MyTailLog account. You can also transfer the aircraft to the buyer's MyTailLog account once they have one."],
     ],
-    references: [CFR["91.417"], CFR.ac43_9c],
+    references: [CFR["91.417"], CFR.ac43_9],
     help: [HELP.sharing, HELP.export],
   },
   "finding-logbook-gaps": {
@@ -105,15 +109,15 @@ export const GUIDES = {
     published: "2026-11-29",
     updated: "2026-11-29",
     sections: [
-      ["Know what counts as a gap", "A gap is time the records don't account for: a break in the annual chain, a year with no entries, or a recurring AD with no recorded compliance. It can mean a page not found or not scanned yet. Sometimes the work was never written up."],
+      ["Know what counts as a gap", "A gap is time the records don't account for. It can be a break in the annual chain, a year with no entries, or a recurring AD with no recorded compliance. It can mean a page not found or not scanned yet. Sometimes the work was never written up."],
       ["Scan newest first, in order", "Start with the newest volume of each logbook and work back, keeping page order. Status fills in from the first pages, and gaps get easier to read as each book fills in."],
       ["Look at the map", "The logbook map draws each book as a line across the aircraft's life. Dashed stretches are years with no pages. A dashed stretch on one line while the others run solid is worth a look."],
       ["Open the records check", "Under Maintenance, Records check lists suspected gaps, recurring ADs with no recorded compliance, duplicate scans, duplicate entries and mis-keyed meter readings. Each one is a lead to check, not a finding."],
       ["Check the pages either side", "Select a gap to see the pages on either side of it. Compare the dates and tach times. A tach jump can point to a missing page, a meter change or a misread digit."],
       ["Write down what you find", "Explain the gap: no pages exist for those years, you've asked the previous owner, or it isn't a real gap. Add a note. The note is shown with the gap on the map, in the record room and in the dossier."],
-      ["When the work wasn't recorded", "Talk to your A&P or IA. The records an owner must keep are set out in 14 CFR 91.417, and AC 43-9C explains maintenance records in more depth. The app keeps your explanation; it can't supply a missing entry."],
+      ["When the work wasn't recorded", "Talk to your A&P or IA. The records an owner must keep are set out in 14 CFR 91.417, and AC 43-9D explains maintenance records in more depth. The app keeps your explanation; it can't supply a missing entry."],
     ],
-    references: [CFR["91.417"], CFR["91.409"], CFR.ac43_9c],
+    references: [CFR["91.417"], CFR["91.409"], CFR.ac43_9],
     help: [HELP.audit, HELP.duplicates],
   },
   "transponder-pitot-static-checks": {
@@ -164,7 +168,7 @@ export const GUIDES = {
     published: "2026-11-29",
     updated: "2026-11-29",
     sections: [
-      ["Export everything first", "Before closing an account elsewhere, export what it holds: maintenance history as CSV if it offers one, and scanned pages and documents as PDF or image files. Keep that export after the move."],
+      ["Export everything first", "Before closing an account elsewhere, export what it holds. Take maintenance history as CSV if it offers one, and scanned pages and documents as PDF or image files. Keep that export after the move."],
       ["Bring scans in as pages", "Upload PDFs and photos to the matching logbook. Multi-page PDFs are split into one page each. AI reads each page into entries, and you confirm them beside the scan."],
       ["Bring entries in as CSV", "If the export includes a CSV of maintenance entries, import it and confirm the column mapping once. Imported entries stay unconfirmed until you review them. The spreadsheet guide covers the details."],
       ["File permanent records in Documents", "The registration, airworthiness certificate, POH, STCs, Form 337s and 8130-3 tags go in Documents, where you can share them in a record room."],
@@ -184,12 +188,12 @@ export const GUIDES = {
     updated: "2026-11-29",
     sections: [
       ["Prepare before scanning", "Inventory every airframe, engine, propeller, and avionics volume. Photograph the cover and identifying pages first, keep books in order, and avoid removing bound pages. A phone document scanner is usually enough; even lighting and a flat page matter more than expensive hardware."],
-      ["Review identification pages", "Covers and original-equipment lists can fill source-linked aircraft and equipment details without inventing maintenance entries. Compare suggestions with the current record, keep the full registration including its country prefix, and do not treat a historical equipment list as proof of a current installation."],
+      ["Review identification pages", "Covers and original-equipment lists can fill source-linked aircraft and equipment details without inventing maintenance entries. Compare suggestions with the current record and keep the full registration, including its country prefix. A historical equipment list is not proof of a current installation."],
       ["Capture in small batches", "Scan one logbook at a time and preserve page order. MyTailLog accepts camera captures and PDF uploads, then extracts dates, times, maintenance descriptions, signatures, AD references, and service-bulletin references. Handwritten pages are read by a stronger AI model that copes better with handwriting; typed and printed pages use a simpler, cheaper text reader."],
       ["Review every extraction", "Machine extraction is a draft, not a maintenance determination. Compare each result with the page image, correct uncertain fields, and confirm it only when the transcription matches. MyTailLog keeps the source scan beside the structured entry so later checks remain possible."],
       ["Protect the originals", "Keep physical records secure and backed by a complete export of the digital index and scans. MyTailLog is not the legal maintenance record; verify anything used for an airworthiness decision against the original records and applicable current data."],
     ],
-    references: [CFR["91.417"], CFR.ac43_9c],
+    references: [CFR["91.417"], CFR.ac43_9],
     help: [HELP.identification, HELP.capture, HELP.inbox],
   },
   "aircraft-maintenance-tracking": {
@@ -202,10 +206,10 @@ export const GUIDES = {
     updated: "2026-11-29",
     sections: [
       ["Start with the evidence", "Add the aircraft and its logbooks, then scan or import the records you already rely on. Confirm extracted entries before treating them as trusted. The timeline remains linked to the original page image, so a date or tach value can always be checked."],
-      ["Record the current meters", "Enter tach, Hobbs, or airframe time readings as they become available. MyTailLog separates recorded readings from estimates and accounts for meter replacements, so an old or estimated value does not silently outrank a newer owner-confirmed reading."],
+      ["Record the current meters", "Enter tach, Hobbs, or airframe time readings as they become available. MyTailLog separates recorded readings from estimates and accounts for meter replacements. An old or estimated value never outranks a newer owner-confirmed reading."],
       ["Turn entries into status", "Track annual and recurring inspections, life-limited equipment, AD and service-bulletin compliance, oil history, and open squawks. Due dates and projected hour limits are planning aids; they do not replace an A&P or IA review."],
       ["Follow engine history", "Engine history groups historical compression readings and oil records by documented engine installation and service period. Test pressures remain as written. Accessories are separate from complete engines; ambiguous records stay available for review rather than being combined across engines."],
-      ["Track ownership spending", "Costs keeps an owner-only ledger of actual expenses and reserve estimates, with CSV import/export and separate currency totals. Hourly estimates disclose the dates covered by verified readings inside the selected period and use spending only within those dates; hours are not extrapolated across missing dates or meter replacements."],
+      ["Track ownership spending", "Costs keeps an owner-only ledger of actual expenses and reserve estimates, with CSV import/export and separate currency totals. Hourly estimates show which dates in the period have verified readings, and use spending only within those dates. Hours are not extrapolated across missing dates or meter replacements."],
       ["Prepare an annual packet", "Use Document inbox to review incoming logbook pages, invoices and oil reports before filing. For the annual, download a current PDF summary and explicitly select scans and Documents for an evidence ZIP. Missing records remain flagged."],
       ["Share a concise snapshot", "The maintenance summary combines current status, upcoming attention items, equipment counts, AD/SB counts, and weight-and-balance figures. Print it to PDF or share a redacted text snapshot with an IA, co-owner, or prospective buyer."],
     ],
@@ -224,7 +228,7 @@ export const GUIDES = {
       ["Find the recorded compliance", "Search confirmed logbook entries for AD references and review the underlying signed page. A reference alone does not prove applicability or continuing compliance, but it gives an owner or mechanic a fast path back to the evidence."],
       ["Track the disposition", "Record whether an AD is open, complied with, previously complied with, not applicable, or superseded. For recurring directives, capture the calendar or hour interval and the last compliance basis so the next review point is visible."],
       ["Check the whole aircraft", "Applicability can depend on model, serial range, engine, propeller, appliance, or installed modification. MyTailLog can help discover candidates from aircraft and equipment data, but a qualified person must verify current FAA data and the actual configuration."],
-      ["Keep an audit trail", "Use the AD list under Maintenance and the maintenance summary to surface open and upcoming items, then verify each conclusion against the physical logbooks and current regulatory material. Export the aircraft archive regularly so scans and structured records remain portable."],
+      ["Keep an audit trail", "Use the AD list under Maintenance and the maintenance summary to find open and upcoming items. Then check each conclusion against the physical logbooks and current regulatory material. Export the aircraft archive regularly so scans and structured records remain portable."],
     ],
     references: [CFR["91.403"], CFR["91.417"]],
     help: [HELP.compliance],
