@@ -114,8 +114,11 @@ class PageCacheTest {
             up("item_completion", row("id" to "c1", "aircraft_id" to "a1", "maintenance_item_id" to "annual", "log_entry_id" to "e-new", "done_date" to "2025-01-01")),
             up("item_completion", row("id" to "c0", "aircraft_id" to "a1", "maintenance_item_id" to "annual", "log_entry_id" to "e-old", "done_date" to "2024-01-01")),
             up("ad_compliance", row("id" to "ad1", "aircraft_id" to "a1", "reference" to "2011-10-09", "reference_entry_id" to "e-ad", "verified_report_page_id" to "p-report")),
+            // An open squawk links no entry yet; a resolved one's entry is history, not something due.
+            up("squawk", row("id" to "sq-open", "aircraft_id" to "a1", "description" to "Nav light out", "status" to "open")),
+            up("squawk", row("id" to "sq-done", "aircraft_id" to "a1", "description" to "Tire worn", "status" to "resolved", "resolved_log_entry_id" to "e-old")),
         ), nextCursor = seq, hasMore = false))
-        assertEquals(setOf("p-new", "p-ad", "p-report"), store.citedPageIds(), "the annual's older completion is not pinned")
+        assertEquals(setOf("p-new", "p-ad", "p-report"), store.citedPageIds(), "the annual's older completion and squawks are not pinned")
         assertEquals(listOf("p-old", "p-new", "p-ad", "p-report", "p-none"), store.mirrorPages("a1").map { it.id })
         assertEquals("2026-01-02T00:00:00Z", store.mirrorPages().first { it.id == "p-new" }.version)
         assertEquals(emptyList(), store.mirrorPages("a2"))

@@ -163,4 +163,20 @@ struct SearchAndPageCacheTests {
         #expect(c.current("p", thumb: true, version: "2026-02-01T00:00:00Z") == nil)
         #expect(c.any("p", thumb: true) == Data([1]))
     }
+
+    @Test func aBackfillPassWorksOutThePinnedPagesOnce() throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let lookups = Box(0)
+        let clock = Box(Date(timeIntervalSince1970: 3_000_000))
+        let c = PageImageCache(root: root, ceiling: { 1_000 }, pinned: { lookups.value += 1; return ["cited"] }, now: { clock.value })
+        for id in ["cited", "a", "b", "d"] {
+            c.store(id, thumb: false, version: "1", data: Data(count: 400), trimNow: false); clock.value += 10
+        }
+        #expect(lookups.value == 0)
+        #expect(c.usage.pages == 1_600)
+        #expect(c.trim(pinned: ["cited"]) == ["a"]) // unpinned 1 200 over the 1 000 ceiling: the oldest goes
+        #expect(lookups.value == 0, "the pass's own cited set is used")
+        #expect(c.has("cited", thumb: false, version: "1") && c.has("b", thumb: false, version: "1") && c.has("d", thumb: false, version: "1"))
+    }
 }

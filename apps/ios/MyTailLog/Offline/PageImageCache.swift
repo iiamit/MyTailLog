@@ -99,8 +99,9 @@ final class PageImageCache {
         return data
     }
 
-    /// Keep fetched bytes (written whole, then moved into place), then trim to the ceiling.
-    func store(_ pageId: String, thumb: Bool, version: String?, data: Data) {
+    /// Keep fetched bytes (written whole, then moved into place), then trim to the ceiling. A batch (the backfill)
+    /// passes `trimNow: false` and calls `trim(pinned:)` once at the end, so the pinned set is worked out once per pass.
+    func store(_ pageId: String, thumb: Bool, version: String?, data: Data, trimNow: Bool = true) {
         let tag = PageCacheIndex.Companion.shared.versionTag(version: version)
         let image = CachedImage(pageId: pageId, thumb: thumb, version: tag, bytes: Int64(data.count), lastUsed: millis)
         let target = url(image)
@@ -115,16 +116,16 @@ final class PageImageCache {
         }
         try? fm.setAttributes([.modificationDate: now()], ofItemAtPath: target.path(percentEncoded: false))
         if let replaced = index.put(image: image) { try? fm.removeItem(at: dir(thumb).appending(path: replaced)) }
-        if !thumb { trim() }
+        if !thumb && trimNow { trim() }
     }
 
     /// Over the ceiling: the least recently viewed unpinned page images go. Returns the page ids removed.
     @discardableResult
-    func trim() -> [String] {
+    func trim(pinned known: Set<String>? = nil) -> [String] {
         let limit = ceiling().map { KotlinLong(value: $0) }
         // Under the ceiling nothing can go: skip working out what is pinned, which reads the whole mirror.
         guard index.mayExceed(ceiling: limit) else { return [] }
-        let gone = index.evict(pinned: pinned(), ceiling: limit)
+        let gone = index.evict(pinned: known ?? pinned(), ceiling: limit)
         for g in gone { try? fm.removeItem(at: url(g)) }
         return gone.map(\.pageId)
     }

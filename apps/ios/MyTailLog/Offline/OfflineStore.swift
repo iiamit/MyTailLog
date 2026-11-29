@@ -204,11 +204,14 @@ final class OfflineStore {
         backfilling = true
         defer { backfilling = false }
         let pages: [MirrorPageRow] = decode(core.mirrorPagesJson(aircraftId: nil)) ?? []
-        for item in backfillPlan(pages: pages, cited: citedPages(), cache: pageImages) {
+        // The cited set is read from the mirror once for the pass, not once per stored image.
+        let cited = citedPages()
+        defer { if !closed { pageImages.trim(pinned: cited) } }
+        for item in backfillPlan(pages: pages, cited: cited, cache: pageImages) {
             guard !closed, !isOffline, !Task.isCancelled else { return }
             guard let data = try? await fetchPageImage(item.page.id, thumb: item.thumb, version: item.page.version) else { continue }
             guard !closed else { return }
-            pageImages.store(item.page.id, thumb: item.thumb, version: item.page.version, data: data)
+            pageImages.store(item.page.id, thumb: item.thumb, version: item.page.version, data: data, trimNow: false)
         }
     }
 

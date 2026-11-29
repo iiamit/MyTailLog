@@ -137,8 +137,10 @@ class MirrorStore(private val driver: SqlDriver, searchMode: SearchIndex.Mode? =
 
     /**
      * Pages cited by what is due (05 §7.3): for each tracked item and AD, the page of its last completion (and an AD's
-     * reference entry or verified report page); for each open squawk, the page of its linked entry. The page cache
-     * keeps these and never evicts them, so "the page is one tap away" holds on Status with no signal.
+     * reference entry or verified report page). 05 §7.3 also names "for each open squawk, the page of a linked entry",
+     * but a squawk links an entry only when it is resolved (squawk.resolved_log_entry_id is its one entry column), so an
+     * open squawk has no page to pin yet and squawks add nothing here. The page cache keeps these and never evicts
+     * them, so "the page is one tap away" holds on Status with no signal.
      */
     fun citedPageIds(): Set<String> {
         val pageOfEntry = mutableMapOf<String, String>()
@@ -165,10 +167,6 @@ class MirrorStore(private val driver: SqlDriver, searchMode: SearchIndex.Mode? =
         for (ad in raws("ad_compliance")) {
             ad.str("reference_entry_id")?.let(pageOfEntry::get)?.let(cited::add)
             ad.str("verified_report_page_id")?.let(cited::add)
-        }
-        for (sq in raws("squawk")) {
-            if (sq.str("status") == "resolved") continue
-            sq.str("resolved_log_entry_id")?.let(pageOfEntry::get)?.let(cited::add)
         }
         return cited
     }
