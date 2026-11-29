@@ -72,7 +72,7 @@ struct MarkDoneSheet: View {
         let v = hours.trimmingCharacters(in: .whitespaces)
         return MarkDoneInput(
             itemId: itemId, itemLabel: item.label, date: date ?? "", hours: v.isEmpty ? nil : (num(v) ?? -1), meter: meter,
-            vor: isVor ? .init(place: place, bearingError: bearing, logbookId: logbookId, signature: signature,
+            vor: isVor ? MarkDoneInput.Vor(place: place, bearingError: bearing, logbookId: logbookId, signature: signature,
                                notes: notes.isEmpty ? nil : notes) : nil)
     }
 
