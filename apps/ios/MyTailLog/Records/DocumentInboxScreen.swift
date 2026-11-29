@@ -83,11 +83,13 @@ struct InboxUploadSheet: View {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     do {
+                        let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
                         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                        guard size <= maxDocBytes else { throw RecordsAPI.Failure(status: 413, message: "\(url.lastPathComponent) exceeds 25 MB.") }
-                        let bytes = try Data(contentsOf: url)
-                        guard bytes.count <= maxDocBytes else { throw RecordsAPI.Failure(status: 413, message: "This file exceeds 25 MB.") }
-                        ready.append(PickedDoc(name: url.lastPathComponent, mime: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream", bytes: bytes))
+                        // A photo of any size is shrunk on the phone first (owner decision #5); the 25 MB limit is for what uploads.
+                        guard size <= maxDocBytes || PhotoDownscale.isPhoto(mime: mime) else { throw RecordsAPI.Failure(status: 413, message: "\(url.lastPathComponent) exceeds 25 MB.") }
+                        let file = PickedDoc.forUpload(name: url.lastPathComponent, mime: mime, bytes: try Data(contentsOf: url))
+                        guard file.bytes.count <= maxDocBytes else { throw RecordsAPI.Failure(status: 413, message: "This file exceeds 25 MB.") }
+                        ready.append(file)
                     } catch { self.error = error.localizedDescription }
                 }
             }

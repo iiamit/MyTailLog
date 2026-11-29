@@ -204,7 +204,8 @@ enum PageProcessor {
         }
         guard let page = PageImaging.cgImage(PageImaging.scaled(image, longEdge: 2000)),
               let thumbImage = PageImaging.cgImage(PageImaging.scaled(image, longEdge: 400)),
-              let jpeg = PageImaging.jpeg(page), let thumb = PageImaging.jpeg(thumbImage, quality: 0.8) else { return nil }
+              // The page goes through the shared upload rules (owner decision #5): q0.85, no metadata, under the byte cap.
+              let jpeg = PhotoDownscale.encode(page, longEdge: 2000), let thumb = PageImaging.jpeg(thumbImage, quality: 0.8) else { return nil }
         return ProcessedPage(jpeg: jpeg, thumb: thumb, phash: PageImaging.dHash(page), year: PageDates.year(in: page))
     }
 }
