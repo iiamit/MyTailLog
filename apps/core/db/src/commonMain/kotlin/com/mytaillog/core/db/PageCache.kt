@@ -86,6 +86,13 @@ class PageCacheIndex(files: List<CachedImage> = emptyList()) {
 
     fun thumbBytes(): Long = byKey.values.filter { it.thumb }.sumOf { it.bytes }
 
+    /**
+     * True when page images could be over [ceiling] (null: no limit). Unpinned bytes never exceed [pageBytes], so a
+     * false here means nothing would be evicted: the apps check it before working out what is pinned, which reads the
+     * whole mirror, so storing a page under the ceiling costs no mirror scan.
+     */
+    fun mayExceed(ceiling: Long?): Boolean = ceiling != null && pageBytes() > ceiling
+
     /** Pages with no thumbnail on the phone yet: what the backfill after a pull fetches. */
     fun missingThumbs(pageIds: Collection<String>): List<String> = pageIds.filter { lookup(it, thumb = true) == null }
 

@@ -122,6 +122,8 @@ final class PageImageCache {
     @discardableResult
     func trim() -> [String] {
         let limit = ceiling().map { KotlinLong(value: $0) }
+        // Under the ceiling nothing can go: skip working out what is pinned, which reads the whole mirror.
+        guard index.mayExceed(ceiling: limit) else { return [] }
         let gone = index.evict(pinned: pinned(), ceiling: limit)
         for g in gone { try? fm.removeItem(at: url(g)) }
         return gone.map(\.pageId)

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -26,6 +27,18 @@ class PageCacheTest {
         assertNull(index.lookup("old", thumb = false))
         assertTrue(index.lookup("old", thumb = true) != null, "thumbnails always stay")
         assertEquals(900 * mb, index.pageBytes())
+    }
+
+    @Test
+    fun underTheCeilingNoPinnedLookupIsNeeded() {
+        val index = PageCacheIndex(listOf(page("a", 1), page("b", 2), thumb("a", 0)))
+        // 600 MB of pages (thumbnails never count) against 1 GB: nothing could go, whatever is pinned.
+        assertFalse(index.mayExceed(PageCacheIndex.DEFAULT_CEILING))
+        assertFalse(index.mayExceed(null), "No limit never evicts")
+        assertTrue(index.mayExceed(500 * mb))
+        index.put(page("c", 3))
+        index.put(page("d", 4))
+        assertTrue(index.mayExceed(PageCacheIndex.DEFAULT_CEILING))
     }
 
     @Test

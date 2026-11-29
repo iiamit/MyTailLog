@@ -128,8 +128,10 @@ class PageImageCache(
 
     /** Over the ceiling: least recently viewed unpinned page images go. Returns the page ids removed. */
     fun trim(): List<String> {
+        val ceiling = settings.ceilingBytes
+        if (!synchronized(lock) { index.mayExceed(ceiling) }) return emptyList() // under the ceiling: no mirror scan
         val keep = pinned()
-        val gone = synchronized(lock) { index.evict(keep, settings.ceilingBytes) }
+        val gone = synchronized(lock) { index.evict(keep, ceiling) }
         gone.forEach { file(it).delete() }
         return gone.map { it.pageId }
     }
