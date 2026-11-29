@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { buttonClass } from "@/ui/Button";
-import { shrinkPhoto } from "@/lib/capture/shrinkPhoto";
 
 /** "Import a lab report" (W-AIRCRAFT-02 Import): POST …/oil-analysis/import, then a result line. */
 export function ImportReport({ aircraftId }: { aircraftId: string }) {
@@ -19,9 +18,7 @@ export function ImportReport({ aircraftId }: { aircraftId: string }) {
     setMsg(null);
     try {
       const fd = new FormData();
-      // A photographed report is shrunk to the route's 20 MB / 40 MP caps; a PDF is sent as chosen.
-      const report = await shrinkPhoto(file, { maxBytes: 20 * 1024 * 1024 });
-      fd.append("file", report, report.name);
+      fd.append("file", file);
       const res = await fetch(`/api/aircraft/${aircraftId}/oil-analysis/import`, { method: "POST", body: fd });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) setMsg({ ok: false, text: j.error || "Couldn't read that report." });

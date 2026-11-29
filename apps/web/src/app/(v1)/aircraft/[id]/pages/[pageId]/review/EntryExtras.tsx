@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { ReferenceLink } from "@/lib/database.types";
 import { setEntryLinks } from "./actions";
-import { shrinkPhoto } from "@/lib/capture/shrinkPhoto";
 import { setDocumentEntry } from "../../../documents/actions";
 
 export type EntryAttachment = { id: string; title: string | null; file_name: string | null; updated_at: string };
@@ -88,11 +87,10 @@ export function EntryExtras({
     setBusy(true);
     setError(null);
     const fd = new FormData();
+    fd.set("file", file);
     fd.set("log_entry_id", entryId);
     fd.set("type", "other");
     try {
-      const upload = await shrinkPhoto(file, { maxBytes: 25 * 1024 * 1024 });
-      fd.set("file", upload, upload.name);
       const res = await fetch(`/api/aircraft/${aircraftId}/documents`, { method: "POST", body: fd });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) return setError(body.error || "Upload failed.");

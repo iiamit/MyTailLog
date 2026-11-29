@@ -7,19 +7,15 @@ import { buttonClass } from "@/ui/Button";
 import { Field, FormLeaf, Notice, fieldClass } from "@/ui/Form";
 import { SEVERITY_HELP, SEVERITY_WORD } from "@/lib/v2/squawks";
 import type { SquawkSeverity } from "@/lib/database.types";
-import { shrinkPhoto } from "@/lib/capture/shrinkPhoto";
 import { addSquawkPhoto, makeMechanicLink, reportSquawk, resolveSquawk } from "./actions";
 
 const SEVERITIES: SquawkSeverity[] = ["low", "medium", "high"];
-const SQUAWK_PHOTO_MAX_BYTES = 6 * 1024 * 1024;
 
 /** Upload one photo through POST …/blob (kind squawk_photo), then write its row. Returns an error or null. */
 export async function uploadPhoto(aircraftId: string, squawkId: string, file: File): Promise<string | null> {
   const blobId = crypto.randomUUID();
   const fd = new FormData();
-  // POST …/blob caps a squawk photo at 6 MB and 40 MP (14-decisions D9); shrink it here first.
-  const photo = await shrinkPhoto(file, { maxBytes: SQUAWK_PHOTO_MAX_BYTES });
-  fd.set("file", photo, photo.name);
+  fd.set("file", file);
   fd.set("kind", "squawk_photo");
   fd.set("squawkId", squawkId);
   fd.set("id", blobId);

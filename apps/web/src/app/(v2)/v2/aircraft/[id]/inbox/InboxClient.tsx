@@ -20,7 +20,6 @@ import {
 } from "@/lib/owner/uploadQueue";
 import { CURRENCIES, currencyDigits, moneyMinor } from "@/lib/owner/validation";
 import { rasterizeFile } from "@/lib/capture/importFiles";
-import { shrinkPhoto } from "@/lib/capture/shrinkPhoto";
 import { Field, fieldClass } from "@/ui/Form";
 import { Button } from "@/ui/Button";
 type Inbox = {
@@ -144,9 +143,7 @@ export function InboxClient({ aircraftId }: { aircraftId: string }) {
     if (!files?.length) return;
     setBusy(true);
     try {
-      for (const chosen of Array.from(files)) {
-        // Photos are shrunk to the server's 40 MP / 25 MB caps; PDFs are kept as chosen.
-        const file = await shrinkPhoto(chosen, { maxBytes: 25 * 1024 * 1024 });
+      for (const file of Array.from(files)) {
         if (file.size > 25 * 1024 * 1024)
           throw new Error(`${file.name} exceeds 25 MB.`);
         await saveInboxUpload({
