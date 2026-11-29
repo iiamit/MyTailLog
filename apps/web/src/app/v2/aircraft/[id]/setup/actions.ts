@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { saveStartHours, setItemDate } from "@/app/aircraft/[id]/start/actions";
+import { confirmAnnual, pageEntries, saveStartHours, setItemDate, type ExtractedEntry } from "@/app/aircraft/[id]/start/actions";
 
 type Result = { ok: true } | { error: string };
 const num = (v: FormDataEntryValue | null) => {
@@ -25,6 +25,23 @@ export async function saveItemDate(aircraftId: string, kind: string, fd: FormDat
   const date = String(fd.get("date") ?? "");
   if (!date) return { error: "Pick a date on or before today." };
   const r = await setItemDate(aircraftId, { kind, date });
+  revalidatePath(`/aircraft/${aircraftId}/setup`);
+  return r;
+}
+
+/** Find it on a scanned page: the entries extraction produced for the page the owner just photographed. */
+export async function annualPageEntries(aircraftId: string, pageId: string): Promise<ExtractedEntry[]> {
+  return pageEntries(aircraftId, pageId);
+}
+
+/**
+ * "That's right": the owner confirms which entry is the last annual (and its date, corrected if the reading was
+ * off). Only this confirmation moves the annual; the AI reading alone never does (M3).
+ */
+export async function confirmAnnualEntry(aircraftId: string, entryId: string, date: string): Promise<Result> {
+  if (!entryId) return { error: "Choose the annual entry." };
+  if (!date) return { error: "Pick a date on or before today." };
+  const r = await confirmAnnual(aircraftId, { entryId, date });
   revalidatePath(`/aircraft/${aircraftId}/setup`);
   return r;
 }

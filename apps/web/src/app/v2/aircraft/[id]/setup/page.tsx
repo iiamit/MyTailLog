@@ -1,6 +1,7 @@
 import { FindDetails } from "./FindDetails";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
@@ -12,8 +13,9 @@ import { SOURCE_WORD } from "@/lib/v2/hours";
 import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { StatusMark } from "@/ui/Marks";
+import { Qr } from "@/ui/Qr";
 import { Verdict } from "@/ui/Verdict";
-import { ItemDateForm, MetersForm, RemindersToggle } from "./SetupClient";
+import { ItemDateForm, LastAnnual, MetersForm, RemindersToggle } from "./SetupClient";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   return { title: `Set up ${await aircraftTail((await params).id)}` };
@@ -22,10 +24,9 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 const NAME: Record<string, string> = { annual: "Annual inspection", transponder: "Transponder", pitot_static: "Pitot-static and altimeter", elt: "ELT inspection" };
 
 /**
- * W-SETUP-01 First-session setup: meters today, the last annual, reminders, ending in the first verdict. Every
- * answer saves on its own and can be changed; there is no stepper. Replaces /start.
- * shortcut: "Find it on a scanned page" opens Add pages instead of reading the annual inline; bring the inline read
- * (upload, pick the entry, "That's right") over from v1 /start when the capture flow is shared.
+ * W-SETUP-01 First-session setup, status first: meters today, the last annual (typed, or read inline from a
+ * photographed page), reminders, ending in the first verdict. Scanning the logbooks comes next, on the right.
+ * Every answer saves on its own and can be changed; there is no stepper. Replaces /start (308, lib/uiV2).
  */
 export default async function SetupPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -50,6 +51,11 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
   const { data: awaitingDetails } = await supabase.from("page").select("id,identity_suggestions").eq("aircraft_id", id).eq("review_status", "unreviewed").not("content_kinds", "eq", "{}");
   const detailsCount = (awaitingDetails ?? []).reduce((n, p) => n + p.identity_suggestions.filter((s) => s.status === "pending").length, 0);
   const today = due?.snap.today ?? new Date().toISOString().slice(0, 10);
+  const airframe = books?.find((b) => b.type === "airframe") ?? null;
+  // The phone hand-off: the same link as Add pages' QR, which opens the scanner on the airframe logbook.
+  const h = await headers();
+  const origin = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") ?? `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
+  const handoff = `${origin}${a}/logbooks/add?book=airframe&vol=${airframe?.id ?? ""}&capture=1`;
   const items = DEFAULT_SEED_KINDS.map((kind) => ({ kind, item: due?.snap.items.find((i) => i.kind === kind && i.source === "maintenance") ?? null }));
   const annual = items[0].item;
   const annualKnown = Boolean(annual?.lastDone?.date);
@@ -59,13 +65,8 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
       <BoardHead title={`Set up ${context.reg}`} spine={false} actions={<Button variant="on-board" href={`${a}/status`}>Skip for now</Button>} />
       <Leaves split="1.4fr 1fr">
         <Leaf label="Setup">
-          <p className="mb-4 max-w-[56ch] text-lede">Start with your logbooks, or enter the missing details yourself. Confirmed information is reused; you can leave setup at any time.</p>
-          <HungSection title="Use your logbooks" first>
-            <p className="text-body">Upload identification pages and recent service entries. Review them beside the scans to fill aircraft details, equipment, readings and inspection history.</p>
-            <div className="my-3 flex flex-wrap gap-3"><Button href={`${a}/logbooks/add`}>Upload logbooks</Button><Button variant="quiet" href={`${a}/logbooks/review`}>Review extracted information{detailsCount ? ` · ${detailsCount} details to review` : ""}</Button></div>
-            <FindDetails aircraftId={id} pages={pages} />
-          </HungSection>
-          <HungSection title="Last recorded meters" count="Dates and sources matter; later flights may have newer readings">
+          <p className="mb-4 max-w-[56ch] text-lede">Three answers and your status is ready. The rest of the logbooks can come later.</p>
+          <HungSection title="Meters today" count="Hour items count down from these" first>
             <p className="mb-3 text-small text-ink-2">{["tach", "hobbs"].map((key) => { const m = due?.snap.meters[key as "tach" | "hobbs"]; return m?.source ? `${key === "tach" ? "Tach" : "Hobbs"} ${m.face?.toFixed(1) ?? "unknown"} · ${m.asOf ? fmtDate(m.asOf) : "date unknown"} · ${m.source === "entry" ? "confirmed logbook entry" : m.source === "myflightbook" ? "MyFlightBook" : m.source === "api" ? SOURCE_WORD.api : m.source}` : `${key === "tach" ? "Tach" : "Hobbs"} not recorded`; }).join(". ")}</p>
             {/* Only readings someone gave; never a hobbs worked out from the tach. */}
             <MetersForm
@@ -81,18 +82,11 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
                 {annual!.lastDone!.pageLabel ? `, ${annual!.lastDone!.pageLabel}` : ", your answer"}
               </p>
             ) : (
-              <div className="grid gap-3">
-                <ItemDateForm aircraftId={id} kind="annual" label="Date of the last annual" today={today} />
-                <p className="text-small text-ink-2">
-                  Or{" "}
-                  <Link href={`${a}/logbooks/add?book=airframe`} className="font-semibold underline decoration-dotted">find it on a scanned page</Link>: add
-                  the airframe page, confirm the annual entry in Review, and it counts from there.
-                </p>
-              </div>
+              <LastAnnual aircraftId={id} airframeLogbookId={airframe?.id ?? null} today={today} />
             )}
           </HungSection>
           <HungSection title="Reminders">
-            <RemindersToggle on={Boolean(profile?.preferences?.notify_due)} email={auth.user.email ?? "your email"} />
+            <RemindersToggle on={profile?.preferences?.notify_due === true} email={auth.user.email ?? "your email"} />
           </HungSection>
           <HungSection title="Your first status">
             {due ? (
@@ -126,7 +120,6 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
           </HungSection>
           <div className="flex flex-wrap items-center gap-3 border-t-2 border-ink pt-4">
             <Link href={`${a}/status`} className={buttonClass("primary", "l")}>Done, show my status</Link>
-            <p className="text-small text-ink-3">Leave the dates blank and the scanned pages will find them.</p>
           </div>
         </Leaf>
         <Leaf label="Where to find it">
@@ -137,13 +130,25 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
               inspection…”, signed by an IA.
             </p>
           </div>
-          <div className="mt-4 px-1">
-            <h2 className="text-section">Next, the logbooks</h2>
+          <section aria-labelledby="setup-next" className="mt-5 px-1">
+            <h2 id="setup-next" className="text-section">Next, the logbooks</h2>
             <p className="mt-2 text-body text-ink-2">
               Start with the newest airframe page and work back. Nothing the AI reads counts until you confirm it, so what is due only changes when you say so.
             </p>
-            <Link href={`${a}/logbooks/add?book=airframe`} className={`${buttonClass("secondary", "m")} mt-3`}>Add logbook pages</Link>
-          </div>
+            <div className="mt-3 rounded-[var(--radius-s)] bg-leaf-2 px-4 py-3.5">
+              <h3 className="text-body-strong">Scan the airframe logbook with your phone</h3>
+              <p className="mt-1 text-small text-ink-2">Scan the code with your phone&apos;s camera. It opens the scanner on the airframe logbook, and pages wait on the phone until there is signal.</p>
+              <div className="mt-3 flex items-center gap-3">
+                <Qr value={handoff} size={112} label="QR code: scan it with your phone's camera to open the scanner on the airframe logbook" />
+                <code className="min-w-0 flex-1 truncate rounded-[var(--radius-s)] bg-leaf px-2 py-1.5 text-caption">{handoff}</code>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <Button href={`${a}/logbooks/add?book=airframe`}>Upload logbooks</Button>
+              <Button variant="quiet" href={`${a}/logbooks/review`}>Review extracted information{detailsCount ? ` · ${detailsCount} details to review` : ""}</Button>
+            </div>
+            <FindDetails aircraftId={id} pages={pages} />
+          </section>
         </Leaf>
       </Leaves>
     </Board>

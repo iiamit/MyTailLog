@@ -1,10 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { isSupportedFile, rasterizeFile } from "@/lib/capture/importFiles";
+import { makeThumbnail } from "@/lib/capture/thumbnail";
+import type { ExtractedEntry } from "@/app/aircraft/[id]/start/actions";
 import { buttonClass } from "@/ui/Button";
 import { Field, fieldClass } from "@/ui/Form";
-import { saveItemDate, saveMeters } from "./actions";
+import { TrustMark } from "@/ui/Marks";
+import { annualPageEntries, confirmAnnualEntry, saveItemDate, saveMeters } from "./actions";
 
 type Res = { ok: true } | { error: string };
 
@@ -80,6 +84,222 @@ export function ItemDateForm({ aircraftId, kind, label, today, cta = "Save" }: {
       <button type="submit" disabled={busy} className={`${buttonClass("secondary", "s")} mb-1`}>{busy ? "Saving…" : cta}</button>
       {said && <span className="mb-2">{said}</span>}
     </form>
+  );
+}
+
+type Read =
+  | { at: "choose" }
+  | { at: "working"; message: string }
+  | { at: "pick"; entries: ExtractedEntry[]; photo: string | null };
+
+const looksAnnual = (t: string) => /\bannual\b/i.test(t);
+
+/**
+ * W-SETUP-01 Last annual: "Type the date" or "Find it on a scanned page" (the inline read ported from v1 /start).
+ * The read uploads one page to the airframe logbook, reads it and lists its entries; the annual counts only after
+ * "That's right". Typing stays one tap away and needs no AI, so it is the resilient path.
+ */
+export function LastAnnual({ aircraftId, airframeLogbookId, today }: { aircraftId: string; airframeLogbookId: string | null; today: string }) {
+  const [mode, setMode] = useState<"type" | "page">("type");
+  const [read, setRead] = useState<Read>({ at: "choose" });
+  const [error, setError] = useState<string | null>(null);
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine);
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
+
+  async function onFile(file: File | undefined) {
+    if (!file || !airframeLogbookId) return;
+    if (!isSupportedFile(file)) return setError("Use a photo (JPEG or PNG) or a PDF.");
+    setError(null);
+    try {
+      setRead({ at: "working", message: "Preparing the photo…" });
+      let blob: Blob | null = null;
+      // The first page only; a multi-page PDF belongs in Add pages.
+      await rasterizeFile(file, async (p, i) => {
+        if (i === 1) blob = p.blob;
+      });
+      if (!blob) throw new Error("Couldn't read that file.");
+      const pageId = crypto.randomUUID();
+      const fd = new FormData();
+      fd.set("image", blob, `${pageId}.jpg`);
+      fd.set("thumbnail", await makeThumbnail(blob), `${pageId}_thumb.jpg`);
+      fd.set("pageId", pageId);
+      fd.set("logbookId", airframeLogbookId);
+      fd.set("capturedAt", new Date().toISOString());
+      fd.set("isHandwritten", "true"); // unknown, so the stronger reading path
+      setRead({ at: "working", message: "Uploading…" });
+      const up = await fetch(`/api/aircraft/${aircraftId}/capture`, { method: "POST", body: fd });
+      if (!up.ok) throw new Error("The upload didn't go through. Check your connection and try again.");
+      setRead({ at: "working", message: "Reading the page. This can take up to a minute…" });
+      const ex = await fetch(`/api/pages/${pageId}/extract`, { method: "POST" });
+      if (ex.status === 429) {
+        // B-ALLOWANCE (F01): the page is kept; the annual stays unknown until an entry is confirmed.
+        throw new Error("Reading is paused until tomorrow. Type the date instead, or read the page from Review when the allowance frees up.");
+      }
+      if (!ex.ok) {
+        const body = (await ex.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? "Couldn't read the page.");
+      }
+      const entries = await annualPageEntries(aircraftId, pageId);
+      if (entries.length === 0) throw new Error("We couldn't find an annual on this page. Try the page before, or type the date.");
+      setRead({ at: "pick", entries, photo: URL.createObjectURL(blob) });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong.");
+      setRead({ at: "choose" });
+    }
+  }
+
+  const segment = (m: "type" | "page", label: string) => (
+    <button
+      type="button"
+      aria-pressed={mode === m}
+      onClick={() => {
+        setMode(m);
+        setError(null);
+      }}
+      className={`state-layer flex h-[34px] items-center rounded-[calc(var(--radius-control)-2px)] px-3 text-button-s ${mode === m ? "bg-ink text-leaf" : "text-ink"}`}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div className="grid gap-3">
+      <div role="group" aria-label="How to give the last annual" className="inline-flex w-fit flex-wrap rounded-control border border-control-border p-0.5">
+        {segment("type", "Type the date")}
+        {segment("page", "Find it on a scanned page")}
+      </div>
+      {mode === "type" && <ItemDateForm aircraftId={aircraftId} kind="annual" label="Date of the last annual" today={today} />}
+      {mode === "page" && !online && <p className="text-small text-ink-2">Reading a page needs a connection. Type the date instead.</p>}
+      {mode === "page" && online && !airframeLogbookId && (
+        <p className="text-small text-ink-2">This aircraft has no airframe logbook to add the page to. Type the date instead.</p>
+      )}
+      {mode === "page" && online && airframeLogbookId && read.at === "choose" && (
+        <div className="grid gap-2">
+          <p className="text-small text-ink-2">
+            Photograph the page with your most recent annual sign-off. It joins the airframe logbook, and its other entries wait in Review.
+          </p>
+          <label className={`${buttonClass("secondary", "s")} w-fit cursor-pointer`}>
+            Photograph or upload the page
+            <input
+              type="file"
+              accept="image/jpeg,image/png,application/pdf"
+              capture="environment"
+              className="sr-only"
+              onChange={(e) => onFile(e.target.files?.[0])}
+            />
+          </label>
+        </div>
+      )}
+      {mode === "page" && read.at === "working" && (
+        <p role="status" className="text-body text-ink-2">
+          {read.message}
+        </p>
+      )}
+      {mode === "page" && read.at === "pick" && (
+        <PickAnnual
+          aircraftId={aircraftId}
+          entries={read.entries}
+          photo={read.photo}
+          today={today}
+          onNone={() => {
+            setMode("type");
+            setRead({ at: "choose" });
+          }}
+        />
+      )}
+      {error && (
+        <p role="alert" className="text-small font-semibold text-alarm-text">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PickAnnual({
+  aircraftId,
+  entries,
+  photo,
+  today,
+  onNone,
+}: {
+  aircraftId: string;
+  entries: ExtractedEntry[];
+  photo: string | null;
+  today: string;
+  onNone: () => void;
+}) {
+  const { run, busy, said } = useSave();
+  const initial = entries.find((e) => looksAnnual(e.text)) ?? entries[0];
+  const [id, setId] = useState(initial.id);
+  const chosen = entries.find((e) => e.id === id) ?? initial;
+  const [date, setDate] = useState(chosen.entry_date ?? "");
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+        <fieldset className="min-w-0">
+          <legend className="text-body">Which entry is the annual? Check the date against the page.</legend>
+          <div className="mt-2 grid gap-1.5">
+            {entries.map((e) => (
+              <label
+                key={e.id}
+                className={`flex cursor-pointer gap-3 rounded-[var(--radius-s)] border px-3 py-2 text-small ${e.id === id ? "border-ink bg-leaf-2" : "border-rule"}`}
+              >
+                <input
+                  type="radio"
+                  name="annual-entry"
+                  checked={e.id === id}
+                  onChange={() => {
+                    setId(e.id);
+                    setDate(e.entry_date ?? "");
+                  }}
+                  className="mt-0.5"
+                />
+                <span className="w-[86px] shrink-0 tabular-nums text-ink-2">{e.entry_date ?? "no date"}</span>
+                <span className="min-w-0 flex-1">{e.text.slice(0, 120) || "No text read"}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {photo && (
+          // eslint-disable-next-line @next/next/no-img-element -- a local object URL of the page just photographed
+          <img src={photo} alt="The page you photographed" className="max-h-64 w-auto rounded-[var(--radius-s)] border border-rule" />
+        )}
+      </div>
+      <p className="flex flex-wrap items-center gap-2 text-small text-ink-2">
+        {chosen.entry_date ?? "No date read"}
+        {chosen.tach != null ? ` at tach ${chosen.tach.toFixed(1)}` : ""}
+        <TrustMark level="ai_read" label="read by AI" />
+        <span>Check it against the page.</span>
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Annual date">
+          <input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} className={`${fieldClass} w-[180px]!`} />
+        </Field>
+        <button
+          type="button"
+          disabled={busy || !date}
+          className={`${buttonClass("secondary", "s")} mb-1`}
+          onClick={() => run(confirmAnnualEntry(aircraftId, id, date))}
+        >
+          {busy ? "Saving…" : "That's right"}
+        </button>
+        <button type="button" className={`${buttonClass("quiet", "s")} mb-1`} onClick={onNone}>
+          None of these
+        </button>
+        {said && <span className="mb-2">{said}</span>}
+      </div>
+      <p className="text-small text-ink-3">Confirming marks this entry confirmed. The page&apos;s other entries wait in Review.</p>
+    </div>
   );
 }
 
