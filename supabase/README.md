@@ -124,6 +124,8 @@ in CI and never connects to a project on its own.
 
 ### Notes for 0128–0134
 
+For an existing deployment, prepare the replacement RPCs with **0132a**, deploy the new web callers, and only then apply **0133 and 0134**. Keep the other additive migrations ahead of the web build. See the [staged rollout instructions](../docs/deploy-prerequisites.md#migrations-0133-and-0134-deploy-the-rpc-callers-before-closing-direct-writes). Fresh databases still replay all files in filename order.
+
 - **0130 and 0131 indexes: pre-build required.** Migrations run inside a
   transaction, where `CREATE INDEX CONCURRENTLY` can't. A plain build holds a
   SHARE lock until the file commits, and every synced write inserts into

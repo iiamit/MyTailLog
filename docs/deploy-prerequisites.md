@@ -100,6 +100,16 @@ Migrations 0128 to 0134 set `lock_timeout` to 5 seconds. If one fails with `canc
 
 Apply 0131 before the web build whose daily job calls `prune_retention()`. If the build ships first, the job logs that the function is missing and falls back to the old two-year view-log trim until 0131 lands.
 
+### Migrations 0133 and 0134: deploy the RPC callers before closing direct writes
+
+On an existing deployment, use an expand-and-contract rollout:
+
+1. Apply through 0132 and `0132a_prepare_link_and_sync_rpcs.sql`, plus the additive 0150–0152 migrations. Leave **0133 and 0134 pending**. The preparation file adds the replacement functions without changing table grants or policies, so the old web revision can still revoke mechanic links and resolve sync conflicts.
+2. Deploy the web build that calls `revoke_mechanic_link()` and `resolve_sync_conflict()`. Verify that the new revision serves all traffic and the old requests have drained.
+3. Apply 0133 and then 0134, one file at a time. They close direct writes while the deployed API uses the prepared functions. Check the migration history again; both must be recorded before calling the release complete.
+
+A fresh database can apply all files in filename order. On a live database, do not apply the lockdown before its callers deploy, and do not roll back to a web build that uses direct writes after the lockdown.
+
 ## The new design: `UI_V2_DEFAULT`
 
 `UI_V2_DEFAULT` in `apps/web/apphosting.yaml` is the cut-over switch for the new web design (direction D, `apps/web/src/app/v2`).
