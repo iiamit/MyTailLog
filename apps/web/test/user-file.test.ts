@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import {
-  allowedDocumentMime, dispositionFilename, documentUploadProblem, sniffMime, userFileHeaders, userFileResponse,
-  USER_FILE_CSP,
+  allowedDocumentMime, dispositionFilename, documentUploadProblem, pdfHeaderOffset, sniffMime, userFileHeaders,
+  userFileResponse, USER_FILE_CSP,
 } from "../src/lib/userFile";
 
 // SEC-03 (stored XSS through document.mime_type) and its TST-04 regression suite: the serve-file MIME policy. The
@@ -93,6 +93,23 @@ test("upload: SVG or HTML declared as PNG is refused (415), real files of the de
   assert.equal(documentUploadProblem(await tiny("webp"), "image/webp"), null);
 });
 
+test("a PDF with bytes before its header is still a PDF, but only ever a sandboxed download", () => {
+  const prefixed = Buffer.concat([Buffer.from("X-Scanner: gateway\r\n\r\n"), pdf]);
+  assert.equal(pdfHeaderOffset(pdf), 0);
+  assert.equal(pdfHeaderOffset(prefixed), 22);
+  assert.equal(sniffMime(prefixed), "application/pdf");
+  assert.equal(documentUploadProblem(prefixed, "application/pdf"), null);
+  const h = userFileHeaders(prefixed, { fileName: "scan.pdf", cacheControl: "private" });
+  assert.equal(h["content-type"], "application/pdf");
+  assert.match(h["content-disposition"], /^attachment;/);
+  assert.equal(h["content-security-policy"], USER_FILE_CSP);
+  assert.equal(h["x-frame-options"], undefined);
+  // HTML that mentions %PDF- is never inline, and a header past the reader's 1024-byte window doesn't count.
+  const polyglot = Buffer.from("<html><script>alert(1)</script>%PDF-1.7");
+  assert.match(userFileHeaders(polyglot, { cacheControl: "x" })["content-disposition"], /^attachment;/);
+  assert.equal(sniffMime(Buffer.concat([Buffer.alloc(1020, 0x20), Buffer.from("%PDF-1.7")])), null);
+});
+
 test("a restored archive's mime_type is normalized to the four the database accepts, else null", () => {
   assert.equal(allowedDocumentMime("IMAGE/PNG"), "image/png");
   assert.equal(allowedDocumentMime("application/pdf; charset=binary"), "application/pdf");
@@ -134,4 +151,42 @@ test("no route returns stored blob bytes in a hand-built Response", () => {
     return /getBlob/.test(src) && /new Response\(\s*new Uint8Array\(/.test(src);
   });
   assert.deepEqual(offenders, []);
+});
+
+// --- Every upload route checks the bytes before it stores them -----------------------------------------------------
+
+/** The source offset of the first match, failing the test (with the route name) when there is none. */
+function at(src: string, re: RegExp, what: string): number {
+  const m = re.exec(src);
+  assert.ok(m, what);
+  return m.index;
+}
+
+test("the Vault upload refuses mismatched bytes with the helper's 415 before anything is stored", () => {
+  const r = "api/aircraft/[id]/documents/route.ts";
+  const src = readFileSync(join(app, r), "utf8");
+  const check = at(src, /const problem = documentUploadProblem\(body, input\.mime\);/, `${r}: documentUploadProblem`);
+  const refuse = at(src, /if \(problem\) return NextResponse\.json\(\{ error: problem\.error \}, \{ status: problem\.status \}\);/, `${r}: refusal`);
+  const store = at(src, /putBlob\(path, body,/, `${r}: putBlob of the checked bytes`);
+  assert.ok(check < refuse && refuse < store, `${r}: the check and the refusal come before putBlob`);
+});
+
+test("page capture gates the scan through assertImageBytes before putBlob, and refuses with the guard's status", () => {
+  const r = "api/aircraft/[id]/capture/route.ts";
+  const src = readFileSync(join(app, r), "utf8");
+  const check = at(src, /assertImageBytes\(input\.image\);/, `${r}: assertImageBytes on the scan`);
+  const refuse = at(src, /status: e\.status/, `${r}: ImageGuardError status`);
+  const store = at(src, /putBlob\(path, input\.image,/, `${r}: putBlob of the scan`);
+  assert.ok(check < refuse && refuse < store, `${r}: the gate comes before putBlob`);
+  assert.ok(at(src, /assertImageBytes\(input\.thumb\)/, `${r}: thumbnail gate`) < at(src, /putBlob\(thumbPath, input\.thumb,/, `${r}: thumb putBlob`));
+});
+
+test("blob uploads store the sniffed type, and photo kinds must really be photos", () => {
+  const r = "api/aircraft/[id]/blob/route.ts";
+  const src = readFileSync(join(app, r), "utf8");
+  const sniff = at(src, /const sniffed = sniffMime\(bytes\);/, `${r}: sniffMime`);
+  const photo = at(src, /!sniffed \|\| !PHOTO_TYPES\.includes\(sniffed\)\)\s*return NextResponse\.json\([^\n]*\{ status: 415 \}/, `${r}: photo check`);
+  const store = at(src, /putBlob\(path, bytes, \{\s*contentType: sniffed \?\? "application\/octet-stream"/, `${r}: stored type is the sniffed one`);
+  assert.ok(sniff < photo && photo < store, `${r}: sniff and photo check come before putBlob`);
+  assert.doesNotMatch(src, /contentType: file\.type/, `${r}: never stores the declared type`);
 });

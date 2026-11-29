@@ -20,16 +20,29 @@ export type InlineMime = (typeof INLINE_MIME)[number];
  */
 export const USER_FILE_CSP = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'none'";
 /**
- * An inline PDF can't carry `sandbox`: Chrome refuses to start its PDF viewer in a sandboxed document. The bytes
- * are checked to start with %PDF- and sent as application/pdf with nosniff, so they never parse as HTML; the
- * Vault frames them on our own pages only.
+ * An inline PDF can't carry `sandbox`: Chrome refuses to start its PDF viewer in a sandboxed document. Only bytes
+ * that start with %PDF- are served inline, as application/pdf with nosniff, so they never parse as HTML; the Vault
+ * frames them on our own pages only.
  */
 export const USER_PDF_CSP = "frame-ancestors 'self'";
 
-/** The type the bytes really are: PDF, JPEG, PNG, WebP or HEIC/HEIF, else null. */
+/** How far into a file a PDF reader looks for the header (some scanners and mail gateways prepend bytes). */
+export const PDF_HEADER_WINDOW = 1024;
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
+
+/** Where %PDF- starts within the first PDF_HEADER_WINDOW bytes, or -1. */
+export function pdfHeaderOffset(bytes: Uint8Array): number {
+  const last = Math.min(bytes.length - PDF_MAGIC.length, PDF_HEADER_WINDOW - PDF_MAGIC.length);
+  for (let i = 0; i <= last; i++) if (PDF_MAGIC.every((b, j) => bytes[i + j] === b)) return i;
+  return -1;
+}
+
+/**
+ * The type the bytes really are: PDF, JPEG, PNG, WebP or HEIC/HEIF, else null. A PDF whose header is not at byte 0
+ * still counts as a PDF (readers accept it), but userFileHeaders serves it only as an attachment.
+ */
 export function sniffMime(bytes: Uint8Array): string | null {
-  if (bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d)
-    return "application/pdf";
+  if (pdfHeaderOffset(bytes) === 0) return "application/pdf";
   const image = sniffImage(bytes);
   if (image) return IMAGE_MIME[image];
   // ISO-BMFF ftyp box with a HEIF brand (iPhone photos). Served only as a download.
@@ -37,6 +50,7 @@ export function sniffMime(bytes: Uint8Array): string | null {
     const brand = String.fromCharCode(...bytes.subarray(8, 12));
     if (["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"].includes(brand)) return "image/heic";
   }
+  if (pdfHeaderOffset(bytes) > 0) return "application/pdf";
   return null;
 }
 
@@ -77,7 +91,8 @@ export type UserFileOptions = {
 /** The headers for serving these bytes: type from the bytes, inline only for INLINE_MIME, and the lock-down set. */
 export function userFileHeaders(bytes: Uint8Array, opts: UserFileOptions): Record<string, string> {
   const sniffed = sniffMime(bytes);
-  const inline = !opts.download && isInlineMime(sniffed);
+  // A PDF with bytes before its header renders only as a download: whatever precedes %PDF- is not ours to show.
+  const inline = !opts.download && isInlineMime(sniffed) && !(sniffed === "application/pdf" && pdfHeaderOffset(bytes) !== 0);
   const type = isInlineMime(sniffed) || sniffed === "image/heic" ? sniffed : "application/octet-stream";
   const pdfInline = inline && type === "application/pdf";
   const headers: Record<string, string> = {
