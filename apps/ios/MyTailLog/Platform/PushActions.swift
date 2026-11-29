@@ -84,8 +84,8 @@ enum PushActions {
     /// come with `content-available`.
     static func shouldPull(_ userInfo: [AnyHashable: Any]) -> Bool {
         if let kind = userInfo["kind"] as? String, ["sync", "due", "visit", "reading_done"].contains(kind) { return true }
-        let aps = userInfo["aps"] as? [String: Any]
-        return (aps?["content-available"] as? Int) == 1
+        guard let aps = userInfo["aps"] as? [AnyHashable: Any], let flag = aps["content-available"] else { return false }
+        return (flag as? NSNumber)?.intValue == 1
     }
 
     /// When a snooze ends, 09:00 on this phone's clock: a week from today, or the coming Friday (next week's when today

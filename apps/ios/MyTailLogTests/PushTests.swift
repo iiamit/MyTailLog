@@ -64,13 +64,23 @@ struct PushTests {
         #expect(PushActions.items(["items": "not json"]).isEmpty)
         #expect(PushActions.shouldPull(["kind": "sync"]))
         #expect(PushActions.shouldPull(["aps": ["content-available": 1]]))
-        #expect(!PushActions.shouldPull(["kind": "test", "aps": ["alert": ["title": "t"]]]))
+        // A plain alert with no change behind it (the test push) pulls nothing. Bound first: Swift Testing's
+        // expansion of a negated call over nested literals doesn't evaluate the call.
+        let plainAlert: [AnyHashable: Any] = ["kind": "test", "aps": ["alert": ["title": "t"]]]
+        let pullsOnPlainAlert = PushActions.shouldPull(plainAlert)
+        #expect(pullsOnPlainAlert == false)
+        let unknownKind: [AnyHashable: Any] = ["kind": "test"]
+        let pullsOnUnknownKind = PushActions.shouldPull(unknownKind)
+        #expect(pullsOnUnknownKind == false)
     }
 
     @Test func remindMeQueuesTheSnoozeWithNoSignal() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "push-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { UserDefaults.standard.removeObject(forKey: "MTLForceOffline"); try? FileManager.default.removeItem(at: root) }
         let store = OfflineStore(userId: "push-u1", apiURL: URL(string: "https://example.invalid")!, root: root)
+        // Closed before the folder goes (defers run last first): enqueue schedules a sync, and a sync that outlives
+        // the test would read a deleted database.
+        defer { store.close() }
         store.forcedOffline = true
         let queued = await PushActions.snooze(.week, aircraftId: "ac1", items: [PushItem(itemKey: "mx:annual", dueSignature: "2026-12-31")],
                                               requestId: "push-test-\(UUID().uuidString)", thread: "aircraft-ac1", store: store,
