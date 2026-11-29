@@ -70,8 +70,8 @@ test("confirming on the v2 review desk updates the gap list", async ({ page, scr
   // Confirmed 1998 and 2005 entries leave a stored 7-year gap; the read page holds 2000, 2002 and 2004.
   const row = (entry_date: string, owner_confirmed: boolean) => ({ aircraft_id: scratch.id, logbook_id: book!.id, page_id: pageId,
     entry_date, description: `Oil and filter changed ${entry_date}`, owner_confirmed });
-  expect((await admin.from("log_entry").insert([row("1998-01-01", true), row("2005-01-01", true),
-    row("2000-01-01", false), row("2002-01-01", false), row("2004-01-01", false)])).error).toBeNull();
+  expect((await admin.from("log_entry").insert([row("1998-01-01", true), row("2000-01-01", false),
+    row("2002-01-01", false), row("2004-01-01", false), row("2005-01-01", true)])).error).toBeNull();
   const { data: gap, error: gapError } = await admin.from("logbook_gap").insert({ aircraft_id: scratch.id, logbook_id: book!.id,
     from_date: "1998-01-01", to_date: "2005-01-01", source: "coverage_rule" }).select("id").single();
   expect(gapError).toBeNull();
