@@ -137,4 +137,7 @@
         <item quantity="one">1 change on this phone hasn\'t uploaded. Signing out deletes it.</item>
         <item quantity="other">%1$d changes on this phone haven\'t uploaded. Signing out deletes them.</item>
     </plurals>
+    <string name="sync_diff_yours">Yours: %1$s</string>
+    <string name="sync_diff_theirs">Theirs: %1$s</string>
+    <string name="sync_diff_different_a11y">Different. %1$s: yours %2$s, theirs %3$s</string>
 </resources>

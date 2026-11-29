@@ -308,6 +308,7 @@ struct AccountButton<Label: View>: View {
                             if a.id == status.currentId { SwiftUI.Label(a.tailNumber, systemImage: "checkmark") } else { Text(a.tailNumber) }
                         }
                     }
+                    Button { tabs.hangarOpen = true } label: { SwiftUI.Label("All aircraft", systemImage: "airplane") }
                     Divider()
                     accountItems
                 } label: { label }

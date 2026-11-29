@@ -168,6 +168,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "PATCH /api/aircraft/[id]/engine-history/components/[component]/position": { gate: "aircraft", min: "editor", body: () => json({ position: "left", base: BASE }), cross: [400, ...STALE], why: ENGINE_CROSS },
   "POST /api/aircraft/[id]/equipment/scan": { gate: "aircraft", min: "editor" },
   "POST /api/aircraft/[id]/maintenance/scan": { gate: "aircraft", min: "editor" },
+  "POST /api/aircraft/[id]/setup": { gate: "aircraft", min: "editor", body: () => json({ meters: { tach: 4214.8 } }) },
   "POST /api/aircraft/[id]/oil-analysis/import": { gate: "aircraft", min: "editor", body: () => ({ form: { file: pdf() } }) },
   "POST /api/aircraft/[id]/import/csv": { gate: "aircraft", min: "editor", body: (t) => ({ form: { file: csv("date,description\n2020-01-01,Oil change\n"), logbookId: t.ids.logbook } }) },
   "POST /api/aircraft/[id]/inbox": { gate: "aircraft", min: "editor", body: () => ({ form: { file: pdf(), id: NEW_ID } }) },

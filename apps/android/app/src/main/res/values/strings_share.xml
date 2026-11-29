@@ -168,4 +168,6 @@
     <string name="share_invite_offline">Inviting needs signal.</string>
     <string name="share_invite_subject">%1$s on MyTailLog</string>
     <string name="share_invite_text">I\'ve shared %1$s with you on MyTailLog. Sign in with %2$s to see it: %3$s</string>
+    <string name="share_map_label">Whole-life map, %1$d to today</string>
+    <string name="share_map_label_gap">Whole-life map, %1$d to today, gap %2$s to %3$s</string>
 </resources>

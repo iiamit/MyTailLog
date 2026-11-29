@@ -104,6 +104,8 @@
     </plurals>
     <string name="status_nothing_tracked_bold">Nothing is tracked yet.</string>
     <string name="status_nothing_tracked">Nothing is tracked yet. Set up the standard inspections to see what\'s due.</string>
+    <string name="status_seed">Add the standard inspections</string>
+    <string name="status_seeding">Adding the standard inspections</string>
     <string name="status_scan_hint">Scan the logbooks so we can find when they were last done.</string>
     <string name="status_meter_line">%1$s, read %2$s.</string>
     <string name="status_rate_line">Flying about %1$s hours a week.</string>

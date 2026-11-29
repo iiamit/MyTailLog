@@ -227,8 +227,12 @@ private fun AppRoot(
             // The minAppVersion gate (05 §6.8): blocking until "Keep working offline", which holds until the next launch.
             var keepOffline by androidx.compose.runtime.saveable.rememberSaveable(user.id) { mutableStateOf(false) }
             if (sync.updateRequired != null && !keepOffline) UpdateGate(onUpdate = { openStoreListing(context) }, onKeepOffline = { keepOffline = true })
-            Shell(email = user.email, status = StatusHost(ui, model::refresh, model::select, onPhoneTach), books = books, capture = capture, records = app.recordsApi,
-                notify = app.notifyApi, link = link, onLinkHandled = onLinkHandled, keys = keys, onSignOut = signOut, settings = settings)
+            // M-HANGAR-01/02/03: the hangar while the account has no aircraft of its own, Add an aircraft, first setup.
+            HangarGate(ui, app.hangarApi, sync.online, statusApi::status, model::select, model::refresh) { openHangar ->
+                Shell(email = user.email, status = StatusHost(ui, model::refresh, model::select, onPhoneTach, openHangar), books = books, capture = capture,
+                    records = app.recordsApi, notify = app.notifyApi, link = link, onLinkHandled = onLinkHandled, keys = keys, onSignOut = signOut,
+                    settings = settings)
+            }
         }
         else -> SignInScreen(account, authReturn, onReturnHandled)
     }

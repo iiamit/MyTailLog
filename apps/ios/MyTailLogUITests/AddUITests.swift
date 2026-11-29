@@ -16,10 +16,9 @@ final class AddUITests: XCTestCase {
         let actions = [
             ("Log a flight", "Tach"),
             ("Add oil", "Quarts"),
-            ("Report a squawk", "New squawk"),
             ("Scan logbook pages", "Scan requested"),
+            ("Report a squawk", "New squawk"),
             ("Add a document", "Choose a file"),
-            ("Upload documents", "Choose files"),
         ]
         for (label, destination) in actions {
             app.buttons["Add"].tap()
@@ -41,11 +40,39 @@ final class AddUITests: XCTestCase {
         }
     }
 
+    /// 14 C6: six rows in this order; the document inbox is a mode of "Add a document" (M6.4), not a seventh row.
+    @MainActor func testTheSheetFollowsC6() {
+        let app = launch()
+        defer { app.terminate() }
+        app.buttons["Add"].tap()
+        let order = ["Log a flight", "Add oil", "Scan logbook pages", "Report a squawk", "Add a document", "Write a logbook entry"]
+        let rows = order.map { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", $0)).firstMatch }
+        XCTAssertTrue(rows[0].waitForExistence(timeout: 5))
+        if !rows[5].exists { app.swipeUp() }
+        for (row, label) in zip(rows, order) { XCTAssertTrue(row.exists, "\(label) is missing") }
+        let tops = rows.map(\.frame.minY)
+        XCTAssertEqual(tops, tops.sorted(), "Add sheet rows are out of C6 order")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Upload documents")).firstMatch.exists)
+    }
+
+    @MainActor func testAddADocumentOffersTheInboxAsAMode() {
+        let app = launch()
+        defer { app.terminate() }
+        app.buttons["Add"].tap()
+        let doc = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Add a document")).firstMatch
+        XCTAssertTrue(doc.waitForExistence(timeout: 5))
+        doc.tap()
+        let inbox = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Several to read?")).firstMatch
+        XCTAssertTrue(inbox.waitForExistence(timeout: 10))
+        inbox.tap()
+        XCTAssertTrue(app.buttons["Choose files"].waitForExistence(timeout: 10))
+    }
+
     @MainActor func testViewerCanOnlyReportSquawk() {
         let app = launch("viewer")
         app.buttons["Add"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Report a squawk")).firstMatch.waitForExistence(timeout: 5))
-        for label in ["Log a flight", "Add oil", "Scan logbook pages", "Add a document", "Upload documents"] {
+        for label in ["Log a flight", "Add oil", "Scan logbook pages", "Add a document", "Write a logbook entry"] {
             XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch.exists)
         }
     }

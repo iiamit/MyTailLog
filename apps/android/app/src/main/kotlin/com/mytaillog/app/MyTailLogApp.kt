@@ -33,6 +33,7 @@ class MyTailLogApp : Application() {
     val account by lazy { Account(AuthApi(http, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY), SessionStore(this)) }
     private val token: suspend () -> String = { account.accessToken() ?: error("Signed out") }
     val statusApi by lazy { StatusApi(http, BuildConfig.API_URL, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token) }
+    val hangarApi by lazy { com.mytaillog.core.api.HangarApi(http, BuildConfig.API_URL, token) }
     val booksApi by lazy { BooksApi(http, BuildConfig.API_URL, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token) }
     val syncApi by lazy { HttpSyncApi(http, BuildConfig.API_URL, token) }
     val captureApi by lazy { CaptureApi(http, BuildConfig.API_URL, token) }

@@ -156,6 +156,7 @@ struct StatusContent: View {
             }
             ForEach(snap.verdict.lines, id: \.self) { Small($0) }
             if snap.nothingTracked { Small("Scan the logbooks so we can find when they were last done.") }
+            if snap.nothingTracked, let recs, recs.canEdit, recs.id == snap.aircraftId { SeedStandardButton(recs: recs) }
             if let fresh = snap.freshness() { Small(fresh) }
             if model.failed { StatusError(retry: retry, compact: true) }
         }
@@ -217,6 +218,34 @@ struct DueGroups: View {
                 }
             }
         }
+    }
+}
+
+/// The one action that fills an empty Status (12 §9): the same queued mx.seedStandard as Maintenance's empty list, so it
+/// works offline and the server seeds exactly what the web does.
+private struct SeedStandardButton: View {
+    let recs: Recs
+    @State private var asked = false
+
+    /// Busy from the tap while the change waits in the outbox. When it leaves (sent, refused or dropped) the button comes
+    /// back, so a refused change never strands the owner on a disabled button; seeding again is harmless.
+    private var busy: Bool { asked || recs.waiting("mx.seedStandard") }
+
+    var body: some View {
+        Button {
+            asked = true
+            if recs.change("mx.seedStandard", "maintenance_item", newId(), "Set up the standard inspections", [:]) == nil { asked = false }
+        } label: {
+            HStack(spacing: Tokens.Space.s2) {
+                if busy { ProgressView().tint(Tokens.Colors.leaf) }
+                Text(busy ? "Adding the standard inspections" : "Add the standard inspections")
+            }
+        }
+        .buttonStyle(.primary)
+        .disabled(busy)
+        .onChange(of: recs.waiting("mx.seedStandard")) { _, now in if !now { asked = false } }
+        .padding(.top, Tokens.Space.s2)
+        .id(recs.id)
     }
 }
 

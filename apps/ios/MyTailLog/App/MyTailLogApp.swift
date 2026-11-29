@@ -31,6 +31,10 @@ struct MyTailLogApp: App {
                     SettingsUITestScreen(mode: mode)
                 } else if ProcessInfo.processInfo.environment["MTL_UI_TEST_UPDATE_GATE"] != nil {
                     UpdateGateView {}
+                } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_HANGAR"] {
+                    HangarUITestScreen(online: mode != "offline")
+                } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_SEED"] {
+                    SeedUITestScreen(viewer: mode == "viewer")
                 } else {
                     RootView(statusAPI: statusAPI)
                 }
@@ -82,6 +86,102 @@ private struct AddUITestScreen: View {
         }
         .modifier(AddHost(recs: recs, showButton: false, presented: $presented))
         .environment(tabs)
+    }
+}
+
+/// A stub of the hangar calls for the UI tests: answers like the server, records nothing, never touches the network.
+private struct StubHangar: HangarService {
+    func lookup(_ tail: String) async throws -> RegistryRecord? {
+        tail == "N734DM" ? RegistryRecord(tailNumber: "N734DM", make: "CESSNA", model: "172N", serialNumber: "17269841", year: 1978,
+                                          engineMake: "LYCOMING", engineModel: "O-320-H2AD", registrantName: "DANA MORGAN") : nil
+    }
+    func enroll(id: String, tail: String, record: RegistryRecord?, manual: ManualDetails?) async throws -> EnrolledAircraft {
+        EnrolledAircraft(id: id, tailNumber: tail)
+    }
+    func saveMeters(aircraftId: String, tach: Double?, hobbs: Double?) async throws {}
+    func saveItemDate(aircraftId: String, kind: String, date: String) async throws {
+        guard date <= todayISO() else { throw URLError(.badServerResponse) }
+    }
+    func reminders() async throws -> Bool { true }
+    func setReminders(_ on: Bool) async throws {}
+    func heardAbout(_ answer: String) async throws {}
+}
+
+/// A status body with nothing tracked yet (or, for setup, the stub's first verdict).
+private func stubStatus(_ aircraftId: String, verdict: String) -> StatusSnapshot {
+    let json = """
+    {"aircraftId":"\(aircraftId)","today":"\(todayISO())","situation":"attention",
+     "verdict":{"text":"\(verdict)","emphasis":[],"lines":[]},"meters":{},
+     "rate":{"hoursPerWeek":0,"basis":"none","meter":"tach"},"items":[],
+     "lineAhead":{"from":"\(todayISO())","to":"\(todayISO())","rings":[],"undated":[]},
+     "counts":{"overdue":0,"dueSoon":0,"noRecord":0,"pagesToReview":0},"computedAt":null}
+    """
+    return try! JSONDecoder().decode(StatusSnapshot.self, from: Data(json.utf8))
+}
+
+/// M-HANGAR-01/02/03 against the stub: a fresh account (the demo only) adds an aircraft and reaches a Verdict.
+private struct HangarUITestScreen: View {
+    let online: Bool
+    @State private var tabs = TabModel()
+    @State private var aircraft = [AircraftAccess(id: "demo", tailNumber: "N734DX", isDemo: true, role: .viewer)]
+    @State private var current: String?
+    @State private var refreshed = 0
+
+    var body: some View {
+        HangarGate(aircraft: aircraft, currentTail: aircraft.first { $0.id == current }?.tailNumber, loaded: true, online: online,
+                   service: StubHangar(), loadStatus: { id in stubStatus(id, verdict: "Your annual is due Mar 31, 2027.") },
+                   select: { id in
+                       current = id
+                       if !aircraft.contains(where: { $0.id == id }) {
+                           aircraft.append(AircraftAccess(id: id, tailNumber: "N734DM", isDemo: false, role: .owner))
+                       }
+                   },
+                   refresh: { refreshed += 1 }) {
+            VStack {
+                Text("Status for \(aircraft.first { $0.id == current }?.tailNumber ?? "none")")
+                Text("Refreshed \(refreshed)")
+                ShellStateProbe()
+                Button("All aircraft") { tabs.hangarOpen = true }
+            }
+        }
+        .environment(tabs)
+    }
+}
+
+/// Stands in for a tab's stack and scroll: state that survives only while the shell stays in the hierarchy.
+private struct ShellStateProbe: View {
+    @State private var taps = 0
+    var body: some View { Button("Tapped \(taps)") { taps += 1 } }
+}
+
+/// NAT-14: an empty Status with the real StatusContent and Recs; the seed is queued on a throwaway offline store.
+private struct SeedUITestScreen: View {
+    @State private var tabs = TabModel()
+    private let offline: OfflineStore
+    private let recs: Recs
+    private let model: StatusModel
+
+    init(viewer: Bool) {
+        let base = URL(string: "https://mfb-test.mytaillog.com")!
+        let root = FileManager.default.temporaryDirectory.appending(path: "seed-ui-\(UUID().uuidString)")
+        let offline = OfflineStore(userId: "ui-seed", apiURL: base, root: root)
+        let a = AircraftAccess(id: "ui-seed", tailNumber: "N123AB", isDemo: false, role: viewer ? .viewer : .owner)
+        self.offline = offline
+        model = StatusModel(loadAircraft: { [a] }, loadStatus: { id in stubStatus(id, verdict: "Nothing is tracked yet.") })
+        recs = Recs(offline: offline, api: RecordsAPI(apiURL: base, token: { throw URLError(.userAuthenticationRequired) }),
+                    aircraft: a, status: nil)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading) {
+                StatusContent(model: model, mode: .home, open: { _ in })
+                Text("Queued \(offline.items.filter { $0.type == "mx.seedStandard" }.count)")
+            }
+            .padding()
+        }
+        .environment(tabs)
+        .environment(recs)
     }
 }
 #endif

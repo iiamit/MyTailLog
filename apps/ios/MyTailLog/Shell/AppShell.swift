@@ -43,21 +43,17 @@ struct RootView: View {
             Group {
                 if store.session == nil || store.needsSignIn {
                     SignInView()
-                } else if layout == .binder {
-                    TabletShell()
-                        .environment(\.horizontalSizeClass, .regular)
-                } else if layout == .duo {
-                    DuoShell(fullWidth: window.size.width + window.safeAreaInsets.trailing,
-                             fullHeight: window.size.height + window.safeAreaInsets.bottom,
-                             leftLeafWidth: (window.size.width + window.safeAreaInsets.trailing) / 2
-                                 - 82 - Tokens.Size.boardPad - Tokens.Space.s4 / 2,
-                             trailingInset: window.safeAreaInsets.trailing)
-                        .environment(\.horizontalSizeClass, .regular)
-                        .ignoresSafeArea(edges: [.trailing, .bottom])
                 } else {
-                    PhoneShell(verticalTabs: layout == .rail, bottomInset: window.safeAreaInsets.bottom,
-                               rightInset: layout == .tabs ? window.safeAreaInsets.trailing : 0,
-                               safeWidth: window.size.width)
+                    // M-HANGAR-01/02/03: the hangar while the account has no aircraft of its own, Add an aircraft, setup.
+                    // One path whether or not Status has loaded, so the shell keeps its identity (and its state) when it does.
+                    let model = status
+                    HangarGate(aircraft: model?.aircraft ?? [], currentTail: model?.current?.tailNumber,
+                               loaded: model.map { $0.noAircraft || !$0.aircraft.isEmpty } ?? false,
+                               online: !(offline?.isOffline ?? false),
+                               service: hangarAPI, loadStatus: setupStatus, select: { model?.select($0) },
+                               refresh: { Task { await model?.refresh() } }) {
+                        LayoutShell(layout: layout, size: window.size, insets: window.safeAreaInsets)
+                    }
                 }
             }
             .background { if store.session != nil && !store.needsSignIn { KeyCommands(tablet: layout == .binder || layout == .duo) } }
@@ -179,6 +175,18 @@ struct RootView: View {
             onSignOut: { await store.signOut() })
     }
 
+    /// Add an aircraft and first setup (online only, 05 §6.5).
+    private var hangarAPI: HangarAPI {
+        let store = store
+        return HangarAPI(apiURL: statusAPI.apiURL, token: { try await store.currentSession().accessToken })
+    }
+
+    /// First setup's Verdict: the server's snapshot for the aircraft just set up.
+    private var setupStatus: @Sendable (String) async throws -> StatusSnapshot {
+        let api = statusAPI, store = store
+        return { id in try await api.status(token: store.currentSession().accessToken, aircraftId: id) }
+    }
+
     private var notifyAPI: NotifyAPI {
         let store = store
         return NotifyAPI(apiURL: statusAPI.apiURL, token: { try await store.currentSession().accessToken })
@@ -261,6 +269,32 @@ struct RootView: View {
                     return cached
                 }
             })
+    }
+}
+
+/// The signed-in shell for the window's layout (05 §5.2–5.4).
+private struct LayoutShell: View {
+    let layout: ShellLayout
+    let size: CGSize
+    let insets: EdgeInsets
+
+    var body: some View {
+        if layout == .binder {
+            TabletShell()
+                .environment(\.horizontalSizeClass, .regular)
+        } else if layout == .duo {
+            DuoShell(fullWidth: size.width + insets.trailing,
+                     fullHeight: size.height + insets.bottom,
+                     leftLeafWidth: (size.width + insets.trailing) / 2
+                         - 82 - Tokens.Size.boardPad - Tokens.Space.s4 / 2,
+                     trailingInset: insets.trailing)
+                .environment(\.horizontalSizeClass, .regular)
+                .ignoresSafeArea(edges: [.trailing, .bottom])
+        } else {
+            PhoneShell(verticalTabs: layout == .rail, bottomInset: insets.bottom,
+                       rightInset: layout == .tabs ? insets.trailing : 0,
+                       safeWidth: size.width)
+        }
     }
 }
 

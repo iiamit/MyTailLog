@@ -103,13 +103,24 @@ private extension Section {
     }
 }
 
-/// What the Add sheet starts.
+/// What the Add sheet starts. `inboxUpload` is "Add a document"'s second mode (M6.4), not a row of its own.
 enum AddAction: Identifiable {
-    case flight, oil, squawk, scan, document, inboxUpload
+    case flight, oil, squawk, scan, document, inboxUpload, writeEntry
     var id: Self { self }
 }
 
-/// The Add sheet (06 M-FLIGHT-01) in its fixed order; viewers get only "Report a squawk" (07 B-VIEWER).
+/// The rows of the Add sheet, in 14 C6's fixed order; viewers get only "Report a squawk" (07 B-VIEWER).
+func addSheetActions(canEdit: Bool) -> [AddAction] {
+    canEdit ? [.flight, .oil, .scan, .squawk, .document, .writeEntry] : [.squawk]
+}
+
+/// Where "Write a logbook entry" goes: the web's authored entry (writing and signing stay web-only for 2.0, M5).
+func writeEntryURL(apiURL: URL, aircraftId: String) -> URL {
+    apiURL.appending(path: "aircraft/\(aircraftId)/entries/new")
+}
+
+/// The Add sheet (06 M-FLIGHT-01) in 14 C6's order: Log a flight, Add oil, Scan logbook pages, Report a squawk, Add a
+/// document (the document inbox is a mode of it), Write a logbook entry (it opens the web).
 struct AddSheet: View {
     let recs: Recs
     let pick: (AddAction) -> Void
@@ -124,15 +135,16 @@ struct AddSheet: View {
                 Button("Close") { dismiss() }.dFont(.bodyStrong).foregroundStyle(Tokens.Colors.ink).frame(minHeight: 44)
             }
             .padding(.bottom, Tokens.Space.s2)
-            if recs.canEdit {
-                row(.aircraft, "plane-landing", "Log a flight", "Photograph the tach, or type it", .flight)
-                row(.aircraft, "droplet", "Add oil", "Quarts added at the aircraft", .oil)
-            }
-            row(.maint, "flag", "Report a squawk", "A photo first, then a few words", .squawk)
-            if recs.canEdit {
-                row(.books, "camera", "Scan logbook pages", "Adds to the end of a logbook", .scan)
-                row(.docs, "file-plus-2", "Add a document", "Insurance, registration, a Form 337", .document)
-                row(.docs, "file-plus-2", "Upload documents", "Review logs, invoices and oil reports", .inboxUpload)
+            ForEach(addSheetActions(canEdit: recs.canEdit)) { a in
+                switch a {
+                case .flight: row(.aircraft, "plane-landing", "Log a flight", "Photograph the tach, or type it", .flight)
+                case .oil: row(.aircraft, "droplet", "Add oil", "Quarts added at the aircraft", .oil)
+                case .scan: row(.books, "camera", "Scan logbook pages", "Adds to the end of a logbook", .scan)
+                case .squawk: row(.maint, "flag", "Report a squawk", "A photo first, then a few words", .squawk)
+                case .document: row(.docs, "file-plus-2", "Add a document", "Insurance, registration, a Form 337", .document)
+                case .writeEntry: row(.books, "pencil", "Write a logbook entry", "Sign it with a code sent by email. Opens the web.", .writeEntry)
+                case .inboxUpload: EmptyView()
+                }
             }
             Note("Each colour is the tab where it will be filed.").padding(.top, Tokens.Space.s2)
         }
@@ -172,6 +184,7 @@ struct AddHost: ViewModifier {
     @Binding var presented: Bool
     @Environment(TabModel.self) private var tabs
     @Environment(\.phoneBarAtBottom) private var phoneBarAtBottom
+    @Environment(\.openURL) private var openURL
     @State private var action: AddAction?
 
     func body(content: Content) -> some View {
@@ -193,7 +206,9 @@ struct AddHost: ViewModifier {
             .sheet(isPresented: $presented) {
                 if let recs {
                     AddSheet(recs: recs) { a in
-                        if a == .scan { tabs.selected = .books; tabs.requestScan() } else { action = a }
+                        if a == .scan { tabs.selected = .books; tabs.requestScan() }
+                        else if a == .writeEntry { openURL(writeEntryURL(apiURL: recs.api.apiURL, aircraftId: recs.id)) }
+                        else { action = a }
                     }
                     .presentationDetents([.medium, .large])
                     .presentationBackground(Tokens.Colors.leaf)
@@ -206,7 +221,7 @@ struct AddHost: ViewModifier {
                 if let recs {
                     if a == .oil { AddOilSheet(recs: recs) }
                     else if a == .inboxUpload { InboxUploadSheet(recs: recs) }
-                    else { AddDocSheet(recs: recs, startType: nil) }
+                    else { AddDocSheet(recs: recs, startType: nil, inbox: { action = .inboxUpload }) }
                 }
             }
     }

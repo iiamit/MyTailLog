@@ -22,7 +22,9 @@ final class AccessibilityAuditUITests: XCTestCase {
         try audit(app, screen: "start")
         app.buttons["Add"].tap()
         let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Log a flight")).firstMatch
-        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        // The audit above can leave the runner busy enough that the first tap lands before the app is idle again.
+        if !first.waitForExistence(timeout: 10) { app.buttons["Add"].tap() }
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
         try audit(app, screen: "add-sheet")
     }
 
@@ -89,7 +91,7 @@ enum AccessibilityAuditBaseline {
         KnownAuditIssue(screen: "start", type: "contrast", label: "Add", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
         KnownAuditIssue(screen: "add-sheet", type: "hitRegion", label: "Close", reason: "Predates the gate: close button hit area under 44 pt; needs a larger tap target."),
         KnownAuditIssue(screen: "add-sheet", type: "contrast", label: "Each colour is the tab where it will be filed.", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
-        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Upload documents", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Write a logbook entry", reason: "Took over the Upload documents row (NAT-17, same row layout): text truncates at the default size; NAT-15 (font scale) fixes layout."),
         KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Photograph the tach, or type it", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
         KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Scan logbook pages", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
         KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Insurance, registration, a Form 337", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
@@ -101,7 +103,7 @@ enum AccessibilityAuditBaseline {
         KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "A photo first, then a few words", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
         KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Quarts added at the aircraft", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
         KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Add oil", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
-        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Review logs, invoices and oil reports", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "add-sheet", type: "textClipped", label: "Sign it with a code sent by email. Opens the web.", reason: "Took over the Upload documents row (NAT-17, same row layout): text truncates at the default size; NAT-15 (font scale) fixes layout."),
         KnownAuditIssue(screen: "identity-review", type: "contrast", label: "Mark page reviewed and next", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
         KnownAuditIssue(screen: "identity-review", type: "contrast", label: "Airframe serial number: 000123", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
         KnownAuditIssue(screen: "identity-review", type: "contrast", label: "Read by AI. Check against the scan before accepting.", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),

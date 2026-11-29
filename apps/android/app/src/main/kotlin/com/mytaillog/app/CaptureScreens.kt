@@ -134,31 +134,40 @@ private fun AddRow(section: Section, icon: androidx.compose.ui.graphics.vector.I
     }
 }
 
-/** The Add sheet (06 M-FLIGHT-01) in its fixed order; viewers get only "Report a squawk" (07 B-VIEWER). */
+/**
+ * The Add sheet (06 M-FLIGHT-01) in 14 C6's fixed order: Log a flight, Add oil, Scan logbook pages, Report a squawk,
+ * Add a document (the document inbox is a mode of it, M6.4), Write a logbook entry (web-only for 2.0, M5: it opens the
+ * web's authored entry). Viewers get only "Report a squawk" (07 B-VIEWER).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddSheet(
     tail: String, canEdit: Boolean, onDismiss: () -> Unit,
     onFlight: () -> Unit = {}, onOil: () -> Unit = {}, onSquawk: () -> Unit = {}, onScan: () -> Unit = {}, onDocument: () -> Unit = {},
+    onWriteEntry: () -> Unit = {},
 ) {
     val c = MyTailLogTheme.colors
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = c.leaf) {
-        Column(Modifier.padding(horizontal = Tokens.Space.s4).padding(bottom = Tokens.Space.s4)) {
+        Column(Modifier.padding(horizontal = Tokens.Space.s4).padding(bottom = Tokens.Space.s4).verticalScroll(rememberScrollState())) {
             Title(stringResource(R.string.add_to, tail), Modifier.padding(bottom = Tokens.Space.s2))
             fun go(f: () -> Unit): () -> Unit = { onDismiss(); f() }
             if (canEdit) {
                 AddRow(Section.Aircraft, LucideIcons.PlaneLanding, stringResource(R.string.add_flight), stringResource(R.string.add_flight_sub), go(onFlight))
                 AddRow(Section.Aircraft, LucideIcons.Droplet, stringResource(R.string.add_oil), stringResource(R.string.add_oil_sub), go(onOil))
+                AddRow(Section.Books, LucideIcons.Camera, stringResource(R.string.add_scan), stringResource(R.string.add_scan_sub), go(onScan))
             }
             AddRow(Section.Maint, LucideIcons.Flag, stringResource(R.string.add_squawk), stringResource(R.string.add_squawk_sub), go(onSquawk))
             if (canEdit) {
-                AddRow(Section.Books, LucideIcons.Camera, stringResource(R.string.add_scan), stringResource(R.string.add_scan_sub), go(onScan))
                 AddRow(Section.Docs, LucideIcons.FilePlus2, stringResource(R.string.add_document), stringResource(R.string.add_document_sub), go(onDocument))
+                AddRow(Section.Books, LucideIcons.Pencil, stringResource(R.string.add_write_entry), stringResource(R.string.add_write_entry_sub), go(onWriteEntry))
             }
             Text(stringResource(R.string.add_footer), color = c.ink3, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Tokens.Space.s2))
         }
     }
 }
+
+/** Where "Write a logbook entry" goes: the web's authored entry (signing by emailed code stays web-only for 2.0). */
+fun writeEntryUrl(apiBase: String, aircraftId: String): String = "${apiBase.trimEnd('/')}/aircraft/$aircraftId/entries/new"
 
 /**
  * M-SCAN-01 Choose the logbook: the book, where the pages go, handwritten, the reading allowance,

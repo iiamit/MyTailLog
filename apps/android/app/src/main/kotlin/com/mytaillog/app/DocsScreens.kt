@@ -118,7 +118,7 @@ fun DocumentsScreen(recs: Recs, back: Pair<String, () -> Unit>?) {
         if (docs.isEmpty() && held.isEmpty()) {
             Empty(stringResource(R.string.docs_empty))
         }
-        DButton("Document inbox", { nav.open(Routes.DOCUMENT_INBOX) }, kind = ButtonKind.Secondary)
+        DButton(stringResource(R.string.owner_inbox_title), { nav.open(Routes.DOCUMENT_INBOX) }, kind = ButtonKind.Secondary)
         Field(stringResource(R.string.rec_search), q, { q = it })
         if (held.isNotEmpty()) Well {
             Lede(pluralStringResource(R.plurals.docs_held, held.size, held.size))
@@ -348,8 +348,9 @@ fun readPicked(context: Context, uri: Uri): Picked? {
 
 private val Picked.mb get() = String.format(java.util.Locale.US, "%.1f MB", (tooBig ?: bytes.size.toLong()) / 1048576.0)
 
+/** Add a document (06 M-DOCS-03). [onInbox], from the Add sheet, is its second mode (M6.4): several files to read in the inbox. */
 @Composable
-fun AddDocSheet(recs: Recs, startType: String?, onDone: () -> Unit) {
+fun AddDocSheet(recs: Recs, startType: String?, onInbox: (() -> Unit)? = null, onDone: () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -387,6 +388,7 @@ fun AddDocSheet(recs: Recs, startType: String?, onDone: () -> Unit) {
                     trailing = { androidx.compose.material3.TextButton({ ready.remove(p) }) { Icon(LucideIcons.X, stringResource(R.string.rec_remove), tint = c.ink) } })
             }
         }
+        onInbox?.let { DButton(stringResource(R.string.docs_inbox_mode), it, kind = ButtonKind.Quiet) }
         Note(stringResource(R.string.docs_what_is_it), Modifier.padding(top = Tokens.Space.s3))
         Choice(stringResource(R.string.docs_type), DOC_TYPES, type) { type = it }
         Field(stringResource(R.string.docs_name_it), name, { name = it })
