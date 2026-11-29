@@ -1,3 +1,4 @@
+import { fmtDate, type MeterView } from "@/lib/due/engine";
 import type { MeterSource } from "@/lib/due/engine";
 
 /** Where a meter value came from, in words (W-AIRCRAFT-01 "Now"). */
@@ -5,6 +6,7 @@ export const SOURCE_WORD: Record<MeterSource, string> = {
   manual: "entered by hand",
   tach_photo: "photo of the tach",
   myflightbook: "MyFlightBook",
+  api: "a connected app",
   entry: "a logbook entry",
   starting: "the starting reading",
   adsb_estimate: "an ADS-B estimate you accepted",
@@ -14,9 +16,14 @@ export const SOURCE_WORD: Record<MeterSource, string> = {
 export function storedSourceWord(source: string | null): string {
   if (source === "myflightbook" || source === "mfb") return SOURCE_WORD.myflightbook;
   if (source === "tach_photo") return SOURCE_WORD.tach_photo;
-  if (source === "api") return "a connected app";
+  if (source === "api") return SOURCE_WORD.api;
   if (source === "adsb_estimate" || source === "adsb") return SOURCE_WORD.adsb_estimate;
   return SOURCE_WORD.manual;
+}
+
+/** The "Now" line's provenance for a meter: "Jul 14, 2026 · a connected app" (W-AIRCRAFT-01). */
+export function meterProvenance(v: Pick<MeterView, "asOf" | "source">): string {
+  return [v.asOf ? fmtDate(v.asOf) : "undated", v.source ? SOURCE_WORD[v.source] : null].filter(Boolean).join(" · ");
 }
 
 const h1 = (n: number) => (Math.round(n * 10) / 10).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });

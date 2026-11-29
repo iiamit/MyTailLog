@@ -264,6 +264,11 @@ const cases: Record<string, Case[]> = {
     { name: "starting values are the meter when nothing else exists", input: ready({ aircraft: aircraft({ enrollment_date: "2026-01-05", enrollment_tach: 2040.5, enrollment_hobbs: 2280 }), hours_reading: [], maintenance_item: [mx("oil_change", { last_done_hours: 2260, last_done_date: "2025-12-01" })] }) },
     { name: "same-day readings: the highest is current", input: ready({ hours_reading: [reading("2026-11-10", 2163.1), reading("2026-11-10", 2165.3), reading("2026-10-01", 2150)] }) },
     { name: "an owner-typed due hours with nothing done", input: ready({ maintenance_item: [mx("custom", { id: "mx-gov", label: "Governor overhaul", interval_hours: null, next_due_hours: 2400 })] }) },
+    // SEC-07: a third-party hours:write push is source 'api', never labelled MyFlightBook. Literal rows so later ids don't shift.
+    { name: "a connected app's reading keeps its own source", input: ready({ hours_reading: [
+      { id: "hr-mfb", reading_date: "2026-11-01", tach: 2160.2, hobbs: null, airframe: null, source: "myflightbook" },
+      { id: "hr-api", reading_date: "2026-11-10", tach: 2165.3, hobbs: 2410.8, airframe: null, source: "api" },
+    ] }) },
   ],
 
   "status-thresholds": [

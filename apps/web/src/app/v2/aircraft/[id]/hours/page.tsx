@@ -9,7 +9,7 @@ import { buildMapModel } from "@/lib/mapModel";
 import { aircraftTail } from "@/lib/v2/landing";
 import { aircraftTabs } from "@/lib/v2/tabs";
 import { BOOK, fmtMeter, leftText, ratePhrase } from "@/lib/v2/status";
-import { SOURCE_WORD, dateX, engineVerdict, storedSourceWord } from "@/lib/v2/hours";
+import { dateX, engineVerdict, meterProvenance, storedSourceWord } from "@/lib/v2/hours";
 import { engineTrends } from "@/lib/engineTrends";
 import { loadLogEntries } from "@/lib/loadLogEntries";
 import { computeTimeChecks, type TimeCheckInput } from "@/lib/timeCheck";
@@ -327,7 +327,7 @@ export default async function HoursPage({
                     <dd className="text-small text-ink-3">
                       {v.face == null
                         ? `no ${m} reading on record`
-                        : [v.asOf ? fmtDate(v.asOf) : "undated", v.source ? SOURCE_WORD[v.source] : null].filter(Boolean).join(" · ")}
+                        : meterProvenance(v)}
                       {v.stitched != null && v.face != null && Math.abs(v.stitched - v.face) > 0.05 && ` · ${fmtMeter(v.stitched)} counting the meter it replaced`}
                     </dd>
                   </div>

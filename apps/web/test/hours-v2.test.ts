@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateX, engineVerdict, formNumber, oilSpread, storedSourceWord } from "../src/lib/v2/hours";
+import { computeStatus, type DueInput } from "../src/lib/due/engine";
+import { dateX, engineVerdict, formNumber, meterProvenance, oilSpread, storedSourceWord } from "../src/lib/v2/hours";
 import { metalFlag, oilVerdict } from "../src/lib/v2/oil";
 
 test("engine verdict names hours since overhaul and the TBO year when it can", () => {
@@ -21,6 +22,27 @@ test("oil spread and source words", () => {
   assert.equal(storedSourceWord("myflightbook"), "MyFlightBook");
   assert.equal(storedSourceWord("adsb_estimate"), "an ADS-B estimate you accepted");
   assert.equal(storedSourceWord("manual"), "entered by hand");
+  assert.equal(storedSourceWord("api"), "a connected app");
+});
+
+test("a third-party hours:write reading (source api) reads as a connected app on the Now line, never MyFlightBook (SEC-07)", () => {
+  const input: DueInput = {
+    aircraft: { id: "ac", tail_number: "N734DM" },
+    logbook: [{ id: "lb", type: "airframe" }],
+    hours_reading: [
+      { id: "hr-mfb", reading_date: "2026-07-01", tach: 4130.2, hobbs: null, source: "myflightbook" },
+      { id: "hr-api", reading_date: "2026-07-14", tach: 4141.6, hobbs: 947.7, source: "api" },
+    ],
+  };
+  const { meters } = computeStatus(input, "2026-07-20");
+  assert.equal(meters.tach.source, "api");
+  assert.equal(meters.tach.readingId, "hr-api");
+  assert.equal(meters.hobbs.source, "api");
+  assert.equal(meterProvenance(meters.tach), "Jul 14, 2026 · a connected app");
+  assert.doesNotMatch(meterProvenance(meters.hobbs), /MyFlightBook/);
+  // A real MyFlightBook sync row keeps its label.
+  const mfbOnly = computeStatus({ ...input, hours_reading: [input.hours_reading![0]] }, "2026-07-20").meters.tach;
+  assert.equal(meterProvenance(mfbOnly), "Jul 1, 2026 · MyFlightBook");
 });
 
 test("dateX clamps to the axis and handles an empty range", () => {
