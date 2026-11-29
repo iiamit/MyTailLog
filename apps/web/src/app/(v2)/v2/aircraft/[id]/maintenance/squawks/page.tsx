@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel } from "@/lib/mapModel";
 import { tryDecryptSecret } from "@/lib/crypto";
 import { linkActive, linkUrl } from "@/lib/mechanicLink";
 import { aircraftTail } from "@/lib/v2/landing";
@@ -102,7 +101,7 @@ export default async function SquawksPage({
         tail={context.reg}
         context={squawks.length ? "squawks marked" : "The whole life"}
         href={`${a}/logbooks/map`}
-        model={due ? buildMapModel(due.loaded.input, due.loaded.today) : null}
+        model={due ? due.model() : null}
         statusHref={`${a}/status`}
       />
     </>

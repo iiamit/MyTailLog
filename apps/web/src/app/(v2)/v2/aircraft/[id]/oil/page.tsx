@@ -7,7 +7,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { fmtDate } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel } from "@/lib/mapModel";
 import { aircraftTail } from "@/lib/v2/landing";
 import { aircraftTabs } from "@/lib/v2/tabs";
 import { BOOK } from "@/lib/v2/status";
@@ -152,7 +151,7 @@ export default async function OilPage({
         tail={context.reg}
         context="oil analysis"
         href={`${a}/logbooks/map`}
-        model={due ? buildMapModel(due.loaded.input, due.loaded.today) : null}
+        model={due ? due.model() : null}
         window={samples[0] ? { from: samples[0].sample_date, to: today } : null}
         windowDescription={samples[0] ? "the sampled years bracketed" : undefined}
       />

@@ -3,7 +3,6 @@ import { Printer } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel } from "@/lib/mapModel";
 import { buildDossier, buildSummary, loadShareInput, summaryText } from "@/lib/share/model";
 import { Board, BoardHead, Leaf, Leaves, Spine } from "@/ui/Board";
 import { buttonClass } from "@/ui/Button";
@@ -48,7 +47,7 @@ export async function PrintPreview({ aircraftId, kind }: { aircraftId: string; k
         tail={context.reg}
         context="whole record"
         href={`${a}/logbooks/map`}
-        model={due ? buildMapModel(due.loaded.input, due.loaded.today) : null}
+        model={due ? due.model() : null}
         statusHref={`${a}/status`}
       />
       <Leaves split="1fr" mapFirst>

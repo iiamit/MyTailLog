@@ -10,7 +10,6 @@ import { loadLogEntries } from "@/lib/loadLogEntries";
 import { computeTimeChecks, type TimeCheckInput } from "@/lib/timeCheck";
 import { staleWBChanges, type EquipChange } from "@/lib/weightBalance";
 import { ROOM_MAX_DAYS } from "@/lib/recordRoom";
-import { buildMapModel } from "@/lib/mapModel";
 import { aircraftTail } from "@/lib/v2/landing";
 import { maintTabs } from "@/lib/v2/tabs";
 import { BOOK, itemSummary, lanesFor, leftText, ringLabel, rowAction } from "@/lib/v2/status";
@@ -218,7 +217,7 @@ export default async function AnnualPrepPage({
         tail={context.reg}
         context="To the annual"
         href={`${a}/logbooks/map`}
-        model={buildMapModel(loaded.input, loaded.today)}
+        model={due.model()}
         window={{ from: today, to: plan.horizon }}
         statusHref={`${a}/status`}
         windowDescription="today to the annual bracketed"

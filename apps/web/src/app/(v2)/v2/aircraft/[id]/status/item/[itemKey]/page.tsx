@@ -5,7 +5,7 @@ import { ChevronLeft } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { computeStatus, fmtDate, type DueItem, type MeterName, type Trust } from "@/lib/due/engine";
-import { loadDueInput } from "@/lib/due/load";
+import { dueSnapshot } from "@/lib/due/load";
 import { aircraftTail } from "@/lib/v2/landing";
 import {
   BOOK, calendarCell, firstBadge, fmtMeter, historyRows, hoursCell, leftText, primaryAction, splitPageLabel, type HistoryInput,
@@ -40,7 +40,8 @@ export default async function ItemPage({
   const a = `/aircraft/${id}`;
   const self = `${a}/status/item/${itemKey}`;
 
-  const loaded = await loadDueInput(supabase, id, auth.user.id).catch(() => undefined);
+  const due = await dueSnapshot(id, auth.user.id).catch(() => undefined);
+  const loaded = due === undefined ? undefined : (due?.loaded ?? null);
   const shell = (children: React.ReactNode, actions?: React.ReactNode) => (
     <Board section="status">
       <BoardHead title="Status" subTabs={[{ label: "What's due", href: `${a}/status` }]} actions={actions} />
@@ -65,9 +66,9 @@ export default async function ItemPage({
       </Leaves>,
     );
   }
-  if (!loaded) notFound();
+  if (!loaded || !due) notFound();
 
-  const snap = computeStatus(loaded.input, loaded.today);
+  const snap = due.snap;
   const item = snap.items.find((i) => i.key === itemKey);
   if (!item) {
     // 03 §11.5: a deleted or unknown item says so instead of a bare 404 inside the binder.

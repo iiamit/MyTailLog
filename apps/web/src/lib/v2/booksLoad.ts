@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel, type MapModel } from "@/lib/mapModel";
+import { type MapModel } from "@/lib/mapModel";
 import type { LogEntry } from "@/lib/database.types";
 import { deskFields } from "@/lib/v2/books";
 
@@ -24,7 +24,7 @@ export const loadBooks = cache(async (id: string) => {
   if (!context || !auth.user) notFound();
   const due = await dueSnapshot(id, auth.user.id).catch(() => undefined);
   if (due === null) notFound();
-  const model: MapModel | null = due ? buildMapModel(due.loaded.input, due.loaded.today) : null;
+  const model: MapModel | null = due ? due.model() : null;
   return { supabase, context, userId: auth.user.id, due: due ?? null, model, pendingDocumentIds: (pendingDocuments ?? []).map((d) => d.page_id), referencePageIds: (referencePages ?? []).map((p) => p.id) };
 });
 

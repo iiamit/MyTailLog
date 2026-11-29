@@ -7,7 +7,6 @@ import { fmtDate } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
 import { aircraftTail } from "@/lib/v2/landing";
 import { fmtMeter, lanesFor, parseFilter, ratePhrase } from "@/lib/v2/status";
-import { buildMapModel } from "@/lib/mapModel";
 import { Board, BoardHead, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
 import { Button } from "@/ui/Button";
 import { StatusSpread } from "@/ui/StatusSpread";
@@ -59,7 +58,7 @@ export default async function StatusPage({
         tail={context.reg}
         context="The next twelve months"
         href={`${a}/logbooks/map`}
-        model={due ? buildMapModel(due.loaded.input, due.loaded.today) : null}
+        model={due ? due.model() : null}
         window={due ? { from: due.snap.today, to: due.snap.lineAhead.to } : null}
         statusHref={`${a}/status`}
         windowDescription="the next twelve months bracketed"

@@ -5,7 +5,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { fmtDate, type MeterName } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
-import { buildMapModel } from "@/lib/mapModel";
 import { aircraftTail } from "@/lib/v2/landing";
 import { aircraftTabs } from "@/lib/v2/tabs";
 import { BOOK, fmtMeter, leftText, ratePhrase } from "@/lib/v2/status";
@@ -266,7 +265,7 @@ export default async function HoursPage({
       tail={context.reg}
       context="since overhaul"
       href={`${a}/logbooks/map`}
-      model={buildMapModel(input, today)}
+      model={due.model()}
       window={overhaul?.date ? { from: overhaul.date, to: today } : null}
       windowDescription={overhaul?.date ? "the time since the last overhaul bracketed" : undefined}
     />
