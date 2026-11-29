@@ -198,6 +198,8 @@ private fun AppRoot(
             // The account's time zone is this phone's (14-decisions.md K4): at sign-in, on each launch, on return to the
             // foreground if it moved, and at once when the system zone changes while the app is open.
             FollowTimeZone(user.id, { id, zone -> app.timeZone.sync(id, zone) })
+            // GRO-12: the Play campaign of this install goes to the new account once; done for good after that.
+            LaunchedEffect(user.id) { app.installSource.sendOnce() }
             // Widgets and the launcher's aircraft shortcut follow the aircraft Status has open (05 §11.2, §13.3).
             LaunchedEffect(ui.current, ui.snapshot) {
                 val a = ui.current?.aircraft ?: return@LaunchedEffect

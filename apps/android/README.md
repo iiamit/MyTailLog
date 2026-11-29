@@ -73,6 +73,8 @@ One route table (`AppLinks.kt`) takes notification deep links (`mytaillog://airc
 
 **Reminders and FCM.** The app registers its FCM token with `POST /api/push` (platform `android`) on sign-in and removes it on sign-out or when "Reminders on this phone" is off. It needs the Firebase Android app's values: drop the project's `google-services.json` (package `com.mytaillog.app`) in `app/` (git-ignored), or pass `-Pmytaillog.firebaseAppId`, `firebaseApiKey`, `firebaseProjectId`, `firebaseSenderId`. Without them the app builds and Reminders says "this build has no FCM settings". The server sends with `FIREBASE_PROJECT_ID` (or `GOOGLE_CLOUD_PROJECT`) and a Google identity allowed to call FCM (`api/push/fcm.ts`).
 
+**Install source (GRO-12).** After the first sign-in the app reads Play's install referrer once (Google's `installreferrer` client, no analytics or ads SDK and no device identifier) and sends its `utm_source`, `utm_medium` and `utm_campaign` to `POST /api/growth/install-source`. The server records them on `profile.signup_source` only for an account under a day old whose source is still empty, so the admin sources table shows store campaign links (`https://play.google.com/store/apps/details?id=com.mytaillog.app&referrer=utm_source%3D…%26utm_campaign%3D…`). Organic installs send nothing. `InstallSource.kt`; parsing in core `InstallSourceApi.kt`.
+
 ## Sign-in (05 §8, 06 M-AUTH-01)
 
 | Method | How | Returns by |
