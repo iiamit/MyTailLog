@@ -1,0 +1,4 @@
+{
+  "$comment": "Serious and critical axe violations that predate the gate (TST-05). Each entry: route (as in v2-route-list.ts, or *), scheme (light, dark, forced or *), axe rule id, and a reason naming the backlog item that fixes it. The list only shrinks: v2-a11y.spec.ts fails on anything new and reports entries that no longer match.",
+  "entries": []
+}
