@@ -732,7 +732,7 @@ v1 ships in US English. Ready for more:
 | Camera open to first edge overlay | ≤ 600 ms |
 | Capture to page saved on disk | ≤ 400 ms per page |
 | Memory during a 50-page scan session | ≤ 250 MB |
-| App size (download) | iOS ≤ 35 MB, Android ≤ 30 MB per ABI split (OpenCV and the ML Kit text model are the largest parts) |
+| App size (download) | iOS ≤ 35 MB, Android ≤ 30 MB per ABI split (the ML Kit text model is the largest part; there is no OpenCV, 14-decisions.md K14) |
 Android ships a Baseline Profile for startup, tab switches and map scroll. Both apps measure startup and hitches in CI on real devices weekly (Xcode Cloud / Firebase Test Lab without analytics; or a device farm of choice).
 
 ---
