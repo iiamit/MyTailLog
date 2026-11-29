@@ -24,6 +24,8 @@ import { inField, openShortcutSheet, singleKeysOn } from "@/ui/Shortcuts";
 import { NotificationInbox, useUnread } from "@/ui/NotificationInbox";
 import type { RailTab } from "@/lib/v2/rail";
 import { ROLE_LINE, switchPath, type ShelfRole } from "@/lib/v2/switcher";
+import { openLogFlight } from "@/ui/LogFlightDialog";
+import { ADD_MENU } from "@/lib/v2/addMenu";
 
 export type RailAircraft = { id: string; tail: string; model: string; role?: ShelfRole };
 
@@ -38,15 +40,9 @@ type Props = {
   isAdmin?: boolean;
 };
 
-export const ADD_ITEMS: { key: string; label: string; detail: string; section: Section; icon: typeof Plane; path: string }[] = [
-  { key: "F", label: "Log a flight", detail: "Photograph the tach, or type it", section: "aircraft", icon: PlaneLanding, path: "hours?panel=reading" },
-  { key: "O", label: "Add oil", detail: "Quarts added at the aircraft", section: "aircraft", icon: Droplet, path: "oil?panel=oil" },
-  { key: "S", label: "Report a squawk", detail: "A photo first, then a few words", section: "maint", icon: Flag, path: "maintenance/squawks?panel=new" },
-  { key: "P", label: "Add logbook pages", detail: "Drop scans, or scan with your phone", section: "books", icon: Upload, path: "logbooks/add" },
-  { key: "D", label: "Add a document", detail: "Insurance, registration, a Form 337", section: "docs", icon: FilePlus2, path: "documents?panel=new" },
-  { key: "U", label: "Upload documents", detail: "Logbooks, invoices, oil reports", section: "docs", icon: Upload, path: "inbox" },
-  { key: "W", label: "Write a logbook entry", detail: "Sign it with a code sent by email", section: "books", icon: Pencil, path: "logbooks/entries/new" },
-];
+const ADD_ICONS: Record<string, typeof Plane> = { F: PlaneLanding, O: Droplet, P: Upload, S: Flag, D: FilePlus2, W: Pencil };
+/** The Add menu (lib/v2/addMenu: C6's six items in order) with each item's icon. */
+export const ADD_ITEMS = ADD_MENU.map((item) => ({ ...item, icon: ADD_ICONS[item.key] ?? Plus }));
 
 /** The binder cover (02 §3.1–3.7): plate and switcher, six section tabs, Search / Add / Account. */
 export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, userShortName, isAdmin }: Props) {
@@ -66,7 +62,8 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
         if (item) {
           e.preventDefault();
           setMenu(null);
-          router.push(`${a}/${item.path}`);
+          if (item.dialog) openLogFlight(item.dialog);
+          else router.push(`${a}/${item.path}`);
         }
         return;
       }
@@ -202,7 +199,13 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
                   key={item.key}
                   role="menuitem"
                   href={`${a}/${item.path}`}
-                  onClick={() => setMenu(null)}
+                  onClick={(e) => {
+                    setMenu(null);
+                    if (item.dialog) {
+                      e.preventDefault();
+                      openLogFlight(item.dialog);
+                    }
+                  }}
                   className="state-layer grid min-h-14 grid-cols-[36px_1fr_auto] items-center gap-3 px-4 py-2"
                 >
                   <span data-section={item.section} className="flex size-9 items-center justify-center rounded-control bg-board text-on-board">

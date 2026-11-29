@@ -5,6 +5,7 @@ import { loadRailCounts, railTabs } from "@/lib/v2/rail";
 import { Rail, type RailAircraft } from "@/ui/Rail";
 import { AddButton, PhoneHeader, PhoneTabBar } from "@/ui/PhoneShell";
 import { AircraftShellProvider } from "@/ui/AircraftShell";
+import { LogFlightDialog } from "@/ui/LogFlightDialog";
 import { shortName } from "@/ui/HangarShell";
 
 /**
@@ -71,6 +72,7 @@ export default async function V2AircraftLayout({
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-phone-add={context.canEdit ? "" : undefined}>
           {children}
           {context.canEdit && <AddButton aircraftId={id} tail={context.reg} />}
+          {context.canEdit && <LogFlightDialog aircraftId={id} tail={context.reg} />}
         </div>
         <PhoneTabBar tabs={tabs} />
       </div>
