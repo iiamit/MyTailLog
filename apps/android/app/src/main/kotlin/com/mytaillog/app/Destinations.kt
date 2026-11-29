@@ -35,6 +35,9 @@ val TabletSections = Destination.entries.toList()
 const val DOCUMENTS_ON_PHONE = "aircraft/documents"
 const val SETTINGS_ON_PHONE = "aircraft/settings"
 const val STATUS_ALL_ITEMS = "status/items"
+/** The page (or the entry on it) a PageCite on item detail opens (NAT-16). */
+const val STATUS_SOURCE_ENTRY = "status/sourceentry"
+const val STATUS_SOURCE_PAGE = "status/sourcepage"
 
 /** Tablet list-detail needs width and height; a rotated phone keeps its phone navigation. */
 const val TABLET_MIN_WIDTH_DP = 700

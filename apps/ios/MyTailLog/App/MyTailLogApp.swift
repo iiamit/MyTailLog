@@ -23,6 +23,8 @@ struct MyTailLogApp: App {
                     OwnerWorkspaceUITestScreen(mode: mode)
                 } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_ADD"] {
                     AddUITestScreen(viewer: mode == "viewer")
+                } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_STATUS"] {
+                    StatusItemUITestScreen(mode: mode)
                 } else {
                     RootView(statusAPI: statusAPI)
                 }

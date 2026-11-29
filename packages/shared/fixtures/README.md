@@ -72,6 +72,10 @@ TypeScript server, the web client and the Kotlin Multiplatform core
 - Plan ahead (phase 5): `plan-date.json` (09 §3.3 meter on a date, §4.4) from the same script. Each `input`
   carries `_plan: { date, hoursPerWeek }` (null = the rate in use); the status under it is computed with Plan
   ahead's visit options (24 months, up to 6). `expected` is the §4.4 body. Run by `DueFixturesTest.kt` via `PlanDate.kt`.
+- Mark done (NAT-03, 06 M-STATUS-06/07): `mark-done.json` from `scripts/build-markdone-fixtures.ts` (the rules in
+  `apps/web/src/lib/due/markDone.ts`): per case the refusal, or the `mx.complete` payload, its outbox label and the
+  item computeStatus shows after the server's write. Run by `apps/web/test/mark-done.test.ts` (which also sends the
+  payload through the server's write path) and `MarkDoneFixturesTest.kt`.
 - Map (phase 2): from `scripts/build-map-fixtures.ts`, run by
   `apps/web/test/map-fixtures.test.ts` and `apps/core/.../MapFixturesTest.kt`.
   - `map-grouping.json` — stops and interchanges (09 §3.7, the phones' offline subset §3.12 item 7).

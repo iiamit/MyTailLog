@@ -244,6 +244,27 @@ class AuditDatabase(unittest.TestCase):
   with connect() as db:
    self.assertEqual(float(db.execute('select tach from hours_reading where id=%s',(reading,)).fetchone()[0]),14.2)
    self.assertEqual(db.execute('select description,owner_confirmed from log_entry where id=%s',(reading,)).fetchone(),('VOR check',True))
+ def test_maintenance_completion_links_an_existing_entry_on_the_same_aircraft(self):
+  # 0165 (NAT-03): Mark done's "Link the logbook entry" points the completion at an entry already on the aircraft.
+  user,ac,book,_=fixture(); _,foreign,foreign_book,_=fixture(); item,completion,entry,stranger=id(),id(),id(),id()
+  with connect() as db:
+   db.execute("insert into log_entry(id,aircraft_id,logbook_id,entry_date,description,owner_confirmed) values(%s,%s,%s,'2026-11-20','Oil and filter',true)",(entry,ac,book))
+   db.execute("insert into log_entry(id,aircraft_id,logbook_id,entry_date,description,owner_confirmed) values(%s,%s,%s,'2026-11-20','Not yours',true)",(stranger,foreign,foreign_book))
+  with connect(user) as db:
+   version=db.execute("insert into maintenance_item(id,aircraft_id,kind,label) values(%s,%s,'oil_change','Oil') returning updated_at",(item,ac)).fetchone()[0]
+  with connect(user) as db:
+   with self.assertRaises(psycopg.errors.RaiseException):
+    rpc(db,'mark_maintenance_done',ac,item,version,json.dumps({'last_done_date':'2026-11-20'}),None,None,
+      json.dumps({'id':completion,'done_date':'2026-11-20','source':'mark_done','log_entry_id':stranger}))
+  with connect() as db:
+   self.assertEqual(db.execute('select last_done_date,updated_at from maintenance_item where id=%s',(item,)).fetchone(),(None,version))
+   self.assertEqual(db.execute('select count(*) from item_completion where id=%s',(completion,)).fetchone()[0],0)
+  with connect(user) as db:
+   result=rpc(db,'mark_maintenance_done',ac,item,version,json.dumps({'last_done_date':'2026-11-20'}),None,None,
+     json.dumps({'id':completion,'done_date':'2026-11-20','source':'mark_done','log_entry_id':entry}))
+   self.assertEqual(result['status'],'ok')
+  with connect() as db:
+   self.assertEqual(str(db.execute('select log_entry_id from item_completion where id=%s',(completion,)).fetchone()[0]),entry)
  def test_expected_hours_stale_base_does_not_change_projection(self):
   user,ac,*_=fixture()
   with connect(user) as db:

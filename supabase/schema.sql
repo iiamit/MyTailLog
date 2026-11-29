@@ -1364,6 +1364,13 @@ begin
     if not exists(select 1 from logbook where id=entry.logbook_id and aircraft_id=p_aircraft) then raise exception 'Logbook is not on aircraft'; end if;
     if entry.tach<0 or entry.hobbs<0 then raise exception 'Readings cannot be negative'; end if;
   end if;
+  if p_completion is not null then
+    select * into completion from jsonb_populate_record(null::item_completion,p_completion);
+    if p_entry is null and completion.log_entry_id is not null
+      and not exists(select 1 from log_entry where id=completion.log_entry_id and aircraft_id=p_aircraft) then
+      raise exception 'Entry is not on aircraft';
+    end if;
+  end if;
   result := write_record('maintenance_item',p_aircraft,p_item,p_base,p_patch,false);
   if result->>'status'<>'ok' then return result; end if;
   if p_reading is not null then
@@ -1379,9 +1386,9 @@ begin
       on conflict(id) do nothing;
   end if;
   if p_completion is not null then
-    select * into completion from jsonb_populate_record(null::item_completion,p_completion);
     insert into item_completion(id,aircraft_id,maintenance_item_id,done_date,done_hours,meter,source,log_entry_id,created_by)
-      values(completion.id,p_aircraft,p_item,completion.done_date,completion.done_hours,completion.meter,completion.source,entry.id,auth.uid());
+      values(completion.id,p_aircraft,p_item,completion.done_date,completion.done_hours,completion.meter,completion.source,
+        case when p_entry is not null then entry.id else completion.log_entry_id end,auth.uid());
     select * into visit_item from planned_visit_item where aircraft_id=p_aircraft and item_key='mx:' || p_item and done_completion_id is null for update;
     if found then
       update planned_visit_item set done_completion_id=completion.id where id=visit_item.id;

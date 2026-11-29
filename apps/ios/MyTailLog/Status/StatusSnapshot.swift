@@ -78,6 +78,8 @@ struct DueItem: Decodable, Equatable, Identifiable, Sendable {
     let waitingEntryId: String?
     /// The shop that usually does it (a visit's default "Where?").
     var providerId: String? = nil
+    /// The item's kind ("annual", "vor", an AD's "ad"…); Mark done asks for the 91.171(d) record when it is "vor".
+    var kind: String? = nil
 
     var id: String { key }
 
@@ -101,6 +103,9 @@ struct DueItem: Decodable, Equatable, Identifiable, Sendable {
         let pageLabel: String?
         let trust: String?
         let signer: String?
+        /// The entry and the page that say so (09 §4.2), for the tappable PageCite (NAT-16).
+        var entryId: String? = nil
+        var pageId: String? = nil
     }
 }
 
