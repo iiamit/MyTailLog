@@ -1,10 +1,14 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Page } from "@playwright/test";
+import sharp from "sharp";
 import { test, expect, type ScratchAircraft } from "./fixtures";
+import { describeShape, sameShapePairs, shapeMask, shapeOf, type Mask } from "./shape-mask";
 
 // TST-08 / 00 §3.6 / 11 §8: status never rests on colour alone. With every colour removed (a grayscale
-// filter) the four status marks still differ from one another and each carries its word; with Windows
-// High Contrast (forced colours) Status still shows every status word and Maintenance and the map render.
+// filter) the four status marks still differ from one another in shape, not just in grey level
+// (shape-mask.ts: a byte compare would pass four same dots in four hues), and each carries its word;
+// with Windows High Contrast (forced colours) Status still shows every status word and Maintenance and
+// the map render.
 // Whether the marks themselves stay visible in forced colours is WEB-17's check.
 // Full-page screenshots of each run are attached to the report for review.
 const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
@@ -23,6 +27,12 @@ async function seedStatuses(scratch: ScratchAircraft) {
   expect(error).toBeNull();
 }
 
+/** A grayscale PNG of one mark as the footprint of where the mark is, with brightness left out. */
+async function maskOf(png: Buffer): Promise<Mask> {
+  const { data, info } = await sharp(png).flatten({ background: "#ffffff" }).greyscale().raw().toBuffer({ resolveWithObject: true });
+  return shapeMask({ data: new Uint8Array(data.buffer, data.byteOffset, info.width * info.height), width: info.width, height: info.height });
+}
+
 /** The StatusMark whose word is exactly `word` (02 §5.2: mark plus word). */
 const markFor = (page: Page, word: string) =>
   page.locator("span:has(> span[aria-hidden])").filter({ hasText: new RegExp(`^${word}$`) }).first();
@@ -32,20 +42,20 @@ test("new design: status marks stay distinct without colour (grayscale)", async 
   await seedStatuses(scratch);
   await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/status`)}`);
   const grayscale = () => page.addStyleTag({ content: "html { filter: grayscale(1) !important; }" });
-  const shots: Record<string, Buffer> = {};
+  const masks: Record<string, Mask> = {};
   for (const [word, filter] of [["Overdue", "all"], ["Due soon", "all"], ["No record", "no_record"], ["Current", "current"]] as const) {
     await page.goto(`${scratch.path}/status?filter=${filter}`);
     await grayscale();
     const mark = markFor(page, word);
     await expect(mark, `${word} has its word beside the mark`).toBeVisible();
-    shots[word] = await mark.locator(":scope > span[aria-hidden]").screenshot({ animations: "disabled" });
+    const png = await mark.locator(":scope > span[aria-hidden]").screenshot({ animations: "disabled" });
+    await testInfo.attach(`grayscale-mark-${word.replace(/ /g, "-").toLowerCase()}.png`, { body: png, contentType: "image/png" });
+    masks[word] = await maskOf(png);
+    expect(masks[word].area, `${word} mark is visible without colour`).toBeGreaterThan(0);
   }
-  const words = Object.keys(shots);
-  for (let i = 0; i < words.length; i++) {
-    for (let j = i + 1; j < words.length; j++) {
-      expect(shots[words[i]].equals(shots[words[j]]), `${words[i]} and ${words[j]} marks look the same in grayscale`).toBe(false);
-    }
-  }
+  const shapes = Object.entries(masks).map(([word, m]) => `${word}: ${describeShape(shapeOf(m))}`).join("; ");
+  testInfo.annotations.push({ type: "mark-shapes", description: shapes });
+  expect(sameShapePairs(masks), `Status marks with the same shape once colour is gone (${shapes})`).toEqual([]);
   for (const route of ["status", "maintenance/items", "logbooks/map"]) {
     await page.goto(`${scratch.path}/${route}`);
     await grayscale();
