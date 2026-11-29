@@ -189,14 +189,16 @@ final class OfflineStore {
     /// Pages cited by what is due: the page cache never evicts them.
     func citedPages() -> Set<String> { closed ? [] : Set(core.citedPageIds()) }
 
-    /// Page thumbnails and images on this phone, under `Cache/` (05 §7.1).
+    /// Page thumbnails and images on this phone, under `Cache/` (05 §7.1). An actor: its disk work runs off the main
+    /// thread, and creating it does no IO.
     @ObservationIgnored private(set) lazy var pageImages = PageImageCache(
         root: dir.appending(path: "Cache", directoryHint: .isDirectory),
-        pinned: { [weak self] in self?.citedPages() ?? [] })
+        pinned: { [weak self] in await self?.citedPages() ?? [] })
 
     @ObservationIgnored private var backfilling = false
 
-    /// After a pull (05 §7.3): every missing thumbnail, then the image of every cited page, one at a time.
+    /// After a pull (05 §7.3): images of pages the mirror no longer holds go (access ended), then every missing
+    /// thumbnail and the image of every cited page are fetched, one at a time.
     /// shortcut: the full offline copy (Settings "Keep a full offline copy", background URLSession) is not built on
     /// iOS yet; pages other than cited ones are kept on first view.
     func backfillImages() async {
@@ -206,13 +208,15 @@ final class OfflineStore {
         let pages: [MirrorPageRow] = decode(core.mirrorPagesJson(aircraftId: nil)) ?? []
         // The cited set is read from the mirror once for the pass, not once per stored image.
         let cited = citedPages()
-        defer { if !closed { pageImages.trim(pinned: cited) } }
-        for item in backfillPlan(pages: pages, cited: cited, cache: pageImages) {
-            guard !closed, !isOffline, !Task.isCancelled else { return }
+        let cache = pageImages
+        await cache.dropUnmirrored(Set(pages.map(\.id)))
+        for item in await cache.backfillPlan(pages: pages, cited: cited) {
+            guard !closed, !isOffline, !Task.isCancelled else { break }
             guard let data = try? await fetchPageImage(item.page.id, thumb: item.thumb, version: item.page.version) else { continue }
-            guard !closed else { return }
-            pageImages.store(item.page.id, thumb: item.thumb, version: item.page.version, data: data, trimNow: false)
+            guard !closed else { break }
+            await cache.store(item.page.id, thumb: item.thumb, version: item.page.version, data: data, trimNow: false)
         }
+        if !closed { await cache.trim(pinned: cited) }
     }
 
     private func fetchPageImage(_ pageId: String, thumb: Bool, version: String?) async throws -> Data {

@@ -10,6 +10,42 @@ import Testing
     init(_ value: T) { self.value = value }
 }
 
+/// The same for the page cache's clock and pinned set, which the cache actor reads off the main actor.
+private final class Shared<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: T
+    init(_ value: T) { stored = value }
+    var value: T {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+}
+
+/// Answers AskClient's requests locally, as the web's Ask route would, so its wire decoding is exercised.
+private final class AskRouteStub: URLProtocol {
+    struct Reply { let status: Int; let body: String }
+    nonisolated(unsafe) static var reply = Reply(status: 200, body: "{}")
+    nonisolated(unsafe) static var seen: [URLRequest] = []
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        Self.seen.append(request)
+        let r = Self.reply
+        let response = HTTPURLResponse(url: request.url!, statusCode: r.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(r.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+
+    static func client() -> AskClient {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [AskRouteStub.self]
+        return AskClient(apiURL: URL(string: "https://example.invalid")!, http: URLSession(configuration: config), token: { "tok" })
+    }
+}
+
 @MainActor
 @Suite(.serialized)
 struct SearchAndPageCacheTests {
@@ -121,62 +157,122 @@ struct SearchAndPageCacheTests {
         #expect(!model.asking)
     }
 
-    @Test func aCitedPageOpensOfflineAfterARestart() throws {
+    @Test func aCitedPageOpensOfflineAfterARestart() async throws {
         let root = tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let clock = Box(Date(timeIntervalSince1970: 1_000_000))
+        let clock = Shared(Date(timeIntervalSince1970: 1_000_000))
         let page = Data(repeating: 1, count: 400)
         let first = PageImageCache(root: root, ceiling: { 1_000 }, pinned: { ["cited"] }, now: { clock.value })
-        first.store("cited", thumb: false, version: "2026-11-01T10:00:00Z", data: page)
+        await first.store("cited", thumb: false, version: "2026-11-01T10:00:00Z", data: page)
         for i in 1...5 {
             clock.value += 10
-            first.store("seen\(i)", thumb: false, version: "2026-11-01T10:00:00Z", data: Data(repeating: 2, count: 400))
+            await first.store("seen\(i)", thumb: false, version: "2026-11-01T10:00:00Z", data: Data(repeating: 2, count: 400))
         }
         // Reopened with no signal: the cited page is on the phone; the oldest viewed others went over the ceiling.
         let reopened = PageImageCache(root: root, ceiling: { 1_000 }, pinned: { ["cited"] }, now: { clock.value })
-        #expect(reopened.current("cited", thumb: false, version: "2026-11-01T10:00:00Z") == page)
-        #expect(!reopened.has("seen1", thumb: false, version: nil))
-        #expect(reopened.has("seen5", thumb: false, version: nil))
-        #expect(reopened.usage.pages == 1_200) // the pinned 400 plus 800 unpinned under the ceiling
+        #expect(await reopened.current("cited", thumb: false, version: "2026-11-01T10:00:00Z") == page)
+        #expect(await !reopened.has("seen1", thumb: false, version: nil))
+        #expect(await reopened.has("seen5", thumb: false, version: nil))
+        #expect(await reopened.usage.pages == 1_200) // the pinned 400 plus 800 unpinned under the ceiling
     }
 
-    @Test func overTheCeilingTheLeastRecentlyViewedPageGoesAndClearKeepsPinnedAndThumbnails() throws {
+    @Test func overTheCeilingTheLeastRecentlyViewedPageGoesAndClearKeepsPinnedAndThumbnails() async throws {
         let root = tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let clock = Box(Date(timeIntervalSince1970: 2_000_000))
+        let clock = Shared(Date(timeIntervalSince1970: 2_000_000))
         let c = PageImageCache(root: root, ceiling: { 1_000 }, pinned: { ["pinned"] }, now: { clock.value })
-        c.store("pinned", thumb: false, version: "1", data: Data(count: 400)); clock.value += 10
-        c.store("a", thumb: false, version: "1", data: Data(count: 400)); clock.value += 10
-        c.store("b", thumb: false, version: "1", data: Data(count: 400)); clock.value += 10
-        _ = c.any("a", thumb: false) // a view moves "a" ahead of "b"
+        await c.store("pinned", thumb: false, version: "1", data: Data(count: 400)); clock.value += 10
+        await c.store("a", thumb: false, version: "1", data: Data(count: 400)); clock.value += 10
+        await c.store("b", thumb: false, version: "1", data: Data(count: 400)); clock.value += 10
+        _ = await c.any("a", thumb: false) // a view moves "a" ahead of "b"
         clock.value += 10
-        c.store("c", thumb: false, version: "1", data: Data(count: 400))
-        #expect(c.has("pinned", thumb: false, version: "1"))
-        #expect(c.has("a", thumb: false, version: "1"))
-        #expect(!c.has("b", thumb: false, version: "1"))
-        for i in 0..<5 { c.store("t\(i)", thumb: true, version: "1", data: Data(count: 500)) }
-        #expect(c.clearUnpinned() == 2)
-        #expect(c.usage.pages == 400)
-        #expect(c.usage.thumbs == 2_500)
+        await c.store("c", thumb: false, version: "1", data: Data(count: 400))
+        #expect(await c.has("pinned", thumb: false, version: "1"))
+        #expect(await c.has("a", thumb: false, version: "1"))
+        #expect(await !c.has("b", thumb: false, version: "1"))
+        for i in 0..<5 { await c.store("t\(i)", thumb: true, version: "1", data: Data(count: 500)) }
+        #expect(await c.clearUnpinned() == 2)
+        #expect(await c.usage.pages == 400)
+        #expect(await c.usage.thumbs == 2_500)
         // An older version still shows offline; the current one is asked for by version.
-        c.store("p", thumb: true, version: "2026-01-01T00:00:00Z", data: Data([1]))
-        #expect(c.current("p", thumb: true, version: "2026-02-01T00:00:00Z") == nil)
-        #expect(c.any("p", thumb: true) == Data([1]))
+        await c.store("p", thumb: true, version: "2026-01-01T00:00:00Z", data: Data([1]))
+        #expect(await c.current("p", thumb: true, version: "2026-02-01T00:00:00Z") == nil)
+        #expect(await c.any("p", thumb: true) == Data([1]))
     }
 
-    @Test func aBackfillPassWorksOutThePinnedPagesOnce() throws {
+    @Test func aBackfillPassWorksOutThePinnedPagesOnce() async throws {
         let root = tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let lookups = Box(0)
-        let clock = Box(Date(timeIntervalSince1970: 3_000_000))
+        let lookups = Shared(0)
+        let clock = Shared(Date(timeIntervalSince1970: 3_000_000))
         let c = PageImageCache(root: root, ceiling: { 1_000 }, pinned: { lookups.value += 1; return ["cited"] }, now: { clock.value })
         for id in ["cited", "a", "b", "d"] {
-            c.store(id, thumb: false, version: "1", data: Data(count: 400), trimNow: false); clock.value += 10
+            await c.store(id, thumb: false, version: "1", data: Data(count: 400), trimNow: false); clock.value += 10
         }
         #expect(lookups.value == 0)
-        #expect(c.usage.pages == 1_600)
-        #expect(c.trim(pinned: ["cited"]) == ["a"]) // unpinned 1 200 over the 1 000 ceiling: the oldest goes
+        #expect(await c.usage.pages == 1_600)
+        #expect(await c.trim(pinned: ["cited"]) == ["a"]) // unpinned 1 200 over the 1 000 ceiling: the oldest goes
         #expect(lookups.value == 0, "the pass's own cited set is used")
-        #expect(c.has("cited", thumb: false, version: "1") && c.has("b", thumb: false, version: "1") && c.has("d", thumb: false, version: "1"))
+        let kept = [await c.has("cited", thumb: false, version: "1"), await c.has("b", thumb: false, version: "1"), await c.has("d", thumb: false, version: "1")]
+        #expect(kept == [true, true, true])
+    }
+
+    @Test func whenAccessToAnAircraftEndsItsCachedImagesGoAndTheBackfillSkipsWhatIsHeld() async throws {
+        let root = tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let c = PageImageCache(root: root, ceiling: { nil }, pinned: { ["shared"] })
+        for id in ["mine", "shared"] {
+            await c.store(id, thumb: true, version: "1", data: Data(count: 10))
+            await c.store(id, thumb: false, version: "1", data: Data(count: 40))
+        }
+        let mine = MirrorPageRow(id: "mine", aircraftId: "a1", version: "1")
+        let fresh = MirrorPageRow(id: "fresh", aircraftId: "a1", version: "1")
+        #expect(await c.backfillPlan(pages: [mine, fresh], cited: ["fresh"]) == [BackfillItem(page: fresh, thumb: true), BackfillItem(page: fresh, thumb: false)])
+        // Access to aircraft a2 ended: the pull took "shared" out of the mirror, so its files go, pinned or not.
+        #expect(await c.dropUnmirrored(["mine", "fresh"]) == 2)
+        #expect(await !c.has("shared", thumb: true, version: nil))
+        #expect(await !c.has("shared", thumb: false, version: nil))
+        #expect(await c.has("mine", thumb: false, version: "1"))
+        let reopened = PageImageCache(root: root, ceiling: { nil }, pinned: { [] })
+        #expect(await reopened.any("shared", thumb: false) == nil, "gone after a restart too")
+        #expect(await reopened.any("mine", thumb: true) == Data(count: 10))
+    }
+
+    @Test func askClientDecodesTheRoutesAnswerAllowanceAndRefusals() async throws {
+        let client = AskRouteStub.client()
+        AskRouteStub.seen = []
+        AskRouteStub.reply = .init(status: 200, body: #"{"answer":"The annual was done on 2025-06-01.","citations":[{"id":"e1","date":"2025-06-01","label":"Airframe, page 13","snippet":"Annual inspection completed.","pageId":"p13"},{"id":"e2","date":null,"label":"Engine","snippet":"Oil changed.","pageId":null}],"allowance":{"used":19,"cap":30,"left":11,"nextFreeAt":"2026-11-30T09:00:00.000Z"}}"#)
+        let answer = try await client.ask("a1", question: "  When was the last annual?  ")
+        #expect(answer.answer == "The annual was done on 2025-06-01.")
+        #expect(answer.citations.map(\.pageId) == ["p13", nil])
+        #expect(answer.citations.first?.label == "Airframe, page 13")
+        #expect(answer.allowance == AskAllowance(used: 19, cap: 30, left: 11, nextFreeAt: "2026-11-30T09:00:00.000Z"))
+        let sent = try #require(AskRouteStub.seen.last)
+        #expect(sent.httpMethod == "POST")
+        #expect(sent.url?.path() == "/api/aircraft/a1/ask")
+        #expect(sent.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
+
+        // The cap: a 429 carries the words and the allowance.
+        AskRouteStub.reply = .init(status: 429, body: #"{"error":"30 of 30 questions asked in the last 24 hours. Search still works.","allowance":{"used":30,"cap":30,"left":0,"nextFreeAt":null}}"#)
+        do {
+            _ = try await client.ask("a1", question: "Again?")
+            Issue.record("a 429 must throw")
+        } catch let refusal as AskRefusal {
+            #expect(refusal == AskRefusal(status: 429, message: "30 of 30 questions asked in the last 24 hours. Search still works.", allowance: AskAllowance(used: 30, cap: 30, left: 0)))
+        }
+
+        // A body that isn't the route's JSON (a gateway's 503): the generic words, no allowance.
+        AskRouteStub.reply = .init(status: 503, body: "<html>Service Unavailable</html>")
+        do {
+            _ = try await client.ask("a1", question: "Again?")
+            Issue.record("a 503 must throw")
+        } catch let refusal as AskRefusal {
+            #expect(refusal == AskRefusal(status: 503, message: SearchAskModel.askFailed, allowance: nil))
+        }
+
+        // GET: the allowance before asking.
+        AskRouteStub.reply = .init(status: 200, body: #"{"allowance":{"used":18,"cap":30,"left":12,"nextFreeAt":null}}"#)
+        #expect(try await client.allowance("a1") == AskAllowance(used: 18, cap: 30, left: 12))
+        #expect(AskRouteStub.seen.last?.httpMethod == "GET")
     }
 }

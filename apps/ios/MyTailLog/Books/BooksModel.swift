@@ -168,13 +168,13 @@ final class BooksModel {
         if let hit = images.object(forKey: key) { return hit }
         let version = page(pageId)?.updated_at
         let disk = offline?.pageImages
-        var data = disk?.current(pageId, thumb: thumb, version: version)
+        var data = await disk?.current(pageId, thumb: thumb, version: version)
         if data == nil, let version, let t = try? await token(),
            let fetched = try? await api.pageImage(token: t, pageId: pageId, thumb: thumb, version: version) {
-            disk?.store(pageId, thumb: thumb, version: version, data: fetched)
+            await disk?.store(pageId, thumb: thumb, version: version, data: fetched)
             data = fetched
         }
-        if data == nil { data = disk?.any(pageId, thumb: thumb) }
+        if data == nil { data = await disk?.any(pageId, thumb: thumb) }
         guard let data, let image = UIImage(data: data) else { return nil }
         images.setObject(image, forKey: key)
         return image
