@@ -196,6 +196,7 @@ const V2_INDEX: Record<string, string> = { "": "status", logbooks: "logbooks/map
 
 /** Where a new-design index address sends the owner (a 307 in the proxy), or null. */
 export function v2IndexRedirect(pathname: string): string | null {
+  if (pathname === "/account" || pathname === "/account/") return "/account/settings";
   const m = /^\/aircraft\/([^/]+)(?:\/(logbooks|maintenance))?\/?$/.exec(pathname);
   if (!m || m[1] === "enroll" || m[1] === "new") return null;
   return `/aircraft/${m[1]}/${V2_INDEX[m[2] ?? ""]}`;

@@ -19,6 +19,9 @@ test("new design: every aircraft screen renders for an owner", async ({ page, sc
 test("new design: account and hangar screens render", async ({ page }) => {
   test.setTimeout(90_000);
   await chooseDesign(page, "v2", "/hangar");
+  const index = await page.request.get("/account", { maxRedirects: 0 });
+  expect(index.status()).toBe(307);
+  expect(new URL(index.headers()["location"]).pathname).toBe("/account/settings");
   for (const route of accountRoutes) {
     await test.step(route, async () => {
       const response = await page.goto(`/${route}`);

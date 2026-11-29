@@ -31,7 +31,7 @@ test("new design: every Add action opens its actual editor", async ({ page, scra
   for (const action of actions) {
     await page.goto(status);
     await page.locator("aside.rail").getByRole("button", { name: /Add/ }).click();
-    await page.getByRole("menuitem", { name: action.name, exact: false }).click();
+    await page.getByRole("menu", { name: `Add to ${scratch.tail}` }).getByText(action.name, { exact: true }).click();
     if ("dialog" in action) {
       const dialog = page.getByRole("dialog", { name: action.dialog });
       await expect(dialog).toBeVisible();
