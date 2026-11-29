@@ -174,7 +174,10 @@ for (const width of WIDTHS) {
       for (const item of ["Settings", "Switch back to the current design", "Sign out"]) {
         await expect(accountSheet.getByRole("menuitem", { name: item })).toBeVisible();
       }
-      await expect(accountSheet.getByRole("menuitem", { name: "Switch back to the current design" })).toHaveAttribute("href", /\/api\/ui\?design=v1/);
+      const switchForm = accountSheet.getByRole("menuitem", { name: "Switch back to the current design" }).locator("..");
+      await expect(switchForm).toHaveAttribute("method", "post");
+      await expect(switchForm).toHaveAttribute("action", "/api/ui");
+      await expect(switchForm.locator('input[name="design"]')).toHaveValue("v1");
       await accountSheet.getByRole("button", { name: "Close" }).click();
       await expect(accountSheet).toBeHidden();
 
