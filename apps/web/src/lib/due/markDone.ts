@@ -8,8 +8,8 @@
 // The preview is computeStatus over the rows with exactly what the server's
 // write (lib/writes/maintenance.ts markDone, SQL mark_maintenance_done) adds:
 // the item's last done (and its meter), the meter reading, the item_completion
-// and, for a VOR check, the 91.171(d) log entry. So the preview is what Status
-// shows once the change syncs.
+// and, for a VOR check, the 91.171(d) log entry (else the linked entry, when
+// the owner picked one). So the preview is what Status shows once it syncs.
 // Relative imports only: the fixture generator runs this file outside Next.
 // ===========================================================================
 
@@ -34,6 +34,8 @@ export type MarkDoneRequest = {
   hours: number | null;
   meter: MeterName;
   vor?: VorLog | null;
+  /** An entry already on the aircraft that records the work ("Link the logbook entry"); a VOR log writes its own. */
+  linkEntryId?: string | null;
 };
 
 export const MARK_DONE_TYPE = "mx.complete";
@@ -85,6 +87,7 @@ export function markDonePayload(mutationId: string, req: MarkDoneRequest): Recor
     description: v ? vorDescription(v) : null,
     workPerformed: v ? vorWorkPerformed(v) : null,
     signature: v ? v.signature.trim() : null,
+    linkEntryId: v ? null : req.linkEntryId ?? null,
     tach: req.meter === "tach" ? req.hours : null,
     hobbs: req.meter === "hobbs" ? req.hours : null,
   };
@@ -105,7 +108,7 @@ export function applyMarkDone(input: DueInput, mutationId: string, req: MarkDone
       trust: "confirmed", signature_name: v.signature.trim(), description: vorDescription(v), work_performed: vorWorkPerformed(v),
     }] : input.log_entry ?? [],
     item_completion: [...(input.item_completion ?? []), {
-      id: mutationId, maintenance_item_id: req.itemId, ad_compliance_id: null, log_entry_id: v ? mutationId : null,
+      id: mutationId, maintenance_item_id: req.itemId, ad_compliance_id: null, log_entry_id: v ? mutationId : req.linkEntryId ?? null,
       done_date: req.date, done_hours: req.hours,
     }],
   };

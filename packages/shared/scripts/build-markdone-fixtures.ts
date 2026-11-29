@@ -13,6 +13,8 @@ const FIXTURES = new URL("../fixtures/", import.meta.url);
 const FILE = "mark-done.json";
 const TODAY = "2026-11-18";
 const ID = "0b1c7e2a-5d3f-4c1e-9a8b-6f2d4e3c1a90";
+/** An entry already on the aircraft, for "Link the logbook entry" (a UUID: the server checks the shape). */
+const LINKED = "5e7a1c2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d";
 
 const mx = (id: string, kind: string, o: Partial<MaintenanceItemRow> = {}): MaintenanceItemRow => ({
   id, kind, label: kind, regulatory: true, interval_months: null, interval_hours: null, last_done_date: null,
@@ -69,6 +71,15 @@ const cases: Case[] = [
   { name: "VOR check with notes and hours on tach", input: aircraft(),
     request: req({ itemId: "mx-vor", itemLabel: "VOR check (91.171)", date: "2026-11-16", hours: 2165.3,
       vor: { ...vor, place: "  Over the BOS VOR at 3,000 ft  ", bearingError: "-3°", notes: "Dual check, both receivers." } }) },
+  { name: "annual linked to the entry already on the aircraft: that entry's page is the page that says so",
+    input: aircraft({
+      page: [{ id: "pg-af-13", logbook_id: "lb-af", page_sequence: 13 }],
+      log_entry: [{ id: LINKED, logbook_id: "lb-af", page_id: "pg-af-13", entry_date: "2026-11-14", tach: 2165.0, hobbs: null,
+        trust: "confirmed", signature_name: "J. Torres A&P", description: "Annual inspection completed", work_performed: null }],
+    }),
+    request: req({ itemId: "mx-annual", itemLabel: "Annual inspection (91.409)", date: "2026-11-14", hours: 2165.0, linkEntryId: LINKED }) },
+  { name: "a VOR check writes its own entry, so a linked entry is dropped", input: aircraft(),
+    request: req({ itemId: "mx-vor", itemLabel: "VOR check (91.171)", date: "2026-11-16", vor, linkEntryId: LINKED }) },
   { name: "100-hour after a tach replacement: hours on the new dial, limit on the stitched scale",
     input: aircraft({
       meter_reset: [{ meter: "tach", reset_date: "2026-10-01", prior_value: 2150.0, new_value: 0 }],
