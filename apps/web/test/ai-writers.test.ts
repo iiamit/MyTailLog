@@ -190,3 +190,45 @@ test("M9: an item that counts hobbs takes the entry's hobbs; 'future' means late
   assert.equal(latestPossibleToday(new Date("2026-03-01T09:59:00Z")), "2026-03-01");
   assert.equal(latestPossibleToday(new Date("2026-03-01T10:00:00Z")), "2026-03-02");
 });
+
+test("M9: an 'other' event never binds to a custom item, so no custom item moves and no completion is recorded", async () => {
+  db.insert("maintenance_item",
+    { id: "a2000000-0000-4000-8000-000000000020", aircraft_id: A, kind: "other", label: "Vacuum pump", interval_months: 24, interval_hours: null, last_done_date: "2024-01-01", last_done_hours: null },
+    { id: "a2000000-0000-4000-8000-000000000021", aircraft_id: A, kind: "other", label: "Fire extinguisher", interval_months: 12, interval_hours: null, last_done_date: "2024-02-01", last_done_hours: null });
+  answer = [ev("other", "2025-06-01", 0.95)];
+  const res = await run(OWNER);
+  assert.equal(res.status, 200, await res.clone().text());
+  const body = await res.json();
+  assert.equal(body.updated, 0);
+  assert.equal(body.recorded, 0);
+  assert.equal(body.rejected, 1);
+  assert.deepEqual(itemWrites(), []);
+  assert.deepEqual(db.tables.item_completion ?? [], []);
+  assert.equal(item("a2000000-0000-4000-8000-000000000021").last_done_date, "2024-02-01");
+});
+
+test("M9: an 'other' event is rejected even when the aircraft has exactly one custom item", () => {
+  const plan = planMaintenanceUpdates(
+    [ev("other", "2025-03-01", 0.95, null, "x1")],
+    [{ entry_id: "x1", date: "2025-03-02", tach: 900, hobbs: null, text: "replaced vacuum pump" }],
+    [{ id: "c1", kind: "other", interval_months: 24, interval_hours: null, last_done_date: null }],
+    "2025-12-31",
+  );
+  assert.deepEqual(plan.completions, []);
+  assert.deepEqual(plan.advance, []);
+  assert.deepEqual(plan.create, []);
+  assert.deepEqual(plan.rejected.map((r) => r.reason), ["unknown_kind"]);
+});
+
+test("M9: an hours item is not advanced from an entry with no stored reading on its meter", () => {
+  const entries = [{ entry_id: "x1", date: "2025-03-02", tach: null, hobbs: 1100, text: "oil changed" }];
+  const plan = planMaintenanceUpdates(
+    [ev("oil_change", "2025-03-01", 0.95, 1234, "x1"), ev("hundred_hour", "2025-03-01", 0.95, 1234, "x1"), ev("annual", "2025-03-01", 0.95, null, "x1")],
+    entries,
+    [{ id: "o1", kind: "oil_change", interval_months: 4, interval_hours: 50, last_done_date: "2024-01-01" }],
+    "2025-12-31",
+  );
+  assert.deepEqual(plan.rejected.map((r) => [r.kind, r.reason]), [["oil_change", "no_hours"], ["hundred_hour", "no_hours"]]);
+  assert.deepEqual(plan.completions.map((c) => c.kind), ["annual"], "a calendar item still binds without a reading");
+  assert.deepEqual(plan.advance, []);
+});

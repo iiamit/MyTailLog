@@ -10,7 +10,10 @@
 // every bound completion is recorded as an item_completion row (source
 // 'extraction', linked to the entry) so the item's history shows where it came
 // from. The item's last_done_* only moves forward to the latest bound date, and
-// a known standard item seen for the first time is created from it. Best-effort;
+// a known standard item seen for the first time is created from it. Only the standard kinds bind: a custom item's
+// kind is 'other', and an 'other' event can't say WHICH custom item it means, so it is never written. An item that
+// counts hours is never advanced from an entry with no stored reading on its meter (its countdown would be lost).
+// Best-effort;
 // the caller wraps it so a failure never blocks anything else.
 // ===========================================================================
 
@@ -56,7 +59,7 @@ export type MaintenancePlan = {
   advance: { item: ExistingItem; latest: BoundCompletion }[];
   /** Standard kinds with no item yet: created from their latest bound completion. */
   create: { kind: string; latest: BoundCompletion }[];
-  rejected: { kind: string; entryId: string | null; reason: "no_entry" | "no_date" | "future_date" | "low_confidence" | "unknown_kind" }[];
+  rejected: { kind: string; entryId: string | null; reason: "no_entry" | "no_date" | "future_date" | "low_confidence" | "unknown_kind" | "ambiguous_kind" | "no_hours" }[];
 };
 
 /** The meter an item counts. Tach unless the item says hobbs (maintenance_item.meter). */
@@ -73,8 +76,11 @@ export function planMaintenanceUpdates(
   today: string = latestPossibleToday(),
 ): MaintenancePlan {
   const entryById = new Map(entries.map((e) => [e.entry_id, e]));
-  const itemByKind = new Map(items.map((m) => [m.kind, m]));
-  const known = new Set(STANDARD_ITEMS.map((s) => s.kind));
+  const known = new Map(STANDARD_ITEMS.map((s) => [s.kind, s]));
+  // Only standard kinds bind. Custom items all share kind 'other', so an 'other' event could land on any of them.
+  const itemsByKind = new Map<string, ExistingItem[]>();
+  for (const m of items) if (known.has(m.kind)) itemsByKind.set(m.kind, [...(itemsByKind.get(m.kind) ?? []), m]);
+  const itemByKind = new Map([...itemsByKind].filter(([, list]) => list.length === 1).map(([k, list]) => [k, list[0]]));
   const plan: MaintenancePlan = { completions: [], advance: [], create: [], rejected: [] };
   const seen = new Set<string>();
 
@@ -84,11 +90,16 @@ export function planMaintenanceUpdates(
       plan.rejected.push({ kind: e.kind ?? "", entryId: entryId || null, reason: "low_confidence" });
       continue;
     }
-    const item = itemByKind.get(e.kind);
-    if (!item && !known.has(e.kind)) {
+    const std = known.get(e.kind);
+    if (!std) {
       plan.rejected.push({ kind: e.kind, entryId: entryId || null, reason: "unknown_kind" });
       continue;
     }
+    if ((itemsByKind.get(e.kind)?.length ?? 0) > 1) {
+      plan.rejected.push({ kind: e.kind, entryId: entryId || null, reason: "ambiguous_kind" });
+      continue;
+    }
+    const item = itemByKind.get(e.kind);
     const entry = entryById.get(entryId);
     if (!entry) {
       plan.rejected.push({ kind: e.kind, entryId: entryId || null, reason: "no_entry" });
@@ -103,12 +114,17 @@ export function planMaintenanceUpdates(
       plan.rejected.push({ kind: e.kind, entryId, reason: "future_date" });
       continue;
     }
-    const key = `${e.kind}|${entryId}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
     const meter = meterOf(item);
     const reading = meter === "hobbs" ? entry.hobbs : entry.tach;
     const hours = typeof reading === "number" && Number.isFinite(reading) ? reading : null;
+    const countsHours = (item ? item.interval_hours : std.interval_hours) != null;
+    if (countsHours && hours == null) {
+      plan.rejected.push({ kind: e.kind, entryId, reason: "no_hours" });
+      continue;
+    }
+    const key = `${e.kind}|${entryId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
     plan.completions.push({ kind: e.kind, entryId, date, hours, meter: hours == null ? null : meter });
   }
 
@@ -144,7 +160,10 @@ export async function applyMaintenanceFromEntries(
   const plan = planMaintenanceUpdates(events, entries, (items ?? []) as ExistingItem[]);
 
   let changed = 0;
-  const itemIdByKind = new Map((items ?? []).map((m) => [m.kind, m.id]));
+  // Completions only ever carry a standard kind held by at most one item (planMaintenanceUpdates rejects the rest).
+  const kindCount = new Map<string, number>();
+  for (const m of items ?? []) kindCount.set(m.kind, (kindCount.get(m.kind) ?? 0) + 1);
+  const itemIdByKind = new Map((items ?? []).filter((m) => kindCount.get(m.kind) === 1).map((m) => [m.kind, m.id]));
   for (const { item, latest } of plan.advance) {
     const due = maintenanceNextDue({
       kind: item.kind,
