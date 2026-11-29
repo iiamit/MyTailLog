@@ -21,8 +21,9 @@ final class SettingsUITests: XCTestCase {
     @MainActor @discardableResult
     private func reach(_ app: XCUIApplication, _ el: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         var tries = 0
-        while !(el.exists && el.isHittable) && tries < 15 {
-            app.swipeUp()
+        // Down the screen first, then back up for a row already scrolled past.
+        while !(el.exists && el.isHittable) && tries < 24 {
+            if tries < 8 { app.swipeUp() } else { app.swipeDown() }
             tries += 1
         }
         XCTAssertTrue(el.exists && el.isHittable, "\(el) was not reachable", file: file, line: line)
@@ -55,7 +56,6 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(reach(app, element(app, "Lucide icons: ISC License")).exists)
         reach(app, element(app, "Copy diagnostics")).tap()
         XCTAssertTrue(element(app, "Copied. Paste it into your email to MyTailLog support. It holds no records or email address.").waitForExistence(timeout: 5))
-        app.swipeDown(); app.swipeDown(); app.swipeDown()
         reach(app, element(app, "Clear cached pages")).tap()
         XCTAssertTrue(element(app, "Cleared 300 KB. Pages download again when you open them.").waitForExistence(timeout: 5))
         reach(app, element(app, "Dark")).tap()

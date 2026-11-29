@@ -16,6 +16,8 @@ struct SettingsUITestScreen: View {
         let root = FileManager.default.temporaryDirectory.appending(path: "settings-ui-\(UUID().uuidString)", directoryHint: .isDirectory)
         offline = OfflineStore(userId: "settings-ui", apiURL: URL(string: "https://settings.test")!, root: root)
         offline.forcedOffline = mode == "offline"
+        // forcedOffline persists for the airplane-mode scripts; other UI test launches must not inherit it.
+        UserDefaults.standard.removeObject(forKey: "MTLForceOffline")
         if mode == "unsent" {
             _ = try? offline.addRecordFile(kind: OfflineStore.document, aircraftId: "ui-test", url: offline.dir.appending(path: "Outbox/docs/held.pdf"),
                                            bytes: Data("%PDF-1.4".utf8), meta: FileMeta(type: "other", title: "Insurance", fileName: "held.pdf", mimeType: "application/pdf"))
