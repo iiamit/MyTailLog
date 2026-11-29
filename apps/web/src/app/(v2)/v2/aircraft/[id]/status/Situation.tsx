@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { fmtDate, type DueInput, type DueItem, type StatusBody } from "@/lib/due/engine";
-import { situationMenu, type Override } from "@/lib/v2/situation";
+import { panelClears, situationMenu, type Override } from "@/lib/v2/situation";
 import { Button } from "@/ui/Button";
 import { setSituationOverride } from "./actions";
 
@@ -78,7 +78,7 @@ export function SituationLeaf({ s, a, aircraftId, canEdit, isOwner }: { s: Loade
     </div>
   );
   const clear = (label: string) =>
-    isOwner && override ? (
+    isOwner && panelClears(override, snap.situation) ? (
       <form action={setSituationOverride.bind(null, aircraftId)}>
         <input type="hidden" name="situation" value="none" />
         <button type="submit" className={`min-h-11 text-small ${linkCls}`}>

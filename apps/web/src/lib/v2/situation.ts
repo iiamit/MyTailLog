@@ -34,3 +34,12 @@ export function situationPanel(situation: Situation): PanelKind {
 export function parseOverride(v: unknown): Override | undefined {
   return v === "in_shop" || v === "preparing_sale" ? v : v === "" || v === "none" ? null : undefined;
 }
+
+/**
+ * Whether a situation panel may offer the owner its clear control: only when the owner's override is the thing that
+ * caused the situation. An in_shop visit outranks a sale override in the engine, so the in-shop panel must not post
+ * "none" and silently drop "I'm selling".
+ */
+export function panelClears(override: Override, situation: Situation): boolean {
+  return override !== null && override === situation;
+}

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parseOverride, situationMenu, situationPanel } from "../src/lib/v2/situation";
+import { panelClears, parseOverride, situationMenu, situationPanel } from "../src/lib/v2/situation";
 
 // WEB-15 / 14 D4: the owner's More menu sets and clears "in the shop" and "preparing a sale"; each W-STATUS-02
 // situation draws its own right leaf.
@@ -33,4 +33,16 @@ test("the menu is the owner's, and the write refuses anyone else", () => {
   assert.match(page, /\{context\.isOwner && \(\s*<SituationMenu/);
   const write = readFileSync(new URL("../src/lib/writes/aircraft.ts", import.meta.url), "utf8");
   assert.match(write, /Only the aircraft owner can change this\./);
+});
+
+test("a panel clears only the override that caused its situation", () => {
+  // A sale override plus a visit marked in the shop: the engine shows in_shop. The panel must not offer to clear,
+  // or posting "none" would silently drop the sale.
+  assert.equal(panelClears("preparing_sale", "in_shop"), false);
+  assert.equal(panelClears("in_shop", "preparing_sale"), false);
+  assert.equal(panelClears("in_shop", "in_shop"), true);
+  assert.equal(panelClears("preparing_sale", "preparing_sale"), true);
+  assert.equal(panelClears(null, "in_shop"), false, "a visit-set situation is cleared by the visit");
+  const src = readFileSync(new URL("../src/app/(v2)/v2/aircraft/[id]/status/Situation.tsx", import.meta.url), "utf8");
+  assert.match(src, /isOwner && panelClears\(override, snap\.situation\)/, "the panel's clear control is gated by panelClears");
 });
