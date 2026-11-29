@@ -147,12 +147,34 @@ struct WaitingScreen: View {
     }
 
     /// "From the previous version" (05 §29.3): what the Capacitor build left, kept until the owner uploads it with this
-    /// account or deletes it (asked first). Upload waits for the first sync, so an old mark-done finds its item.
+    /// account or deletes it (asked first). Upload waits for the first sync, so an old mark-done finds its item. Upload is
+    /// offered only when the old app's session was this account's (step 2); otherwise only Keep and Delete, with why.
     @ViewBuilder private func legacySection(_ notice: String) -> some View {
         GroupHeader(title: "From the previous version", count: nil)
+        let owner = offline.legacyOwner
+        if owner != .same {
+            VStack(alignment: .leading, spacing: Tokens.Space.s2) {
+                Text(notice).dFont(.bodyStrong)
+                Text(Self.legacyReason(owner)).dFont(.small).foregroundStyle(Tokens.Colors.ink2)
+                Button("Keep them for now") { offline.keepLegacyForNow() }.buttonStyle(.secondary)
+                Button("Delete them", role: .destructive) { deletingLegacy = true }.buttonStyle(.quiet)
+            }
+        } else {
+            legacyUpload(notice)
+        }
+    }
+
+    /// Why work that isn't this account's (or whose account is unknown) won't upload.
+    static func legacyReason(_ owner: LegacyOwner) -> String {
+        owner == .other
+            ? "They were made in the previous version while a different account was signed in, so they won't upload under this one. Keep them for now and sign in with that account to upload them, or delete them if they aren't needed."
+            : "This phone can't tell which account made them in the previous version, so they won't upload. Keep them for now, or delete them if they aren't needed."
+    }
+
+    @ViewBuilder private func legacyUpload(_ notice: String) -> some View {
         VStack(alignment: .leading, spacing: Tokens.Space.s2) {
             Text(notice).dFont(.bodyStrong)
-            Text("These were made in the previous version of MyTailLog and never reached the server. They stay on this phone until you choose. Upload them with the account you are signed in with, or delete them if they aren't yours.")
+            Text("These were made in the previous version of MyTailLog and never reached the server. They were made with this account and stay on this phone until you choose: upload them, or delete them.")
                 .dFont(.small).foregroundStyle(Tokens.Colors.ink2)
             if !offline.canImportLegacy {
                 Text("They can upload after this phone has synced once. Connect to the internet and try again.")

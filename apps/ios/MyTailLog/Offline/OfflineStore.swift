@@ -34,6 +34,10 @@ final class OfflineStore {
     var legacyNotice: String?
     /// The previous (Capacitor) version's files; nil in tests that don't model them.
     var legacy: LegacyCapacitorFiles?
+    /// The previous version's stored Supabase session texts (05 §29.3 step 2); none read means the owner is unknown.
+    var legacySessions: @Sendable () -> [String] = { [] }
+    /// Whose work the old files hold, read once from `legacySessions` (LegacyImport.swift `legacyOwner`).
+    var legacyOwnerRead: LegacyOwner?
 
     /// Debug transport switch for the airplane-mode scripts in the simulator (07 B-OFFLINE): launch with
     /// `-MTLForceOffline YES` and nothing reaches the network; flip it from M-SYS-01 in Debug builds.
@@ -62,6 +66,7 @@ final class OfflineStore {
         current = s
         // Unsent work the previous version left: the notice, or the end of an import (05 §29.3).
         s.legacy = .standard
+        s.legacySessions = { LegacyCapacitorSession.readKeychain() }
         s.checkLegacy()
         return s
     }

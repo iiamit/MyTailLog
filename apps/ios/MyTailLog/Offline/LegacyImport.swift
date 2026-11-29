@@ -1,5 +1,49 @@
 import Foundation
+import Security
 import SQLite3
+
+/// Whether the previous version's unsent work belongs to the account signed in now (core LegacyOwner, 05 §29.3 step 2).
+enum LegacyOwner: String, Sendable {
+    /// The old app's stored session is this user's: the import may run.
+    case same
+    /// Another account's session: never uploaded under this one. Keep for now or delete.
+    case other
+    /// No session could be read, or the ones found disagree: never uploaded. Keep for now or delete.
+    case unknown
+}
+
+/// The previous app's stored Supabase session (05 §29.3 step 2), read only. apps/mobile kept it with
+/// `@aparajita/capacitor-secure-storage`, which writes a generic-password Keychain item through KeychainSwift: no service,
+/// the account `capacitor-storage_sb-<project ref>-auth-token`, the data the session JSON as UTF-8 (core LegacySession).
+/// The native app has the same bundle id, so its default access group reaches the item.
+enum LegacyCapacitorSession {
+    /// The Supabase session item, not its PKCE code verifier (core LegacySession.isSessionKey).
+    static func isSessionKey(_ account: String) -> Bool {
+        account.hasPrefix("capacitor-storage_sb-") && account.hasSuffix("-auth-token")
+    }
+
+    /// The session texts among `items` (account to data), the readable ones only.
+    static func sessions(_ items: [(account: String, data: Data)]) -> [String] {
+        items.filter { isSessionKey($0.account) }.compactMap { String(data: $0.data, encoding: .utf8) }
+    }
+
+    /// Every generic-password item this app can read whose account is the old session's. Nothing is changed.
+    static func readKeychain() -> [String] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+            kSecReturnAttributes as String: true,
+            kSecReturnData as String: true,
+            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
+        ]
+        var result: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let rows = result as? [[String: Any]] else { return [] }
+        return sessions(rows.compactMap { row in
+            guard let account = row[kSecAttrAccount as String] as? String, let data = row[kSecValueData as String] as? Data else { return nil }
+            return (account, data)
+        })
+    }
+}
 
 /// The previous app's files on this phone (05 §29.3). The Capacitor build (1.x) installed under the same bundle id and
 /// kept unsent changes and held page scans in `Documents/mytaillogSQLite.db` (apps/mobile never set the SQLite plugin's
@@ -171,10 +215,23 @@ struct LegacySummary: Decodable {
     var isEmpty: Bool { changes + pages + documents == 0 }
 }
 
-/// The first-launch flow (05 §29.3): the notice that keeps the files, "Upload them" (under the account signed in now:
-/// the old app's session can't be read here), "Delete them", and removing the old files once everything imported was
+/// The first-launch flow (05 §29.3): the notice that keeps the files, "Upload them" (only when the old app's stored session
+/// is this user's, step 2), "Keep them for now", "Delete them", and removing the old files once everything imported was
 /// accepted or discarded.
 extension OfflineStore {
+    /// Whose work the old files hold, from the old app's session (read once per store).
+    var legacyOwner: LegacyOwner {
+        if let read = legacyOwnerRead { return read }
+        let sessions = legacySessions()
+        let json = (try? JSONSerialization.data(withJSONObject: sessions)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
+        let owner = LegacyOwner(rawValue: core.legacyOwnership(sessionsJson: json, signedInUserId: userId)) ?? .unknown
+        legacyOwnerRead = owner
+        return owner
+    }
+
+    /// "Keep them for now": the notice goes until the next launch; the files stay untouched.
+    func keepLegacyForNow() { legacyNotice = nil }
+
     private struct ActionImport: Decodable { let queued: [String]; let refused: [String]; let alreadyHere: [String] }
 
     private func legacySummary(_ s: LegacyCapacitorFiles.Snapshot) -> LegacySummary? {
@@ -195,18 +252,20 @@ extension OfflineStore {
             old.delete() // no queued rows and no held document files at all: nothing to keep
             legacyNotice = nil
         } else {
+            _ = legacyOwner // read the old session now, not while a screen draws
             legacyNotice = summary.notice
         }
     }
 
     /// The import waits for the first pull: an old mark-done takes its base from the item as this phone pulled it.
-    var canImportLegacy: Bool { legacyNotice != nil && hasPulled }
+    var canImportLegacy: Bool { legacyOwner == .same && legacyNotice != nil && hasPulled }
 
     /// Moves the old changes, pages and documents into this user's outbox and file jobs. The old files stay until every
     /// one is accepted or discarded. Returns the welcome line, or nil when there was nothing to import.
     func importLegacy() throws -> String? {
         // Before the first pull every old mark-done would be refused for want of its base, so the import waits for one.
-        guard hasPulled, let old = legacy, old.readManifest() == nil, let snapshot = old.read(), let summary = legacySummary(snapshot),
+        // Never another account's work, nor work whose account can't be read (05 §29.3 step 2).
+        guard legacyOwner == .same, hasPulled, let old = legacy, old.readManifest() == nil, let snapshot = old.read(), let summary = legacySummary(snapshot),
               !summary.isEmpty else { return nil }
         var mutationIds: [String] = []
         var fileJobIds: [String] = []

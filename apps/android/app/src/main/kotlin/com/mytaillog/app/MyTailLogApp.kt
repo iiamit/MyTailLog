@@ -91,7 +91,7 @@ class MyTailLogApp : Application() {
             it.setOnline(online.value)
             it.cacheCeiling = settings.cacheCeiling.value.bytes
             // Unsent work the previous (Capacitor) version left: the notice, or the end of an import (05 §29.3).
-            it.legacy = LegacyImportFlow(it, LegacyCapacitorFiles.of(this)).also { flow -> runCatching { flow.check() } }
+            it.legacy = LegacyImportFlow(it, LegacyCapacitorFiles.of(this), sessions = LegacyCapacitorSession.of(this)::read).also { flow -> runCatching { flow.check() } }
             offline = it
         }
     }

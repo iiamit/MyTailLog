@@ -10,6 +10,8 @@ import com.mytaillog.core.domain.PushResult
 import com.mytaillog.core.domain.SyncChange
 import com.mytaillog.core.sync.LegacyCapacitor
 import com.mytaillog.core.sync.LegacyImport
+import com.mytaillog.core.sync.LegacyOwner
+import com.mytaillog.core.sync.LegacySession
 import com.mytaillog.core.sync.SyncEngine
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
@@ -88,6 +90,72 @@ class LegacyCapacitorImportTest {
         }
     }
 
+    /** The old app's stored Supabase session, as supabase-js wrote it (05 §29.3 step 2). */
+    private fun session(userId: String) = """{"access_token":"x.y.z","refresh_token":"r","user":{"id":"$userId"}}"""
+
+    /** The import flow with the old app's session belonging to [oldUser] (null: no session could be read). */
+    private fun flow(store: OfflineStore, old: LegacyCapacitorFiles, oldUser: String? = "u1") =
+        LegacyImportFlow(store, old, sessions = { listOfNotNull(oldUser?.let(::session)) })
+
+    @Test
+    fun anotherAccountsUnsentWorkIsNeverUploadedUnderThisOne() = runTest {
+        val old = oldApp()
+        val store = store()
+        val flow = flow(store, old, oldUser = "dana").also { store.legacy = it }
+        flow.check()
+        assertEquals(LegacyOwner.Other, flow.owner)
+        // Still shown (the owner decides), but never offered for upload.
+        assertEquals("6 changes, 3 pages and 1 document from the previous version are on this phone.", store.sync.value.legacyNotice)
+        assertFalse(flow.canImport(store.sync.value))
+        assertNull(flow.import())
+        assertTrue(store.queued().isEmpty())
+        assertTrue(store.pageJobs().isEmpty())
+        assertFalse(old.manifestFile.exists())
+        store.syncNow()
+        assertTrue("nothing reached the server", received.isEmpty() && stored.isEmpty() && documents.isEmpty())
+        // "Keep them for now": the notice goes, the files stay.
+        flow.keepForNow()
+        assertNull(store.sync.value.legacyNotice)
+        assertTrue(old.dbFile.exists())
+        assertTrue(File(old.uploadsDir, "$DOC.b64").exists())
+    }
+
+    @Test
+    fun withoutAReadableOldSessionNothingIsUploaded() {
+        val old = oldApp()
+        val store = store()
+        val flow = flow(store, old, oldUser = null).also { store.legacy = it }
+        flow.check()
+        assertEquals(LegacyOwner.Unknown, flow.owner)
+        assertFalse(flow.canImport(store.sync.value))
+        assertNull(flow.import())
+        assertTrue(store.queued().isEmpty())
+        assertTrue(old.dbFile.exists())
+    }
+
+    @Test
+    fun theOldSessionIsReadFromTheSecureStoragePluginsPreferences() {
+        // @aparajita/capacitor-secure-storage: "base64(ciphertext) U+0010 base64(iv)", AES/GCM under the item's own key.
+        val key = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        fun encrypt(text: String): String {
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding").apply { init(javax.crypto.Cipher.ENCRYPT_MODE, key) }
+            val flags = android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
+            val data = android.util.Base64.encodeToString(cipher.doFinal(text.toByteArray()), flags)
+            return data + LegacySession.ANDROID_IV_SEPARATOR + android.util.Base64.encodeToString(cipher.iv, flags)
+        }
+        val prefs = mapOf(
+            "capacitor-storage_sb-abcdefghijklmnop-auth-token" to encrypt(session("dana")),
+            "capacitor-storage_sb-abcdefghijklmnop-auth-token-code-verifier" to encrypt("verifier"),
+            "capacitor-storage_sb-qrstuvwxyzabcdef-auth-token" to "not encrypted at all",
+        )
+        val read = LegacyCapacitorSession({ prefs }) { _, v -> LegacyCapacitorSession.decryptWith(key, v) }.read()
+        assertEquals(listOf(session("dana")), read)
+        assertEquals(LegacyOwner.Other, LegacySession.ownership(read, "u1"))
+        assertEquals(LegacyOwner.Same, LegacySession.ownership(read, "dana"))
+        // A missing preferences file or keystore entry reads as no session: unknown, never uploaded.
+        assertTrue(LegacyCapacitorSession({ error("no prefs") }) { _, _ -> null }.read().isEmpty())
+    }
+
     @Test
     fun theOldAppsFilesAreLookedForWhereTheCapacitorBuildKeptThem() {
         val context = RuntimeEnvironment.getApplication()
@@ -102,7 +170,7 @@ class LegacyCapacitorImportTest {
     fun firstLaunchFindsTheOldDatabaseShowsTheNoticeAndKeepsTheFiles() {
         val old = oldApp()
         val store = store(pulled = false)
-        val flow = LegacyImportFlow(store, old).also { store.legacy = it }
+        val flow = flow(store, old).also { store.legacy = it }
         flow.check()
         assertEquals("6 changes, 3 pages and 1 document from the previous version are on this phone.", store.sync.value.legacyNotice)
         assertTrue(old.dbFile.exists())
@@ -118,7 +186,7 @@ class LegacyCapacitorImportTest {
     fun importLandsInTheOutboxAndTheOldFilesGoOnlyAfterEverythingIsAcceptedOrDiscarded() = runTest {
         val old = oldApp()
         val store = store()
-        val flow = LegacyImportFlow(store, old).also { store.legacy = it }
+        val flow = flow(store, old).also { store.legacy = it }
         flow.check()
         assertTrue(flow.canImport(store.sync.value))
 
@@ -152,7 +220,7 @@ class LegacyCapacitorImportTest {
     fun aRetryAfterAnImportThatStoppedPartwayClosesTheFirstAttemptsScan() = runTest {
         val old = oldApp()
         val store = store()
-        val flow = LegacyImportFlow(store, old).also { store.legacy = it }
+        val flow = flow(store, old).also { store.legacy = it }
         flow.check()
         // The first attempt moved one page into the outbox and stopped before its batch.create and the manifest.
         val found = old.read()!!.found
@@ -181,14 +249,14 @@ class LegacyCapacitorImportTest {
         File(old.uploadsDir, "$BROKEN.b64").writeText("JVBERi0=")
         File(old.uploadsDir, "$BROKEN.json").writeText("{\"id\":\"$BROKEN\",\"aircra")
         val store = store()
-        LegacyImportFlow(store, old).also { store.legacy = it }.check()
+        flow(store, old).also { store.legacy = it }.check()
         assertEquals("6 changes, 3 pages and 2 documents from the previous version are on this phone.", store.sync.value.legacyNotice)
 
         // Only that document is left: it is still not "nothing to keep", so its body is not deleted unseen.
         old.dbFile.delete()
         File(old.uploadsDir, "$DOC.b64").delete()
         File(old.uploadsDir, "$DOC.json").delete()
-        LegacyImportFlow(store, old).check()
+        flow(store, old).check()
         assertEquals("1 document from the previous version is on this phone.", store.sync.value.legacyNotice)
         assertTrue(File(old.uploadsDir, "$BROKEN.b64").exists())
     }
@@ -197,7 +265,7 @@ class LegacyCapacitorImportTest {
     fun deleteThemRemovesTheOldFilesAndQueuesNothing() {
         val old = oldApp()
         val store = store()
-        val flow = LegacyImportFlow(store, old).also { store.legacy = it }
+        val flow = flow(store, old).also { store.legacy = it }
         flow.check()
         flow.discard()
         assertFalse(old.dbFile.exists())
@@ -211,7 +279,7 @@ class LegacyCapacitorImportTest {
         val old = oldApp()
         old.saveManifest(com.mytaillog.core.sync.LegacyManifest("someone-else", listOf("x"), emptyList(), 0))
         val store = store()
-        LegacyImportFlow(store, old).also { store.legacy = it }.check()
+        flow(store, old).also { store.legacy = it }.check()
         assertNull(store.sync.value.legacyNotice)
         assertTrue(old.dbFile.exists())
     }

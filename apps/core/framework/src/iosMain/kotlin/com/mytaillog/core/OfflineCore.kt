@@ -21,6 +21,7 @@ import com.mytaillog.core.sync.LegacyFound
 import com.mytaillog.core.sync.LegacyImport
 import com.mytaillog.core.sync.LegacyImporter
 import com.mytaillog.core.sync.LegacyManifest
+import com.mytaillog.core.sync.LegacySession
 import com.mytaillog.core.sync.FieldDiff
 import com.mytaillog.core.sync.PushReport
 import com.mytaillog.core.sync.Resolution
@@ -352,6 +353,18 @@ class OfflineCore(dir: String, baseUrl: String) {
     fun legacyManifestUser(manifestJson: String): String? = LegacyManifest.fromJson(manifestJson)?.userId
 
     fun legacyLog(text: String) = legacy.log(text)
+
+    /**
+     * Whose work the previous version left (05 §29.3 step 2): "same", "other" or "unknown". `sessionsJson` is an array of
+     * the stored session texts Swift read from the old app's Keychain items (LegacySession.isSessionKey accounts).
+     */
+    fun legacyOwnership(sessionsJson: String, signedInUserId: String): String {
+        val sessions = runCatching { Json.parseToJsonElement(sessionsJson).jsonArray.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }.getOrDefault(emptyList())
+        return LegacySession.ownership(sessions, signedInUserId).name.lowercase()
+    }
+
+    /** The old app's Keychain account names that hold its Supabase session (LegacySession.isSessionKey). */
+    fun legacyIsSessionKey(key: String): Boolean = LegacySession.isSessionKey(key)
 
     fun close() {
         http.close()
