@@ -3,17 +3,19 @@
 -- fixtures, rolled back; each block raises on failure.
 begin;
 
--- Two tenants. A owns T1 (E edits it, V views it); B owns T2.
+-- Two tenants. A owns T1 (E and C edit it, V views it); B owns T2.
 insert into auth.users (id, email) values
   ('71280000-0000-4000-a000-00000000000a', 'a128@example.test'),
   ('71280000-0000-4000-a000-00000000000b', 'b128@example.test'),
   ('71280000-0000-4000-a000-00000000000e', 'e128@example.test'),
+  ('71280000-0000-4000-a000-00000000000c', 'c128@example.test'),
   ('71280000-0000-4000-a000-00000000000f', 'v128@example.test');
 insert into aircraft (id, owner_id, tail_number) values
   ('71280000-0000-4000-a000-000000000001', '71280000-0000-4000-a000-00000000000a', 'N128A'),
   ('71280000-0000-4000-b000-000000000001', '71280000-0000-4000-a000-00000000000b', 'N128B');
 insert into aircraft_share (aircraft_id, invited_email, role, invited_by) values
   ('71280000-0000-4000-a000-000000000001', 'e128@example.test', 'editor', '71280000-0000-4000-a000-00000000000a'),
+  ('71280000-0000-4000-a000-000000000001', 'c128@example.test', 'editor', '71280000-0000-4000-a000-00000000000a'),
   ('71280000-0000-4000-a000-000000000001', 'v128@example.test', 'viewer', '71280000-0000-4000-a000-00000000000a');
 
 -- id k of tenant x ('a' = T1, 'b' = T2).
@@ -87,16 +89,31 @@ begin
   perform pg_temp.refused(format('update log_entry set logbook_id = %L where id = %L', b1, pg_temp.fx('3','a')));
   perform pg_temp.refused(format('update log_entry set page_id = %L where id = %L', b2, pg_temp.fx('3','a')));
   perform pg_temp.refused(format('update log_entry set replaced_by_entry_id = %L where id = %L', b3, pg_temp.fx('3','a')));
+  perform pg_temp.refused(format('update log_entry set supersedes_entry_id = %L where id = %L', b3, pg_temp.fx('3','a')));
+  perform pg_temp.refused(format('update log_entry set authored_superseded_by = %L where id = %L', b3, pg_temp.fx('3','a')));
+  perform pg_temp.refused(format('insert into log_entry (aircraft_id, logbook_id, description, supersedes_entry_id) values (%L, %L, ''x'', %L)', a, pg_temp.fx('1','a'), b3));
   perform pg_temp.refused(format('update document set log_entry_id = %L where id = %L', b3, pg_temp.fx('a','a')));
   perform pg_temp.refused(format('update component set removal_entry_id = %L where id = %L', b3, pg_temp.fx('9','a')));
+  perform pg_temp.refused(format('update component set install_entry_id = %L where id = %L', b3, pg_temp.fx('9','a')));
+  perform pg_temp.refused(format('insert into component (aircraft_id, name, install_entry_id) values (%L, ''Prop'', %L)', a, b3));
   perform pg_temp.refused(format('update squawk set resolved_log_entry_id = %L where id = %L', b3, a4));
   perform pg_temp.refused(format('insert into oil_addition (aircraft_id, added_date, quarts, component_id) values (%L, ''2026-01-01'', 1, %L)', a, b9));
   perform pg_temp.refused(format('insert into oil_analysis_sample (aircraft_id, sample_date, source_page_id) values (%L, ''2026-01-01'', %L)', a, b2));
+  perform pg_temp.refused(format('insert into oil_analysis_sample (aircraft_id, sample_date, component_id) values (%L, ''2026-01-01'', %L)', a, b9));
   perform pg_temp.refused(format('insert into oil_analysis_sample (aircraft_id, sample_date, source_inbox_id) values (%L, ''2026-01-01'', %L)', a, bd));
   perform pg_temp.refused(format('insert into weight_balance (aircraft_id, revision_date, source_page_id) values (%L, ''2026-01-01'', %L)', a, b2));
   perform pg_temp.refused(format('insert into scanned_document (aircraft_id, page_id, doc_type) values (%L, %L, ''other'')', a, b2));
   perform pg_temp.refused(format('insert into equipment_proposal (aircraft_id, name, page_id) values (%L, ''GPS'', %L)', a, b2));
   perform pg_temp.refused(format('update aircraft_inbox set document_id = %L where id = %L', ba, pg_temp.fx('d','a')));
+end $$;
+-- Each guard fires only on updates of aircraft_id or its reference columns, so OCR, extraction and
+-- status updates of page, log_entry, document and component never run it.
+do $$ declare t record; begin
+  assert (select count(*) from pg_trigger where tgname = 'guard_aircraft_links' and not tgisinternal) = 22, 'guard trigger count';
+  for t in select tgrelid::regclass as tbl, cardinality(tgattr::int2[]) as n, tgnargs from pg_trigger
+            where tgname = 'guard_aircraft_links' and not tgisinternal loop
+    assert t.n = t.tgnargs / 2 + 1, format('%s guard fires on %s columns, expected aircraft_id and %s references', t.tbl, t.n, t.tgnargs / 2);
+  end loop;
 end $$;
 -- Same-aircraft references, and unrelated edits of a row whose reference is unchanged, still work.
 update page set duplicate_of_page_id = null, ocr_text = 'ok' where id = pg_temp.fx('2','a');
@@ -212,6 +229,13 @@ do $$ begin
   update mechanic_link set created_by = '71280000-0000-4000-a000-00000000000e' where token_hash = 'h-owner';
   raise exception 'editor took over a link';
 exception when insufficient_privilege then null; end $$;
+-- A future created_at would stretch the 91-day cap (expires_at <= created_at + 91 days) to years.
+do $$ begin
+  insert into mechanic_link (aircraft_id, kind, squawk_ids, recipient_label, token_hash, token_enc, expires_at, created_by, created_at)
+  values (pg_temp.ac('a'), 'squawk', array[pg_temp.fx('4','a')], 'Forever', 'h-forever', 'e', now() + interval '5 years 30 days',
+          '71280000-0000-4000-a000-00000000000e', now() + interval '5 years');
+  raise exception 'editor created a link with a future created_at';
+exception when insufficient_privilege then null; end $$;
 do $$ declare r jsonb; link uuid := (select id from mechanic_link where token_hash = 'h-owner'); begin
   r := revoke_mechanic_link(pg_temp.ac('a'), link);
   assert r->>'revokedAt' is not null and not (r->>'alreadyRevoked')::boolean, 'editor revoke: ' || r::text;
@@ -243,13 +267,30 @@ do $$ begin
   perform revoke_mechanic_link(pg_temp.ac('a'), (select id from mechanic_link where token_hash = 'h-editor'));
   raise exception 'viewer revoked a link';
 exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform shorten_mechanic_link(pg_temp.ac('a'), (select id from mechanic_link where token_hash = 'h-editor'), now() + interval '1 day');
+  raise exception 'viewer shortened a link';
+exception when insufficient_privilege then null; end $$;
 reset role;
--- Removing the editor's share revokes the editor's live links and only theirs.
+-- Editor C's link, for the share-removal case below.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"71280000-0000-4000-a000-00000000000c","email":"c128@example.test"}';
+insert into mechanic_link (aircraft_id, kind, squawk_ids, recipient_label, token_hash, token_enc, expires_at, created_by)
+values (pg_temp.ac('a'), 'squawk', array[pg_temp.fx('4','a')], 'Paint', 'h-editor-c', 'e', now() + interval '10 days', '71280000-0000-4000-a000-00000000000c');
+reset role;
 insert into mechanic_link (aircraft_id, kind, squawk_ids, recipient_label, token_hash, token_enc, expires_at, created_by)
 values (pg_temp.ac('a'), 'squawk', array[pg_temp.fx('4','a')], 'Owner live', 'h-owner-2', 'e', now() + interval '30 days', '71280000-0000-4000-a000-00000000000a');
-delete from aircraft_share where aircraft_id = pg_temp.ac('a') and invited_email = 'e128@example.test';
+-- Lowering E to viewer revokes E's live links, and only theirs.
+update aircraft_share set role = 'viewer' where aircraft_id = pg_temp.ac('a') and invited_email = 'e128@example.test';
 do $$ begin
-  assert (select revoked_at from mechanic_link where token_hash = 'h-editor') is not null, 'share removal kept the editor''s link';
+  assert (select revoked_at from mechanic_link where token_hash = 'h-editor') is not null, 'downgrade to viewer kept the editor''s link';
+  assert (select revoked_at from mechanic_link where token_hash = 'h-editor-c') is null, 'downgrade of E revoked C''s link';
+  assert (select revoked_at from mechanic_link where token_hash = 'h-owner-2') is null, 'downgrade revoked the owner''s link';
+end $$;
+-- Removing C's share revokes C's live links, and only theirs.
+delete from aircraft_share where aircraft_id = pg_temp.ac('a') and invited_email = 'c128@example.test';
+do $$ begin
+  assert (select revoked_at from mechanic_link where token_hash = 'h-editor-c') is not null, 'share removal kept the editor''s link';
   assert (select revoked_at from mechanic_link where token_hash = 'h-owner-2') is null, 'share removal revoked the owner''s link';
 end $$;
 

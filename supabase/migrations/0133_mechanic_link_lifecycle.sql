@@ -5,8 +5,8 @@
 -- could `update mechanic_link set created_by = me, revoked_at = null` on a link
 -- the owner (or the transfer trigger) had revoked, while their share lasted.
 --
--- Now signed-in users may read and create links on aircraft they can edit,
--- and nothing else directly. Changes go through:
+-- Now signed-in users may read and create links on aircraft they can edit
+-- (created now, unrevoked, as themselves), and nothing else directly. Changes go through:
 --   revoke_mechanic_link(aircraft, link): sets revoked_at once; never clears it.
 --   shorten_mechanic_link(aircraft, link, expires_at): moves expiry earlier only.
 -- The service role keeps full access (the transfer clean-up and /m/[token]).
@@ -15,11 +15,18 @@
 -- they created on that aircraft: they could no longer see or revoke them.
 -- ===========================================================================
 
+-- Fail fast (and retry) rather than queue behind a long transaction holding writes.
+set local lock_timeout = '5s';
+
 drop policy if exists mlink_manage on mechanic_link;
 create policy mlink_read on mechanic_link for select to authenticated
   using (can_edit_aircraft(aircraft_id));
+-- created_at <= now(): the 91-day cap is `expires_at <= created_at + 91 days`,
+-- so a client-chosen future created_at would buy a link that lasts years.
+-- (now() is the transaction start, which is what the column default writes.)
 create policy mlink_create on mechanic_link for insert to authenticated
-  with check (can_edit_aircraft(aircraft_id) and created_by = auth.uid() and revoked_at is null);
+  with check (can_edit_aircraft(aircraft_id) and created_by = auth.uid() and revoked_at is null
+              and created_at <= now());
 revoke update, delete, truncate, references, trigger on mechanic_link from authenticated;
 
 create or replace function public.revoke_mechanic_link(p_aircraft uuid, p_link uuid)

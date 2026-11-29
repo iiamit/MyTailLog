@@ -5645,133 +5645,133 @@ CREATE TRIGGER expense_links BEFORE INSERT OR UPDATE ON public.aircraft_expense 
 -- Name: ad_compliance guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.ad_compliance FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('provider_id', 'service_provider', 'component_id', 'component', 'reference_entry_id', 'log_entry', 'verified_report_page_id', 'page');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, provider_id, component_id, reference_entry_id, verified_report_page_id ON public.ad_compliance FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('provider_id', 'service_provider', 'component_id', 'component', 'reference_entry_id', 'log_entry', 'verified_report_page_id', 'page');
 
 --
 -- Name: aircraft_inbox guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.aircraft_inbox FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('document_id', 'document');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, document_id ON public.aircraft_inbox FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('document_id', 'document');
 
 --
 -- Name: component guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.component FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('install_entry_id', 'log_entry', 'removal_entry_id', 'log_entry');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, install_entry_id, removal_entry_id ON public.component FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('install_entry_id', 'log_entry', 'removal_entry_id', 'log_entry');
 
 --
 -- Name: document guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.document FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('log_entry_id', 'log_entry');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, log_entry_id ON public.document FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('log_entry_id', 'log_entry');
 
 --
 -- Name: equipment_proposal guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.equipment_proposal FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('page_id', 'page');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, page_id ON public.equipment_proposal FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('page_id', 'page');
 
 --
 -- Name: item_completion guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.item_completion FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('maintenance_item_id', 'maintenance_item', 'ad_compliance_id', 'ad_compliance', 'log_entry_id', 'log_entry', 'visit_id', 'planned_visit');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, maintenance_item_id, ad_compliance_id, log_entry_id, visit_id ON public.item_completion FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('maintenance_item_id', 'maintenance_item', 'ad_compliance_id', 'ad_compliance', 'log_entry_id', 'log_entry', 'visit_id', 'planned_visit');
 
 --
 -- Name: log_entry guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.log_entry FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('logbook_id', 'logbook', 'page_id', 'page', 'replaced_by_entry_id', 'log_entry', 'supersedes_entry_id', 'log_entry', 'authored_superseded_by', 'log_entry');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, logbook_id, page_id, replaced_by_entry_id, supersedes_entry_id, authored_superseded_by ON public.log_entry FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('logbook_id', 'logbook', 'page_id', 'page', 'replaced_by_entry_id', 'log_entry', 'supersedes_entry_id', 'log_entry', 'authored_superseded_by', 'log_entry');
 
 --
 -- Name: logbook_gap guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.logbook_gap FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('logbook_id', 'logbook');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, logbook_id ON public.logbook_gap FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('logbook_id', 'logbook');
 
 --
 -- Name: maintenance_item guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.maintenance_item FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('provider_id', 'service_provider');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, provider_id ON public.maintenance_item FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('provider_id', 'service_provider');
 
 --
 -- Name: mechanic_link guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.mechanic_link FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('visit_id', 'planned_visit', 'provider_id', 'service_provider', 'squawk_ids', 'squawk[]');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, visit_id, provider_id, squawk_ids ON public.mechanic_link FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('visit_id', 'planned_visit', 'provider_id', 'service_provider', 'squawk_ids', 'squawk[]');
 
 --
 -- Name: oil_addition guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.oil_addition FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('component_id', 'component');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, component_id ON public.oil_addition FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('component_id', 'component');
 
 --
 -- Name: oil_analysis_sample guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.oil_analysis_sample FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('component_id', 'component', 'source_page_id', 'page', 'source_inbox_id', 'aircraft_inbox');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, component_id, source_page_id, source_inbox_id ON public.oil_analysis_sample FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('component_id', 'component', 'source_page_id', 'page', 'source_inbox_id', 'aircraft_inbox');
 
 --
 -- Name: page guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.page FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('logbook_id', 'logbook', 'batch_id', 'scan_batch', 'duplicate_of_page_id', 'page');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, logbook_id, batch_id, duplicate_of_page_id ON public.page FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('logbook_id', 'logbook', 'batch_id', 'scan_batch', 'duplicate_of_page_id', 'page');
 
 --
 -- Name: planned_visit guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.planned_visit FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('provider_id', 'service_provider');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, provider_id ON public.planned_visit FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('provider_id', 'service_provider');
 
 --
 -- Name: planned_visit_item guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.planned_visit_item FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('visit_id', 'planned_visit', 'done_completion_id', 'item_completion');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, visit_id, done_completion_id ON public.planned_visit_item FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('visit_id', 'planned_visit', 'done_completion_id', 'item_completion');
 
 --
 -- Name: reminder_log guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.reminder_log FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('visit_id', 'planned_visit');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, visit_id ON public.reminder_log FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('visit_id', 'planned_visit');
 
 --
 -- Name: scan_batch guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.scan_batch FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('logbook_id', 'logbook');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, logbook_id ON public.scan_batch FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('logbook_id', 'logbook');
 
 --
 -- Name: scanned_document guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.scanned_document FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('page_id', 'page');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, page_id ON public.scanned_document FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('page_id', 'page');
 
 --
 -- Name: squawk guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.squawk FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('resolved_log_entry_id', 'log_entry');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, resolved_log_entry_id ON public.squawk FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('resolved_log_entry_id', 'log_entry');
 
 --
 -- Name: squawk_photo guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.squawk_photo FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('squawk_id', 'squawk');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, squawk_id ON public.squawk_photo FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('squawk_id', 'squawk');
 
 --
 -- Name: time_check_dismissal guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.time_check_dismissal FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('log_entry_id', 'log_entry');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, log_entry_id ON public.time_check_dismissal FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('log_entry_id', 'log_entry');
 
 --
 -- Name: weight_balance guard_aircraft_links; Type: TRIGGER; Schema: public; Owner: -
 --
 
-CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE ON public.weight_balance FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('source_page_id', 'page');
+CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, source_page_id ON public.weight_balance FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('source_page_id', 'page');
 
 --
 -- Name: hours_reading hours_reading_updated_at; Type: TRIGGER; Schema: public; Owner: -
@@ -7893,7 +7893,7 @@ CREATE POLICY meter_reset_update ON public.meter_reset FOR UPDATE USING (public.
 -- Name: mechanic_link mlink_create; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY mlink_create ON public.mechanic_link FOR INSERT TO authenticated WITH CHECK ((public.can_edit_aircraft(aircraft_id) AND (created_by = auth.uid()) AND (revoked_at IS NULL)));
+CREATE POLICY mlink_create ON public.mechanic_link FOR INSERT TO authenticated WITH CHECK ((public.can_edit_aircraft(aircraft_id) AND (created_by = auth.uid()) AND (revoked_at IS NULL) AND (created_at <= now())));
 
 --
 -- Name: mechanic_link mlink_read; Type: POLICY; Schema: public; Owner: -
