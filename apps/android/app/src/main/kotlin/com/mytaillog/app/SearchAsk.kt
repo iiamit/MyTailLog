@@ -316,7 +316,7 @@ private fun AnswerBlock(ui: SearchAskUi, onOpen: (SearchTarget) -> Unit, vm: Sea
             }
             ui.error != null -> Text(ui.error, color = c.alarmText, style = MaterialTheme.typography.bodyLarge)
             ui.answer != null -> {
-                val a = ui.answer
+                val a: AskAnswer = ui.answer
                 val n = a.citations.size
                 Text(if (n > 0) pluralStringResource(R.plurals.ask_answer_from, n, n) else stringResource(R.string.ask_no_answer_head),
                     color = c.ink3, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight(700)))
