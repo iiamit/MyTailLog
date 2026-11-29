@@ -124,6 +124,22 @@ class MarkDoneScreenTest {
     }
 
     @Test
+    fun markDoneCanLinkTheEntryAlreadyInTheLogbooks() {
+        val entry = "5e7a1c2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d"
+        row("log_entry", "id" to entry, "logbook_id" to "lb-av", "entry_date" to "2026-11-14", "description" to "Annual inspection completed", "owner_confirmed" to true)
+        show()
+        open("Annual, overdue, lapsed")
+        compose.onNodeWithText("Mark done").performScrollTo().performClick()
+        compose.onNodeWithText("None linked").performScrollTo().performClick()
+        compose.onNodeWithText("Annual inspection completed", substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        compose.waitForIdle()
+        val p = kotlinx.serialization.json.Json.parseToJsonElement(store.queued().single().payload) as JsonObject
+        assertEquals(entry, p["linkEntryId"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun aVorCheckNeedsThePlaceTheErrorAndATypedName() {
         val transponder = base.body.items.first { it.label == "Transponder check" }
         val vor = transponder.copy(key = "mx:vor1", kind = "vor", label = "VOR check")

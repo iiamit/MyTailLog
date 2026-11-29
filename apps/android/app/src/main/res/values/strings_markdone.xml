@@ -41,6 +41,9 @@
     <string name="markdone_undo">Undo</string>
     <string name="markdone_done">Done</string>
     <string name="markdone_undone">Mark done taken back.</string>
+    <string name="markdone_link_entry">Logbook entry</string>
+    <string name="markdone_link_none">None linked</string>
+    <string name="markdone_link_note">Link the entry that records this work, if it\'s already in your logbooks.</string>
     <string name="page_open">Open the page</string>
     <string name="page_crop_entry">The entry on the scanned page</string>
 </resources>

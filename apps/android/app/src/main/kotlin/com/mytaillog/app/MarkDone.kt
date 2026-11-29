@@ -42,7 +42,8 @@ import java.time.LocalDate
 // latest reading, the new due as Status will show it, one Save; then what was saved, with Undo while it is still on
 // this phone. The change goes through the outbox (`mx.complete`), so it works offline and Status moves after sync.
 // The core builds the change and the preview (core:domain markdone/MarkDone.kt); iOS has the same in MarkDoneScreens.swift.
-// shortcut: no "link an entry" yet; mx.complete has no field for an existing entry (needs a server change).
+// "Link the logbook entry" points the completion at an entry already on the aircraft (SQL checks it, 0165); a VOR
+// check writes its own entry instead.
 
 /** A logbook the VOR check can be written in. */
 data class LogbookChoice(val id: String, val name: String, val type: String?)
@@ -96,6 +97,7 @@ fun MarkDoneForm(recs: Recs, item: DueItem, logbooks: List<LogbookChoice>, onClo
         // A VOR check belongs in the avionics log, else the aircraft (airframe) log, else whatever exists.
         mutableStateOf((logbooks.firstOrNull { it.type == "avionics" } ?: logbooks.firstOrNull { it.type == "airframe" } ?: logbooks.firstOrNull())?.id ?: "")
     }
+    var linkEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     var problem by rememberSaveable { mutableStateOf<String?>(null) }
     var saved by rememberSaveable { mutableStateOf(false) }
     val view = LocalView.current
@@ -110,6 +112,7 @@ fun MarkDoneForm(recs: Recs, item: DueItem, logbooks: List<LogbookChoice>, onClo
         itemId = itemId, itemLabel = item.label, date = date ?: "",
         hours = hours.trim().takeIf { it.isNotEmpty() }?.let { num(it) ?: -1.0 }, meter = meter,
         vor = if (isVor) VorLog(place, bearing, logbookId, signature, notes.takeIf { it.isNotBlank() }) else null,
+        linkEntryId = if (isVor) null else linkEntryId,
     )
     Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s1)) {
         Title(stringResource(if (isVor) R.string.markdone_vor_title else R.string.markdone_title))
@@ -133,6 +136,9 @@ fun MarkDoneForm(recs: Recs, item: DueItem, logbooks: List<LogbookChoice>, onClo
             Field(stringResource(R.string.markdone_signature), signature, { signature = it }, placeholder = stringResource(R.string.markdone_signature_hint))
             Note(stringResource(R.string.markdone_signature_note))
             Field(stringResource(R.string.markdone_notes), notes, { notes = it }, lines = 2)
+        } else {
+            EntryChoice(recs, stringResource(R.string.markdone_link_entry), linkEntryId, allowNone = stringResource(R.string.markdone_link_none)) { linkEntryId = it }
+            Note(stringResource(R.string.markdone_link_note))
         }
         val after = remember(req, recs.id) { runCatching { recs.store.mirror.markDonePreview(recs.id, mutationId, req, today) }.getOrNull() }
         if (after != null) {
