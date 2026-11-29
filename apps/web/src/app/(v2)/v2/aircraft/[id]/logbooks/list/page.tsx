@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RowNav } from "@/ui/RowNav";
 import { Board, Leaf, Leaves, SourceMat } from "@/ui/Board";
 import { Button } from "@/ui/Button";
 import { TrustMark } from "@/ui/Marks";
@@ -61,6 +62,7 @@ export default async function ListPage({
 
   return (
     <Board section="books">
+      <RowNav />
       <BooksHead
         id={id}
         books={books}
@@ -138,6 +140,7 @@ export default async function ListPage({
                     >
                       <div>
                         <Link
+                          data-row-nav
                           href={`${base}${withParams(p, { stop: e.id })}`}
                           replace
                           scroll={false}

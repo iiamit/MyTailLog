@@ -23,8 +23,9 @@ import { sectionFor, type Section } from "@/lib/uiV2";
 import { inField, openShortcutSheet, singleKeysOn } from "@/ui/Shortcuts";
 import { NotificationInbox, useUnread } from "@/ui/NotificationInbox";
 import type { RailTab } from "@/lib/v2/rail";
+import { ROLE_LINE, switchPath, type ShelfRole } from "@/lib/v2/switcher";
 
-export type RailAircraft = { id: string; tail: string; model: string };
+export type RailAircraft = { id: string; tail: string; model: string; role?: ShelfRole };
 
 type Props = {
   aircraftId: string;
@@ -54,6 +55,7 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
   const router = useRouter();
   const [menu, setMenu] = useState<null | "switch" | "add" | "account">(null);
   const a = `/aircraft/${aircraftId}`;
+  const verdicts = useFleetVerdicts(menu === "switch");
 
   // `N` add and the letters inside the add menu (03 §8); `/`, `?` and `g` live in Shortcuts. Never while typing.
   useEffect(() => {
@@ -102,19 +104,21 @@ export function Rail({ aircraftId, tail, plateLine, tabs, aircraft, canEdit, use
           </button>
         )}
       >
-        <div role="menu" aria-label="Aircraft" className="w-[280px] py-2">
+        <div role="menu" aria-label="Aircraft" aria-busy={verdicts.state === "loading"} className="w-[300px] py-2">
+          {verdicts.state === "error" && <p role="status" className="px-[14px] pb-1 text-[14px] text-ink-3">Couldn&apos;t check what&apos;s due. The aircraft still open.</p>}
           {aircraft.map((x) => (
             <Link
               key={x.id}
               role="menuitem"
               aria-current={x.id === aircraftId ? "true" : undefined}
-              href={`/aircraft/${x.id}/${segments[0] && sectionFor(segments[0]) ? segments[0] : "status"}`}
+              href={`/aircraft/${x.id}/${switchPath(segments)}`}
               onClick={() => setMenu(null)}
               className={`state-layer flex min-h-14 items-center justify-between gap-3 px-[14px] py-2 ${x.id === aircraftId ? "bg-leaf-2" : ""}`}
             >
               <span className="min-w-0">
                 <span className="block text-[16px] font-bold text-ink">{x.tail}</span>
-                <span className="block truncate text-[14px] text-ink-3">{x.model}</span>
+                <span className="block truncate text-[14px] text-ink-3">{[x.model, x.role ? ROLE_LINE[x.role] : ""].filter(Boolean).join(" · ")}</span>
+                <span className="block truncate text-[14px] text-ink-2">{verdicts.state === "ready" ? verdicts.byId.get(x.id) ?? "" : verdicts.state === "loading" ? "Checking what's due…" : ""}</span>
               </span>
               {x.id === aircraftId && <Check aria-hidden size={16} />}
             </Link>
@@ -425,4 +429,32 @@ export function Popover({
       )}
     </div>
   );
+}
+
+type Verdicts = { state: "idle" | "loading" | "ready" | "error"; byId: Map<string, string | null> };
+
+/** Each aircraft's verdict line for the switcher, fetched the first time it opens (W-SWITCH-01 loading and error states). */
+function useFleetVerdicts(open: boolean): Verdicts {
+  const [v, setV] = useState<Verdicts>({ state: "idle", byId: new Map() });
+  const started = useRef(false);
+  useEffect(() => {
+    if (!open || started.current) return;
+    started.current = true;
+    // The rail stays mounted while the menu opens and closes, so the request is never abandoned half way.
+    const go = async () => {
+      await Promise.resolve();
+      setV((cur) => ({ ...cur, state: "loading" }));
+      try {
+        const res = await fetch("/api/me/fleet", { cache: "no-store" });
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { aircraft?: { id: string; verdict: string | null }[] };
+        setV({ state: "ready", byId: new Map((body.aircraft ?? []).map((x) => [x.id, x.verdict])) });
+      } catch {
+        started.current = false; // the next open tries again
+        setV({ state: "error", byId: new Map() });
+      }
+    };
+    void go();
+  }, [open]);
+  return v;
 }

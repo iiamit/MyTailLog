@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { buttonClass } from "@/ui/Button";
+import { overlayOpen, setGPrefix } from "@/ui/keys";
+import { escapeTarget } from "@/lib/v2/urlState";
 
 // Settings › Accessibility "Single-key shortcuts" (WCAG 2.1.4).
 // shortcut: kept per browser in localStorage, not profile.preferences; move it there with the design choice.
@@ -138,12 +140,22 @@ export function Shortcuts() {
       if (e.metaKey || e.ctrlKey || e.altKey || inField(e.target) || !singleKeysOn()) return;
       if (sheet.current?.open) return;
       if (gAt && Date.now() - gAt < 1500) {
+        // The key after `g` belongs to the prefix, even when it leads nowhere: a board must not also act on it.
         gAt = 0;
+        setGPrefix(false);
         setPending(false);
+        e.preventDefault();
         const to = goTarget(pathname, e.key);
+        if (to) router.push(to);
+        return;
+      }
+      if (e.key === "Escape") {
+        // Esc closes the open panel, else clears the selection (03 §8, §11.1). Dialogs and menus close themselves.
+        if (overlayOpen()) return;
+        const to = escapeTarget(pathname.replace(/^\/v2(?=\/)/, ""), new URLSearchParams(window.location.search));
         if (to) {
           e.preventDefault();
-          router.push(to);
+          router.replace(to, { scroll: false });
         }
         return;
       }
@@ -154,18 +166,24 @@ export function Shortcuts() {
         e.preventDefault();
         ask();
       } else if (e.key === "g") {
+        e.preventDefault();
         gAt = Date.now();
+        setGPrefix(true);
         setPending(true);
         clearTimeout(timer);
-        timer = setTimeout(() => setPending(false), 1500);
+        timer = setTimeout(() => {
+          setPending(false);
+          setGPrefix(false);
+        }, 1500);
       }
     };
     const open = () => sheet.current?.showModal();
-    window.addEventListener("keydown", onKey);
+    // Capture phase: the app-wide keys (and the key after `g`) are decided before any board's own handler runs.
+    window.addEventListener("keydown", onKey, { capture: true });
     window.addEventListener(OPEN_EVENT, open);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, { capture: true });
       window.removeEventListener(OPEN_EVENT, open);
     };
   }, [pathname, router]);

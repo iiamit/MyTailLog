@@ -15,6 +15,7 @@ import { Button, buttonClass } from "@/ui/Button";
 import { FirstBadge, StatusMark, TrustMark, YourNote } from "@/ui/Marks";
 import { ItemMat } from "@/ui/StatusSpread";
 import { MarkDoneDrawer } from "./MarkDoneDrawer";
+import { KeyAction } from "@/ui/KeyAction";
 
 type Params = { id: string; itemKey: string };
 
@@ -305,9 +306,12 @@ export default async function ItemPage({
     </Leaves>,
     <>
       {context.canEdit && (
-        <Link href={actionHref} replace={generic} scroll={false} className={buttonClass("on-board", "m")}>
-          {primaryAction(item)}
-        </Link>
+        <>
+          <Link href={actionHref} replace={generic} scroll={false} aria-keyshortcuts="m" className={buttonClass("on-board", "m")}>
+            {primaryAction(item)}
+          </Link>
+          <KeyAction keyName="m" href={actionHref} replace={generic} />
+        </>
       )}
     </>,
   );

@@ -175,7 +175,7 @@ export default async function DocumentsPage({
         {selected.notes && <p className="text-[13px] leading-[1.45] text-on-cover">{selected.notes}</p>}
         {canEdit && (
           <div className="flex flex-wrap gap-2">
-            <Link href={`${sel(selected.id)}&panel=edit`} replace scroll={false} className={buttonClass("on-mat", "s")}>
+            <Link href={`${sel(selected.id)}&panel=edit`} scroll={false} className={buttonClass("on-mat", "s")}>
               Edit details
             </Link>
             {entry && (
@@ -282,7 +282,7 @@ export default async function DocumentsPage({
                         <>
                           <StatusMark kind="no_record" label="No date on file" />
                           {canEdit && (
-                            <Link href={`${sel(d.id)}&panel=edit`} replace scroll={false} className={buttonClass("secondary", "s")}>
+                            <Link href={`${sel(d.id)}&panel=edit`} scroll={false} className={buttonClass("secondary", "s")}>
                               Add the date
                             </Link>
                           )}

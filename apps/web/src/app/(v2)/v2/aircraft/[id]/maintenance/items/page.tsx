@@ -11,6 +11,7 @@ import { BOOK, fmtMeter } from "@/lib/v2/status";
 import { countedOn, everyText, remindText, shopKindWord } from "@/lib/v2/items";
 import { providerProposals, type ProposalEntry } from "@/lib/writes/providers";
 import { HashRedirect } from "@/ui/HashRedirect";
+import { RowNav } from "@/ui/RowNav";
 import { Board, BoardHead, HungSection, Leaf, Leaves, Spine } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice } from "@/ui/Form";
@@ -79,6 +80,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
   if (items.error) {
     return (
       <Board section="maint">
+        <RowNav />
         <HashRedirect board="maintenance-items" aircraftId={id} />
         {head}
         <Leaves split="1.6fr 1fr">
@@ -118,6 +120,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
 
   return (
     <Board section="maint">
+      <RowNav />
       <HashRedirect board="maintenance-items" aircraftId={id} />
       {head}
       <Leaves split="1.6fr 1fr">
@@ -164,7 +167,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
                     return (
                       <tr key={r.id} aria-current={on ? "true" : undefined} className={on ? "bg-leaf-2" : undefined}>
                         <td className={td}>
-                          <Link href={`${self}?item=${r.id}`} replace scroll={false} className="text-body-strong hover:underline">{r.label}</Link>
+                          <Link data-row-nav href={`${self}?item=${r.id}`} replace scroll={false} aria-current={sp.item === r.id ? "true" : undefined} className="text-body-strong hover:underline">{r.label}</Link>
                           <span className="block text-small text-ink-3">
                             {lineName}
                             {r.ifr_only ? " · IFR only" : ""}
@@ -194,7 +197,7 @@ export default async function ItemsPage({ params, searchParams }: { params: Prom
                         <td className={td}>{remindText(r.remind_lead_days, r.remind_lead_hours)}</td>
                         <td className={`${td} whitespace-nowrap text-right`}>
                           {context.canEdit && (
-                            <Link href={`${self}?item=${r.id}&panel=edit`} replace scroll={false} className={buttonClass("quiet", "s")}>Edit</Link>
+                            <Link href={`${self}?item=${r.id}&panel=edit`} scroll={false} className={buttonClass("quiet", "s")}>Edit</Link>
                           )}
                           <Link href={`${a}/status/item/mx:${r.id}`} className={buttonClass("quiet", "s")}>Open its history</Link>
                         </td>

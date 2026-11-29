@@ -437,7 +437,7 @@ export default async function HoursPage({
           <HungSection title="Usual flying">
             <p className="text-body">
               {usual != null ? `${usual} h a week` : "Not set"}{" "}
-              {canEdit && <Link href={`${self}?panel=usual`} replace scroll={false} className="text-small font-semibold text-board-ink underline decoration-dotted">Change</Link>}
+              {canEdit && <Link href={`${self}?panel=usual`} scroll={false} className="text-small font-semibold text-board-ink underline decoration-dotted">Change</Link>}
             </p>
             <p className="mt-1 text-small text-ink-3">
               Used to turn hours into dates when there aren&apos;t enough recent readings.
@@ -488,7 +488,7 @@ export default async function HoursPage({
                 </ul>
               )}
               {canEdit && (
-                <Link href={`${self}?panel=replacement`} replace scroll={false} className={`mt-2 ${buttonClass("secondary", "s")}`}>Record a replacement</Link>
+                <Link href={`${self}?panel=replacement`} scroll={false} className={`mt-2 ${buttonClass("secondary", "s")}`}>Record a replacement</Link>
               )}
             </HungSection>
           </section>
@@ -501,7 +501,7 @@ export default async function HoursPage({
               <p className="mt-2 text-body tabular-nums">
                 Tach {ac.enrollment_tach != null ? fmtMeter(ac.enrollment_tach) : "not tracked"} · Hobbs {ac.enrollment_hobbs != null ? fmtMeter(ac.enrollment_hobbs) : "not tracked"} · Airframe {ac.enrollment_airframe != null ? fmtMeter(ac.enrollment_airframe) : "not tracked"}
               </p>
-              {canEdit && <Link href={`${self}?panel=starting`} replace scroll={false} className={`mt-2 ${buttonClass("secondary", "s")}`}>Edit</Link>}
+              {canEdit && <Link href={`${self}?panel=starting`} scroll={false} className={`mt-2 ${buttonClass("secondary", "s")}`}>Edit</Link>}
             </HungSection>
           </section>
 

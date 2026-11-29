@@ -14,6 +14,7 @@ import { BOOK, calendarCell, fmtMeter, hoursCell } from "@/lib/v2/status";
 import { adState, axisX, intervalSummary, miniAxis, untrackedRefs } from "@/lib/v2/ads";
 import { maintTabs } from "@/lib/v2/tabs";
 import { HashRedirect } from "@/ui/HashRedirect";
+import { RowNav } from "@/ui/RowNav";
 import { Board, BoardHead, HungSection, Leaf, Leaves, SourceMat, Spine } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { ConfirmSubmit, Notice } from "@/ui/Form";
@@ -65,7 +66,7 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
               <Link href={`${self}/find`} className="font-semibold text-on-board underline decoration-dotted underline-offset-4">
                 Find ADs
               </Link>
-              <Link href={`${self}?panel=new`} replace scroll={false} className={buttonClass("on-board", "m")}>
+              <Link href={`${self}?panel=new`} scroll={false} className={buttonClass("on-board", "m")}>
                 Track an AD or SB
               </Link>
             </>
@@ -80,6 +81,7 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
   if (!loaded || !snap || adsRes.error) {
     return (
       <Board section="maint">
+        <RowNav />
         <HashRedirect board="maintenance-ads" aircraftId={id} />
         {head(<Spine tail={context.reg} context="The whole life" href={`${a}/logbooks/map`} />)}
         <Leaves split="1.7fr 1fr">
@@ -234,6 +236,7 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
 
   return (
     <Board section="maint">
+      <RowNav />
       <HashRedirect board="maintenance-ads" aircraftId={id} />
       {head(spine)}
       <Leaves split="1.7fr 1fr">
@@ -285,7 +288,7 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
                       return (
                         <tr key={r.ad.id}>
                           <td className={cell}>
-                            <Link href={sel(r.ad.id)} replace scroll={false} aria-current={isSel ? "true" : undefined} className="block hover:underline">
+                            <Link data-row-nav href={sel(r.ad.id)} replace scroll={false} aria-current={isSel ? "true" : undefined} className="block hover:underline">
                               <span className="block text-body-strong whitespace-nowrap tabular-nums">{r.ad.kind === "sb" ? "SB " : ""}{r.ad.reference}</span>
                               {r.ad.title && <span className="block max-w-[28ch] text-small text-ink-2">{r.ad.title}</span>}
                             </Link>
@@ -449,7 +452,7 @@ function SelectedAd({
         <h3 className="text-heading">{name}</h3>
         {ad.title && <span className="text-body text-ink-2">{ad.title}</span>}
         {ad.verified_report_page_id && (
-          <Link href={sel(ad.id, "&report=1")} replace scroll={false} className="rounded-[var(--radius-s)] border border-ink px-1.5 text-label text-ink">
+          <Link href={sel(ad.id, "&report=1")} scroll={false} className="rounded-[var(--radius-s)] border border-ink px-1.5 text-label text-ink">
             A&amp;P report on file
           </Link>
         )}
@@ -534,11 +537,11 @@ function SelectedAd({
       {canEdit && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {ad.status !== "not_applicable" && ad.status !== "superseded" && (
-            <Link href={sel(ad.id, "&panel=record")} replace scroll={false} className={buttonClass("primary", "s")}>
+            <Link href={sel(ad.id, "&panel=record")} scroll={false} className={buttonClass("primary", "s")}>
               Record compliance
             </Link>
           )}
-          <Link href={sel(ad.id, "&panel=edit")} replace scroll={false} className={buttonClass("quiet", "s")}>
+          <Link href={sel(ad.id, "&panel=edit")} scroll={false} className={buttonClass("quiet", "s")}>
             Edit
           </Link>
           <form action={stopTracking.bind(null, aircraftId, ad.id, ad.updated_at)}>
