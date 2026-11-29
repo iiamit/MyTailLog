@@ -204,7 +204,23 @@ jobs:
       # Compile before the emulator boots, so its time goes to the tests.
       - name: Build the app and its device tests
         run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
+      # The runner's adb sometimes hangs while the emulator boots (a 45-minute stall at sys.boot_completed); a hung
+      # attempt times out and gets one fresh emulator. Test failures are judged by the count step below either way.
       - name: Instrumented smoke tests
+        id: device
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          working-directory: apps/android
+          script: ./gradlew --console=plain :app:connectedDebugAndroidTest
+      - name: Instrumented smoke tests (second attempt)
+        if: steps.device.outcome == 'failure'
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api-level }}

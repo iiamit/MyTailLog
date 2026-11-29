@@ -105,6 +105,8 @@ class ReleaseBuildGates(unittest.TestCase):
         self.assertIn("api-level: [29, 35]", job)
         self.assertIn(":app:connectedDebugAndroidTest", job)
         self.assertIn("reactivecircus/android-emulator-runner@", job)
+        self.assertIn("if: steps.device.outcome == 'failure'", job, "a hung emulator boot gets one more attempt")
+        self.assertIn("Device test counts", job, "the count step decides pass or fail")
         self.assertIn('- cron: "23 5 * * *"', triggers("ci.yml"))
         native = (ROOT / "scripts/ci-native-changes.py").read_text(encoding="utf-8")
         self.assertIn('NIGHTLY = "23 5 * * *"', native, "the nightly cron and the plan must agree")
