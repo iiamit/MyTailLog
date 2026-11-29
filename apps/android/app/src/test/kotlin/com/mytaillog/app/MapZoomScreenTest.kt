@@ -5,14 +5,12 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.doubleClick
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
-import androidx.compose.ui.unit.Dp
 import com.mytaillog.core.api.AircraftAccess
 import com.mytaillog.core.api.AircraftRole
 import com.mytaillog.core.api.AircraftSummary
@@ -46,7 +44,8 @@ class MapZoomScreenTest {
     }
 
     private fun map(): SemanticsNodeInteraction = compose.onNode(hasContentDescription("Route map of the logbooks", substring = true))
-    private fun height(): Dp = map().getUnclippedBoundsInRoot().let { it.bottom - it.top }
+    /** The map's laid-out height in px (its node's size, which a scroll position never clips). */
+    private fun height(): Float = map().fetchSemanticsNode().size.height.toFloat()
     private fun actions(): List<String> = map().fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
 
     @Test
@@ -56,15 +55,15 @@ class MapZoomScreenTest {
         assertEquals(listOf("Zoom in"), actions())
         map().performTouchInput { doubleClick(Offset(centerX, 40f)) }
         compose.waitForIdle()
-        assertEquals(whole.value * MapZoom.STEP.toFloat(), height().value, 1f)
+        assertEquals(whole * MapZoom.STEP.toFloat(), height(), 2f)
         assertEquals(listOf("Zoom in", "Zoom out"), actions())
         // Two more steps reach the closest zoom; one more goes back to the whole life.
         repeat(2) { map().performTouchInput { doubleClick(Offset(centerX, 40f)) }; compose.waitForIdle() }
-        assertEquals(whole.value * MapZoom.MAX.toFloat(), height().value, 1f)
+        assertEquals(whole * MapZoom.MAX.toFloat(), height(), 4f)
         assertEquals(listOf("Zoom out"), actions())
         map().performTouchInput { doubleClick(Offset(centerX, 40f)) }
         compose.waitForIdle()
-        assertEquals(whole.value, height().value, 1f)
+        assertEquals(whole, height(), 2f)
     }
 
     @Test
@@ -76,12 +75,12 @@ class MapZoomScreenTest {
             pinch(Offset(centerX, 200f), Offset(centerX, 100f), Offset(centerX, 260f), Offset(centerX, 360f), durationMillis = 200)
         }
         compose.mainClock.advanceTimeBy(MapZoom.RELAYOUT_DEBOUNCE_MS / 2)
-        assertEquals("the layout re-ran before the pinch rested", whole.value, height().value, 1f)
+        assertEquals("the layout re-ran before the pinch rested", whole, height(), 2f)
         compose.mainClock.advanceTimeBy(MapZoom.RELAYOUT_DEBOUNCE_MS * 3)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        assertTrue("the pinch didn't zoom the map: ${height()} vs $whole", height().value > whole.value * 2.5f)
-        assertTrue(height().value <= whole.value * MapZoom.MAX.toFloat() + 1f)
+        assertTrue("the pinch didn't zoom the map: ${height()} vs $whole", height() > whole * 2.5f)
+        assertTrue(height() <= whole * MapZoom.MAX.toFloat() + 4f)
     }
 
     @Test
@@ -91,6 +90,6 @@ class MapZoomScreenTest {
         val zoomIn = map().fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)!!.single { it.label == "Zoom in" }
         compose.runOnIdle { zoomIn.action() }
         compose.waitForIdle()
-        assertEquals(whole.value * MapZoom.STEP.toFloat(), height().value, 1f)
+        assertEquals(whole * MapZoom.STEP.toFloat(), height(), 2f)
     }
 }

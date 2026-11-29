@@ -99,8 +99,8 @@ class FontScaleRowsTest {
         at(2f) {
             Column { RecRow("Nav light out", listOf("Reported Nov 2"), trailing = { Box(Modifier.testTag("side")) { StatusMark(MarkKind.DueSoon, "Due soon", compact = true) } }) }
         }
-        val title = compose.onNodeWithText("Nav light out").getUnclippedBoundsInRoot()
-        val lines = compose.onNodeWithText("Reported Nov 2").getUnclippedBoundsInRoot()
+        val title = compose.onNodeWithText("Nav light out", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val lines = compose.onNodeWithText("Reported Nov 2", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val side = bounds("side")
         assertTrue("the status is beside the title at 200%", side.top >= lines.bottom - 0.5.dp)
         assertTrue("the status isn't start-aligned at 200%", side.left <= title.left + 0.5.dp)
@@ -111,7 +111,7 @@ class FontScaleRowsTest {
         at(1f) {
             Column { RecRow("Nav light out", listOf("Reported Nov 2"), trailing = { Box(Modifier.testTag("side")) { StatusMark(MarkKind.DueSoon, "Due soon", compact = true) } }) }
         }
-        val title = compose.onNodeWithText("Nav light out").getUnclippedBoundsInRoot()
+        val title = compose.onNodeWithText("Nav light out", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val side = bounds("side")
         assertTrue("the status moved under the title at 100%", side.left >= title.right - 0.5.dp && side.top < title.bottom)
     }
