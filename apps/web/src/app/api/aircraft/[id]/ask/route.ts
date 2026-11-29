@@ -4,6 +4,7 @@ import { generateAi } from "@/lib/extraction/ai";
 import { prepareAi, runWithAiContext, logAiUsage, reserveAiCall, releaseAiReservation, aiBudgetMessage } from "@/lib/extraction/aiContext";
 import { entryText } from "@/lib/extraction/entryText";
 import { logbookLabel } from "@/lib/logbooks";
+import { ASK_ROUTE, afterQuestion, askAllowance, askCapMessage, type AskAllowance } from "@/lib/extraction/askAllowance";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -22,6 +23,39 @@ type Citation = {
   snippet: string;
   pageId: string | null;
 };
+
+type Supabase = Awaited<ReturnType<typeof createSyncClient>>;
+
+/** The caller's Ask allowance (14 D8): questions logged under route "ask" in the last 24 hours (RLS: own rows). */
+async function loadAskAllowance(supabase: Supabase, userId: string): Promise<AskAllowance> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { data } = await supabase
+    .from("ai_usage")
+    .select("created_at")
+    .eq("user_id", userId)
+    .eq("route", ASK_ROUTE)
+    .gt("created_at", since);
+  return askAllowance(data ?? []);
+}
+
+/**
+ * GET: the caller's Ask allowance, so the phone and the desk can say "12 of 30 questions left today" before asking.
+ * `{ allowance: { used, cap, left, nextFreeAt } }`.
+ */
+export async function GET(
+  req: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const { id } = await params;
+  const supabase = await createSyncClient(req);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+  const { data: aircraft } = await supabase.from("aircraft").select("id").eq("id", id).maybeSingle();
+  if (!aircraft) return NextResponse.json({ error: "Aircraft not found." }, { status: 404 });
+  return NextResponse.json({ allowance: await loadAskAllowance(supabase, user.id) });
+}
 
 /** Pull the first JSON object out of a model reply (tolerates fences/prose). */
 function parseReply(text: string): { answer: string; citations: number[] } {
@@ -69,9 +103,15 @@ export async function POST(
   const { data: aircraft } = await supabase.from("aircraft").select("id").eq("id", id).maybeSingle();
   if (!aircraft) return NextResponse.json({ error: "Aircraft not found." }, { status: 404 });
 
+  // Ask's own cap (14 D8), before any AI setup: 30 questions per rolling 24 hours, whoever's key pays.
+  const allowance = await loadAskAllowance(supabase, user.id);
+  if (allowance.left <= 0) {
+    return NextResponse.json({ error: askCapMessage(allowance), allowance }, { status: 429 });
+  }
+
   const gate = await prepareAi(supabase, user.id);
   if ("error" in gate) {
-    return NextResponse.json({ error: gate.error }, { status: gate.status });
+    return NextResponse.json({ error: gate.error, allowance }, { status: gate.status });
   }
 
   // RLS scopes both to aircraft the user can access.
@@ -94,6 +134,7 @@ export async function POST(
       answer:
         "There are no extracted entries for this aircraft yet. Capture or upload pages and run extraction, then ask again.",
       citations: [],
+      allowance,
     });
   }
 
@@ -126,7 +167,7 @@ export async function POST(
   // Atomically claim a budget slot right before the paid call. Released below.
   const reservationId = await reserveAiCall(user.id, gate.ownKey, gate.provider);
   if (!reservationId) {
-    return NextResponse.json({ error: aiBudgetMessage(gate.ownKey) }, { status: 429 });
+    return NextResponse.json({ error: aiBudgetMessage(gate.ownKey), allowance }, { status: 429 });
   }
 
   try {
@@ -134,7 +175,7 @@ export async function POST(
       {
         provider: gate.provider,
         apiKey: gate.apiKey,
-        onUsage: (u) => logAiUsage(user.id, "ask", u, gate.ownKey),
+        onUsage: (u) => logAiUsage(user.id, ASK_ROUTE, u, gate.ownKey),
       },
       () => generateAi({
         modelKind: "text",
@@ -162,10 +203,14 @@ export async function POST(
       });
     }
 
-    return NextResponse.json({ answer: cited.length ? answer : "The confirmed entries don't say. Try a different question or search the entries.", citations: cited });
+    return NextResponse.json({
+      answer: cited.length ? answer : "The confirmed entries don't say. Try a different question or search the entries.",
+      citations: cited,
+      allowance: afterQuestion(allowance),
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "The AI request failed.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: message, allowance }, { status: 500 });
   } finally {
     await releaseAiReservation(reservationId);
   }
