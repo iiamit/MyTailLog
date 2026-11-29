@@ -124,6 +124,25 @@ test("v2 screens load the due input only through the request-cached dueSnapshot"
   assert.deepEqual(offenders, []);
 });
 
+test("indirect due loads in v2 screens reuse the snapshot's input", () => {
+  // Only the share builders wrap loadDueInput outside lib/due; a v2 screen must hand them dueSnapshot's load.
+  const lib = fileURLToPath(new URL("../src/lib/", import.meta.url));
+  const walk = (d: string): string[] =>
+    readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : /\.tsx?$/.test(n) ? [join(d, n)] : []));
+  const wrappers = walk(lib)
+    .filter((f) => /\bloadDueInput\b/.test(readFileSync(f, "utf8")))
+    .map((f) => relative(lib, f).replace(/\\/g, "/"))
+    .sort();
+  assert.deepEqual(wrappers, ["due/load.ts", "share/model.ts"]);
+
+  const v2 = fileURLToPath(new URL("../src/app/(v2)/", import.meta.url));
+  const calls = walk(v2)
+    .filter((f) => !/actions\.ts$/.test(f))
+    .flatMap((f) => [...readFileSync(f, "utf8").matchAll(/loadShareInput\(([^;]*?)\)(?:\.catch|;)/g)].map((m) => ({ f: relative(v2, f), args: m[1] })));
+  assert.ok(calls.length > 0, "the share preview calls loadShareInput");
+  for (const c of calls) assert.equal(c.args.split(",").length, 4, `${c.f} should pass dueSnapshot's load to loadShareInput`);
+});
+
 test("every section under the binder has its own loading.tsx (03 §16)", () => {
   const binder = fileURLToPath(new URL("../src/app/(v2)/v2/aircraft/[id]/", import.meta.url));
   const sections = readdirSync(binder).filter((n) => !n.startsWith("[") && statSync(join(binder, n)).isDirectory());

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AdCompliance, Database, WeightBalance } from "@/lib/database.types";
 import { addDays, computeStatus, fmtDate, type DueItem } from "@/lib/due/engine";
-import { loadDueInput } from "@/lib/due/load";
+import { loadDueInput, type LoadedDueInput } from "@/lib/due/load";
 import { BOOK_NAME, buildMapModel, counts, isAnnual, majorLabel, type MapEntryRow, type MapInput, type MapLogbookType, type MapModel } from "@/lib/mapModel";
 
 // ===========================================================================
@@ -336,9 +336,18 @@ function bookType(input: MapInput, logbookId: string) {
   return (input.logbook ?? []).find((b) => b.id === logbookId)?.type;
 }
 
-/** Everything the builders read, for one aircraft, through whichever client the caller holds (RLS or a room's service client). */
-export async function loadShareInput(supabase: SupabaseClient<Database>, aircraftId: string, userId: string): Promise<ShareInput | null> {
-  const loaded = await loadDueInput(supabase, aircraftId, userId);
+/**
+ * Everything the builders read, for one aircraft, through whichever client the caller holds (RLS or a room's service
+ * client). A v2 screen passes the due input it already holds from dueSnapshot (`preloaded`), so a request runs at most
+ * one loadDueInput (WEB-16).
+ */
+export async function loadShareInput(
+  supabase: SupabaseClient<Database>,
+  aircraftId: string,
+  userId: string,
+  preloaded?: Pick<LoadedDueInput, "input" | "today"> | null,
+): Promise<ShareInput | null> {
+  const loaded = preloaded ?? (await loadDueInput(supabase, aircraftId, userId));
   if (!loaded) return null;
   const [ac, ads, squawks, components, wb] = await Promise.all([
     supabase.from("aircraft").select("tail_number, make, model, year, serial_number, engine_serials, prop_serials, owner_id").eq("id", aircraftId).single(),

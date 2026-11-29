@@ -19,10 +19,9 @@ export async function PrintPreview({ aircraftId, kind }: { aircraftId: string; k
   const [context, { data: auth }] = await Promise.all([getAircraftShellContext(supabase, aircraftId), supabase.auth.getUser()]);
   if (!context || !auth.user) notFound();
   const a = `/aircraft/${aircraftId}`;
-  const [due, share] = await Promise.all([
-    dueSnapshot(aircraftId, auth.user.id).catch(() => null),
-    loadShareInput(supabase, aircraftId, auth.user.id).catch(() => null),
-  ]);
+  // The share builders reuse dueSnapshot's load (the rail already holds it), so this page runs no second due load.
+  const due = await dueSnapshot(aircraftId, auth.user.id).catch(() => null);
+  const share = due ? await loadShareInput(supabase, aircraftId, auth.user.id, due.loaded).catch(() => null) : null;
   const summary = share && kind === "summary" ? buildSummary(share) : null;
   const dossier = share && kind === "dossier" ? buildDossier(share) : null;
   const title = kind === "dossier" ? "Pre-buy dossier" : "Maintenance summary";
