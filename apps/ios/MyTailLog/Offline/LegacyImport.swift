@@ -2,35 +2,54 @@ import Foundation
 import SQLite3
 
 /// The previous app's files on this phone (05 §29.3). The Capacitor build (1.x) installed under the same bundle id and
-/// kept unsent changes and held page scans in `Library/CapacitorDatabase/mytaillogSQLite.db`, and held documents as
-/// `Documents/uploads/<id>.json` + `.b64`. Read here with SQLite, read-only, so nothing changes until the owner decides;
-/// the KMP core (`LegacyImport.kt`) decides what each row becomes, the same way on Android.
+/// kept unsent changes and held page scans in `Documents/mytaillogSQLite.db` (apps/mobile never set the SQLite plugin's
+/// `iosDatabaseLocation`, so the plugin used the documents directory), and held documents as
+/// `Documents/uploads/<id>.json` + `.b64`. `Library/CapacitorDatabase/` is looked at second, in case a build set that
+/// location. Read here with SQLite, read-only, so nothing changes until the owner decides; the KMP core
+/// (`LegacyImport.kt`) decides what each row becomes, the same way on Android.
 struct LegacyCapacitorFiles: Sendable {
-    let db: URL
+    /// Where the old database may be, most likely first.
+    let dbCandidates: [URL]
     let uploads: URL
     /// App-wide, not per user: the old files belong to whoever imported them.
     let manifest: URL
 
+    init(dbCandidates: [URL], uploads: URL, manifest: URL) {
+        self.dbCandidates = dbCandidates
+        self.uploads = uploads
+        self.manifest = manifest
+    }
+
+    init(db: URL, uploads: URL, manifest: URL) { self.init(dbCandidates: [db], uploads: uploads, manifest: manifest) }
+
     static var standard: LegacyCapacitorFiles {
         let fm = FileManager.default
-        let home = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        let library = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0]
         return LegacyCapacitorFiles(
-            db: home.appending(path: "Library/CapacitorDatabase/mytaillogSQLite.db"),
-            uploads: fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appending(path: "uploads", directoryHint: .isDirectory),
+            dbCandidates: [documents.appending(path: "mytaillogSQLite.db"), library.appending(path: "CapacitorDatabase/mytaillogSQLite.db")],
+            uploads: documents.appending(path: "uploads", directoryHint: .isDirectory),
             manifest: fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "legacy-import.json"))
     }
 
-    /// The old rows as JSON text for the core: action and capture rows as column maps, documents as their metadata.
-    struct Snapshot { let actions: String; let captures: String; let documents: String }
+    /// The old database: the first candidate that exists (the most likely one when none does).
+    var db: URL { dbCandidates.first { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) } ?? dbCandidates[0] }
 
-    var present: Bool { FileManager.default.fileExists(atPath: db.path(percentEncoded: false)) || !documentMetas().isEmpty }
+    /// The old rows as JSON text for the core: action and capture rows as column maps, documents as their metadata, and
+    /// the ids of every held document body (one without readable metadata is still counted).
+    struct Snapshot { let actions: String; let captures: String; let documents: String; let bodies: String }
+
+    var present: Bool {
+        FileManager.default.fileExists(atPath: db.path(percentEncoded: false)) || !documentMetas().isEmpty || !documentBodyIds().isEmpty
+    }
 
     /// Nil when the old database can't be read; then nothing is touched or offered.
     func read() -> Snapshot? {
-        let docs = documentMetas().compactMap { try? JSONSerialization.jsonObject(with: Data(contentsOf: $0)) }
+        let docs = documentMetas().compactMap { try? JSONSerialization.jsonObject(with: Data(contentsOf: $0)) }.filter { $0 is [String: Any] }
         let docsJSON = Self.json(docs)
+        let bodiesJSON = Self.json(documentBodyIds())
         guard FileManager.default.fileExists(atPath: db.path(percentEncoded: false)) else {
-            return Snapshot(actions: "[]", captures: "[]", documents: docsJSON)
+            return Snapshot(actions: "[]", captures: "[]", documents: docsJSON, bodies: bodiesJSON)
         }
         guard let handle = open() else { return nil }
         defer { sqlite3_close(handle) }
@@ -46,7 +65,7 @@ struct LegacyCapacitorFiles: Sendable {
         let captures = tables.contains("capture_queue")
             ? Self.rows(handle, "SELECT id, aircraft_id, logbook_id, page_sequence, captured_at, is_handwritten FROM capture_queue ORDER BY captured_at, id")
             : []
-        return Snapshot(actions: Self.json(actions), captures: Self.json(captures), documents: docsJSON)
+        return Snapshot(actions: Self.json(actions), captures: Self.json(captures), documents: docsJSON, bodies: bodiesJSON)
     }
 
     /// One held page's JPEG and thumbnail, decoded.
@@ -65,10 +84,12 @@ struct LegacyCapacitorFiles: Sendable {
         (try? String(contentsOf: uploads.appending(path: "\(id).b64"), encoding: .utf8)).flatMap(Self.decode)
     }
 
-    /// The database, the files SQLite keeps beside it, and the held documents.
+    /// The database (wherever it is), the files SQLite keeps beside it, and the held documents.
     func delete() {
         let fm = FileManager.default
-        for suffix in ["", "-journal", "-wal", "-shm"] { try? fm.removeItem(atPath: db.path(percentEncoded: false) + suffix) }
+        for candidate in dbCandidates {
+            for suffix in ["", "-journal", "-wal", "-shm"] { try? fm.removeItem(atPath: candidate.path(percentEncoded: false) + suffix) }
+        }
         try? fm.removeItem(at: uploads)
     }
 
@@ -95,6 +116,11 @@ struct LegacyCapacitorFiles: Sendable {
     private func documentMetas() -> [URL] {
         let names = (try? FileManager.default.contentsOfDirectory(at: uploads, includingPropertiesForKeys: nil)) ?? []
         return names.filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    private func documentBodyIds() -> [String] {
+        let names = (try? FileManager.default.contentsOfDirectory(at: uploads, includingPropertiesForKeys: nil)) ?? []
+        return names.filter { $0.pathExtension == "b64" }.map { $0.deletingPathExtension().lastPathComponent }.sorted()
     }
 
     private static func rows(_ handle: OpaquePointer, _ sql: String) -> [[String: Any]] {
@@ -138,6 +164,8 @@ struct LegacySummary: Decodable {
     let documents: Int
     let notice: String
     let welcome: String
+    /// The activity line for held documents whose metadata couldn't be read, or nil.
+    let unreadableLine: String?
     let batches: [Batch]
     let documentList: [Document]
     var isEmpty: Bool { changes + pages + documents == 0 }
@@ -150,7 +178,7 @@ extension OfflineStore {
     private struct ActionImport: Decodable { let queued: [String]; let refused: [String]; let alreadyHere: [String] }
 
     private func legacySummary(_ s: LegacyCapacitorFiles.Snapshot) -> LegacySummary? {
-        try? JSONDecoder().decode(LegacySummary.self, from: Data(core.legacySummaryJson(actionsJson: s.actions, capturesJson: s.captures, documentsJson: s.documents).utf8))
+        try? JSONDecoder().decode(LegacySummary.self, from: Data(core.legacySummaryJson(actionsJson: s.actions, capturesJson: s.captures, documentsJson: s.documents, documentBodyIdsJson: s.bodies).utf8))
     }
 
     /// On opening the store: finish an import whose work is all accepted, or show the notice. Nothing unsent is deleted.
@@ -164,7 +192,7 @@ extension OfflineStore {
         guard old.present else { legacyNotice = nil; return }
         guard let snapshot = old.read(), let summary = legacySummary(snapshot) else { return } // unreadable: keep, say nothing
         if summary.isEmpty {
-            old.delete() // an old copy with no unsent work: nothing to keep
+            old.delete() // no queued rows and no held document files at all: nothing to keep
             legacyNotice = nil
         } else {
             legacyNotice = summary.notice
@@ -177,18 +205,23 @@ extension OfflineStore {
     /// Moves the old changes, pages and documents into this user's outbox and file jobs. The old files stay until every
     /// one is accepted or discarded. Returns the welcome line, or nil when there was nothing to import.
     func importLegacy() throws -> String? {
-        guard let old = legacy, old.readManifest() == nil, let snapshot = old.read(), let summary = legacySummary(snapshot), !summary.isEmpty else { return nil }
+        // Before the first pull every old mark-done would be refused for want of its base, so the import waits for one.
+        guard hasPulled, let old = legacy, old.readManifest() == nil, let snapshot = old.read(), let summary = legacySummary(snapshot),
+              !summary.isEmpty else { return nil }
         var mutationIds: [String] = []
         var fileJobIds: [String] = []
         let queuedIds = Set(items.map(\.id))
-        let heldPages = Set(files.map(\.meta.pageId))
+        // Pages an import that stopped partway already moved (same page ids, same batch id): their file jobs join the
+        // manifest and their scan is closed below.
+        let heldJobs = Dictionary(grouping: files.filter { !$0.meta.pageId.isEmpty }, by: \.meta.pageId)
         let protection: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
 
         for batch in summary.batches {
             var added = 0
             for page in batch.pages {
                 mutationIds.append(page.id)
-                if heldPages.contains(page.id) || queuedIds.contains(page.id) { continue } // imported before the app stopped
+                if let jobs = heldJobs[page.id] { fileJobIds += jobs.map(\.id); continue } // imported before the app stopped
+                if queuedIds.contains(page.id) { continue }
                 guard let image = old.image(page.id) else { continue }
                 let meta = FileMeta(pageId: page.id, logbookId: batch.logbookId, batchId: batch.batchId,
                                     capturedAt: page.capturedAt ?? Date().formatted(.iso8601), isHandwritten: batch.handwritten)
@@ -205,9 +238,12 @@ extension OfflineStore {
                 fileJobIds.append(pageJob)
                 added += 1
             }
-            if added > 0 {
+            let inBatch = files.filter { $0.kind == "page" && $0.meta.batchId == batch.batchId }.count
+            if inBatch > 0 {
                 mutationIds.append(batch.batchId)
-                closeBatch(batchId: batch.batchId, logbookId: batch.logbookId, aircraftId: batch.aircraftId, pages: added, handwritten: batch.handwritten)
+                if !queuedIds.contains(batch.batchId) && raw("scan_batch", id: batch.batchId) == nil {
+                    closeBatch(batchId: batch.batchId, logbookId: batch.logbookId, aircraftId: batch.aircraftId, pages: inBatch, handwritten: batch.handwritten)
+                }
             }
         }
         for doc in summary.documentList {
@@ -225,6 +261,7 @@ extension OfflineStore {
         let manifest = core.legacyManifestJson(userId: userId, mutationIdsJson: Self.idsJSON(mutationIds), fileJobIdsJson: Self.idsJSON(fileJobIds))
         try old.saveManifest(manifest)
         core.legacyLog(text: "Imported from the previous version: \(Self.amounts(summary)).")
+        if let line = summary.unreadableLine { core.legacyLog(text: line) }
         legacyNotice = nil
         reload()
         schedule(after: 0)
