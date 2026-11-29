@@ -7,6 +7,8 @@ set -euo pipefail
 export PATH="/opt/homebrew/bin:$PATH"
 
 ios="$(cd "$(dirname "$0")/.." && pwd)"
+# The same Xcode CI pins (project.yml xcodeVersion, REL-04); a different one stops here.
+"$ios/scripts/xcode-version.sh"
 [[ -f "$ios/Config/Release.local.xcconfig" ]] || { echo "Missing $ios/Config/Release.local.xcconfig (docs/release-ios.md)" >&2; exit 1; }
 
 # The build host uses the same validated manual-signing path as TestFlight uploads.

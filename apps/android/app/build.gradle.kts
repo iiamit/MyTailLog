@@ -54,6 +54,8 @@ android {
         targetSdk = 36
         versionCode = 108
         versionName = "2.0.0"
+        // Instrumented smoke tests (src/androidTest, REL-02) run on the CI emulators: links, WorkManager, widgets, ATF.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", quoted(googleWebClientId.getOrElse("")))
         listOf("AppId" to "FIREBASE_APP_ID", "ApiKey" to "FIREBASE_API_KEY", "ProjectId" to "FIREBASE_PROJECT_ID", "SenderId" to "FIREBASE_SENDER_ID").forEach { (k, field) ->
             buildConfigField("String", field, quoted(firebase[k] ?: ""))
@@ -162,5 +164,13 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
+    // Device smoke tests (REL-02); ci.yml's android-emulator job runs them on API 29 and 35.
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test:core-ktx:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.work:work-testing:2.12.0")
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4-accessibility")
     debugImplementation(libs.ktor.client.mock)
 }
