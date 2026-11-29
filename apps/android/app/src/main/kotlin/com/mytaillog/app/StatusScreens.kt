@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -102,8 +103,10 @@ class StatusHost(
     val openHangar: (() -> Unit)? = null,
     /** Empty Status's "Add the standard inspections" (12 §9; the server's mx.seedStandard, the web's seeding); editors only. */
     val seedStandard: (() -> Unit)? = null,
+    /** A queued mx.seedStandard for this aircraft is still waiting in the outbox (pending, sending or blocked). */
+    val seedWaiting: Boolean = false,
 ) {
-    fun withSeed(seed: (() -> Unit)?) = StatusHost(ui, refresh, select, onPhoneTach, openHangar, seed)
+    fun withSeed(seed: (() -> Unit)?, waiting: Boolean = false) = StatusHost(ui, refresh, select, onPhoneTach, openHangar, seed, waiting)
 }
 
 private enum class Mode { Home, All, Tablet }
@@ -256,7 +259,7 @@ private fun LazyListScope.statusContent(
     // 09 §3.12: a reading saved on this phone shows with its marker until the next pull brings the server's.
     host.onPhoneTach?.let { t -> item { Small(stringResource(R.string.status_on_phone_tach, hours1(t)), Modifier.padding(top = Tokens.Space.s2)) } }
     if (nothingTracked) item { Small(stringResource(R.string.status_scan_hint), Modifier.padding(top = Tokens.Space.s2)) }
-    if (nothingTracked) host.seedStandard?.let { seed -> item(key = "seed") { SeedStandardButton(body.aircraftId, seed) } }
+    if (nothingTracked) host.seedStandard?.let { seed -> item(key = "seed") { SeedStandardButton(body.aircraftId, seed, host.seedWaiting) } }
     freshness(snap.computedAt, Instant.now(), ZoneId.systemDefault())?.let { item { Small(it, Modifier.padding(top = Tokens.Space.s2)) } }
     if (ui.failed) item { StatusError(host.refresh, compact = true) }
     if (body.situation != "setup" && body.items.isNotEmpty()) {
@@ -304,12 +307,18 @@ private fun LazyListScope.statusContent(
 
 /** The one action that fills an empty Status (12 §9): queued like any change, so it works offline and syncs. */
 @Composable
-private fun SeedStandardButton(aircraftId: String, seed: () -> Unit) {
-    var asked by rememberSaveable(aircraftId) { mutableStateOf(false) }
+private fun SeedStandardButton(aircraftId: String, seed: () -> Unit, waiting: Boolean) {
+    // Busy from the tap while the change waits in the outbox. When it leaves (sent, refused or dropped) the button
+    // comes back, so a refused change never strands the owner on a disabled button; seeding again is harmless.
+    var asked by remember(aircraftId) { mutableStateOf(false) }
+    var sawWaiting by remember(aircraftId) { mutableStateOf(false) }
+    LaunchedEffect(waiting) {
+        if (waiting) sawWaiting = true else if (sawWaiting) { asked = false; sawWaiting = false }
+    }
     DButton(
         stringResource(R.string.status_seed), { asked = true; seed() },
         modifier = Modifier.padding(top = Tokens.Space.s4),
-        busyText = if (asked) stringResource(R.string.status_seeding) else null,
+        busyText = if (asked || waiting) stringResource(R.string.status_seeding) else null,
     )
 }
 

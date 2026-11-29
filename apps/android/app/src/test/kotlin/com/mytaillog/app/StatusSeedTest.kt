@@ -1,5 +1,8 @@
 package com.mytaillog.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -46,6 +49,21 @@ class StatusSeedTest {
         compose.setContent { MyTailLogTheme(dark = false) { StatusPhone(host, onSeeAll = {}, onReview = {}) } }
         compose.onNodeWithText("Nothing is tracked yet. Set up the standard inspections to see what's due.").assertExists()
         compose.onNodeWithText("Add the standard inspections").assertDoesNotExist()
+    }
+
+    @Test
+    fun theButtonComesBackWhenTheQueuedChangeLeavesTheOutbox() {
+        var waiting by mutableStateOf(false)
+        compose.setContent {
+            val host = StatusHost(StatusUi(listOf(own), "a1", empty(), loading = false), refresh = {}, select = {}, seedStandard = { waiting = true }, seedWaiting = waiting)
+            MyTailLogTheme(dark = false) { StatusPhone(host, onSeeAll = {}, onReview = {}) }
+        }
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Add the standard inspections"))
+        compose.onNodeWithText("Add the standard inspections").performClick()
+        compose.onNodeWithText("Adding the standard inspections").assertExists()
+        // Refused or dropped: it is no longer waiting, and Status is still empty, so the owner can try again.
+        compose.runOnIdle { waiting = false }
+        compose.onNodeWithText("Add the standard inspections").assertExists()
     }
 
     @Test

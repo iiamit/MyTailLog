@@ -13,6 +13,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.material3.Text
 import com.mytaillog.core.api.AircraftAccess
 import com.mytaillog.core.api.AircraftRole
@@ -127,7 +129,9 @@ class HangarFlowTest {
         // Step 3: the first Verdict, reminders on, how did you hear
         compose.waitUntilExactlyOneExists(hasText("Step 3 of 3"))
         compose.waitUntilExactlyOneExists(hasText("3 items are overdue."))
-        compose.onNodeWithText("Email me before anything comes due").assertExists()
+        // Reminders are on by default (enrolment turns them on for a first aircraft).
+        compose.waitUntilExactlyOneExists(hasText("Email me before anything comes due") and isToggleable())
+        compose.onNode(hasText("Email me before anything comes due") and isToggleable()).assertIsOn()
         compose.onNodeWithText("App Store / Play").performScrollTo().performClick()
         compose.waitUntilExactlyOneExists(hasText("Thanks."))
         compose.onNodeWithText("Open Status").performScrollTo().performClick()

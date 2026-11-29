@@ -82,7 +82,8 @@ fun Shell(
     keys: kotlinx.coroutines.flow.Flow<KeyCommand>? = null,
     initialLanding: Landing? = null,
 ) {
-    val unsent = capture?.store?.sync?.collectAsStateWithLifecycle()?.value?.let { it.waiting + it.pages } ?: 0
+    val syncState = capture?.store?.sync?.collectAsStateWithLifecycle()?.value
+    val unsent = syncState?.let { it.waiting + it.pages } ?: 0
     val account: @Composable () -> Unit = { AccountSettings(email, onSignOut, unsent) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val aircraft = status?.ui?.current
@@ -93,8 +94,12 @@ fun Shell(
     }
     // Empty Status's seed button (NAT-14): the same queued mx.seedStandard as Maintenance's empty list.
     val seedLabel = stringResource(R.string.maint_seed)
-    val statusHost = remember(status, recs, seedLabel) {
-        status?.withSeed(recs?.takeIf { it.canEdit }?.let { r -> { r.change("mx.seedStandard", "maintenance_item", newId(), seedLabel, kotlinx.serialization.json.JsonObject(emptyMap())); Unit } })
+    val seedWaiting = remember(recs, syncState?.version) { recs?.waiting("mx.seedStandard") == true }
+    val statusHost = remember(status, recs, seedLabel, seedWaiting) {
+        status?.withSeed(
+            recs?.takeIf { it.canEdit }?.let { r -> { r.change("mx.seedStandard", "maintenance_item", newId(), seedLabel, kotlinx.serialization.json.JsonObject(emptyMap())); Unit } },
+            seedWaiting,
+        )
     }
     // A link (notification, widget, shortcut, App Action) or a keyboard command becomes a landing (05 §5.5).
     var go by remember { mutableStateOf(initialLanding) }
