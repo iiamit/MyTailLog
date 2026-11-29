@@ -1,25 +1,21 @@
 package com.mytaillog.app
 
 import android.Manifest
+import android.app.Activity
+import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
-import android.net.Uri
 import android.os.Build
-import androidx.core.app.NotificationCompat
+import android.os.Bundle
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -57,13 +53,17 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 // Notifications (05 §10, §12): channels, the reading-progress note, FCM registration and delivery, and the
-// account routes they use. The server's endpoints are the web's (/api/push, /api/me/*); nothing new on the server.
+// account routes they use. The server's endpoints are the web's (/api/push, /api/me/*). What a push carries and how it
+// is drawn, with its actions: PushActions.kt.
 
 object Channels {
-    const val DUE = "due" // the channel_id the server's FCM messages name (api/push/fcm.ts)
+    // The channel_id each push names in its data (apps/web lib/pushPayload.ts CHANNELS).
+    const val DUE = "due"
     const val PAGES = "pages"
     const val READING = "reading"
 
@@ -87,12 +87,6 @@ const val PREF_NOTIFY_ASKED = "notify_asked_at_scan"
 
 /** Ask at the first scan on Android 13+ when notifications aren't allowed and this phone hasn't asked there before. */
 fun askNotifyAtScan(sdk: Int, granted: Boolean, asked: Boolean) = sdk >= 33 && !granted && !asked
-
-private fun openIntent(context: Context, link: String?, request: Int): PendingIntent = PendingIntent.getActivity(
-    context, request,
-    Intent(Intent.ACTION_VIEW, link?.let(Uri::parse), context, MainActivity::class.java),
-    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-)
 
 /** A device-local preference (not the account's): FCM token, this phone's reminders switch, reading progress. */
 fun devicePrefs(context: Context) = context.getSharedPreferences("platform", Context.MODE_PRIVATE)
@@ -124,9 +118,33 @@ fun readingNote(batches: List<BatchProgress>): ReadingNote? {
 }
 
 /**
- * Polls GET /api/aircraft/{id}/reading-queue for the batches this phone uploaded and keeps the note current.
- * shortcut: polled every 15 s for up to 20 minutes instead of FCM data updates (05 §12); upgrade once the
- * reading worker sends "progress" pushes.
+ * One polling round's notes: each batch in its own slot, shared with the server's progress and "pages are read" pushes
+ * (PushNotifier), so a batch never shows two notifications. A batch whose "pages are read" note already went up is
+ * left alone. Returns whether any batch is still being read or waiting.
+ */
+fun showReadingRound(context: Context, aircraftId: String, tail: String?, batches: List<BatchProgress>): Boolean {
+    var open = false
+    for (b in batches) {
+        val note = readingNote(listOf(b)) ?: continue
+        if (PushNotifier.isDone(context, b.id)) continue
+        val tag = PushNotifier.readingTag(b.id)
+        val n = if (note.done) {
+            PushNotifier.markDone(context, b.id)
+            PushNotifier.doneNote(context, aircraftId, note.text, tail, appLink(aircraftId, "review"), b.needsLook, tag, PushNotifier.READING_ID)
+        } else {
+            open = true
+            PushNotifier.progressNote(context, aircraftId, note.text, note.read, note.total, b.id)
+        }
+        try { NotificationManagerCompat.from(context).notify(tag, PushNotifier.READING_ID, n) } catch (_: SecurityException) {}
+    }
+    return open
+}
+
+/**
+ * Follows the batches this phone uploaded while the app is on screen (05 §12), polling
+ * GET /api/aircraft/{id}/reading-queue every 15 s. In the background the server's FCM progress and "pages are read"
+ * pushes take over (PushNotifier), so this never starts a foreground service and stops once the app leaves the screen
+ * (NAT-13). WorkManager stops a job at 10 minutes; nine is the most this polls.
  */
 class ReadingWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -137,85 +155,48 @@ class ReadingWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         // A denied permission is respected: no note, and no reason to poll.
         if (!devicePrefs(app).getBoolean(PREF_READING, true) || !canNotify(app)) return Result.success()
         Channels.ensure(app)
-        val id = NOTE_BASE + Math.floorMod(aircraftId.hashCode(), 1000)
-        var plain = false
-        val until = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(20)
-        try {
-            while (System.currentTimeMillis() < until) {
-                val queue = try { app.captureApi.readingQueue(aircraftId) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
-                val note = queue?.batches?.filter { it.id in batches }?.let(::readingNote)
-                if (queue != null && note == null) break
-                if (note?.done == true) {
-                    // Its own id: the ongoing one goes with the foreground job; this one stays until opened.
-                    notify(app, id + DONE_OFFSET, build(app, id + DONE_OFFSET, aircraftId, tail, note))
-                    break
-                }
-                if (note != null) {
-                    // Foreground (dataSync) outlives WorkManager's 10-minute cap; Android may refuse it from the background.
-                    val n = build(app, id, aircraftId, tail, note)
-                    val fg = runCatching {
-                        setForeground(ForegroundInfo(id, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC))
-                    }.isSuccess
-                    if (!fg) { notify(app, id, n); plain = true }
-                }
-                delay(15_000)
+        val until = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(9)
+        while (AppForeground.visible && System.currentTimeMillis() < until) {
+            val queue = try { app.captureApi.readingQueue(aircraftId) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (queue != null) {
+                val mine = queue.batches.filter { it.id in batches }
+                if (mine.isEmpty() || !showReadingRound(app, aircraftId, tail, mine)) break
             }
-        } finally {
-            if (plain) NotificationManagerCompat.from(app).cancel(id)
+            delay(15_000)
         }
         return Result.success()
-    }
-
-    /** Expedited work needs this before Android 12; the first poll replaces it within seconds. */
-    override suspend fun getForegroundInfo(): ForegroundInfo {
-        Channels.ensure(applicationContext)
-        val id = NOTE_BASE + Math.floorMod((inputData.getString(AIRCRAFT) ?: "").hashCode(), 1000)
-        val n = NotificationCompat.Builder(applicationContext, Channels.READING)
-            .setSmallIcon(R.drawable.ic_stat_book).setContentTitle(inputData.getString(TAIL)?.let { "Reading pages for $it" } ?: "Reading pages")
-            .setOngoing(true).setProgress(0, 0, true).build()
-        return ForegroundInfo(id, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-    }
-
-    private fun notify(context: Context, id: Int, n: android.app.Notification) {
-        try { NotificationManagerCompat.from(context).notify(id, n) } catch (_: SecurityException) {}
-    }
-
-    private fun build(context: Context, id: Int, aircraftId: String, tail: String?, n: ReadingNote): android.app.Notification {
-        val review = appLink(aircraftId, "review")
-        val b = NotificationCompat.Builder(context, if (n.done) Channels.PAGES else Channels.READING)
-            .setSmallIcon(R.drawable.ic_stat_book)
-            .setContentTitle(n.text)
-            .setSubText(tail)
-            .setGroup(notificationGroup(review))
-            .setOnlyAlertOnce(true)
-        if (n.done) {
-            b.setAutoCancel(true).setContentIntent(openIntent(context, review, id))
-                .addAction(0, context.getString(R.string.read_review), openIntent(context, review, id + 1))
-        } else {
-            b.setOngoing(true).setProgress(n.total.coerceAtLeast(1), n.read, false)
-                .setContentIntent(openIntent(context, appLink(aircraftId, "queue"), id))
-        }
-        return b.build()
     }
 
     companion object {
         private const val AIRCRAFT = "aircraft"
         private const val BATCHES = "batches"
         private const val TAIL = "tail"
-        private const val NOTE_BASE = 8000
-        private const val DONE_OFFSET = 1000
         const val PREF_READING = "reading_progress"
 
-        /** After pages reach storage (SyncWorker): one job per aircraft, replaced by the newest upload. Expedited, so the note starts at once. */
+        /** After pages reach storage (SyncWorker): one job per aircraft, replaced by the newest upload. Not expedited: no foreground service. */
         fun start(context: Context, aircraftId: String, batches: List<String>, tail: String?) {
+            if (!AppForeground.visible) return // in the background the server's pushes carry the progress
             val req = OneTimeWorkRequestBuilder<ReadingWorker>()
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInputData(workDataOf(AIRCRAFT to aircraftId, BATCHES to batches.toTypedArray(), TAIL to tail))
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork("reading-$aircraftId", ExistingWorkPolicy.REPLACE, req)
         }
     }
+}
+
+/** Whether an activity of this app is on screen, counted from the activity lifecycle (MyTailLogApp registers it). */
+object AppForeground : Application.ActivityLifecycleCallbacks {
+    @Volatile private var started = 0
+    val visible: Boolean get() = started > 0
+
+    override fun onActivityStarted(activity: Activity) { started++ }
+    override fun onActivityStopped(activity: Activity) { started = (started - 1).coerceAtLeast(0) }
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+    override fun onActivityResumed(activity: Activity) {}
+    override fun onActivityPaused(activity: Activity) {}
+    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+    override fun onActivityDestroyed(activity: Activity) {}
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -254,7 +235,7 @@ object Push {
         state.value = try {
             val m = messaging(context) ?: return run { state.value = PushState.NotConfigured }
             val t = token ?: withContext(Dispatchers.IO) { Tasks.await(m.token, 10, TimeUnit.SECONDS) }
-            api.registerDevice(t)
+            api.registerDevice(t, BuildConfig.VERSION_NAME, Locale.getDefault().toLanguageTag(), TimeZone.getDefault().id)
             devicePrefs(context).edit().putString(PREF_TOKEN, t).apply()
             PushState.Registered
         } catch (e: CancellationException) {
@@ -274,33 +255,11 @@ object Push {
     }
 }
 
-/** A push while the app is open (the system draws the ones that arrive in the background). */
-fun showPush(context: Context, title: String, body: String?, deepLink: String?) {
-    if (!canNotify(context)) return
-    Channels.ensure(context)
-    val group = notificationGroup(deepLink)
-    val id = (deepLink ?: title).hashCode()
-    val note = NotificationCompat.Builder(context, Channels.DUE)
-        .setSmallIcon(R.drawable.ic_stat_book)
-        .setContentTitle(title)
-        .setContentText(body)
-        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-        .setContentIntent(openIntent(context, deepLink, id))
-        .setAutoCancel(true)
-        .setGroup(group)
-        .build()
-    val summary = NotificationCompat.Builder(context, Channels.DUE)
-        .setSmallIcon(R.drawable.ic_stat_book)
-        .setGroup(group)
-        .setGroupSummary(true)
-        .setAutoCancel(true)
-        .build()
-    try {
-        NotificationManagerCompat.from(context).notify(id, note)
-        NotificationManagerCompat.from(context).notify(group.hashCode(), summary)
-    } catch (_: SecurityException) {}
-}
-
+/**
+ * Every push is a data message (apps/web lib/pushPayload.ts), delivered here in the foreground and the background
+ * alike, so the app draws it with its channel and actions (PushActions.kt). A notification message from an older
+ * server is drawn the same way from its title and body.
+ */
 class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         val app = application as MyTailLogApp
@@ -308,8 +267,12 @@ class PushService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        val title = message.notification?.title ?: message.data["title"] ?: return
-        showPush(this, title, message.notification?.body ?: message.data["body"], message.data[EXTRA_DEEP_LINK])
+        val data = message.data.toMutableMap()
+        message.notification?.title?.let { data.putIfAbsent("title", it) }
+        message.notification?.body?.let { data.putIfAbsent("body", it) }
+        val app = application as? MyTailLogApp
+        // The change behind a push (or a silent sync) is pulled now (05 §6.7).
+        PushNotifier.show(this, data) { if (app != null) SyncWorker.now(app) }
     }
 }
 
@@ -370,13 +333,24 @@ class NotifyApi(private val http: HttpClient, private val baseUrl: String, priva
         return TestResult(o["devices"]?.jsonPrimitive?.intOrNull ?: 0, o["email"]?.jsonPrimitive?.contentOrNull == "true")
     }
 
-    suspend fun registerDevice(token: String) { post("$root/api/push", device(token)) }
+    /** The full device record (05 §10.1): the server keeps the version, locale and IANA zone with the token. */
+    suspend fun registerDevice(token: String, appVersion: String? = null, locale: String? = null, timeZone: String? = null) {
+        post("$root/api/push", deviceRecord(token, appVersion, locale, timeZone))
+    }
 
     suspend fun unregisterDevice(token: String) {
         http.delete("$root/api/push") { bearerAuth(accessToken()); contentType(ContentType.Application.Json); setBody(device(token).toString()) }.json()
     }
 
     private fun device(token: String) = buildJsonObject { put("token", token); put("platform", "android") }
+
+    private fun deviceRecord(token: String, appVersion: String?, locale: String?, timeZone: String?) = buildJsonObject {
+        put("token", token)
+        put("platform", "android")
+        appVersion?.let { put("appVersion", it) }
+        locale?.let { put("locale", it) }
+        timeZone?.let { put("timeZone", it) }
+    }
 
     private suspend fun post(url: String, body: JsonObject): JsonObject = http.post(url) {
         bearerAuth(accessToken()); contentType(ContentType.Application.Json); setBody(body.toString())
