@@ -69,6 +69,7 @@ import com.mytaillog.core.domain.due.DueItem
 import com.mytaillog.core.domain.due.LineAhead
 import com.mytaillog.core.domain.due.VisitView
 import com.mytaillog.core.domain.due.fmtDate
+import com.mytaillog.design.AdaptiveRow
 import com.mytaillog.design.ButtonKind
 import com.mytaillog.design.DButton
 import com.mytaillog.design.FirstBadge
@@ -406,8 +407,13 @@ private fun StatusError(retry: () -> Unit, compact: Boolean = false) {
 fun DueRow(item: DueItem, today: String, onClick: () -> Unit, showLimitIcon: Boolean = false, selected: Boolean = false) {
     val c = MyTailLogTheme.colors
     val spoken = spokenRow(item, today)
-    Row(
-        Modifier
+    // 05 §19: from 150% font scale the value and status move under the title (AdaptiveRow), start-aligned.
+    AdaptiveRow(
+        leading = {
+            Text(item.label, color = c.ink, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(700)))
+            DueMeta(item, today, showLimitIcon)
+        },
+        modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = Tokens.Size.phoneRowMin)
             .background(if (selected) c.leaf2 else Color.Transparent)
@@ -419,15 +425,9 @@ fun DueRow(item: DueItem, today: String, onClick: () -> Unit, showLimitIcon: Boo
                 this.selected = selected
             }
             .padding(vertical = Tokens.Space.s3),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(item.label, color = c.ink, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(700)))
-            DueMeta(item, today, showLimitIcon)
-        }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val slip = overdueText(item)
+    ) { stacked ->
+        val slip = overdueText(item)
+        val parts: @Composable () -> Unit = {
             if (slip != null) {
                 StatusMark(MarkKind.Overdue, slip, compact = true)
             } else {
@@ -435,6 +435,8 @@ fun DueRow(item: DueItem, today: String, onClick: () -> Unit, showLimitIcon: Boo
                 StatusMark(markKind(item.status), statusWord(item.status), compact = true)
             }
         }
+        if (stacked) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) { parts() }
+        else Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) { parts() }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.rule))
 }
