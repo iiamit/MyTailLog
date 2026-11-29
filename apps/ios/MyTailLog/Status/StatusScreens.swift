@@ -227,18 +227,23 @@ private struct SeedStandardButton: View {
     let recs: Recs
     @State private var asked = false
 
+    /// Busy from the tap while the change waits in the outbox. When it leaves (sent, refused or dropped) the button comes
+    /// back, so a refused change never strands the owner on a disabled button; seeding again is harmless.
+    private var busy: Bool { asked || recs.waiting("mx.seedStandard") }
+
     var body: some View {
         Button {
             asked = true
             if recs.change("mx.seedStandard", "maintenance_item", newId(), "Set up the standard inspections", [:]) == nil { asked = false }
         } label: {
             HStack(spacing: Tokens.Space.s2) {
-                if asked { ProgressView().tint(Tokens.Colors.leaf) }
-                Text(asked ? "Adding the standard inspections" : "Add the standard inspections")
+                if busy { ProgressView().tint(Tokens.Colors.leaf) }
+                Text(busy ? "Adding the standard inspections" : "Add the standard inspections")
             }
         }
         .buttonStyle(.primary)
-        .disabled(asked)
+        .disabled(busy)
+        .onChange(of: recs.waiting("mx.seedStandard")) { _, now in if !now { asked = false } }
         .padding(.top, Tokens.Space.s2)
         .id(recs.id)
     }
