@@ -8,8 +8,8 @@ import { openLink } from "@/lib/mechanicLink";
 // The gate in front of the account-free mechanic link (/m/<token>, 09 §4.12-4.14), run by src/proxy.ts before the page
 // renders: a shared per-visitor rate limit, then the link itself. An ended link (revoked, past its end date, or never
 // issued) answers 410 Gone with one identical page, so the answer says nothing about which. A page component can't
-// set a status other than 404, which is why this lives in the proxy. /m/<token>/photo/* runs the same limit in its
-// route handler.
+// set a status other than 404, which is why this lives in the proxy. /m/<token>/photo/* runs its own, higher limit in
+// its route handler.
 // ===========================================================================
 
 type HeaderBag = { get(name: string): string | null };
@@ -29,6 +29,17 @@ const serviceRpc = (): RateRpc => createServiceClient() as unknown as RateRpc;
 /** Seconds to wait when this visitor has made too many /m/* requests this minute, else null. */
 export function mechanicLinkRateLimited(h: HeaderBag, db: () => RateRpc = serviceRpc): Promise<number | null> {
   return hitShared(`mlink:${visitorKey(clientIp(h))}`, LINK_VIEW_RATE, 60_000, db);
+}
+
+/**
+ * Photo requests per visitor per minute. Photos get their own bucket: a link's page loads one thumbnail per squawk
+ * photo (up to 20 squawks with several photos each), which must not use up the page's 120 or 429 the page itself.
+ */
+export const LINK_PHOTO_RATE = 600;
+
+/** Seconds to wait when this visitor has fetched too many /m/<token>/photo/* files this minute, else null. */
+export function mechanicLinkPhotoRateLimited(h: HeaderBag, db: () => RateRpc = serviceRpc): Promise<number | null> {
+  return hitShared(`mlink-photo:${visitorKey(clientIp(h))}`, LINK_PHOTO_RATE, 60_000, db);
 }
 
 /** Headers every gate answer carries: the token in the URL never leaks in a Referer, and nothing here is indexed. */

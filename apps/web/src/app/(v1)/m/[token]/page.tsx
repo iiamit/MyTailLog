@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
-import { openLink, viewIpHash } from "@/lib/mechanicLink";
+import { logLinkView, openLink, viewIpHash } from "@/lib/mechanicLink";
 import { clientIp } from "@/lib/clientIp";
 import { loadDueInput } from "@/lib/due/load";
 import { computeStatus, fmtDate, type DueItem } from "@/lib/due/engine";
@@ -37,10 +37,7 @@ export default async function MechanicLinkPage({ params }: { params: Promise<{ t
   const { data: { user } } = await (await createClient()).auth.getUser();
   if (user?.id !== link.created_by) {
     const h = await headers();
-    await svc.from("mechanic_link_view").insert({
-      link_id: link.id, ip_hash: viewIpHash(clientIp(h)),
-      user_agent: h.get("user-agent")?.slice(0, 200) ?? null,
-    });
+    await logLinkView(svc, link.id, viewIpHash(clientIp(h)), h.get("user-agent")?.slice(0, 200) ?? null);
   }
   const { data: owner } = await svc.from("profile").select("full_name").eq("id", aircraft.owner_id).maybeSingle();
   const base = `/m/${token}`;
@@ -135,7 +132,7 @@ export default async function MechanicLinkPage({ params }: { params: Promise<{ t
                     <li key={p.id}>
                       <a href={`${base}/photo/${p.id}`} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-[var(--radius-s)]">
                         {/* eslint-disable-next-line @next/next/no-img-element -- private, uncached, link-authorized image */}
-                        <img src={`${base}/photo/${p.id}?thumb`} alt={`Photo ${n + 1} of: ${s.description}. Opens full size.`} width={120} height={90} className="h-[90px] w-[120px] bg-leaf-2 object-cover" />
+                        <img src={`${base}/photo/${p.id}?thumb`} alt={`Photo ${n + 1} of: ${s.description}. Opens full size.`} width={120} height={90} loading="lazy" decoding="async" className="h-[90px] w-[120px] bg-leaf-2 object-cover" />
                       </a>
                     </li>
                   ))}

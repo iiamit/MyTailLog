@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { clientIp, infraRanges, isInfra, resetClientIpLogs, trustedHops } from "../src/lib/clientIp";
 import { hitShared, type RateRpc } from "../src/lib/rateLimit";
-import { ENDED_PAGE, LINK_VIEW_RATE, mechanicLinkGate, mechanicLinkRateLimited, visitorKey, type GateDeps } from "../src/lib/publicLinkGate";
+import {
+  ENDED_PAGE, LINK_PHOTO_RATE, LINK_VIEW_RATE, mechanicLinkGate, mechanicLinkPhotoRateLimited, mechanicLinkRateLimited, visitorKey,
+  type GateDeps,
+} from "../src/lib/publicLinkGate";
 import { roomRateLimited, ROOM_VIEW_RATE, visitorOf } from "../src/lib/recordRoom";
 
 // PEN-04 (security review F6): the public-link limits key on the trusted X-Forwarded-For hop, count on one shared
@@ -114,16 +117,33 @@ test("W6: /r answers 429 past the limit whatever X-Forwarded-For says", async ()
   assert.equal(limited, 5);
 });
 
-test("W6: /m and /m/photo share one per-visitor limit whatever X-Forwarded-For says", async () => {
+test("W6: /m and /m/photo are limited per visitor whatever X-Forwarded-For says", async () => {
   const { db } = sharedCounter();
   let limited = 0;
   for (let i = 0; i < LINK_VIEW_RATE + 3; i++) {
     if (await mechanicLinkRateLimited(hdrs({ "x-forwarded-for": `10.2.${i % 250}.1, 203.0.113.51, 34.120.0.1` }), db)) limited++;
   }
   assert.equal(limited, 3);
+  let photosLimited = 0;
+  for (let i = 0; i < LINK_PHOTO_RATE + 2; i++) {
+    if (await mechanicLinkPhotoRateLimited(hdrs({ "x-forwarded-for": `10.3.${i % 250}.1, 203.0.113.52, 34.120.0.1` }), db)) photosLimited++;
+  }
+  assert.equal(photosLimited, 2);
   const photo = read("../src/app/(v1)/m/[token]/photo/[photoId]/route.ts");
-  assert.match(photo, /await mechanicLinkRateLimited\(req\.headers\)/);
-  assert.ok(photo.indexOf("mechanicLinkRateLimited(req.headers)") < photo.indexOf("openLink("), "the limit runs before the token lookup");
+  assert.match(photo, /await mechanicLinkPhotoRateLimited\(req\.headers\)/);
+  assert.ok(photo.indexOf("mechanicLinkPhotoRateLimited(req.headers)") < photo.indexOf("openLink("), "the limit runs before the token lookup");
+});
+
+test("a link page with every photo it can hold loads within both limits", async () => {
+  // The most a link can show: 20 squawks (0076's cap) with 8 photos each, loaded twice (a reload) within a minute.
+  const { db } = sharedCounter();
+  const h = hdrs({ "x-forwarded-for": "203.0.113.53, 34.120.0.1" });
+  for (let load = 0; load < 2; load++) {
+    assert.equal(await mechanicLinkRateLimited(h, db), null, "the page");
+    for (let p = 0; p < 20 * 8; p++) assert.equal(await mechanicLinkPhotoRateLimited(h, db), null, `photo ${p} of load ${load}`);
+  }
+  const page = read("../src/app/(v1)/m/[token]/page.tsx");
+  assert.match(page, /\?thumb`\}[^>]*loading="lazy"/, "thumbnails load lazily");
 });
 
 const req = (pathname: string, h: Record<string, string> = {}) => ({ nextUrl: { pathname }, headers: hdrs(h) });

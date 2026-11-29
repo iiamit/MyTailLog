@@ -203,10 +203,27 @@ export async function logRoomView(room: Room, path: string, v: Visitor, section:
   }
   const ipHash = ipHashOf(v.ip);
   const userAgent = v.userAgent?.slice(0, 200) ?? null;
-  await createServiceClient().from("record_room_view").insert({
+  await insertRoomViewOnce(createServiceClient(), {
     room_id: room.id, path: path.slice(0, 300), ip_hash: ipHash, user_agent: userAgent,
     session_key: sessionKeyOf(ipHash, userAgent), section,
   });
+}
+
+type RoomViewRow = { room_id: string; path: string; ip_hash: string | null; user_agent: string | null; session_key: string; section: string | null };
+
+/**
+ * One view row per (room, session, section) (security review F6): a browser reloading or hammering one section adds
+ * nothing after its first row, so the owner's opens list (roomOpens groups by session and lists sections) is unchanged
+ * and the table can't be flooded within the rate limit. Two requests racing can both insert; that only duplicates a
+ * row roomOpens already folds together.
+ */
+export async function insertRoomViewOnce(db: SupabaseClient<Database>, row: RoomViewRow): Promise<boolean> {
+  let q = db.from("record_room_view").select("id").eq("room_id", row.room_id).eq("session_key", row.session_key);
+  q = row.section === null ? q.is("section", null) : q.eq("section", row.section);
+  const { data: seen } = await q.limit(1);
+  if (seen?.length) return false;
+  await db.from("record_room_view").insert(row);
+  return true;
 }
 
 export function roomUrl(token: string): string {

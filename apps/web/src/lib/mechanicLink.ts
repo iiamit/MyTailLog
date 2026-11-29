@@ -167,6 +167,31 @@ export function viewIpHash(ip: string | null): string | null {
   return createHash("sha256").update(`${ip}|${day}|${process.env.ENCRYPTION_KEY ?? ""}`).digest("hex").slice(0, 32);
 }
 
+/** One browser's views within this window count once (09 §2.12's 30-minute session, as for record rooms). */
+export const LINK_VIEW_SESSION_MS = 30 * 60_000;
+
+/**
+ * Count a mechanic link open once per browser (hashed IP and user agent) per 30 minutes (security review F6): reloads,
+ * prefetches and a flood from one browser add no rows, so the owner's view count stays a count of visits and the
+ * table can't be grown within the rate limit. Returns whether a row was written.
+ */
+export async function logLinkView(
+  db: Db,
+  linkId: string,
+  ipHash: string | null,
+  userAgent: string | null,
+  now = new Date(),
+): Promise<boolean> {
+  let q = db.from("mechanic_link_view").select("id").eq("link_id", linkId).gte("created_at", new Date(now.getTime() - LINK_VIEW_SESSION_MS).toISOString());
+  q = ipHash === null ? q.is("ip_hash", null) : q.eq("ip_hash", ipHash);
+  q = userAgent === null ? q.is("user_agent", null) : q.eq("user_agent", userAgent);
+  const { data: seen } = await q.limit(1);
+  if (seen?.length) return false;
+  // created_at from the same clock as the window above, so app and database clock skew can't open a gap.
+  await db.from("mechanic_link_view").insert({ link_id: linkId, ip_hash: ipHash, user_agent: userAgent, created_at: now.toISOString() });
+  return true;
+}
+
 const LINK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
