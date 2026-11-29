@@ -45,6 +45,7 @@ val firebase: Map<String, String> = run {
 android {
     namespace = "com.mytaillog.app"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         // Same id as the Capacitor app (apps/mobile/capacitor.config.ts): the native app replaces it in place.
@@ -136,27 +137,27 @@ dependencies {
     // Sign-in (05 §8.2). Android-only, so declared here rather than in the catalog shared with apps/core.
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
-    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
-    implementation("androidx.browser:browser:1.8.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
+    implementation("androidx.browser:browser:1.10.0")
     // Capture and offline (05 §9, §15, §16). Edge detection is our own Kotlin (PageFinder), not OpenCV:
     // the OpenCV AAR is 112 MB and its native code can't run in the JVM unit tests.
     implementation("androidx.camera:camera-camera2:1.7.0")
     implementation("androidx.camera:camera-lifecycle:1.7.0")
     implementation("androidx.camera:camera-view:1.7.0")
-    implementation("androidx.work:work-runtime-ktx:2.11.2")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     // The record room's QR code (06 M-SHARE-02): ZXing's encoder, pure Java, about 0.5 MB.
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.5.4")
     // Phase 6 (05 §10–13): home-screen widgets and FCM delivery only (no analytics).
     implementation("androidx.glance:glance-appwidget:1.2.0")
-    implementation("com.google.firebase:firebase-messaging:25.1.3")
+    implementation("com.google.firebase:firebase-messaging:26.0.2")
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.ktor.client.mock)
     testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation("androidx.work:work-testing:2.11.2")
+    testImplementation("androidx.work:work-testing:2.12.0")
     testImplementation(libs.sqldelight.sqlite.driver)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
