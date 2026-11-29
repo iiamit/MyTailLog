@@ -40,7 +40,8 @@ Re-run `xcodegen generate` after adding or removing files. Tests use Swift Testi
 
 ## Data
 - **Status:** `Status/StatusAPI.swift` lists the aircraft through PostgREST under RLS and fetches `GET /api/aircraft/{id}/status`. The server's snapshot is the authority; the app never works out what is due. The last snapshot is kept on the phone (`Offline/StatusOffline.swift`), so Status opens offline. Wording is a port of Android's `StatusText.kt`; change both together.
-- **Offline:** `Offline/OfflineStore.swift` holds `mirror.db` and `outbox.db` per user through the core's `SyncEngine` (sync v2), the pages waiting to upload, and when sync runs. Capture, Maintenance, Aircraft and Documents write to the outbox, so they work without signal.
+- **Offline:** `Offline/OfflineStore.swift` holds `mirror.db` and `outbox.db` per user through the core's `SyncEngine` (sync v2), the pages waiting to upload, and when sync runs. Capture, Maintenance, Aircraft and Documents write to the outbox, so they work without signal. Page images go through `Offline/PageImageCache.swift` (`Cache/thumbs`, `Cache/pages`) with the core's `PageCacheIndex` rules: thumbnails and pages cited by what is due are backfilled after each pull and kept; other pages are kept on first view and evicted least recently viewed first over the ceiling (1 GB by default, `CacheCeiling`, which Settings writes). The full offline copy (background `URLSession`) is not built on iOS yet.
+- **Search and Ask:** `Search/SearchAsk.swift` (06 M-ASK-01), opened from the search square on top-level headers or ⌘K. Results come from the mirror's search index in the core, so they work offline; Ask goes to `/api/aircraft/{id}/ask` and shows the server's 30-question allowance. Spotlight still indexes only confirmed entries and tracked items.
 - **Logbooks:** books, pages and entries come from the mirror once it has synced; the map comes from the server and its last copy is kept for offline. Review writes (`entry.confirm`, `entry.update`, `entry.delete`, `page.review`, `gap.setStatus`) go straight to `POST /api/sync/push` with the row's `updated_at` as `base`, so reviewing needs signal. Viewers and the demo get no write controls.
 - **Not yet:** Mark done and the SourceMat crop on item detail, a tappable PageCite, Select mode and volumes on a book's pages, and the AircraftSwitcher sheet (a menu stands in). Each has a `shortcut:` comment with its trigger.
 
@@ -55,7 +56,8 @@ Books/          BooksAPI, BooksModel, BooksLogic, MapData, MapElements, RouteMap
 Capture/        page camera and pipeline, scan sessions, flights and the tach reader
 Core/           CoreBridge and MapLayoutBridge
 DesignSystem/   generated Tokens, Section, Typography, Buttons, PhoneChrome, Records (Verdict, StatusMark, TrustMark, PageCite, rows)
-Offline/        OfflineStore (mirror, outbox, sync), uploads, background work, the sync screens
+Offline/        OfflineStore (mirror, outbox, sync), uploads, the page-image cache, background work, the sync screens
+Search/         Search and Ask
 Platform/       app links, notifications, App Intents, Spotlight, widget model, the reading Live Activity
 Records/        Maintenance, Aircraft and Documents
 Share/          record rooms, people and exports
