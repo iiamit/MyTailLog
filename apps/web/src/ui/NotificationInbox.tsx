@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { buttonClass } from "@/ui/Button";
 
@@ -62,20 +62,34 @@ const fetchInbox = (): Promise<InboxItem[] | null> =>
     .then((b) => b?.items ?? null)
     .catch(() => null);
 
+// One unread count per page, shared by every account button on it (the rail's and the phone header's, both mounted at
+// once), so the inbox is fetched once and the two dots never disagree.
+let unread: number | null = null;
+let unreadLoading = false;
+const unreadListeners = new Set<() => void>();
+
+function setUnread(n: number | null) {
+  unread = n;
+  unreadListeners.forEach((fn) => fn());
+}
+
+function subscribeUnread(fn: () => void) {
+  unreadListeners.add(fn);
+  if (!unreadLoading) {
+    unreadLoading = true;
+    fetchInbox().then((items) => items && setUnread(items.filter((i) => !i.readAt).length));
+  }
+  return () => {
+    unreadListeners.delete(fn);
+    // Once nothing shows the count, the next page that does fetches it fresh.
+    if (!unreadListeners.size) unreadLoading = false;
+  };
+}
+
 /** Unread count for the account button's dot. Fetched once per page; null until known or on failure. */
 export function useUnread() {
-  const [n, setN] = useState<number | null>(null);
-  useEffect(() => {
-    let live = true;
-    fetch("/api/me/notifications")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((b: { items?: InboxItem[] } | null) => live && b?.items && setN(b.items.filter((i) => !i.readAt).length))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
-  return [n, setN] as const;
+  const n = useSyncExternalStore(subscribeUnread, () => unread, () => null);
+  return [n, setUnread] as const;
 }
 
 /** NotificationInbox (03 §5.4): reminders and reading updates for 90 days, read state kept on the server. */
