@@ -135,9 +135,11 @@ Two of them have extra rules the apps rely on:
   installation moves only to a caller sending the same id; anyone else gets 409
   `token_in_use`. Older apps that send no id keep working, and their tokens are
   bound the first time an id is sent.
-- `POST /api/account/delete` needs a sign-in within the last 10 minutes on that
-  session. Otherwise it answers 401 `reauth_required`; the apps already show a
-  401 here as "Sign in again, then delete your account. Nothing was deleted."
+- `POST /api/account/delete` needs a recent interactive sign-in on that session
+  (a token refresh doesn't count): within 24 hours for a bearer token (the apps),
+  within 10 minutes for a web cookie session. Otherwise it answers 401
+  `reauth_required`; the apps already show a 401 here as "Sign in again, then
+  delete your account. Nothing was deleted."
 
 The session itself lives in the **iOS Keychain**
 (`@aparajita/capacitor-secure-storage` as supabase-js's `auth.storage`), so it
