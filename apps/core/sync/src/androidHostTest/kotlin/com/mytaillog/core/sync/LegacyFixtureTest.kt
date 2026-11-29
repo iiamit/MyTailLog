@@ -63,7 +63,7 @@ class LegacyFixtureTest {
         assertEquals(1, found.documentCount)
         assertEquals("6 changes, 3 pages and 1 document from the previous version are on this phone.", found.notice())
         assertEquals(listOf("pending", "pending", "conflict", "failed", "pending", "pending"), found.actions.map { it.status })
-        assertEquals(2, LegacyImport.batches(found.captures) { "b" }.size, "two logbooks: two scans")
+        assertEquals(2, LegacyImport.batches(found.captures).size, "two logbooks: two scans")
         assertEquals("registration.pdf", found.documents.single().fileName)
     }
 

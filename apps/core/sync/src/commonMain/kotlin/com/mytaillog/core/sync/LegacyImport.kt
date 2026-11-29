@@ -23,8 +23,11 @@ import kotlin.time.Instant
  * that reads it (05 §29.3). Both native apps install over it under the same identifier, so its files are still in the
  * container on the first launch of 2.0.
  *
- * - `@capacitor-community/sqlite` names the database `<name>SQLite.db`; apps/mobile/src/db.ts opens "mytaillog". iOS keeps
- *   it in `Library/CapacitorDatabase/` (the plugin's default location), Android in the app's `databases/` folder.
+ * - `@capacitor-community/sqlite` names the database `<name>SQLite.db`; apps/mobile/src/db.ts opens "mytaillog". On iOS
+ *   the plugin keeps it in `Documents/`: apps/mobile/capacitor.config.ts never set `iosDatabaseLocation`, and without it
+ *   the plugin's `databaseLocation` is "Documents" (CapacitorSQLite.swift init, UtilsFile.getDatabasesUrl). A
+ *   `Library/CapacitorDatabase/` copy is also looked for, in case a build ever set that location. Android keeps it in
+ *   the app's `databases/` folder (`Context.getDatabasePath`).
  * - Unsent changes are rows of `action_queue`, held page scans rows of `capture_queue` (base64 JPEG in the row).
  * - Held documents are file pairs `uploads/<id>.json` (metadata) and `uploads/<id>.b64` (base64 bytes) in
  *   `Directory.Data`: iOS `Documents/`, Android `files/` (apps/mobile/src/blob-upload.ts).
@@ -34,8 +37,10 @@ import kotlin.time.Instant
  */
 object LegacyCapacitor {
     const val DB_FILE = "mytaillogSQLite.db"
-    /** Relative to the app's home directory (`NSHomeDirectory()`). */
-    const val IOS_DB_DIR = "Library/CapacitorDatabase"
+    /** Relative to the app's home directory (`NSHomeDirectory()`): the plugin's default, the documents directory. */
+    const val IOS_DB_DIR = "Documents"
+    /** Looked for second on iOS: where the plugin puts the file when `iosDatabaseLocation` is "Library/CapacitorDatabase". */
+    const val IOS_DB_FALLBACK_DIR = "Library/CapacitorDatabase"
     /** Android: `Context.getDatabasePath(DB_FILE)`, which lives in this folder of the app's data directory. */
     const val ANDROID_DB_DIR = "databases"
     /** Under iOS `Documents/` and Android `filesDir`. */
@@ -144,28 +149,55 @@ data class LegacyDocument(
 /** Held pages of one logbook, sent as one scan: a `batch.create` with [batchId], then each page's `page.register`. */
 data class LegacyBatch(val batchId: String, val aircraftId: String, val logbookId: String, val handwritten: Boolean, val pages: List<LegacyCapture>)
 
-/** What the previous version left on this phone. */
-data class LegacyFound(val actions: List<LegacyAction>, val captures: List<LegacyCapture>, val documents: List<LegacyDocument>) {
+/**
+ * What the previous version left on this phone. [unreadableDocuments] counts held document bodies (`uploads/<id>.b64`)
+ * whose metadata is missing or can't be read: they can't be uploaded (nothing says which aircraft they belong to), but
+ * they are counted, so the notice and "Delete them" show them instead of the files going without the owner seeing it.
+ */
+data class LegacyFound(
+    val actions: List<LegacyAction>,
+    val captures: List<LegacyCapture>,
+    val documents: List<LegacyDocument>,
+    val unreadableDocuments: Int = 0,
+) {
     val changes get() = actions.size
     val pages get() = captures.size
-    val documentCount get() = documents.size
-    val isEmpty get() = actions.isEmpty() && captures.isEmpty() && documents.isEmpty()
+    val documentCount get() = documents.size + unreadableDocuments
+    val isEmpty get() = actions.isEmpty() && captures.isEmpty() && documents.isEmpty() && unreadableDocuments == 0
 
     /** "3 changes and 2 pages from the previous version are on this phone." (05 §29.3, the notice that keeps the files) */
     fun notice(): String = "${LegacyImport.amounts(changes, pages, documentCount)} from the previous version " +
         "${if (changes + pages + documentCount == 1) "is" else "are"} on this phone."
 
-    /** Shown once after the import (05 §29.3 step 5). */
-    fun welcome(): String = "Welcome to the new MyTailLog. ${LegacyImport.amounts(changes, pages, documentCount)} from the previous version " +
-        "${if (changes + pages + documentCount == 1) "is" else "are"} still on this phone and will upload."
+    /** Shown once after the import (05 §29.3 step 5); only what will upload is counted. */
+    fun welcome(): String = "Welcome to the new MyTailLog. ${LegacyImport.amounts(changes, pages, documents.size)} from the previous version " +
+        "${if (changes + pages + documents.size == 1) "is" else "are"} still on this phone and will upload."
+
+    /** The activity line for documents that couldn't be read, or null when there are none. */
+    fun unreadableLine(): String? = unreadableDocuments.takeIf { it > 0 }?.let {
+        "${if (it == 1) "1 document" else "$it documents"} from the previous version couldn't be read and won't upload. Add ${if (it == 1) "it" else "them"} again."
+    }
 
     companion object {
-        /** Builds the summary from the platform's rows; rows missing their keys are left out. */
-        fun of(actionRows: List<Map<String, String?>>, captureRows: List<Map<String, String?>>, documentMetas: List<String>) = LegacyFound(
-            actionRows.mapNotNull(LegacyAction::fromRow),
-            captureRows.mapNotNull(LegacyCapture::fromRow),
-            documentMetas.mapNotNull(LegacyDocument::fromMetaJson).sortedWith(compareBy({ it.queuedAt }, { it.id })),
-        )
+        /**
+         * Builds the summary from the platform's rows; rows missing their keys are left out. [documentBodyIds] are the
+         * ids of the `uploads/<id>.b64` files; one without readable metadata counts as an unreadable document.
+         */
+        fun of(
+            actionRows: List<Map<String, String?>>,
+            captureRows: List<Map<String, String?>>,
+            documentMetas: List<String>,
+            documentBodyIds: List<String> = emptyList(),
+        ): LegacyFound {
+            val documents = documentMetas.mapNotNull(LegacyDocument::fromMetaJson).sortedWith(compareBy({ it.queuedAt }, { it.id }))
+            val readable = documents.map { it.id }.toSet()
+            return LegacyFound(
+                actionRows.mapNotNull(LegacyAction::fromRow),
+                captureRows.mapNotNull(LegacyCapture::fromRow),
+                documents,
+                documentBodyIds.distinct().count { it !in readable },
+            )
+        }
     }
 }
 
@@ -206,11 +238,29 @@ object LegacyImport {
     @OptIn(ExperimentalTime::class)
     fun epochMillis(iso: String?): Long? = iso?.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it).toEpochMilliseconds() }.getOrNull() }
 
-    /** Pages grouped by aircraft, logbook and handwriting, in the order they were taken; one scan each. */
-    fun batches(captures: List<LegacyCapture>, newId: () -> String): List<LegacyBatch> =
+    /**
+     * Pages grouped by aircraft, logbook and handwriting, in the order they were taken; one scan each. The batch id is
+     * derived from the group and its first page, so an import that stops partway and runs again reuses the same scan
+     * instead of leaving the first attempt's pages under a batch nobody creates.
+     */
+    fun batches(captures: List<LegacyCapture>): List<LegacyBatch> =
         captures.groupBy { Triple(it.aircraftId, it.logbookId, it.handwritten) }.map { (key, pages) ->
-            LegacyBatch(newId(), key.first, key.second, key.third, pages)
+            LegacyBatch(batchId(key.first, key.second, key.third, pages.first().id), key.first, key.second, key.third, pages)
         }
+
+    /** A stable UUID-shaped id (version 4 layout) for one group of old pages. */
+    fun batchId(aircraftId: String, logbookId: String, handwritten: Boolean, firstPageId: String): String {
+        val key = "mytaillog-legacy-batch|$aircraftId|$logbookId|$handwritten|$firstPageId".encodeToByteArray()
+        fun fnv(seed: ULong): ULong {
+            var h = seed
+            for (b in key) { h = h xor b.toUByte().toULong(); h *= 0x100000001b3UL }
+            return h
+        }
+        val hi = (fnv(0xcbf29ce484222325UL) and 0xffffffffffff0fffUL) or 0x0000000000004000UL
+        val lo = (fnv(0x84222325cbf29ce4UL) and 0x3fffffffffffffffUL) or 0x8000000000000000UL
+        val hex = hi.toString(16).padStart(16, '0') + lo.toString(16).padStart(16, '0')
+        return "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}"
+    }
 
     /**
      * The old queue row as an outbox change. The four 1.x action types (`reading`, `oil`, `squawk`, `mx_complete`) are

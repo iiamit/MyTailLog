@@ -15,7 +15,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -155,10 +157,15 @@ class LegacyImportTest {
         val caps = listOf(
             LegacyCapture("p1", "a1", "b1", 12, "t1", true), LegacyCapture("p2", "a1", "b2", null, "t2", false), LegacyCapture("p3", "a1", "b1", 13, "t3", true),
         )
-        var n = 0
-        val batches = LegacyImport.batches(caps) { "batch${++n}" }
-        assertEquals(listOf("batch1" to listOf("p1", "p3"), "batch2" to listOf("p2")), batches.map { it.batchId to it.pages.map(LegacyCapture::id) })
+        val batches = LegacyImport.batches(caps)
+        assertEquals(listOf(listOf("p1", "p3"), listOf("p2")), batches.map { it.pages.map(LegacyCapture::id) })
         assertEquals(false, batches[1].handwritten)
+        // A retry after an import that stopped partway gets the same scans, so pages already moved keep a batch that is created.
+        assertEquals(batches.map { it.batchId }, LegacyImport.batches(caps).map { it.batchId })
+        assertNotEquals(batches[0].batchId, batches[1].batchId)
+        val uuid = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+        batches.forEach { assertTrue(uuid.matches(it.batchId), it.batchId) }
+        assertNotEquals(batches[0].batchId, LegacyImport.batches(caps.drop(1)).first { it.logbookId == "b1" }.batchId, "a different first page is a different scan")
 
         val found = LegacyFound(listOf(action("a", "reading", "{}"), action("b", "oil", "{}"), action("c", "oil", "{}")), caps.take(2), emptyList())
         assertEquals("3 changes and 2 pages from the previous version are on this phone.", found.notice())
@@ -177,6 +184,23 @@ class LegacyImportTest {
         val d = LegacyDocument.fromMetaJson("""{"id":"d1","aircraftId":"a1","type":"registration","title":"Reg","fileName":"reg.pdf","mimeType":"application/pdf","bytes":4,"logEntryId":null,"documentDate":null,"queuedAt":"2026-10-06T09:00:00.000Z"}""")
         assertEquals(doc(), d)
         assertNull(LegacyDocument.fromMetaJson("{half"))
+    }
+
+    @Test
+    fun aHeldDocumentWhoseMetadataCantBeReadIsStillCounted() {
+        val meta = """{"id":"d1","aircraftId":"a1","type":"registration","title":"Reg","fileName":"reg.pdf","mimeType":"application/pdf","queuedAt":"2026-10-06T09:00:00.000Z"}"""
+        val found = LegacyFound.of(emptyList(), emptyList(), listOf(meta, "{half"), listOf("d1", "d2"))
+        assertFalse(found.isEmpty, "a body with unreadable metadata is not 'nothing to keep'")
+        assertEquals(2, found.documentCount)
+        assertEquals("2 documents from the previous version are on this phone.", found.notice())
+        assertEquals("Welcome to the new MyTailLog. 1 document from the previous version is still on this phone and will upload.", found.welcome())
+        assertEquals("1 document from the previous version couldn't be read and won't upload. Add it again.", found.unreadableLine())
+
+        val onlyBroken = LegacyFound.of(emptyList(), emptyList(), listOf("{half"), listOf("d9"))
+        assertFalse(onlyBroken.isEmpty)
+        assertEquals("1 document from the previous version is on this phone.", onlyBroken.notice())
+        assertTrue(LegacyFound.of(emptyList(), emptyList(), emptyList(), emptyList()).isEmpty)
+        assertNull(LegacyFound.of(emptyList(), emptyList(), listOf(meta), listOf("d1")).unreadableLine())
     }
 
     private fun doc() = LegacyDocument("d1", "a1", "registration", "Reg", "reg.pdf", "application/pdf", "2026-10-06T09:00:00.000Z", null, null)

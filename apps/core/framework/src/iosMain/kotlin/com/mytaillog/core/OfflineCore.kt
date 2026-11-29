@@ -209,6 +209,13 @@ class OfflineCore(dir: String, baseUrl: String) {
 
     fun cursor(): Long = mirror.cursor()
 
+    /**
+     * Applies one page shaped like GET /api/sync/pull's body to the mirror, cursor included. The sync engine pulls on its
+     * own; this is for tests that need a phone that has pulled (the Capacitor import waits for one).
+     */
+    fun applyPullPageJson(json: String) =
+        mirror.apply(Json { ignoreUnknownKeys = true }.decodeFromString(com.mytaillog.core.domain.PullPage.serializer(), json))
+
     // --- The previous app's unsent work (05 §29.3; Swift reads the old files, the core decides) ---------------
 
     private val legacy = LegacyImporter(engine, outbox, mirror, ::nowMs)
@@ -216,27 +223,30 @@ class OfflineCore(dir: String, baseUrl: String) {
     @OptIn(kotlin.time.ExperimentalTime::class)
     private fun nowMs(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
-    private fun legacyFound(actionsJson: String, capturesJson: String, documentsJson: String): LegacyFound {
+    private fun legacyFound(actionsJson: String, capturesJson: String, documentsJson: String, documentBodyIdsJson: String = "[]"): LegacyFound {
         fun rows(json: String) = Json.parseToJsonElement(json).jsonArray.map { row ->
             row.jsonObject.mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull }
         }
-        return LegacyFound.of(rows(actionsJson), rows(capturesJson), Json.parseToJsonElement(documentsJson).jsonArray.map { it.toString() })
+        return LegacyFound.of(
+            rows(actionsJson), rows(capturesJson), Json.parseToJsonElement(documentsJson).jsonArray.map { it.toString() },
+            Json.parseToJsonElement(documentBodyIdsJson).jsonArray.mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
+        )
     }
 
     /**
      * What the old app left, from its rows (`actionsJson` and `capturesJson`: arrays of column maps read with
-     * [LegacyCapacitor]'s SQL; `documentsJson`: the `uploads/*.json` objects) as
-     * {changes, pages, documents, notice, welcome, batches: [{batchId, aircraftId, logbookId, handwritten, pages: [{id, capturedAt}]}],
-     * documentList: [{id, aircraftId, type, title, fileName, mimeType}]}. Batch ids are new on every call.
+     * [LegacyCapacitor]'s SQL; `documentsJson`: the readable `uploads/*.json` objects; `documentBodyIdsJson`: the ids of
+     * every `uploads/*.b64`) as {changes, pages, documents, notice, welcome, unreadableLine, batches: [{batchId, aircraftId,
+     * logbookId, handwritten, pages: [{id, capturedAt}]}], documentList: [{id, aircraftId, type, title, fileName, mimeType}]}.
+     * Batch ids are the same on every call for the same pages.
      */
-    @OptIn(kotlin.uuid.ExperimentalUuidApi::class)
-    fun legacySummaryJson(actionsJson: String, capturesJson: String, documentsJson: String): String {
-        val found = legacyFound(actionsJson, capturesJson, documentsJson)
+    fun legacySummaryJson(actionsJson: String, capturesJson: String, documentsJson: String, documentBodyIdsJson: String): String {
+        val found = legacyFound(actionsJson, capturesJson, documentsJson, documentBodyIdsJson)
         return buildJsonObject {
             put("changes", found.changes); put("pages", found.pages); put("documents", found.documentCount)
-            put("notice", found.notice()); put("welcome", found.welcome())
+            put("notice", found.notice()); put("welcome", found.welcome()); put("unreadableLine", found.unreadableLine())
             put("batches", buildJsonArray {
-                for (b in LegacyImport.batches(found.captures) { kotlin.uuid.Uuid.random().toString() }) add(buildJsonObject {
+                for (b in LegacyImport.batches(found.captures)) add(buildJsonObject {
                     put("batchId", b.batchId); put("aircraftId", b.aircraftId); put("logbookId", b.logbookId); put("handwritten", b.handwritten)
                     put("pages", buildJsonArray { for (p in b.pages) add(buildJsonObject { put("id", p.id); put("capturedAt", p.capturedAt) }) })
                 })
