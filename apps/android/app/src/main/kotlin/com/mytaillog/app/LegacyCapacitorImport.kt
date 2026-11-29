@@ -163,8 +163,10 @@ class LegacyImportFlow(
 ) {
     private val importer = LegacyImporter(store.engine, store.outbox, store.mirror, now)
 
-    /** Whose work the old files hold, read once per store from the old app's session. */
+    /** Whose work the old files hold, read once per store from the old app's session (first in [check]). */
     val owner: LegacyOwner by lazy { LegacySession.ownership(sessions(), store.userId) }
+
+    private fun readOwner(): LegacyOwner = owner
 
     /** On opening the store: settle a finished import, or show the notice; nothing is deleted that wasn't sent. */
     fun check() {
@@ -180,6 +182,9 @@ class LegacyImportFlow(
             files.delete() // no queued rows and no held document files at all: nothing to keep
             store.setLegacyNotice(null)
         } else {
+            // Read whose work this is now, off the main thread (MyTailLogApp.offline runs check on Dispatchers.IO): the
+            // keystore load and decrypt must not run in a frame when the Waiting screen first asks.
+            readOwner()
             store.setLegacyNotice(found.notice())
         }
     }

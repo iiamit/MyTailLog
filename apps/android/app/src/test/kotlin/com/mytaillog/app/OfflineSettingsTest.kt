@@ -83,17 +83,19 @@ class OfflineSettingsTest {
         val hangar = file("cache/snapshots/hangar-summary.json", 2_000)
         val books = file("cache/books/a1.json", 30_000)
         file("docs/d1.pdf", 70_000)
+        val uploadedCapture = file("cache/thumbs/uploaded-page.jpg", 6_000)
         val images = pageImages(s, ceiling = null, pinned = setOf("cited"))
         images.put("cited", 300_000)
         images.put("p9", 500_000)
         images.put("p9", 8_000, thumb = true)
         val (before, cached) = s.storage()
-        assertEquals(808_000L, cached)
+        assertEquals(814_000L, cached)
 
-        assertEquals(500_000L, s.clearCachedPages())
+        assertEquals(506_000L, s.clearCachedPages())
         val (after, left) = s.storage()
-        assertEquals(500_000L, before - after)
+        assertEquals(506_000L, before - after)
         assertEquals(308_000L, left)
+        assertFalse("the capture's thumbnail of an uploaded page is cleared too", uploadedCapture.exists())
         assertTrue("a page cited by what is due stays for offline", images.has("cited", thumb = false, version = V))
         assertFalse(images.has("p9", thumb = false, version = V))
         assertTrue("thumbnails stay", images.has("p9", thumb = true, version = V))
@@ -121,6 +123,18 @@ class OfflineSettingsTest {
         assertFalse(images.has("old", false, V))
         assertTrue(images.has("mid", false, V) && images.has("new", false, V))
         assertTrue("the trim never reaches a Status snapshot", snapshot.exists())
+    }
+
+    @Test
+    fun aTrimDropsACaptureThumbnailOnceTheServersThumbnailIsHere() {
+        val s = store(Server())
+        val replaced = file("cache/thumbs/p1.jpg", 4_000)
+        val stillNeeded = file("cache/thumbs/p2.jpg", 4_000)
+        val images = pageImages(s, ceiling = null, pinned = emptySet())
+        images.put("p1", 3_000, thumb = true)
+        s.trimCache()
+        assertFalse("p1's server thumbnail is on this phone", replaced.exists())
+        assertTrue("p2 has no other thumbnail yet, so Logbooks keeps showing this one", stillNeeded.exists())
     }
 
     @Test
