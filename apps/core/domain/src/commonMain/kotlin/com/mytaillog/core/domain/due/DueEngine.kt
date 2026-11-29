@@ -83,6 +83,11 @@ const val ALGO_VERSION = 2
     @SerialName("done_hours") val doneHours: Double? = null,
 )
 
+/**
+ * A log entry as the engine reads it. `entryKind`, `description` and `workPerformed` feed `sourceFor` (which entry
+ * proves a last done), so a device that builds a [DueInput] must load them too, as the server's DUE_TABLE_COLUMNS
+ * and the books pull (core/api BooksApi ENTRY_COLUMNS) do; without them the on-device answer quietly differs.
+ */
 @Serializable data class LogEntryRow(
     val id: String,
     @SerialName("logbook_id") val logbookId: String,
