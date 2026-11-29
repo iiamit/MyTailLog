@@ -20,7 +20,7 @@ This folder is everything a coding agent (or a team) needs to build the redesign
 | 10 | [10-line-map.md](10-line-map.md) | The map: data model, scales, layout, drawing, labels, interaction, a11y, rendering on each platform | Building Spine, RouteMap, LineAhead |
 | 11 | [11-accessibility-and-motion.md](11-accessibility-and-motion.md) | Accessibility rules and testing; motion tokens, choreography, haptics | Throughout; before each release |
 | 12 | [12-copy-and-voice.md](12-copy-and-voice.md) | Voice, vocabulary, banned words, status and date grammar, recurring strings, notifications, empty states, errors | Writing any string |
-| 14 | [14-decisions.md](14-decisions.md) | The single answer for every conflict found between files in review; ranks right after 00 | Before building anything, and whenever two files disagree |
+| 14 | [14-decisions.md](14-decisions.md) | The single answer for every conflict found between files in review, the kickoff decisions, and the owner's amendments after the build review (2026-11-28); ranks right after 00 | Before building anything, and whenever two files disagree |
 | 13 | [13-build-plan.md](13-build-plan.md) | Phases, order of work per platform, migration from the current app, testing, definition of done | Planning the work |
 
 ## The visual reference (mockups)
@@ -36,7 +36,7 @@ The mockups are static HTML in `docs/redesign/`. Open them in a browser (they ne
 ## How to use this with a coding agent
 1. Give the agent this folder and the repository. Tell it to read 00, 14, 01, 03, 09 and 13 fully before writing code (plus 05 before any phone work), and to follow 13's phases in order. `_WRITERS-BRIEF.md` is the brief the package was written from; it is background, not a spec.
 2. Work one phase at a time. Each phase in 13 lists the documents and screen IDs it covers and its exit criteria. Ask the agent to tick the acceptance checklists from the relevant files in its PR description.
-3. Native apps are new projects (`apps/ios`, `apps/android`). The Capacitor app (`apps/mobile`) stays in service until both native apps reach parity (13-build-plan.md, migration).
+3. Native apps are new projects (`apps/ios`, `apps/android`). The Capacitor app (`apps/mobile`) stays in service until 90 days after native 2.0 reaches the stores; the 2.0 scope, the drain release and the sunset are in 14-decisions.md K5 to K7 and 13-build-plan.md §6.
 4. When something is unspecified: decide by 00-product-principles.md, record the decision in the PR, and add it to the relevant file's open questions.
 5. Never relax the non-negotiable rules (00 §3) for convenience; tests in 13 enforce them.
 
@@ -53,4 +53,4 @@ The mockups are static HTML in `docs/redesign/`. Open them in a browser (they ne
 - Logbooks open on a route map; entries open beside their scanned page; a Review desk confirms AI readings field by field.
 - Status leads with the Verdict sentence and the line ahead; Plan ahead (24 months with a date scrubber) replaces Forecast and Pick a date; suggested shop visits bundle due items.
 - Mobile becomes native: SwiftUI and Compose apps with offline store and sync, document-scanner capture, widgets, Live Activities / ongoing notifications for reading progress, App Intents / App Actions shortcuts, tablet split views.
-- New capabilities include gap tracking with "no pages exist" marking, interchanges (multi-book visits), suggested visits, annual prep packet, squawk link for mechanics, record room view counts and expiries, scheduled backups, keyboard-first review, full theming with a dark mode. The full list with status (existing, changed, new) is in 08-capabilities.md.
+- New capabilities include gap tracking with "no pages exist" marking, interchanges (multi-book visits), suggested visits, annual prep packet, squawk link for mechanics, record room view counts and expiries, scheduled backups, keyboard-first review, full theming with a dark mode, engine history on Hours and engine, a document inbox, and an owner-only costs ledger. The full list with status (existing, changed, new) is in 08-capabilities.md.

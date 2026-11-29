@@ -53,7 +53,7 @@ Never: airworthy, legal (as a status), compliant, grounded, safe to fly, certifi
 - **Calendar-month items:** "Due end of December 2026 (Dec 31)".
 - **Relative time:** up to 90 days use days ("in 43 days", "3 days ago"); up to 12 months use months ("in 4 months"); beyond, use the date. Always show the absolute date nearby (tooltip on web, second line on phones).
 - **The Verdict** (Status board, phone home, widgets) follows a fixed grammar:
-  1. Overdue present: "1 item is overdue: Transponder check lapsed 7 days ago." / "3 items are overdue."
+  1. Overdue present: "1 item is overdue: Transponder check lapsed 7 days ago." / "3 items are overdue. The oldest: transponder check, lapsed 173 days ago." (the oldest lapse is named, 14-decisions.md C11)
   2. Else due soon present: "Nothing tracked is overdue. Next: oil change in about 9.7 hours."
   3. Else: "Nothing tracked is overdue. Next: annual, Dec 31, 2026."
   4. No records yet: "Nothing to show yet. Scan or add your logbooks to see what's due."
@@ -100,7 +100,7 @@ Never: airworthy, legal (as a status), compliant, grounded, safe to fly, certifi
 |---|---|
 | verdict.clear.next | Nothing tracked is overdue. Next: {item} {when}. |
 | verdict.overdue.one | 1 item is overdue: {item} lapsed {ago}. |
-| verdict.overdue.many | {n} items are overdue. |
+| verdict.overdue.many | {n} items are overdue. The oldest: {item}, lapsed {ago}. |
 | verdict.empty | Nothing to show yet. Scan or add your logbooks to see what's due. |
 | verdict.unconfirmed | {n} entries read by AI are waiting for you. They don't count until you confirm them. |
 | trust.ai | Read by AI |

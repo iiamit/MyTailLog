@@ -62,7 +62,7 @@ Each phase lists the specs it implements. "Done" means the acceptance checklists
 - KMP core: module skeleton (`core:domain`, `core:db`, `core:sync`, `core:api`), XCFramework build in CI, fixtures wired.
 - iOS: SwiftUI app shell with D's own PhoneTabBar and PhoneHeader (05 §5; system bars cannot show the coloured tabs), iPad split layout, sign-in per 05 §8 (email code, Sign in with Apple, passkeys), Keychain session storage.
 - Android: single-activity Compose app, Navigation Compose with D's PhoneTabBar, tablet panes, sign-in per 05 §8 (email code, Credential Manager with Google and passkeys).
-- Backend: account deletion endpoint (required for App Store submission; missing today), WebAuthn (passkey) registration and assertion routes.
+- Backend: account deletion endpoint (required for App Store submission; built as `POST /api/account/delete`), WebAuthn (passkey) registration and assertion routes.
 - Backend: migrations 0069+ for new tables and columns (09), `GET /aircraft/{id}/map` returning a stub derived from entries, fixtures folder seeded with N734DM.
 - Exit: three shells navigate all six sections; tokens and fonts identical by visual check against the mockups; CI builds web, iOS (xcodebuild test) and Android (gradle check).
 ### Phase 1 · Status
