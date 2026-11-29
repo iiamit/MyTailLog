@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -97,6 +98,7 @@ private fun methodName(m: String) = when (m) {
 fun SettingsContent(host: SettingsHost, unsent: Long) {
     val c = MyTailLogTheme.colors
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val sync = host.store?.sync?.collectAsStateWithLifecycle()?.value ?: SyncState()
     val appearance by host.settings.appearance.collectAsStateWithLifecycle()
@@ -142,7 +144,7 @@ fun SettingsContent(host: SettingsHost, unsent: Long) {
                 scope.launch {
                     val freed = withContext(Dispatchers.IO) { host.store.cache.clear() }
                     storage = withContext(Dispatchers.IO) { host.store.storage() }
-                    storageNote = context.getString(R.string.settings_cleared, storageText(freed))
+                    storageNote = resources.getString(R.string.settings_cleared, storageText(freed))
                 }
             }, kind = ButtonKind.Secondary, modifier = Modifier.padding(top = Tokens.Space.s2))
             storageNote?.let { Note(it) }
@@ -211,12 +213,12 @@ fun SettingsContent(host: SettingsHost, unsent: Long) {
                 syncNote = try {
                     store.rebuild()
                     // The server's first page can raise the gate: nothing on this phone was dropped.
-                    if (store.sync.value.updateRequired != null) context.getString(R.string.settings_rebuild_gated)
-                    else context.getString(R.string.settings_rebuilt)
+                    if (store.sync.value.updateRequired != null) resources.getString(R.string.settings_rebuild_gated)
+                    else resources.getString(R.string.settings_rebuilt)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    context.getString(R.string.settings_rebuild_failed)
+                    resources.getString(R.string.settings_rebuild_failed)
                 } finally {
                     rebuilding = false
                 }
@@ -282,6 +284,7 @@ private fun Licences() {
 fun DeleteAccountSheet(host: SettingsHost, unsent: Long, online: Boolean, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val resources = LocalResources.current
     var typed by rememberSaveable { mutableStateOf("") }
     var acceptLoss by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -310,10 +313,10 @@ fun DeleteAccountSheet(host: SettingsHost, unsent: Long, online: Boolean, onDism
                     busy = false
                     when (outcome) {
                         DeletionOutcome.Deleted -> { onDismiss(); host.onDeleted() }
-                        DeletionOutcome.NoSignal -> error = context.getString(R.string.delete_failed_offline)
-                        DeletionOutcome.SignedOut -> error = context.getString(R.string.delete_failed_signed_out)
-                        DeletionOutcome.NeedsSupport -> { error = context.getString(R.string.delete_needs_support); needsSupport = true }
-                        DeletionOutcome.Refused, DeletionOutcome.ServerError -> error = context.getString(R.string.delete_failed)
+                        DeletionOutcome.NoSignal -> error = resources.getString(R.string.delete_failed_offline)
+                        DeletionOutcome.SignedOut -> error = resources.getString(R.string.delete_failed_signed_out)
+                        DeletionOutcome.NeedsSupport -> { error = resources.getString(R.string.delete_needs_support); needsSupport = true }
+                        DeletionOutcome.Refused, DeletionOutcome.ServerError -> error = resources.getString(R.string.delete_failed)
                     }
                 }
             },
