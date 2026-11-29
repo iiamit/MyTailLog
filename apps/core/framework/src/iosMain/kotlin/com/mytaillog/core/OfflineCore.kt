@@ -51,6 +51,18 @@ class OfflineCore(dir: String, baseUrl: String) {
     @Throws(Exception::class)
     suspend fun pull(): Int = engine.pull()
 
+    /** This build's version (CFBundleShortVersionString), held against the pull's minAppVersion (05 §6.8). */
+    var appVersion: String?
+        get() = engine.appVersion
+        set(value) { engine.appVersion = value }
+
+    /** The minAppVersion this build is below ("Update MyTailLog to keep syncing"), or null. Push waits while it is set. */
+    fun updateRequired(): String? = engine.updateRequired()
+
+    /** "Rebuild from the server": the mirror is dropped and pulled again from 0; the outbox stays. */
+    @Throws(Exception::class)
+    suspend fun rebuild(): Int = engine.rebuild()
+
     /** `choice`: keep_mine | keep_both | take_theirs | discard. */
     @Throws(Exception::class)
     suspend fun resolve(mutationId: String, choice: String) =

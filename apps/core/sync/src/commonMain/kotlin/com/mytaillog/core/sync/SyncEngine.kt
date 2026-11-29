@@ -5,6 +5,7 @@ import com.mytaillog.core.api.SyncHttpException
 import com.mytaillog.core.db.MirrorStore
 import com.mytaillog.core.db.outbox.Mutation as Queued
 import com.mytaillog.core.db.outbox.OutboxDatabase
+import com.mytaillog.core.domain.AppVersion
 import com.mytaillog.core.domain.Mutation
 import com.mytaillog.core.domain.Mutations
 import com.mytaillog.core.domain.PushResult
@@ -36,6 +37,11 @@ data class PushReport(
     val lostAccess: List<String> = emptyList(),
     /** Aircraft that became accessible and were pulled from cursor 0 in this sync. */
     val gainedAccess: Int = 0,
+    /**
+     * The server's minAppVersion when this build is older (05 §6.8): nothing was pushed and the page that said so was
+     * not applied. The app shows "Update MyTailLog to keep syncing" with "Keep working offline"; writes stay queued.
+     */
+    val updateRequired: String? = null,
 )
 
 @OptIn(ExperimentalTime::class)
@@ -57,8 +63,16 @@ class SyncEngine(
      * uploader starts every "held" job and only "failed" ones show the error with Remove.
      */
     private val givenUpFileStatus: String? = null,
+    /** This build's version ("2.0.0"), held against the pull's minAppVersion (05 §6.8). Null never gates. */
+    var appVersion: String? = null,
 ) {
     private val q = outbox.outboxQueries
+
+    /**
+     * The minAppVersion this build is below, or null when it may sync. Read from the mirror so the gate survives a
+     * restart; an app update (a newer [appVersion]) lifts it without asking the server.
+     */
+    fun updateRequired(): String? = mirror.minAppVersion()?.takeIf { AppVersion.isBelow(appVersion, it) }
 
     init {
         // A push the process died during was never acknowledged: it is still unsent.
@@ -83,6 +97,8 @@ class SyncEngine(
      * network failure, leaving everything unsent with a backoff.
      */
     suspend fun push(): PushReport {
+        // An older build never sends: the server may have changed what a write means (05 §6.8).
+        updateRequired()?.let { return PushReport(updateRequired = it) }
         var report = PushReport()
         while (true) {
             val batch = nextBatch()
@@ -189,10 +205,23 @@ class SyncEngine(
                 log("rebuild", "Rebuilding this phone's copy from the server.", null)
                 continue
             }
+            // The gate comes with every page; a page this build is too old for is not applied (its cursor stays).
+            mirror.setMinAppVersion(page.minAppVersion)
+            if (updateRequired() != null) return applied
             mirror.apply(page)
             applied += page.changes.size
             if (!page.hasMore) return applied
         }
+    }
+
+    /**
+     * "Rebuild from the server" (06 M-SYS-02, 05 §6.8): drop every mirrored row and pull again from cursor 0. The
+     * outbox is another file and is never touched, so changes on this phone are kept and reapply as rows return.
+     */
+    suspend fun rebuild(pageSize: Int = 500): Int {
+        mirror.reset()
+        log("rebuild", "Rebuilding this phone's copy from the server.", null)
+        return pull(pageSize)
     }
 
     /**
@@ -201,11 +230,17 @@ class SyncEngine(
      * push; one newly listed is pulled from cursor 0 after it, since the account's cursor is already past its history.
      */
     suspend fun sync(pageSize: Int = 500): PushReport {
+        // Gated: one pull to learn whether the server lowered the minimum (or the app was updated), nothing else.
+        if (updateRequired() != null) {
+            pull(pageSize)
+            updateRequired()?.let { return PushReport(updateRequired = it) }
+        }
         val access = checkAccess()
         val lost = access?.let(::dropLostAircraft).orEmpty()
         val report = push().copy(lostAccess = lost)
         if (report.offline) return report
         pull(pageSize)
+        updateRequired()?.let { return report.copy(updateRequired = it) }
         val gained = access?.let { pullNewAircraft(it, pageSize) } ?: 0
         sendConflictReports()
         return report.copy(gainedAccess = gained)
