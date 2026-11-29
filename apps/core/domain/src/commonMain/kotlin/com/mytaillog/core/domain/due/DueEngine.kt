@@ -94,6 +94,9 @@ const val ALGO_VERSION = 2
     val trust: String,
     @SerialName("replaced_by_entry_id") val replacedByEntryId: String? = null,
     @SerialName("signature_name") val signatureName: String? = null,
+    @SerialName("entry_kind") val entryKind: String? = null,
+    val description: String? = null,
+    @SerialName("work_performed") val workPerformed: String? = null,
 )
 
 @Serializable data class LogbookRow(val id: String, val type: String)
@@ -129,6 +132,7 @@ const val ALGO_VERSION = 2
     @SerialName("provider_id") val providerId: String? = null,
     val airport: String? = null,
     @SerialName("from_suggestion_key") val fromSuggestionKey: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
 )
 
 @Serializable data class PlannedVisitItemRow(
@@ -242,6 +246,8 @@ const val ALGO_VERSION = 2
     val items: List<VisitItem>,
     val clearsBeforeLapse: Int,
     val atRisk: List<AtRisk>,
+    /** A planned visit's row version (engine.ts VisitView.updatedAt), for the phones' edit base; null when suggested. */
+    val updatedAt: String? = null,
 )
 @Serializable data class Visits(val suggested: List<VisitView> = emptyList(), val planned: List<VisitView> = emptyList())
 @Serializable data class LineAhead(val from: String, val to: String, val rings: List<Ring>, val undated: List<String>)
@@ -364,6 +370,16 @@ private val DOC_NAMES = mapOf(
 )
 private val REGULATORY_DOCS = setOf("registration", "airworthiness_cert", "radio_license")
 private val BOOK_NAMES = mapOf("airframe" to "Airframe", "engine" to "Engine", "prop" to "Propeller", "avionics" to "Avionics", "other" to "Other")
+
+/** Phrases that name the work on a page (engine.ts sourceFor), for completions recorded without an entry. */
+private val SOURCE_PHRASES = mapOf(
+    "annual" to Regex("\\bannual(?:\\s+(?:inspection|insp))?\\b", RegexOption.IGNORE_CASE),
+    "hundred_hour" to Regex("\\b(?:100|one hundred)[-\\s]*(?:hour|hr)\\b", RegexOption.IGNORE_CASE),
+    "oil_change" to Regex(
+        "\\b(?:oil\\s+(?:and\\s+filter\\s+)?(?:change|changed|service|replaced)|(?:changed|replaced)\\s+(?:the\\s+)?(?:engine\\s+)?oil)\\b",
+        RegexOption.IGNORE_CASE,
+    ),
+)
 
 private fun every(months: Int?, hours: Double?): String? {
     val p = mutableListOf<String>()
@@ -561,9 +577,25 @@ fun computeStatus(input: DueInput, today: String, horizonMonths: Int = 12, visit
         return dueAt?.let { HoursDraft(meter, it, estimated) }
     }
 
+    /** A last done with no entry: the one counting entry that day naming the work, on one page (engine.ts sourceFor). */
+    fun sourceFor(kind: String, line: String, last: LastDone?): LastDone? {
+        val done = last ?: return null
+        val date = done.date ?: return done
+        if (done.entryId != null) return done
+        val phrase = SOURCE_PHRASES[kind] ?: return done
+        val matches = entries.filter { e ->
+            e.entryDate == date && e.pageId?.let { pages.containsKey(it) } == true && counts(e) &&
+                (e.entryKind == kind || phrase.containsMatchIn("${e.description ?: ""} ${e.workPerformed ?: ""}"))
+        }
+        fun onOnePage(rows: List<LogEntryRow>) = if (rows.map { it.pageId }.toSet().size == 1) rows[0] else null
+        val match = onOnePage(matches) ?: onOnePage(matches.filter { books[it.logbookId] == line })
+        return if (match != null) fromEntry(date, done.hours, match.id) else done
+    }
+
     val drafts = mutableListOf<Draft>()
     val mxLast = input.maintenanceItem.associate { m ->
-        m.id to lastDoneOf(input.itemCompletion.filter { it.maintenanceItemId == m.id }, m.lastDoneDate, m.lastDoneHours, null)
+        val lo = lastDoneOf(input.itemCompletion.filter { it.maintenanceItemId == m.id }, m.lastDoneDate, m.lastDoneHours, null)
+        m.id to LastOf(sourceFor(m.kind, m.line ?: DEFAULT_LINE[m.kind] ?: "airframe", lo.last), lo.waiting, lo.hadRows)
     }
     val annual = input.maintenanceItem.firstOrNull { it.kind == "annual" }
     val annualLast = annual?.let { mxLast[it.id]!!.last }
@@ -704,7 +736,7 @@ fun computeStatus(input: DueInput, today: String, horizonMonths: Int = 12, visit
         LineAhead(today, to, rings, undated),
         Counts(
             items.count { it.status == "overdue" }, items.count { it.status == "due_soon" }, items.count { it.status == "no_record" },
-            waitingEntries.mapNotNull { it.pageId }.toSet().size,
+            waitingEntries.mapNotNull { it.pageId?.ifEmpty { null } }.toSet().size,
             input.page.count { it.extractionStatus in setOf("pending", "queued", "processing", "waiting_allowance") },
             openSquawks.size,
         ),
@@ -753,16 +785,17 @@ private fun computeVisits(input: DueInput, items: List<DueItem>, rate: Rate, tod
         val d = Dates.between(at, i.firstDate)
         return if (d > 0) EarlyBy(days = d) else null
     }
-    fun view(id: String?, key: String?, status: String, weekOf: String, visitDate: String?, place: String, providerIds: List<String?>, members: List<Member>): VisitView {
+    fun view(id: String?, key: String?, status: String, weekOf: String, visitDate: String?, place: String, providerIds: List<String?>, members: List<Member>, updatedAt: String? = null): VisitView {
         val due = members.filter { it.item != null && !it.done && it.item.status != "overdue" }
         return VisitView(
-            id, key, status, weekOf, visitDate, place, providerIds.filterNotNull().distinct(),
+            id, key, status, weekOf, visitDate, place, providerIds.filterNot { it.isNullOrEmpty() }.map { it!! }.distinct(),
             members.map { m ->
                 VisitItem(m.key, if (m.item != null && !m.done) early(m.item, weekOf) else null,
                     m.item?.status ?: if (m.key.startsWith("squawk:")) "open" else "no_record", m.done)
             },
             due.size,
             due.filter { it.item!!.firstDate!! < weekOf }.map { AtRisk(it.key, it.item!!.firstDate!!) },
+            updatedAt?.ifEmpty { null },
         )
     }
 
@@ -774,7 +807,7 @@ private fun computeVisits(input: DueInput, items: List<DueItem>, rate: Rate, tod
             val own = v.providerId?.let { providerById[it] }
             view(v.id, v.fromSuggestionKey, v.status, v.weekOf, v.visitDate,
                 own?.airport?.trim()?.uppercase()?.ifEmpty { null } ?: v.airport?.trim()?.uppercase()?.ifEmpty { null } ?: home,
-                listOf(v.providerId) + members.map { m -> m.item?.let { providerOf(it)?.id } }, members)
+                listOf(v.providerId) + members.map { m -> m.item?.let { providerOf(it)?.id } }, members, v.updatedAt)
         }
 
     val horizon = Dates.addMonths(today, horizonMonths)
@@ -879,7 +912,7 @@ private fun composeVerdict(
         val where = providers.firstOrNull { it.id == shopVisit.providerId }?.name ?: shopVisit.airport
         val labels = visitItems.filter { it.visitId == shopVisit.id }
             .mapNotNull { x -> items.firstOrNull { it.key == x.itemKey } }.map { mid(it.label) }
-        if (where != null && labels.isNotEmpty()) {
+        if (!where.isNullOrEmpty() && labels.isNotEmpty()) {
             bold = "$tail is at $where"
             text = "$bold for ${list(labels)}, since ${fmtDate(shopVisit.visitDate ?: shopVisit.weekOf)}."
         } else fallback()
