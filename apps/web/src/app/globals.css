@@ -4,13 +4,13 @@
 
 @font-face {
   font-family: "Libre Franklin Public";
-  src: url('./fonts/LibreFranklin.ttf') format('truetype');
+  src: url('./fonts/LibreFranklin-latin.woff2') format('woff2');
   font-weight: 100 900;
   font-display: swap;
 }
 @font-face {
   font-family: "Literata Public";
-  src: url('./fonts/Literata.ttf') format('truetype');
+  src: url('./fonts/Literata-latin.woff2') format('woff2');
   font-weight: 200 900;
   font-display: swap;
 }
