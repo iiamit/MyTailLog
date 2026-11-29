@@ -280,8 +280,13 @@ optional MTL-side pull uses a separate MFB OAuth grant.
 - Read `summary.nothing_overdue`. `summary.airworthy` is **deprecated**: it has the
   same value and is still returned, with a `Deprecation` response header and a
   `Link` (`rel="deprecation"`) to the developer docs. A `Sunset` date will be set
-  only after integrators confirm they have moved. `as_of` is the date (owner's time
+  only after integrators confirm they have moved. The header covers that one field
+  only; the endpoint and every other field stay. `as_of` is the date (owner's time
   zone) the status was worked out for.
+- `next_due_hours` is on the meter's current face, the same scale as
+  `current_hours`, so `next_due_hours - current_hours` is the hours left. A
+  directive marked `not_applicable` or `superseded` reads `urgency: none` and is
+  not counted in the summary.
 - Treat responses as a snapshot; MTL is the source of truth for airworthiness.
 
 ---

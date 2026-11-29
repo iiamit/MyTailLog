@@ -123,7 +123,13 @@ GET /api/v1/aircraft/{id}/weightbalance`}</CodeWell>
             <code>urgency</code>{" "}is <code>overdue</code>, <code>due_soon</code>{" "}(within 90 days, 5 for a VOR check, or 10
             hours), <code>upcoming</code>{" "}(tracked and not yet due) or <code>none</code>{" "}(not enough information to
             assess: no last-done date, or an hours limit with no meter reading). A directive that is not tracked as
-            recurring or open has <code>none</code>.
+            recurring or open, or that the owner marked Does not apply (<code>not_applicable</code>) or{" "}
+            <code>superseded</code>, has <code>none</code>{" "}and does not count in the summary.
+          </li>
+          <li>
+            <code>next_due_hours</code>{" "}is on the same scale as <code>current_hours</code>{" "}(what the meter reads
+            today), so <code>next_due_hours - current_hours</code>{" "}is the hours left. After a meter was replaced, a
+            limit set before the swap can be below zero.
           </li>
           <li>
             <code>as_of</code>{" "}is the calendar date, in the owner&apos;s time zone, the status was worked out for.
@@ -141,7 +147,8 @@ GET /api/v1/aircraft/{id}/weightbalance`}</CodeWell>
             <code>summary.nothing_overdue</code>{" "}and is still returned. Responses carry a <code>Deprecation</code>{" "}
             header and a <code>Link</code>{" "}to this section with <code>rel=&quot;deprecation&quot;</code>. A removal date will
             be announced with a <code>Sunset</code>{" "}header once the apps that read the field have moved; read{" "}
-            <code>nothing_overdue</code>{" "}instead.
+            <code>nothing_overdue</code>{" "}instead. The <code>Deprecation</code>{" "}header covers that one field only: the endpoint and
+            every other field stay.
           </li>
         </ul>
       </ReadSection>

@@ -22,11 +22,18 @@ export const AIRWORTHY_DEPRECATED_AT = Date.UTC(2026, 10, 28) / 1000;
  * `rel="deprecation"` link to the public docs, which name the deprecated field:
  * `summary.airworthy`, replaced by `summary.nothing_overdue`. No Sunset header yet:
  * removal waits until the integrators that read it confirm they have moved.
+ *
+ * RFC 9745 marks a whole resource; here it covers only that one field. The endpoint
+ * itself stays, and the linked docs say so. The link is absolute (the public site,
+ * NEXT_PUBLIC_SITE_URL) so it resolves to the docs even when the API is served from
+ * another host.
  */
-export const AIRWORTHY_DEPRECATION_HEADERS: Record<string, string> = {
-  Deprecation: `@${AIRWORTHY_DEPRECATED_AT}`,
-  Link: '</developers/docs#airworthiness>; rel="deprecation"; type="text/html"',
-};
+export function airworthyDeprecationHeaders(site = process.env.NEXT_PUBLIC_SITE_URL || "https://mytaillog.com"): Record<string, string> {
+  return {
+    Deprecation: `@${AIRWORTHY_DEPRECATED_AT}`,
+    Link: `<${site.replace(/\/$/, "")}/developers/docs#airworthiness>; rel="deprecation"; type="text/html"`,
+  };
+}
 
 /**
  * The whole GET /api/v1/aircraft/{id}/airworthiness body: the engine's due result (lib/due/v1.ts

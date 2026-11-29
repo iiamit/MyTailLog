@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import type { DueInput } from "../src/lib/due/engine";
 import { computeStatus } from "../src/lib/due/engine";
 import { apiDueBody, v1StatusItems, v1SummaryOf, URGENCY_OF } from "../src/lib/due/v1";
-import { airworthinessBody, AIRWORTHY_DEPRECATION_HEADERS, AIRWORTHY_DEPRECATED_AT } from "../src/lib/oauth/v1Status";
+import { airworthinessBody, airworthyDeprecationHeaders, AIRWORTHY_DEPRECATED_AT } from "../src/lib/oauth/v1Status";
 import type { CurrentTach, CurrentHobbs } from "../src/lib/hobbsTach";
 
 const TODAY = "2026-11-18";
@@ -109,12 +109,14 @@ test("airworthiness: an unconfirmed AI-read tach never moves urgency (09 §3.1, 
   assert.deepEqual(body(misread).summary, body(n734dm()).summary);
 });
 
-test("airworthiness: the Deprecation header names a date and links the docs; no Sunset yet", () => {
-  assert.match(AIRWORTHY_DEPRECATION_HEADERS.Deprecation, /^@\d+$/);
-  assert.equal(AIRWORTHY_DEPRECATION_HEADERS.Deprecation, `@${AIRWORTHY_DEPRECATED_AT}`);
+test("airworthiness: the Deprecation header names a date and links the docs absolutely; no Sunset yet", () => {
+  const h = airworthyDeprecationHeaders("https://mytaillog.com/");
+  assert.match(h.Deprecation, /^@\d+$/);
+  assert.equal(h.Deprecation, `@${AIRWORTHY_DEPRECATED_AT}`);
   assert.equal(new Date(AIRWORTHY_DEPRECATED_AT * 1000).toISOString(), "2026-11-28T00:00:00.000Z");
-  assert.match(AIRWORTHY_DEPRECATION_HEADERS.Link, /^<\/developers\/docs#airworthiness>; rel="deprecation"/);
-  assert.equal("Sunset" in AIRWORTHY_DEPRECATION_HEADERS, false);
+  assert.match(h.Link, /^<https:\/\/mytaillog\.com\/developers\/docs#airworthiness>; rel="deprecation"/);
+  assert.equal("Sunset" in h, false);
+  assert.match(airworthyDeprecationHeaders().Link, /^<https?:\/\/[^>]+\/developers\/docs#airworthiness>; rel="deprecation"/);
 });
 
 test("v1 screens: adapted items carry the engine's urgency, dates and hours", () => {
@@ -128,10 +130,63 @@ test("v1 screens: adapted items carry the engine's urgency, dates and hours", ()
   assert.equal(oil.currentForItem, 4212.4);
   assert.equal(oil.lastDoneForItem, 4172.1);
   assert.equal(oil.urgency, "due_soon");
-  assert.deepEqual(v1SummaryOf(snap), { overdue: 1, due: 2, current: 2, unknown: 0 });
+  assert.deepEqual(v1SummaryOf(snap, input), { overdue: 1, due: 2, current: 2, unknown: 0 });
 });
 
 test("apiDueBody: as_of is the engine's today", () => {
   const input = n734dm();
   assert.equal(apiDueBody(computeStatus(input, "2027-01-05"), input).as_of, "2027-01-05");
+});
+
+// --- Directives the owner marked Does not apply / Superseded (review of DAT-01) --------------------------------------
+// 09 §3.2 makes every recurring AD a due item whatever its status, so the engine judges these. The v1 screens never
+// listed them and the API never let them be overdue; the v1 adapter keeps that meaning (owner/spec decision pending).
+for (const status of ["not_applicable", "superseded"]) {
+  test(`airworthiness: a recurring AD marked ${status} is never overdue and does not count`, () => {
+    const input = n734dm({
+      ad_compliance: [{
+        id: "ad-pump", kind: "ad", reference: "2017-16-11", recurring: true, status, interval_months: 12, interval_hours: null,
+        complied_date: "2023-02-01", complied_hours: null, next_due_date: "2025-01-01",
+      }],
+      maintenance_item: [{ id: "mx-annual", kind: "annual", label: "Annual", regulatory: true, interval_months: 12, interval_hours: null, last_done_date: "2026-07-14", last_done_hours: 4168.3 }],
+    });
+    const snap = computeStatus(input, TODAY);
+    assert.equal(snap.items.find((i) => i.key === "ad:ad-pump")?.status, "overdue", "the engine still judges it (09 §3.2 as written)");
+    const b = body(input);
+    const pump = b.airworthiness_directives.find((d) => d.reference === "2017-16-11")!;
+    assert.equal(pump.urgency, "none");
+    assert.equal(pump.status, status);
+    assert.equal(pump.next_due_date, "2025-01-01"); // the stored value, as an untracked row
+    assert.deepEqual(b.summary, { airworthy: true, nothing_overdue: true, overdue: 0, due_soon: 0 });
+    assert.equal(v1StatusItems(snap, input).some((i) => i.id === "ad-pump"), false, "the v1 lists leave it out");
+    assert.equal(v1SummaryOf(snap, input).overdue, 0);
+  });
+}
+
+// --- Hours on the meter's face after a meter swap (review of DAT-01) ------------------------------------------------
+test("airworthiness: next_due_hours is on the face of the meter, so next_due_hours - current_hours is the hours left", () => {
+  // The tach was replaced at 3,000 and now reads 1,500; a 100-hour AD was complied with at 1,450 on the new tach.
+  const input: DueInput = {
+    aircraft: { id: "ac-1", tail_number: "N734DM", enrollment_date: "2020-01-01", enrollment_tach: 2900, enrollment_hobbs: null },
+    meter_reset: [{ meter: "tach", reset_date: "2025-01-01", prior_value: 3000, new_value: 0 }],
+    hours_reading: [{ id: "hr-1", reading_date: "2026-11-14", tach: 1500, hobbs: null, source: "manual" }],
+    maintenance_item: [{ id: "mx-oil", kind: "oil_change", label: "Oil change", regulatory: false, interval_months: null, interval_hours: 50, last_done_date: "2026-10-01", last_done_hours: 1480, meter: "tach" }],
+    ad_compliance: [{ id: "ad-seat", kind: "ad", reference: "2011-10-09", recurring: true, status: "complied", interval_months: null, interval_hours: 100, complied_date: "2026-10-01", complied_hours: 1450 }],
+  };
+  const face = { tach: 1500, estimated: false, rough: false, asOf: "2026-11-14" } as CurrentTach;
+  const b = airworthinessBody({ aircraftId: "ac-1", input, today: TODAY, tach: face, hobbs });
+  const snap = computeStatus(input, TODAY);
+  const remaining = (key: string) => snap.items.find((i) => i.key === key)!.hours!.remaining;
+  const seat = b.airworthiness_directives[0];
+  assert.equal(b.current_hours, 1500);
+  assert.equal(seat.complied_hours, 1450);
+  assert.equal(seat.next_due_hours, 1550); // the stitched limit is 4,550
+  assert.equal(Math.round((seat.next_due_hours! - b.current_hours!) * 10) / 10, remaining("ad:ad-seat"));
+  const oil = b.inspections[0];
+  assert.equal(oil.next_due_hours, 1530);
+  assert.equal(Math.round((oil.next_due_hours! - b.current_hours!) * 10) / 10, remaining("mx:mx-oil"));
+  // The v1 screens count on the stitched scale, current and limit alike (as lib/status.ts did via toTotalHours).
+  const v = v1StatusItems(snap, input).find((i) => i.id === "ad-seat")!;
+  assert.equal(v.nextDueForItem, 4550);
+  assert.equal(v.currentForItem, 4500);
 });

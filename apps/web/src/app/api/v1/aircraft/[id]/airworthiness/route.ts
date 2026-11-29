@@ -2,7 +2,7 @@ import { guard, logAccess, apiError, ApiError } from "@/lib/oauth/resource";
 import { createServiceClient } from "@/lib/supabase/service";
 import { getCurrentMeters } from "@/lib/aircraftHours";
 import { loadDueInput } from "@/lib/due/load";
-import { AIRWORTHY_DEPRECATION_HEADERS, airworthinessBody } from "@/lib/oauth/v1Status";
+import { airworthinessBody, airworthyDeprecationHeaders } from "@/lib/oauth/v1Status";
 
 // GET /api/v1/aircraft/{id}/airworthiness — AD/inspection status, next-due, and
 // current hours for ONE granted aircraft. Requires airworthiness:read + a grant.
@@ -40,7 +40,7 @@ export async function GET(
     const body = airworthinessBody({ aircraftId: id, input: loaded.input, today: loaded.today, tach, hobbs });
 
     await logAccess(caller, id, SCOPE, `/api/v1/aircraft/${id}/airworthiness`);
-    return Response.json(body, { headers: AIRWORTHY_DEPRECATION_HEADERS });
+    return Response.json(body, { headers: airworthyDeprecationHeaders() });
   } catch (e) {
     return apiError(e);
   }
