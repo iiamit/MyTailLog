@@ -69,8 +69,9 @@ struct HangarGate<Content: View>: View {
                 }
             }
         }
-        // Read each time the hangar shows, and again when the aircraft list changes under it.
-        .task(id: "\(showingHangar)|\(aircraft.map(\.id).joined(separator: ","))") {
+        // Read each time the hangar shows, again when the aircraft list changes under it, and when signal comes or goes
+        // (so the "Last known statuses" note leaves once the server answers).
+        .task(id: "\(showingHangar)|\(online)|\(aircraft.map(\.id).joined(separator: ","))") {
             guard showingHangar, let s = await loadSummary() else { return }
             summary = s
         }

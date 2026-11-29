@@ -134,7 +134,8 @@ fun HangarGate(
     // there is no signal, marked stale). Null until it arrives: the hangar keeps the role order meanwhile.
     var summary by remember { mutableStateOf<HangarSummary?>(null) }
     val showing = setupId == null && (launchHangar || open)
-    LaunchedEffect(showing, ui.aircraft) {
+    // Read again when signal returns, so the "Last known statuses" note goes once the server answers.
+    LaunchedEffect(showing, ui.aircraft, online) {
         if (!showing) return@LaunchedEffect
         try {
             loadSummary()?.let { summary = it }

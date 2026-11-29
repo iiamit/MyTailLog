@@ -199,11 +199,11 @@ struct RootView: View {
     /// The Hangar's status summary (owner decision 8), the kept copy when the server can't be reached.
     private var hangarSummary: @Sendable () async -> HangarSummary? {
         let api = hangarAPI, offline = offline
+        // Without the offline store (still opening) the server is still asked; there is just no copy to keep or show.
         return {
-            guard let offline else { return nil }
-            return await HangarAPI.keptSummary(fetch: { try await api.summary() },
-                                               load: { await offline.cachedHangarSummaryData() },
-                                               save: { await offline.saveHangarSummary($0) })
+            await HangarAPI.keptSummary(fetch: { try await api.summary() },
+                                        load: { guard let offline else { return nil }; return await offline.cachedHangarSummaryData() },
+                                        save: { data in if let offline { await offline.saveHangarSummary(data) } })
         }
     }
 
