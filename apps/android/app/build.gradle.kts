@@ -45,6 +45,7 @@ val firebase: Map<String, String> = run {
 android {
     namespace = "com.mytaillog.app"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         // Same id as the Capacitor app (apps/mobile/capacitor.config.ts): the native app replaces it in place.
