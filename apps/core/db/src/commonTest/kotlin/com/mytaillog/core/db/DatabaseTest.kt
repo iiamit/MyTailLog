@@ -169,4 +169,47 @@ class DatabaseTest {
         assertNull(store.markDonePreviewer("nope").preview("m1", req, "2026-11-18"), "no aircraft mirrored")
     }
 
+
+    /**
+     * NAT-07: Status on the phone is the snapshot with the outbox laid over it. A flight and a Mark done waiting in the
+     * outbox move hours left and the item; refused and conflicted changes don't; once the outbox drains, the snapshot is
+     * shown as the server sent it.
+     */
+    @Test
+    fun offlineStatusLaysTheOutboxOverTheSnapshot() {
+        val store = MirrorStore(inMemoryDriver(MirrorDatabase.Schema))
+        store.apply(PullPage(listOf(
+            upsert("aircraft", "a1", 1, row("id" to "a1", "tail_number" to "N734DM", "enrollment_date" to "2026-01-01", "enrollment_tach" to 2000.0)),
+            upsert("maintenance_item", "mx1", 2, row("id" to "mx1", "aircraft_id" to "a1", "kind" to "annual", "label" to "Annual",
+                "regulatory" to true, "interval_months" to 12, "last_done_date" to "2025-10-02")),
+            upsert("maintenance_item", "mx2", 3, row("id" to "mx2", "aircraft_id" to "a1", "kind" to "oil_change", "label" to "Oil change",
+                "regulatory" to false, "interval_hours" to 50.0, "last_done_date" to "2026-10-01", "last_done_hours" to 2040.0, "meter" to "tach")),
+            upsert("hours_reading", "hr1", 4, row("id" to "hr1", "aircraft_id" to "a1", "reading_date" to "2026-11-10", "tach" to 2080.0, "source" to "manual")),
+        ), nextCursor = 4, hasMore = false))
+        val snapshot = com.mytaillog.core.domain.due.computeStatus(store.markDoneInput("a1")!!, "2026-11-18")
+        assertEquals(10.0, snapshot.items.single { it.key == "mx:mx2" }.hours?.remaining)
+        assertEquals("overdue", snapshot.items.single { it.key == "mx:mx1" }.status)
+
+        val q = OutboxDatabase(inMemoryDriver(OutboxDatabase.Schema)).outboxQueries
+        q.enqueue("f1", "a1", "reading.create", """{"id":"f1","date":"2026-11-18","tach":2084.5,"source":"manual"}""", "hours_reading", "f1", null, null, "Flight", 1_000, null)
+        q.enqueue("d1", "a1", "mx.complete", """{"itemId":"mx1","entryId":"d1","completionId":"d1","date":"2026-11-17","hours":null,"meter":"tach"}""", "maintenance_item", "mx1", "base", null, "Annual marked done", 2_000, null)
+        q.enqueue("x1", "a1", "reading.create", """{"id":"x1","date":"2026-11-18","tach":2300.0}""", "hours_reading", "x1", null, null, "Flight", 3_000, null)
+        q.setStatus("refused", "No", null, "x1")
+        q.enqueue("o1", "a2", "reading.create", """{"id":"o1","date":"2026-11-18","tach":9999.0}""", "hours_reading", "o1", null, null, "Flight", 4_000, null)
+
+        val waiting = waitingChanges(q.all().executeAsList(), "a1")
+        assertEquals(listOf("f1", "d1"), waiting.map { it.id }, "refused changes and other aircraft are left out")
+        val local = store.offlineStatus(snapshot, q.all().executeAsList())
+        assertEquals(true, local.onThisPhone)
+        assertEquals(5.5, local.body.items.single { it.key == "mx:mx2" }.hours?.remaining)
+        val annual = local.body.items.single { it.key == "mx:mx1" }
+        assertEquals("current", annual.status)
+        assertEquals("2027-11-30", annual.calendar?.dueDate)
+
+        // Every change lands: nothing waits, and the server's snapshot is shown as it is.
+        listOf("f1", "d1", "x1", "o1").forEach(q::remove)
+        val synced = store.offlineStatus(snapshot, q.all().executeAsList())
+        assertEquals(false, synced.onThisPhone)
+        assertEquals(snapshot, synced.body)
+    }
 }
