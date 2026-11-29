@@ -2,21 +2,31 @@ import { NextResponse } from "next/server";
 import { createSyncClient } from "@/lib/supabase/sync";
 import { createServiceClient } from "@/lib/supabase/service";
 import { removeBlobs } from "@/lib/storage";
-import { deleteAccount, parseDeletionRequest } from "@/lib/accountDeletion";
+import { deleteAccount, parseDeletionRequest, requireRecentSignIn, sessionSignedInAt } from "@/lib/accountDeletion";
 
 // POST /api/account/delete  { "confirm": "DELETE" }
 // Deletes the caller's account and everything they own (App Store 5.1.1(v)).
 // Online only. The user id comes from the caller's own session (bearer token or
-// cookie); the service client is used only after that check.
+// cookie); the service client is used only after that check. The session must
+// have signed in within the last 10 minutes (401 reauth_required otherwise).
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
   const supabase = await createSyncClient(req);
+  // Verify exactly the token whose sign-in time is read below.
+  const auth = req.headers.get("authorization") ?? "";
+  const token = auth.toLowerCase().startsWith("bearer ")
+    ? auth.slice(7).trim()
+    : (await supabase.auth.getSession()).data.session?.access_token;
+  if (!token) return NextResponse.json({ error: "Not signed in.", code: "unauthorized" }, { status: 401 });
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await supabase.auth.getUser(token);
   if (!user) return NextResponse.json({ error: "Not signed in.", code: "unauthorized" }, { status: 401 });
+
+  const recent = requireRecentSignIn(sessionSignedInAt(token, user));
+  if ("error" in recent) return NextResponse.json({ error: recent.error, code: recent.code }, { status: recent.status });
 
   // JSON only: a cross-site form can't send it without a CORS preflight.
   const isJson = req.headers.get("content-type")?.toLowerCase().startsWith("application/json");

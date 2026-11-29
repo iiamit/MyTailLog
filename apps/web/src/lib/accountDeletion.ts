@@ -10,6 +10,57 @@ import type { Database } from "@/lib/database.types";
 
 export type DeletionError = { error: string; code: string; status: number };
 
+/** How recently the session must have signed in before an irreversible deletion. */
+export const RECENT_SIGN_IN_MS = 10 * 60 * 1000;
+
+function jwtPayload(token: string | null | undefined): Record<string, unknown> | null {
+  const part = token?.split(".")[1];
+  if (!part) return null;
+  try {
+    const value: unknown = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+    return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * When the session behind `token` last authenticated, in ms. The access token's
+ * `amr` timestamps belong to this session and survive refreshes, so a phone that
+ * signed in months ago and only refreshed is not "recent". Without them (an
+ * opaque token), the account's `last_sign_in_at` is used. Call only with a token
+ * GoTrue has just accepted for `user`.
+ */
+export function sessionSignedInAt(
+  token: string | null | undefined,
+  user: { id: string; last_sign_in_at?: string | null },
+): number | null {
+  const claims = jwtPayload(token);
+  if (claims && claims.sub === user.id && Array.isArray(claims.amr)) {
+    const stamps = claims.amr
+      .map((e) => (e && typeof e === "object" ? (e as { timestamp?: unknown }).timestamp : undefined))
+      .filter((t): t is number => typeof t === "number" && Number.isFinite(t));
+    if (stamps.length) return Math.max(...stamps) * 1000;
+  }
+  const at = user.last_sign_in_at ? Date.parse(user.last_sign_in_at) : NaN;
+  return Number.isFinite(at) ? at : null;
+}
+
+/**
+ * Deletion needs a sign-in within RECENT_SIGN_IN_MS. Refused with 401
+ * `reauth_required`: the phones already read a 401 from this route as "Sign in
+ * again, then delete your account", and the web shows the message.
+ */
+export function requireRecentSignIn(signedInAt: number | null, now = Date.now()): { ok: true } | DeletionError {
+  // A minute of clock skew either way; a sign-in time further in the future is not trusted.
+  if (signedInAt != null && signedInAt <= now + 60_000 && now - signedInAt <= RECENT_SIGN_IN_MS) return { ok: true };
+  return {
+    error: "For your safety, sign out and sign in again, then delete your account. Nothing was deleted.",
+    code: "reauth_required",
+    status: 401,
+  };
+}
+
 /** The body must say what it does: `{ "confirm": "DELETE" }` (any case). */
 export function parseDeletionRequest(
   body: unknown,
