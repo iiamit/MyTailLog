@@ -164,7 +164,7 @@ export const LA_LABEL_MIN_WIDTH = 560;
  * only the time axis stretches. Unmeasured (server render), it is the 680-unit drawing of 10 §8.3.
  */
 export function laGeo(width?: number | null): LaGeo {
-  const w = width && width > 0 ? Math.max(280, Math.round(width)) : LA.width;
+  const w = width && width > 0 ? Math.max(280, Math.floor(width)) : LA.width;
   return { ...LA, width: w, horizonX: w - 8, labels: w >= LA_LABEL_MIN_WIDTH };
 }
 const LA_DEFAULT = laGeo();
