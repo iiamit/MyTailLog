@@ -185,7 +185,9 @@ private fun AppRoot(
                 refreshWidgets(context.applicationContext)
                 pushAircraftShortcut(context, a.id, a.tailNumber)
             }
-            Shell(email = user.email, status = StatusHost(ui, model::refresh, model::select, onPhoneTach), books = books, capture = capture, records = app.recordsApi,
+            // M-HANGAR-01/02/03: the hangar while the account has no aircraft of its own, Add an aircraft, first setup.
+            HangarGate(ui, app.hangarApi, sync.online, statusApi::status, model::select, model::refresh) { openHangar ->
+            Shell(email = user.email, status = StatusHost(ui, model::refresh, model::select, onPhoneTach, openHangar), books = books, capture = capture, records = app.recordsApi,
                 notify = app.notifyApi, link = link, onLinkHandled = onLinkHandled, keys = keys, onSignOut = {
                 scope.launch {
                     Push.unregister(context.applicationContext, app.notifyApi) // with the session, before it goes (05 §8.6)
@@ -195,6 +197,7 @@ private fun AppRoot(
                     clearGoogleChoice(context)
                 }
             })
+            }
         }
         else -> SignInScreen(account, authReturn, onReturnHandled)
     }

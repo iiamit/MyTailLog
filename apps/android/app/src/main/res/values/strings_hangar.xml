@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 06 M-HANGAR-01/02/03 Hangar, Add an aircraft, First setup; 12 voice (phone copy says "signal", 14 C7). -->
+<resources>
+    <!-- M-HANGAR-01 Hangar -->
+    <string name="hangar_title">Hangar</string>
+    <string name="hangar_all_aircraft">All aircraft</string>
+    <string name="hangar_empty_title">No aircraft yet.</string>
+    <string name="hangar_empty_body">Add yours by tail number. The FAA registry fills in the rest.</string>
+    <string name="hangar_demo_here">The demo aircraft %1$s is here to look around.</string>
+    <string name="hangar_look_around">Look around the demo</string>
+    <string name="hangar_add">Add an aircraft</string>
+    <string name="hangar_needs_signal">Adding an aircraft needs signal.</string>
+    <string name="hangar_demo_tag">Demo</string>
+    <string name="hangar_role_owner">Yours</string>
+    <string name="hangar_role_editor">Shared with you as an editor</string>
+    <string name="hangar_role_viewer">Shared with you as a viewer</string>
+    <string name="hangar_demo_line">Demo aircraft, read only</string>
+    <string name="hangar_row_spoken">%1$s, %2$s. Open its Status.</string>
+    <string name="hangar_close">Close</string>
+
+    <!-- M-HANGAR-02 Add an aircraft -->
+    <string name="add_aircraft_title">Add an aircraft</string>
+    <string name="add_aircraft_tail">Tail number</string>
+    <string name="add_aircraft_look_up">Look it up</string>
+    <string name="add_aircraft_looking">Looking it up</string>
+    <string name="add_aircraft_found">Found in the FAA registry</string>
+    <string name="add_aircraft_key_aircraft">Aircraft</string>
+    <string name="add_aircraft_key_serial">Serial</string>
+    <string name="add_aircraft_key_engine">Engine</string>
+    <string name="add_aircraft_key_registered">Registered to</string>
+    <string name="add_aircraft_logbooks">It starts with five logbooks: Airframe, Engine, Propeller, Avionics and Other. You can rename or add volumes later.</string>
+    <string name="add_aircraft_confirm">That\'s my aircraft</string>
+    <string name="add_aircraft_try_another">Try another tail number</string>
+    <string name="add_aircraft_not_found">The FAA registry has no match for %1$s right now. You can add it anyway and fill in the details.</string>
+    <string name="add_aircraft_anyway">Add %1$s anyway</string>
+    <string name="add_aircraft_make">Make</string>
+    <string name="add_aircraft_model">Model</string>
+    <string name="add_aircraft_year">Year</string>
+    <string name="add_aircraft_serial">Serial number</string>
+    <string name="add_aircraft_already">%1$s is already in your hangar.</string>
+    <string name="add_aircraft_open_it">Open it</string>
+    <string name="add_aircraft_adding">Adding %1$s</string>
+    <string name="add_aircraft_failed">Couldn\'t add it. Check your signal and try again.</string>
+    <string name="add_aircraft_lookup_failed">Couldn\'t reach the FAA registry. Check your signal and try again.</string>
+    <string name="add_aircraft_tail_invalid">Enter a tail number, like N734DM.</string>
+
+    <!-- M-HANGAR-03 First setup -->
+    <string name="setup_title">Set up %1$s</string>
+    <string name="setup_step">Step %1$d of %2$d</string>
+    <string name="setup_meters_q">What do the meters read today?</string>
+    <string name="setup_tach">Tach</string>
+    <string name="setup_hobbs">Hobbs</string>
+    <string name="setup_meters_hint">Hour items count down from these. Leave Hobbs empty if there isn\'t one.</string>
+    <string name="setup_next">Next</string>
+    <string name="setup_skip">Skip for now</string>
+    <string name="setup_annual_q">When was the last annual?</string>
+    <string name="setup_annual_hint">Usually the last inspection entry in the airframe logbook, signed by an IA.</string>
+    <string name="setup_month">Month</string>
+    <string name="setup_day">Day (optional)</string>
+    <string name="setup_day_hint">Without a day, the end of the month is used.</string>
+    <string name="setup_annual_invalid">Pick a real date on or before today.</string>
+    <string name="setup_annual_web">To read the date from a photo of the sign-off page, scan the airframe logbook after setup.</string>
+    <string name="setup_saving">Saving</string>
+    <string name="setup_save_failed">That didn\'t save. Check your signal and try again.</string>
+    <string name="setup_verdict_title">Your first status</string>
+    <string name="setup_verdict_items">Your four Part 91 items are set up. Add more in Maintenance.</string>
+    <string name="setup_verdict_failed">Status couldn\'t be worked out yet. Your answers are saved; open Status to check.</string>
+    <string name="setup_reminders">Email me before anything comes due</string>
+    <string name="setup_reminders_sub">You can change the lead time for each item later.</string>
+    <string name="setup_heard_q">How did you hear about MyTailLog?</string>
+    <string name="setup_heard_optional">Optional. It helps us know what works.</string>
+    <string name="setup_heard_thanks">Thanks.</string>
+    <string name="setup_open_status">Open Status</string>
+    <string name="heard_reddit">Reddit</string>
+    <string name="heard_facebook_group">Facebook group</string>
+    <string name="heard_forum">Pilots of America / forum</string>
+    <string name="heard_type_club">Type club</string>
+    <string name="heard_search">Search</string>
+    <string name="heard_app_store">App Store / Play</string>
+    <string name="heard_friend_or_mechanic">Friend or mechanic</string>
+    <string name="heard_myflightbook">MyFlightBook</string>
+    <string name="heard_other">Other</string>
+</resources>

@@ -91,6 +91,10 @@ fun Shell(
     val recs = remember(capture, records, aircraft, snapshot) {
         if (capture != null && records != null && aircraft != null) Recs(capture.store, records, aircraft, snapshot, capture::kick, context::getString) else null
     }
+    // Empty Status's seed button (NAT-14): the same queued mx.seedStandard as Maintenance's empty list.
+    val statusHost = remember(status, recs) {
+        status?.withSeed(recs?.takeIf { it.canEdit }?.let { r -> { r.change("mx.seedStandard", "maintenance_item", newId(), context.getString(R.string.maint_seed), kotlinx.serialization.json.JsonObject(emptyMap())); Unit } })
+    }
     // A link (notification, widget, shortcut, App Action) or a keyboard command becomes a landing (05 §5.5).
     var go by remember { mutableStateOf(initialLanding) }
     val known = status?.ui?.aircraft.orEmpty()
@@ -115,8 +119,8 @@ fun Shell(
     val open: (String?) -> Unit = { raw -> parseAppLink(raw)?.let { l -> l.aircraftId?.let { id -> status?.select?.invoke(id) }; go = landing(l) } }
     androidx.compose.runtime.CompositionLocalProvider(LocalOwnerBooks provides books) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (isTablet(maxWidth.value.toInt(), maxHeight.value.toInt())) TabletShell(account, status, books, recs, go, { go = null }, notify, open)
-        else PhoneShell(compactHeight = maxHeight < TABLET_MIN_HEIGHT_DP.dp, account = account, status = status, books = books, capture = capture, recs = recs, go = go, onGone = { go = null }, notify = notify, open = open)
+        if (isTablet(maxWidth.value.toInt(), maxHeight.value.toInt())) TabletShell(account, statusHost, books, recs, go, { go = null }, notify, open)
+        else PhoneShell(compactHeight = maxHeight < TABLET_MIN_HEIGHT_DP.dp, account = account, status = statusHost, books = books, capture = capture, recs = recs, go = go, onGone = { go = null }, notify = notify, open = open)
     }
     }
 }
@@ -190,6 +194,7 @@ fun PhoneShell(
     var scanning by rememberSaveable { mutableStateOf(false) }
     var oiling by rememberSaveable { mutableStateOf(false) }
     var documenting by rememberSaveable { mutableStateOf(false) }
+    val browser = androidx.compose.ui.platform.LocalUriHandler.current
     var maintView by rememberSaveable { mutableStateOf<MaintView?>(null) }
     val atRoot = route in PhoneTabs.filter { it != Destination.Share }.map { it.root }
     val recNav = remember(nav) { RecNav(open = { nav.navigate(it) }, back = { nav.popBackStack() }) }
@@ -367,9 +372,10 @@ fun PhoneShell(
             onSquawk = { nav.openOnItsTab(Routes.NEW_SQUAWK) },
             onScan = { scanning = true },
             onDocument = { documenting = true },
+            onWriteEntry = { browser.openUri(writeEntryUrl(BuildConfig.API_URL, aircraft.aircraft.id)) },
         )
         if (recs != null && oiling) AddOilSheet(recs) { oiling = false }
-        if (recs != null && documenting) AddDocSheet(recs, null) { documenting = false }
+        if (recs != null && documenting) AddDocSheet(recs, null, onInbox = { documenting = false; nav.openOnItsTab(Routes.DOCUMENT_INBOX) }) { documenting = false }
         if (scanning) ScanSetupSheet(
             capture, aircraft, remember(aircraft.aircraft.id) { scanBooks(capture.store, aircraft.aircraft.id, books?.ui?.value?.books?.logbooks) },
             onCamera = { capture.target = it; nav.openOnItsTab(SCAN_CAMERA) },

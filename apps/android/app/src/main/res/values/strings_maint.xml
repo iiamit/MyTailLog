@@ -38,6 +38,9 @@
     <string name="add_document">Add a document</string>
     <string name="add_document_sub">Insurance, registration, a Form 337</string>
     <string name="add_footer">Each colour is the tab where it will be filed.</string>
+    <string name="docs_inbox_mode">Several to read? Upload them to the document inbox</string>
+    <string name="add_write_entry">Write a logbook entry</string>
+    <string name="add_write_entry_sub">Sign it with a code sent by email. Opens the web.</string>
 
     <!-- Severity (C-SQ-01) -->
     <string name="sev_low">Low</string>

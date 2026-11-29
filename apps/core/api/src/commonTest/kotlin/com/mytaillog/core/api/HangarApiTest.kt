@@ -96,6 +96,13 @@ class HangarApiTest {
     }
 
     @Test
+    fun remindersReadTheSavedSwitch() = runTest {
+        assertEquals(true, api("""{"notify_due":true,"alerts":{}}""").reminders())
+        assertEquals(false, api("""{"alerts":{}}""").reminders())
+        assertEquals("/api/me/preferences", requests.last().url.encodedPath)
+    }
+
+    @Test
     fun aRefusedSetupAnswerThrows() = runTest {
         val e = assertFailsWith<ApiHttpException> {
             api("""{"error":"Pick a valid date on or before today."}""", HttpStatusCode.BadRequest).saveItemDate("a1", "annual", "2999-01-01")

@@ -16,6 +16,8 @@ import io.ktor.http.isSuccess
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -61,6 +63,8 @@ interface HangarService {
     suspend fun saveMeters(aircraftId: String, tach: Double?, hobbs: Double?)
     /** A seeded Part 91 item's last date (POST /api/aircraft/{id}/setup `item`); the server refuses future dates. */
     suspend fun saveItemDate(aircraftId: String, kind: String, date: String)
+    /** Whether due-date emails are on (GET /api/me/preferences `notify_due`; enrollment turns them on for a first aircraft). */
+    suspend fun reminders(): Boolean
     /** The due-date email switch (PATCH /api/me/preferences `notify_due`). */
     suspend fun setReminders(on: Boolean)
     /** "How did you hear about MyTailLog?" (POST /api/growth/heard-about), the same profile field the web writes. */
@@ -114,6 +118,11 @@ class HangarApi(
 
     override suspend fun saveItemDate(aircraftId: String, kind: String, date: String) {
         post("/api/aircraft/$aircraftId/setup", itemDateBody(kind, date))
+    }
+
+    override suspend fun reminders(): Boolean {
+        val prefs = http.get(url("/api/me/preferences")) { bearerAuth(accessToken()) }.orThrow().body<JsonObject>()
+        return prefs["notify_due"]?.jsonPrimitive?.booleanOrNull == true
     }
 
     override suspend fun setReminders(on: Boolean) {
