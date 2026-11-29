@@ -271,7 +271,7 @@ export default async function MapPage({
           ) : (
             ev.gap.note && (
               <HungSection title="Owner's note">
-                <p className="font-paper text-paper">“{ev.gap.note}”</p>
+                <p className="font-paper text-paper"><span className="sr-only">Note: </span>{ev.gap.note}</p>
               </HungSection>
             )
           )}

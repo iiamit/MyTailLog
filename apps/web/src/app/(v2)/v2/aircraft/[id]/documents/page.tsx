@@ -281,7 +281,7 @@ export default async function DocumentsPage({
                         <>
                           <StatusMark kind="no_record" label="No date on file" />
                           {canEdit && (
-                            <Link href={`${sel(d.id)}&panel=edit`} replace scroll={false} className={buttonClass("secondary", "s")}>
+                            <Link href={`${sel(d.id)}&panel=edit`} replace scroll={false} className={buttonClass("secondary", "m")}>
                               Add the date
                             </Link>
                           )}

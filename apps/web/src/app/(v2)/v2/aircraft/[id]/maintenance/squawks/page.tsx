@@ -202,7 +202,7 @@ export default async function SquawksPage({
                         <span className="block text-body-strong">{s.description}</span>
                         <span className="block text-small text-ink-3">
                           {e ? `Cleared by ${entryTitle(e)}, ${when}` : `Resolved ${when}`}
-                          {quote ? <>: <span className="font-paper">&ldquo;{quote}&rdquo;</span></> : ""}
+                          {quote ? <>: <span className="font-paper"><span className="sr-only">Logbook says: </span>{quote}</span></> : ""}
                           {e ? ` · ${cite(e)}` : ""}
                         </span>
                       </Link>
@@ -345,7 +345,7 @@ export default async function SquawksPage({
               <p className="text-body">
                 {entryTitle(clearing)}, {clearing.entry_date ? fmtDay(clearing.entry_date) : "undated"}
                 {(clearing.work_performed || clearing.description) && (
-                  <span className="mt-1 block font-paper text-ink-2">&ldquo;{clip((clearing.work_performed || clearing.description)!, 160)}&rdquo;</span>
+                  <span className="mt-1 block font-paper text-ink-2"><span className="sr-only">Logbook says: </span>{clip((clearing.work_performed || clearing.description)!, 160)}</span>
                 )}
                 <Link href={`${a}/logbooks/entries/${clearing.id}`} className="mt-1 block text-caption text-board-ink underline decoration-dotted">
                   {cite(clearing)}

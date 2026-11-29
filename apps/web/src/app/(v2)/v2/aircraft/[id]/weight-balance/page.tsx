@@ -205,7 +205,7 @@ export default async function WeightBalancePage({ params, searchParams }: { para
                         </td>
                         {edit && (
                           <td className="py-2 text-right whitespace-nowrap">
-                            <Link href={`${self}?revision=${r.id}&panel=edit`} className={buttonClass("quiet", "s")}>Edit</Link>
+                            <Link href={`${self}?revision=${r.id}&panel=edit`} className={buttonClass("quiet", "m")}>Edit</Link>
                             <form action={deleteRevision.bind(null, id, r.id, r.updated_at)} className="inline">
                               <ConfirmSubmit label="Delete" question={`Delete the ${fmtDay(r.revision_date)} revision? The paperwork itself is not affected.`} />
                             </form>

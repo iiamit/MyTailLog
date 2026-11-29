@@ -148,17 +148,21 @@ export function Leaves({ split = "1.62fr 1fr", mapFirst, children }: { split?: s
 export function Leaf({
   label,
   flush,
+  focusable,
   className = "",
   children,
 }: {
   label?: string;
   flush?: boolean;
+  /** A leaf that scrolls with nothing focusable inside takes keyboard focus itself, so it can be scrolled (WCAG 2.1.1). */
+  focusable?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
     <section
       aria-label={label}
+      tabIndex={focusable ? 0 : undefined}
       className={`relative min-w-0 overflow-auto rounded-leaf bg-leaf text-ink shadow-leaf ${flush ? "" : "px-7 pt-[22px] pb-5"} ${className}`}
     >
       {children}

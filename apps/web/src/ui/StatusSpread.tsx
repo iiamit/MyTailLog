@@ -317,7 +317,7 @@ function DueRow({
       {canEdit && (
         <td className={`due-action ${cell} pr-0 text-right`}>
           {action && (
-            <Link href={action.href} className={`${buttonClass("secondary", "s")} max-lg:min-h-11`}>
+            <Link href={action.href} className={`${buttonClass("secondary", "m")} max-lg:min-h-11`}>
               {action.label}
             </Link>
           )}

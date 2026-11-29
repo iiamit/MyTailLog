@@ -159,7 +159,7 @@ export default async function EquipmentPage({ params, searchParams }: { params: 
         {pageId ? (
           <>
             <ScanViewer src={`/api/page/${pageId}/image`} alt={`${label}, scanned page`} />
-            {proposal?.source && <p className="text-paper text-on-cover">&ldquo;{proposal.source}&rdquo;</p>}
+            {proposal?.source && <p className="font-paper text-paper text-on-cover"><span className="sr-only">Logbook says: </span>{proposal.source}</p>}
           </>
         ) : proposal || part ? (
           <p className="m-auto max-w-[300px] text-center text-[15px] text-on-cover-2">

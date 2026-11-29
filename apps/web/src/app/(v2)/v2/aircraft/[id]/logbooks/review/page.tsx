@@ -136,7 +136,8 @@ export default async function ReviewAllPage({
               <ScanViewer key={sel.pg.id} src={`/api/page/${sel.pg.id}/image`} alt={`${sel.label.long}, scanned page`} lit={entryBox(first)} />
               {first && (
                 <p className="font-paper text-paper-small text-on-cover">
-                  “{[first.description, first.work_performed].filter(Boolean).join(" ").slice(0, 220)}”
+                  <span className="sr-only">Logbook says: </span>
+                  {[first.description, first.work_performed].filter(Boolean).join(" ").slice(0, 220)}
                 </p>
               )}
               <div className="flex items-center gap-3">

@@ -9,13 +9,6 @@
       "reason": "The rail's section tabs and the aircraft switcher have an aria-label that does not contain their visible text (WCAG 2.5.3). Shared shell on every aircraft screen; fix with the v2 shell work (WEB-01, WEB-02)."
     },
     {
-      "route": "logbooks/entries/new",
-      "scheme": "*",
-      "rule": "scrollable-region-focusable",
-      "within": "section[aria-label=\"Sticker preview\"]",
-      "reason": "The sticker preview section scrolls but cannot take keyboard focus; needs tabindex and a label (WEB-24 polish)."
-    },
-    {
       "route": "maintenance/annual",
       "scheme": "*",
       "rule": "scrollable-region-focusable",

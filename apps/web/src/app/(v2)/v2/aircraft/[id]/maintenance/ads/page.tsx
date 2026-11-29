@@ -188,7 +188,7 @@ export default async function AdsPage({ params, searchParams }: { params: Promis
         <TrustMark level={stop.trust} onMat />
         {/* eslint-disable-next-line @next/next/no-img-element -- signed, per-user page image */}
         <img src={src} alt={`${stop.pageLabel ?? "Logbook page"}, compliance with ${selected!.ad.reference}`} className="h-auto w-full rounded-[var(--radius-s)]" />
-        {stop.what && <p className="font-paper text-paper text-on-cover">&ldquo;{stop.what}&rdquo;</p>}
+        {stop.what && <p className="font-paper text-paper text-on-cover"><span className="sr-only">Logbook says: </span>{stop.what}</p>}
         <div>
           <a href={src} target="_blank" rel="noopener" className={buttonClass("on-mat", "s")}>Zoom</a>
         </div>

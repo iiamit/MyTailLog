@@ -52,7 +52,7 @@ export function GapActions({
     <div className="space-y-3">
       {set && !asking && (
         <p className="text-body">
-          {set} {note && <span className="font-paper text-ink-2">“{note}”</span>}{" "}
+          {set} {note && <span className="font-paper text-ink-2"><span className="sr-only">Note: </span>{note}</span>}{" "}
           <button type="button" className="font-semibold text-board-ink underline decoration-dotted" onClick={() => setAsking(status as Status)}>
             Change
           </button>
