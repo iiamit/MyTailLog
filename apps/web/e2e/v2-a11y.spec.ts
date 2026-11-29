@@ -2,20 +2,45 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { AXE_TAGS, SCHEMES, describe, findingsFrom, gate, validateBaseline, type BaselineEntry, type Finding, type Scheme } from "./a11y-gate";
+import {
+  AXE_TAGS, SCHEMES, baselineLabel, describe, findingsFrom, gate, regionsOf, targetOf, validateBaseline,
+  type BaselineEntry, type Finding, type Scheme,
+} from "./a11y-gate";
 import { accountRoutes, aircraftRoutes } from "./v2-route-list";
 import baselineFile from "./a11y-baseline.json";
 
 // TST-05 / 11 §13: axe on every new-design route in light, dark and forced colours. Serious and critical
-// violations fail unless a11y-baseline.json lists them. Every finding (gated or not) is written to
-// e2e-results/a11y/<scheme>.json, which e2e.yml uploads, so the baseline can be reviewed and shrunk.
+// violations fail unless a11y-baseline.json lists them. Every finding (gated or not), one per failing
+// element, is written to e2e-results/a11y/<scheme>.json, which e2e.yml uploads and reads back for the
+// stale-entry report (e2e/a11y-baseline-report.ts), so the baseline can be reviewed and shrunk.
 const baseline = validateBaseline((baselineFile as { entries: BaselineEntry[] }).entries);
+const regions = regionsOf(baseline);
 
 const media: Record<Scheme, Parameters<Page["emulateMedia"]>[0]> = {
   light: { colorScheme: "light", forcedColors: "none" },
   dark: { colorScheme: "dark", forcedColors: "none" },
   forced: { colorScheme: "light", forcedColors: "active" },
 };
+
+/** For each failing element, the baseline regions that contain it (closest() includes the element itself). */
+async function regionsContaining(page: Page, targets: string[]): Promise<Record<string, string[]>> {
+  if (!regions.length || !targets.length) return {};
+  return page.evaluate(
+    ({ targets, regions }) =>
+      Object.fromEntries(
+        targets.map((t) => {
+          let el: Element | null = null;
+          try {
+            el = document.querySelector(t);
+          } catch {
+            // A frame or shadow-DOM path is not one selector; such an element matches no region.
+          }
+          return [t, el ? regions.filter((r) => el!.closest(r)) : []];
+        }),
+      ),
+    { targets, regions },
+  );
+}
 
 for (const scheme of SCHEMES) {
   test(`new design: axe finds no serious or critical violations (${scheme})`, async ({ page, scratch }, testInfo) => {
@@ -30,7 +55,8 @@ for (const scheme of SCHEMES) {
         await expect(page.locator(ready).first(), route).toBeVisible();
         await expect(page.getByText("Application error")).toHaveCount(0);
         const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-        findings.push(...findingsFrom(route, scheme, results.violations));
+        const within = await regionsContaining(page, results.violations.flatMap((v) => v.nodes.map(targetOf)));
+        findings.push(...findingsFrom(route, scheme, results.violations, within));
       });
     };
     await page.goto(`/api/ui?design=v2&next=${encodeURIComponent(`${scratch.path}/status`)}`);
@@ -42,9 +68,11 @@ for (const scheme of SCHEMES) {
     writeFileSync(`e2e-results/a11y/${scheme}.json`, JSON.stringify(findings, null, 2));
     await testInfo.attach(`axe-${scheme}.json`, { body: JSON.stringify(findings, null, 2), contentType: "application/json" });
 
+    // Entries for this one scheme are judged here; entries for every scheme are judged across all three
+    // runs by e2e/a11y-baseline-report.ts in e2e.yml.
     const { blocking, baselined, informational, stale } = gate(findings, baseline, scheme);
     testInfo.annotations.push({ type: "axe", description: `${blocking.length} blocking, ${baselined.length} baselined, ${informational.length} moderate or minor` });
-    for (const e of stale) testInfo.annotations.push({ type: "axe-baseline-stale", description: `${e.scheme} /${e.route} ${e.rule} no longer occurs; remove it` });
+    for (const e of stale) testInfo.annotations.push({ type: "axe-baseline-stale", description: `${baselineLabel(e)} no longer occurs; remove it` });
     expect(blocking, `New serious or critical axe violations (fix them, or baseline with a reason in e2e/a11y-baseline.json):\n${describe(blocking)}`).toEqual([]);
   });
 }

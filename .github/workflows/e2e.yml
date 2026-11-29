@@ -76,6 +76,9 @@ jobs:
       - name: Failure report
         if: ${{ !cancelled() }}
         run: node ../../scripts/e2e-failure-report.mjs e2e-results/results.json "E2E (UI_V2_DEFAULT=off)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Accessibility baseline report (entries that no longer match)
+        if: ${{ !cancelled() }}
+        run: node --import tsx e2e/a11y-baseline-report.ts e2e-results/a11y >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -133,6 +136,9 @@ jobs:
       - name: Failure report (specs that break under the new design)
         if: ${{ !cancelled() }}
         run: node ../../scripts/e2e-failure-report.mjs e2e-results/results.json "E2E with UI_V2_DEFAULT=on" >> "$GITHUB_STEP_SUMMARY"
+      - name: Accessibility baseline report (entries that no longer match)
+        if: ${{ !cancelled() }}
+        run: node --import tsx e2e/a11y-baseline-report.ts e2e-results/a11y >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:

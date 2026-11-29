@@ -66,6 +66,11 @@ class CopyAndAccessibilityGates(unittest.TestCase):
         self.assertIn('SCHEMES: Scheme[] = ["light", "dark", "forced"]', rules)
         self.assertIn('GATED_IMPACTS = new Set(["serious", "critical"])', rules)
 
+    def test_both_e2e_legs_report_stale_axe_baseline_entries(self):
+        # Entries for every scheme can only be judged after all three scheme runs (TST-05: the baseline shrinks).
+        for job in ("e2e", "e2e-v2"):
+            self.assertIn("e2e/a11y-baseline-report.ts e2e-results/a11y", jobs("e2e.yml")[job], job)
+
     def test_ios_ui_tests_run_the_accessibility_audit(self):
         audit = (ROOT / "apps/ios/MyTailLogUITests/AccessibilityAuditUITests.swift").read_text(encoding="utf-8")
         self.assertIn("performAccessibilityAudit(for: .all)", audit)
