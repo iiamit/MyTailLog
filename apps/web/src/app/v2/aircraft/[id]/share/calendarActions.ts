@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { feedUrl, hashFeedToken, newFeedToken } from "@/lib/calendarFeed";
+import { feedUrl, isFeedToken } from "@/lib/calendarFeed";
 
 // Calendar feed writes (M12.1). Owner only: rotate_calendar_feed and revoke_calendar_feed (0150) check
-// aircraft.owner_id themselves. The token leaves the server once, in this action's result; only its hash is stored.
+// aircraft.owner_id themselves. The database makes the token (so nobody can register one of their own choosing)
+// and hands it back once; it leaves the server once, in this action's result. Only its hash is stored.
 
 export type FeedState = { url: string; webcal: string } | { error: string } | { off: true } | null;
 
@@ -22,9 +23,10 @@ async function makeCalendarFeed(aircraftId: string): Promise<FeedState> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Please sign in again." };
-  const token = newFeedToken();
-  const { error } = await supabase.rpc("rotate_calendar_feed", { p_aircraft: aircraftId, p_token_hash: hashFeedToken(token) });
+  const { data, error } = await supabase.rpc("rotate_calendar_feed", { p_aircraft: aircraftId });
   if (error) return { error: failed(error.message) };
+  const token = data?.token;
+  if (!token || !isFeedToken(token)) return { error: failed(undefined) };
   revalidatePath(`/aircraft/${aircraftId}/share`);
   return { url: feedUrl(token), webcal: feedUrl(token, { webcal: true }) };
 }

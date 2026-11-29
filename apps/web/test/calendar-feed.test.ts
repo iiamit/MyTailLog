@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import ICAL from "ical.js";
 import { computeStatus, type DueInput, type DueItem } from "../src/lib/due/engine";
 import {
   buildIcs, eventUid, feedItems, feedUrl, foldLine, hashFeedToken, icsText, isFeedToken, newFeedToken, serveFeed,
@@ -186,4 +189,61 @@ test("requests are rate limited per visitor", async () => {
   for (let i = 0; i < 61; i++) last = await serveFeed(tokenA, key, deps());
   assert.equal(last!.status, 429);
   assert.ok(Number(last!.headers.get("retry-after")) >= 1);
+});
+
+// --- a real iCalendar parser ------------------------------------------------------
+
+test("a real iCalendar parser (ical.js) reads the feed: calendar, all-day events, stable UIDs, no alarms", () => {
+  const cal = new ICAL.Component(ICAL.parse(ics));
+  assert.equal(cal.name, "vcalendar");
+  assert.equal(cal.getFirstPropertyValue("version"), "2.0");
+  assert.equal(cal.getFirstPropertyValue("x-wr-calname"), "N734DM due items");
+  const vevents = cal.getAllSubcomponents("vevent");
+  assert.equal(vevents.length, 2);
+  for (const v of vevents) {
+    const ev = new ICAL.Event(v);
+    assert.match(ev.uid, /^ac-1-mx-mx-[a-z-]+@mytaillog\.com$/);
+    assert.equal(ev.startDate.isDate, true, "all-day");
+    assert.equal(ev.endDate.toUnixTime() - ev.startDate.toUnixTime(), 86_400, "one day long");
+    assert.equal(v.getAllSubcomponents("valarm").length, 0);
+  }
+  const parsed = vevents.map((v) => new ICAL.Event(v));
+  const annual = parsed.find((e) => e.summary === "N734DM: Annual due")!;
+  assert.equal(annual.startDate.toString(), "2027-03-31");
+  assert.ok(annual.description.startsWith("Due Mar 31, 2027.\nLast done Mar 3, 2026, Airframe p. 41.\n"), annual.description);
+  // Hours-based items read "due in about N h", and the description says the date is a projection.
+  const oil = parsed.find((e) => e !== annual)!;
+  assert.match(oil.summary, /^N734DM: .+ due in about \d[\d,]*\.\d h$/);
+  assert.match(oil.description, /The date is projected from your recent flying\./);
+});
+
+test("ical.js round-trips escaped and folded text exactly", () => {
+  const label = `Pitot, static; and "transponder" \ check — ${"Ü".repeat(40)}`;
+  const odd = computeStatus({
+    ...base,
+    maintenance_item: [item("custom_inspection", { id: "mx-annual", label, interval_months: 12, last_done_date: "2026-03-03", last_done_hours: 2100 })],
+    item_completion: [base.item_completion![0]],
+  }, TODAY).items;
+  const text = buildIcs({ aircraftId: "ac-1", tail: "N734DM", items: odd, now: NOW });
+  for (const line of text.split("\r\n")) assert.ok(Buffer.byteLength(line, "utf8") <= 75);
+  const ev = new ICAL.Event(new ICAL.Component(ICAL.parse(text)).getFirstSubcomponent("vevent")!);
+  assert.equal(ev.summary, `N734DM: ${label} due`);
+});
+
+test("the feed token the database makes (0150) has the shape the route accepts, and the same sha256", () => {
+  // 0150 rotate_calendar_feed: base64url(sha256(three gen_random_uuid() values)) without padding, and the stored
+  // hash is encode(sha256(convert_to(token, 'UTF8')), 'hex'). The same steps here, then the route's checks.
+  const uuidHex = () => crypto.randomUUID().replace(/-/g, "");
+  const raw = createHash("sha256").update(Buffer.from(uuidHex() + uuidHex() + uuidHex(), "hex")).digest("base64");
+  const token = raw.replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  assert.ok(isFeedToken(token), token);
+  assert.equal(hashFeedToken(token), createHash("sha256").update(Buffer.from(token, "utf8")).digest("hex"));
+  const sql = readFileSync(new URL("../../../supabase/migrations/0150_calendar_feed.sql", import.meta.url), "utf8");
+  assert.match(sql, /create function rotate_calendar_feed\(p_aircraft uuid\) returns jsonb/);
+  assert.match(sql, /'token', token\)/);
+  assert.doesNotMatch(sql, /p_token_hash/, "callers no longer choose the token");
+  // The Share action takes the token from the database, and sends no hash of its own.
+  const action = readFileSync(new URL("../src/app/v2/aircraft/[id]/share/calendarActions.ts", import.meta.url), "utf8");
+  assert.match(action, /rpc\("rotate_calendar_feed", \{ p_aircraft: aircraftId \}\)/);
+  assert.doesNotMatch(action, /newFeedToken|p_token_hash/);
 });

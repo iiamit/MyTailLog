@@ -5,7 +5,7 @@
 // are left out. No alarms (VALARM): reminders stay with MyTailLog's own channels and their caps (D7).
 // Nothing personal beyond the tail number and item names: no signer, owner or shop names.
 //
-// The token is 32 random bytes, shown once; only sha256(token) is stored (0150). The route looks the hash
+// The token is 32 random bytes the database makes (0150 rotate_calendar_feed), shown once; only sha256(token) is stored. The route looks the hash
 // up and compares it again in constant time; unknown, malformed, revoked and orphaned tokens get one
 // identical 404. Relative imports only: tests load this file outside Next.
 // ===========================================================================
@@ -18,6 +18,7 @@ const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/; // 32 bytes, base64url, no padding
 /** Requests per minute per visitor (hashed IP), the same fixed-window limiter as /r/* (lib/rateLimit.ts). */
 export const FEED_RATE = 60;
 
+/** A token of the shape 0150 makes (32 random bytes, base64url). The database makes real ones; this is for tests. */
 export const newFeedToken = () => randomBytes(32).toString("base64url");
 export const hashFeedToken = (token: string) => createHash("sha256").update(token).digest("hex");
 export const isFeedToken = (token: string) => TOKEN_RE.test(token);
@@ -78,14 +79,16 @@ export function eventUid(aircraftId: string, itemKey: string): string {
 
 function summary(tail: string, i: DueItem): string {
   if (i.status === "overdue") return `${tail}: ${i.label} ${i.source === "document" ? "expired" : "lapsed"}`;
-  return i.first === "hours" ? `${tail}: ${i.label} due, about` : `${tail}: ${i.label} due`;
+  return i.first === "hours" && i.hours
+    ? `${tail}: ${i.label} due in about ${h1(Math.max(0, i.hours.remaining))} h`
+    : `${tail}: ${i.label} due`;
 }
 
 function description(i: DueItem): string {
   const lines: string[] = [];
   if (i.first === "hours" && i.hours) {
     lines.push(`Due at ${h1(i.hours.dueAt)} ${i.hours.meter}, ${h1(Math.max(0, i.hours.remaining))} h left.`);
-    if (i.hours.projectedDate) lines.push("This date is about when, at your recent flying.");
+    if (i.hours.projectedDate) lines.push("The date is projected from your recent flying.");
     if (i.calendar) lines.push(`Calendar limit ${fmtDate(i.calendar.dueDate)}.`);
   } else if (i.calendar) {
     lines.push(`Due ${fmtDate(i.calendar.dueDate)}.`);

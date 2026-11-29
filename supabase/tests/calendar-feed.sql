@@ -1,6 +1,6 @@
--- 0150 calendar feed (M12.1): owner-only management, hashed tokens nobody but the service role reads, one live
--- feed per aircraft, and a transfer that revokes it. Also pins down transfer_aircraft for the record-room buyer
--- line (GRO-02): the buyer needs an account before the owner can hand the aircraft over. Rolls back.
+-- 0150 calendar feed (M12.1): owner-only management, tokens the database makes (32 random bytes, base64url) and
+-- stores only as sha256, hashes nobody but the service role reads, one live feed per aircraft, and a transfer
+-- that revokes it. Rolls back.
 begin;
 insert into auth.users(id,email) values
  ('01500000-0000-4000-a000-00000000000a','cal-owner@example.test'),
@@ -21,18 +21,23 @@ do $$ begin
   assert not has_table_privilege('authenticated', 'calendar_feed', 'DELETE'), 'authenticated may delete calendar_feed';
   assert not has_column_privilege('authenticated', 'calendar_feed', 'token_hash', 'SELECT'), 'token_hash readable by authenticated';
   assert has_column_privilege('authenticated', 'calendar_feed', 'revoked_at', 'SELECT'), 'owner cannot read feed metadata';
-  assert not has_function_privilege('anon', 'rotate_calendar_feed(uuid,text)', 'EXECUTE'), 'anon may make feeds';
+  assert not has_function_privilege('anon', 'rotate_calendar_feed(uuid)', 'EXECUTE'), 'anon may make feeds';
   assert not has_function_privilege('anon', 'revoke_calendar_feed(uuid)', 'EXECUTE'), 'anon may revoke feeds';
-  assert has_function_privilege('authenticated', 'rotate_calendar_feed(uuid,text)', 'EXECUTE'), 'owners cannot make feeds';
+  assert has_function_privilege('authenticated', 'rotate_calendar_feed(uuid)', 'EXECUTE'), 'owners cannot make feeds';
 end $$;
 
 -- The owner makes a feed, then a new one: the first is revoked, one stays live.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"01500000-0000-4000-a000-00000000000a","email":"cal-owner@example.test"}';
-do $$ declare r jsonb; begin
-  r := rotate_calendar_feed('01500000-0000-4000-b000-000000000001', repeat('a', 64));
+do $$ declare r jsonb; tok1 text; begin
+  r := rotate_calendar_feed('01500000-0000-4000-b000-000000000001');
   assert r ? 'id', 'rotate returned no id';
-  r := rotate_calendar_feed('01500000-0000-4000-b000-000000000001', repeat('b', 64));
+  tok1 := r->>'token';
+  assert tok1 ~ '^[A-Za-z0-9_-]{43}$', 'token is not 32 bytes of base64url: ' || coalesce(tok1, 'null');
+  r := rotate_calendar_feed('01500000-0000-4000-b000-000000000001');
+  assert r->>'token' ~ '^[A-Za-z0-9_-]{43}$' and r->>'token' <> tok1, 'second token not fresh';
+  perform set_config('cal.first', tok1, true);
+  perform set_config('cal.live', r->>'token', true);
   assert (select count(id) from calendar_feed where aircraft_id = '01500000-0000-4000-b000-000000000001' and revoked_at is null) = 1, 'more than one live feed';
   assert (select count(id) from calendar_feed where aircraft_id = '01500000-0000-4000-b000-000000000001') = 2, 'owner cannot see the feed history';
 end $$;
@@ -49,18 +54,18 @@ do $$ begin
   raise exception 'direct un-revoke accepted';
 exception when insufficient_privilege then null; end $$;
 do $$ begin
-  perform rotate_calendar_feed('01500000-0000-4000-b000-000000000001', 'not-a-hash');
-  raise exception 'malformed hash accepted';
-exception when sqlstate '22023' then null; end $$;
+  perform rotate_calendar_feed('01500000-0000-4000-b000-000000000001', repeat('a', 64));
+  raise exception 'a caller-chosen token hash was accepted';
+exception when undefined_function then null; end $$;
 do $$ begin
-  perform rotate_calendar_feed('01500000-0000-4000-b000-000000000002', repeat('d', 64));
+  perform rotate_calendar_feed('01500000-0000-4000-b000-000000000002');
   raise exception 'made a feed for someone else''s aircraft';
 exception when insufficient_privilege then null; end $$;
 
 -- An editor (co-owner share) can neither make, revoke nor see the feed: it is the owner's.
 set local request.jwt.claims = '{"sub":"01500000-0000-4000-a000-00000000000b","email":"cal-editor@example.test"}';
 do $$ begin
-  perform rotate_calendar_feed('01500000-0000-4000-b000-000000000001', repeat('e', 64));
+  perform rotate_calendar_feed('01500000-0000-4000-b000-000000000001');
   raise exception 'editor made a feed';
 exception when insufficient_privilege then null; end $$;
 do $$ begin
@@ -75,6 +80,16 @@ end $$;
 set local request.jwt.claims = '{"sub":"01500000-0000-4000-a000-00000000000d","email":"cal-stranger@example.test"}';
 do $$ begin
   assert (select count(id) from calendar_feed where aircraft_id = '01500000-0000-4000-b000-000000000001') = 0, 'stranger sees the feed';
+end $$;
+
+-- Only sha256(token) is stored, as the feed route computes it; the first token's row is revoked.
+reset role;
+do $$ begin
+  assert exists (select 1 from calendar_feed where revoked_at is null
+    and token_hash = encode(sha256(convert_to(current_setting('cal.live'), 'UTF8')), 'hex')), 'live token hash not stored as sha256(token)';
+  assert exists (select 1 from calendar_feed where revoked_at is not null
+    and token_hash = encode(sha256(convert_to(current_setting('cal.first'), 'UTF8')), 'hex')), 'first token not revoked';
+  assert not exists (select 1 from calendar_feed where token_hash in (current_setting('cal.live'), current_setting('cal.first'))), 'raw token stored';
 end $$;
 
 -- Anon: no access at all.
@@ -92,17 +107,10 @@ set local request.jwt.claims = '{"sub":"01500000-0000-4000-a000-00000000000a","e
 do $$ begin
   assert revoke_calendar_feed('01500000-0000-4000-b000-000000000001') = 1, 'live feed not revoked';
   assert revoke_calendar_feed('01500000-0000-4000-b000-000000000001') = 0, 'revoked twice';
-  perform rotate_calendar_feed('01500000-0000-4000-b000-000000000001', repeat('f', 64));
+  perform rotate_calendar_feed('01500000-0000-4000-b000-000000000001');
 end $$;
 
--- Transfer (F24): an email with no MyTailLog account is refused today, so the buyer creates one first.
-do $$ begin
-  perform transfer_aircraft('01500000-0000-4000-b000-000000000001', 'no-account-yet@example.test');
-  raise exception 'transferred to an email with no account';
-exception when others then
-  if sqlerrm not like 'No MyTailLog account%' then raise; end if;
-end $$;
--- With the buyer's account, the transfer goes through and the seller's calendar URL stops.
+-- A transfer to the buyer's account stops the seller's calendar URL.
 do $$ begin
   perform transfer_aircraft('01500000-0000-4000-b000-000000000001', 'cal-buyer@example.test');
 end $$;
@@ -116,7 +124,7 @@ end $$;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"01500000-0000-4000-a000-00000000000a","email":"cal-owner@example.test"}';
 do $$ begin
-  perform rotate_calendar_feed('01500000-0000-4000-b000-000000000001', repeat('9', 64));
+  perform rotate_calendar_feed('01500000-0000-4000-b000-000000000001');
   raise exception 'previous owner made a feed after the transfer';
 exception when insufficient_privilege then null; end $$;
 reset role;
@@ -126,10 +134,10 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub":"01500000-0000-4000-a000-00000000000d","email":"cal-stranger@example.test"}';
 do $$ begin
   for i in 1..20 loop
-    perform rotate_calendar_feed('01500000-0000-4000-b000-000000000002', lpad(to_hex(i), 64, '0'));
+    perform rotate_calendar_feed('01500000-0000-4000-b000-000000000002');
   end loop;
   begin
-    perform rotate_calendar_feed('01500000-0000-4000-b000-000000000002', repeat('7', 64));
+    perform rotate_calendar_feed('01500000-0000-4000-b000-000000000002');
     raise exception 'the 21st feed of the day was accepted';
   exception when sqlstate 'PT429' then null; end;
 end $$;

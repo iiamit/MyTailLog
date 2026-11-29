@@ -1204,7 +1204,7 @@ export type Database = {
         Returns: undefined;
       };
       // 0150: owner-only calendar feed management (M12.1).
-      rotate_calendar_feed: { Args: { p_aircraft: string; p_token_hash: string }; Returns: { id: string; created_at: string } };
+      rotate_calendar_feed: { Args: { p_aircraft: string }; Returns: { id: string; created_at: string; token: string } };
       revoke_calendar_feed: { Args: { p_aircraft: string }; Returns: number };
       // 0059: SECURITY DEFINER, because a phone signed into a second account has
       // to be able to move its APNs or FCM token off the first.
