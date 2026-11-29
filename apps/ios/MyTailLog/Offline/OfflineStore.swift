@@ -21,6 +21,11 @@ final class OfflineStore {
     /// Tail numbers whose access ended at a sync (share removed, transferred away, deleted): "You no longer have access
     /// to N4321J." in the alarm bar until M-SYS-01 is opened. The core already dropped them from the mirror.
     private(set) var lostAccess: [String] = []
+    /// "3 changes and 2 pages from the previous version are on this phone." until the owner uploads or deletes them
+    /// (05 §29.3, LegacyImport.swift).
+    var legacyNotice: String?
+    /// The previous (Capacitor) version's files; nil in tests that don't model them.
+    var legacy: LegacyCapacitorFiles?
 
     /// Debug transport switch for the airplane-mode scripts in the simulator (07 B-OFFLINE): launch with
     /// `-MTLForceOffline YES` and nothing reaches the network; flip it from M-SYS-01 in Debug builds.
@@ -33,7 +38,8 @@ final class OfflineStore {
     var token: @Sendable () async throws -> String = { throw URLError(.userAuthenticationRequired) }
     let apiURL: URL
 
-    private let core: OfflineCore
+    /// Internal so the Capacitor import (LegacyImport.swift) reaches the core's mapping; screens go through the store.
+    let core: OfflineCore
     private(set) var uploader: Uploader!
     private let monitor = NWPathMonitor()
     private var pending: Task<Void, Never>?
@@ -46,6 +52,9 @@ final class OfflineStore {
         current?.close()
         let s = OfflineStore(userId: userId, apiURL: apiURL)
         current = s
+        // Unsent work the previous version left: the notice, or the end of an import (05 §29.3).
+        s.legacy = .standard
+        s.checkLegacy()
         return s
     }
 
@@ -100,6 +109,7 @@ final class OfflineStore {
 
     /// Sign-out (05 §8.6): the database files, the held pages and the cache go.
     func wipe() {
+        forgetLegacy()
         uploader?.cancelAll()
         close()
         try? FileManager.default.removeItem(at: dir)
@@ -394,6 +404,7 @@ final class OfflineStore {
                 accessChanged = accessChanged || !report.lostAccess.isEmpty || report.gainedAccess > 0
             }
             settleFiles()
+            settleLegacy()
             failed = false
             if !report.offline {
                 lastSyncAt = Date()
