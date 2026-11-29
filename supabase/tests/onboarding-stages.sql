@@ -19,6 +19,26 @@ update profile set created_at = now() - interval '20 days', is_admin = false, on
  where id in ('01970000-0000-4000-a000-00000000000a','01970000-0000-4000-a000-00000000000b','01970000-0000-4000-a000-00000000000d');
 update profile set created_at = now() - interval '20 days', is_admin = false, onboarding_opt_out = false, preferences = '{"notify_due":true}'
  where id = '01970000-0000-4000-a000-00000000000c';
+-- A direct profile write must not plant a value that breaks the lifecycle query's boolean cast.
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"01970000-0000-4000-a000-00000000000a"}';
+do $$
+declare bad jsonb;
+begin
+  update profile set preferences = '{"notify_due":true}' where id = auth.uid();
+  assert found, 'the owner can update their reminder preference';
+  for bad in select value from jsonb_array_elements('["garbage","true",1,{},[]]'::jsonb) loop
+    begin
+      update profile set preferences = jsonb_build_object('notify_due', bad) where id = auth.uid();
+      raise exception 'malformed reminder preference was accepted: %', bad;
+    exception when check_violation then null;
+    end;
+  end loop;
+  update profile set preferences = '{"notify_due":null}' where id = auth.uid();
+  update profile set preferences = '{}' where id = auth.uid();
+end $$;
+reset role;
+
 -- Aircraft added today, so no setup email is due for them yet.
 insert into aircraft(id,owner_id,tail_number,enrollment_tach) values
  ('01970000-0000-4000-b000-000000000001','01970000-0000-4000-a000-00000000000a','N197OA',1000),
