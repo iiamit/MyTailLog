@@ -12,6 +12,7 @@ import { StaticMap } from "@/ui/map/StaticMap";
 import { StatusMark } from "@/ui/Marks";
 import { buttonClass } from "@/ui/Button";
 import { SummaryArticle } from "@/ui/share/Articles";
+import { RoomLoop } from "@/ui/share/RecipientLoop";
 
 export const metadata = { title: "Shared aircraft records — MyTailLog", robots: { index: false, follow: false } };
 
@@ -113,7 +114,7 @@ export default async function RecordRoomPage({
         </header>
 
         <div className="px-7 py-6 max-sm:px-4">
-          {tab === "map" && share && <MapTab room={room} share={share} summary={summary} base={base} stop={sp.stop} totalEntries={totalEntries} hasDocs={!!docs?.length} />}
+          {tab === "map" && share && <MapTab room={room} tail={aircraft.tail_number} share={share} summary={summary} base={base} stop={sp.stop} totalEntries={totalEntries} hasDocs={!!docs?.length} />}
           {tab === "map" && !share && <p className="text-body text-ink-2">The map could not be loaded. Reload the page to try again.</p>}
           {tab === "summary" && (summary ? <SummaryArticle m={summary} pdf={`${base}/summary`} /> : <p className="text-body text-ink-2">The summary could not be loaded.</p>)}
           {tab === "logbooks" && book && (
@@ -136,7 +137,8 @@ export default async function RecordRoomPage({
           )}
         </div>
       </main>
-      <Footer />
+      {/* On the map the line sits in "In this room" (GRO-02); every other tab keeps it under the leaf. */}
+      {!(tab === "map" && share) && <Footer room={room} tail={aircraft.tail_number} />}
     </div>
   );
 }
@@ -146,8 +148,8 @@ export default async function RecordRoomPage({
  * shows from each owner choice is decided in lib/share/roomView.ts (the room's books only; Missing only with the gaps
  * note; Overhauls only with the dossier).
  */
-async function MapTab({ room, share, summary, base, stop, totalEntries, hasDocs }: {
-  room: Room; share: ShareInput; summary: SummaryModel | null; base: string; stop?: string; totalEntries: number; hasDocs: boolean;
+async function MapTab({ room, tail, share, summary, base, stop, totalEntries, hasDocs }: {
+  room: Room; tail: string; share: ShareInput; summary: SummaryModel | null; base: string; stop?: string; totalEntries: number; hasDocs: boolean;
 }) {
   const { model, missing, overhauls, scanLinks } = roomMapView(share, room);
   const sel = stop ? model.stops.find((s) => s.id === stop) ?? null : null;
@@ -223,6 +225,9 @@ async function MapTab({ room, share, summary, base, stop, totalEntries, hasDocs 
             {hasDocs && <li><Link href={`${base}?tab=documents`} className="underline decoration-dotted">Documents</Link></li>}
           </ul>
           <Link href={`${base}?tab=logbooks`} className={`${buttonClass("primary")} mt-4`}>Search all {totalEntries} entries</Link>
+          <div className="mt-5 border-t border-rule pt-3">
+            <RoomLoop room={room} tail={tail} place="aside" />
+          </div>
         </section>
       </aside>
     </div>
@@ -303,11 +308,10 @@ function Inactive({ title = "This link is no longer active.", line = "Ask the ow
   );
 }
 
-function Footer() {
+function Footer({ room = null, tail }: { room?: Room | null; tail?: string }) {
   return (
-    <footer className="mx-auto mt-6 flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-1 text-small text-on-cover-2 max-sm:px-4 max-sm:pb-6">
-      <span>Kept with MyTailLog, a free and open-source logbook index for aircraft owners.</span>
-      <a href="https://mytaillog.com/?ref=record-room" className="font-semibold text-on-cover underline decoration-dotted">Track your own aircraft</a>
+    <footer className="mx-auto mt-6 max-w-[1280px] px-1 max-sm:px-4 max-sm:pb-6">
+      <RoomLoop room={room} tail={tail} place="footer" />
     </footer>
   );
 }

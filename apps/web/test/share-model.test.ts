@@ -92,3 +92,8 @@ test("summary as text (W-SHARE-04 Copy as text): every row with its page, squawk
   assert.doesNotMatch(summaryText(buildSummary(share(base), { includeSquawks: false })), /Left brake soft|Open squawks/);
   assert.ok(text.endsWith(m.footer));
 });
+
+test("GRO-02: the summary and dossier footers carry the mytaillog.com address", () => {
+  assert.match(buildSummary(share(base)).footer, /\(mytaillog\.com\)/);
+  assert.match(buildDossier(share(base)).footer, /^N734DM pre-buy dossier · .+ · prepared with MyTailLog, mytaillog\.com$/);
+});

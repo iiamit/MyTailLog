@@ -7,6 +7,7 @@ import { computeStatus, fmtDate, type DueItem } from "@/lib/due/engine";
 import { BOOK_NAME, clip, entryTitle } from "@/lib/v2/books";
 import { relatedEntries } from "@/lib/v2/squawks";
 import { StatusMark } from "@/ui/Marks";
+import { MechanicLinkFooter } from "@/ui/share/RecipientLoop";
 
 export const metadata = { title: "Shared squawks — MyTailLog", robots: { index: false, follow: false } };
 
@@ -156,9 +157,7 @@ export default async function MechanicLinkPage({ params }: { params: Promise<{ t
             </section>
           );
         })}
-        <footer className="mt-6 border-t border-rule pt-4 text-small text-ink-3">
-          The paper logbooks are the legal record. This page shows what the owner chose to share.
-        </footer>
+        <MechanicLinkFooter />
       </article>
     </main>
   );
