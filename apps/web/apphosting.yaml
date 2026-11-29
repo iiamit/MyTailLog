@@ -203,6 +203,18 @@ env:
     value: "20"
     availability:
       - RUNTIME
+  # Launch-week ceiling (M8, GRO-13; the number and end date are the owner's
+  # call). Unset = the ceiling above. When BOTH are set, AI_LAUNCH_DAILY_USD
+  # replaces AI_SHARED_DAILY_USD through AI_LAUNCH_UNTIL (a date = through that
+  # UTC day), then the normal ceiling returns without a redeploy. E.g.:
+  # - variable: AI_LAUNCH_DAILY_USD
+  #   value: "<owner's number>"
+  # - variable: AI_LAUNCH_UNTIL
+  #   value: "<YYYY-MM-DD>"
+  # Cap-hit alert: every hit logs `[ai-cap] {"event":"ai_cap_hit",...}` (a
+  # log-based alert can watch it) and is counted per day on /admin. Set
+  # AI_CAP_ALERT_EMAIL (a secret, if it is a personal address) to also get one
+  # email on the first hit of each UTC day.
   # Scheduled-backup size ceiling in bytes (default 400 MB). Above this the run
   # is recorded as skipped_too_large and the user is told, instead of timing out
   # against the cron's 300 s limit at 3am. Tune the number + redeploy once the

@@ -19,6 +19,10 @@ import type { Database } from "@/lib/database.types";
 import { decryptSecret } from "@/lib/crypto";
 import { createServiceClient } from "@/lib/supabase/service";
 import { estimateCost } from "./pricing";
+import { alertCapHit, budgetUse, callEstimateUsd, sharedDailyUsd, type BudgetUse, type CapKind } from "./aiBudget";
+import { EXTRACTION_MODEL } from "./anthropic";
+import { OPENAI_HANDWRITING_MODEL } from "./openai";
+import { sendEmail } from "@/lib/email";
 
 export type AiProvider = "anthropic" | "openai";
 export type AiUsage = { provider: AiProvider; model: string; inputTokens: number; outputTokens: number };
@@ -41,6 +45,8 @@ export function currentAiContext(): AiCtx {
 //   AI_OWN_USER_DAILY_CALLS    — per-user/day cap on a user's OWN key (default 1000)
 //   AI_SHARED_DAILY_USD        — GLOBAL/day $ ceiling on the shared key across all
 //                                users (default 20; 0 disables the global guard)
+//   AI_LAUNCH_DAILY_USD + AI_LAUNCH_UNTIL — a time-boxed launch-week ceiling that
+//                                replaces it until the given date (aiBudget.ts)
 // shortcut: per-user caps bound abuse ACROSS requests — a single scan that fans
 // out to many calls isn't throttled mid-request. The global $ ceiling is the
 // real bound on total shared-key spend. Check mid-request the first time the
@@ -51,12 +57,12 @@ const num = (v: string | undefined, d: number) => {
 };
 const SHARED_DAILY_CAP = num(process.env.AI_SHARED_USER_DAILY_CALLS, 100);
 const OWN_KEY_DAILY_CAP = num(process.env.AI_OWN_USER_DAILY_CALLS, 1000);
-const SHARED_DAILY_USD = num(process.env.AI_SHARED_DAILY_USD, 20);
-// Estimated $/request charged against the shared-key ceiling while a call is
-// in flight (reserve_ai_call), reconciled to the real cost when the request
-// finishes. Keep it near a typical extraction so the ceiling isn't overshot by
-// concurrent calls. ponytail: flat estimate; make it per-model if it drifts.
-const CALL_ESTIMATE_USD = num(process.env.AI_CALL_ESTIMATE_USD, 1);
+// The global ceiling is read per request: a launch-week ceiling ends on its date without a redeploy.
+const sharedUsd = () => sharedDailyUsd();
+// Estimated $/request charged against the shared-key ceiling while a call is in flight (reserve_ai_call),
+// reconciled to the real cost when the request finishes: a typical read at the shared provider's extraction model
+// price, or AI_CALL_ESTIMATE_USD (aiBudget.ts callEstimateUsd).
+const callEstimate = (provider: AiProvider) => callEstimateUsd(provider === "openai" ? OPENAI_HANDWRITING_MODEL : EXTRACTION_MODEL);
 
 /**
  * The daily call ceiling that applies to a user, for DISPLAY.
@@ -130,6 +136,7 @@ export async function prepareAi(supabase: Supabase, userId: string): Promise<AiG
     .gte("created_at", since);
 
   if ((count ?? 0) >= cap) {
+    void noteCapHit("user_daily_calls", null, null);
     return {
       error: ownKey
         ? `Daily AI limit reached (${cap} calls). Try again tomorrow.`
@@ -139,9 +146,11 @@ export async function prepareAi(supabase: Supabase, userId: string): Promise<AiG
   }
 
   // Global ceiling on the SHARED key only (own-key spend is the user's own).
-  if (!ownKey && SHARED_DAILY_USD > 0) {
+  const ceiling = sharedUsd();
+  if (!ownKey && ceiling > 0) {
     const { data: spentToday } = await supabase.rpc("shared_key_cost_today");
-    if (Number(spentToday ?? 0) >= SHARED_DAILY_USD) {
+    if (Number(spentToday ?? 0) >= ceiling) {
+      await noteCapHit("shared_daily_usd", Number(spentToday ?? 0), ceiling);
       return {
         error:
           "The app's shared AI budget for today is used up. Add your own API key in Settings to keep using AI.",
@@ -157,9 +166,41 @@ export async function prepareAi(supabase: Supabase, userId: string): Promise<AiG
 export async function sharedAiPaused(supabase: Supabase): Promise<boolean> {
   const { data: configured } = await ledger().from("app_setting").select("value").eq("key", "shared_ai_provider").maybeSingle();
   if ((configured?.value ?? process.env.AI_SHARED_PROVIDER) === "disabled") return true;
-  if (SHARED_DAILY_USD <= 0) return false;
+  const ceiling = sharedUsd();
+  if (ceiling <= 0) return false;
   const { data: spentToday } = await supabase.rpc("shared_key_cost_today");
-  return Number(spentToday ?? 0) >= SHARED_DAILY_USD;
+  return Number(spentToday ?? 0) >= ceiling;
+}
+
+/**
+ * How much of today's shared budget is spent, for screens that adapt to it (setup leads with "Type the date" above
+ * 70%). Null when the shared key is off or unreadable: callers then keep their normal layout.
+ */
+export async function sharedBudgetUse(supabase: Supabase): Promise<BudgetUse | null> {
+  try {
+    const { data: spentToday, error } = await supabase.rpc("shared_key_cost_today");
+    if (error) return null;
+    return budgetUse(Number(spentToday ?? 0), sharedUsd());
+  } catch {
+    return null;
+  }
+}
+
+/** The cap-hit alert (aiBudget.ts alertCapHit) wired to the ledger, the email sender and the log. Never throws. */
+export async function noteCapHit(kind: CapKind, spent: number | null, ceiling: number | null): Promise<void> {
+  try {
+    await alertCapHit(kind, spent, ceiling, {
+      record: async (k, s, c) => {
+        const { data, error } = await ledger().rpc("record_ai_cap_hit", { p_kind: k, p_spent: s, p_ceiling: c });
+        if (error) throw error;
+        return data === true;
+      },
+      email: sendEmail,
+      log: (line) => console.error(`[ai-cap] ${line}`),
+    });
+  } catch (err) {
+    console.error("ai cap alert failed", err);
+  }
 }
 
 // The ledger is written ONLY by the service-role client (RLS-bypass), never the
@@ -183,18 +224,18 @@ export async function reserveAiCall(userId: string, ownKey: boolean, provider: A
     const { data, error } = await ledger().rpc("reserve_ai_call_v2", {
       p_user_id: userId,
       p_cap: cap,
-      p_usd_cap: ownKey ? 0 : SHARED_DAILY_USD,
+      p_usd_cap: ownKey ? 0 : sharedUsd(),
       p_own_key: ownKey,
-      p_estimate: ownKey ? 0 : CALL_ESTIMATE_USD,
+      p_estimate: ownKey ? 0 : callEstimate(provider),
       p_provider: provider,
     });
     if (error?.code === "PGRST202") {
       const fallback = await ledger().rpc("reserve_ai_call", {
         p_user_id: userId,
         p_cap: cap,
-        p_usd_cap: ownKey ? 0 : SHARED_DAILY_USD,
+        p_usd_cap: ownKey ? 0 : sharedUsd(),
         p_own_key: ownKey,
-        p_estimate: ownKey ? 0 : CALL_ESTIMATE_USD,
+        p_estimate: ownKey ? 0 : callEstimate(provider),
       });
       if (!fallback.error) return fallback.data ?? null;
     }
@@ -202,10 +243,24 @@ export async function reserveAiCall(userId: string, ownKey: boolean, provider: A
       console.error("reserve_ai_call failed", error);
       return null;
     }
+    // Refused with no error: a cap was met. When it is the shared ceiling, raise the alert.
+    if (!data && !ownKey) await noteSharedCeiling();
     return data ?? null;
   } catch (err) {
     console.error("reserve_ai_call threw", err);
     return null;
+  }
+}
+
+/** After a refused reservation: if the shared ceiling is what was met, alert (the per-user cap is logged by prepareAi). */
+async function noteSharedCeiling(): Promise<void> {
+  const ceiling = sharedUsd();
+  if (ceiling <= 0) return;
+  try {
+    const { data } = await ledger().rpc("shared_key_cost_today");
+    if (Number(data ?? 0) >= ceiling) await noteCapHit("shared_daily_usd", Number(data ?? 0), ceiling);
+  } catch {
+    // The alert is best effort.
   }
 }
 

@@ -24,7 +24,7 @@ Three jobs, each its own job so a slow one never starves another:
 
 | Job | Schedule | Does |
 |---|---|---|
-| `POST https://<host>/api/cron/daily` | once a day | MyFlightBook hours sync, reminder email and push, setup emails |
+| `POST https://<host>/api/cron/daily` | once a day | MyFlightBook hours sync, reminder email and push, setup emails, renewing the public sample record room |
 | `POST https://<host>/api/cron/backup` | once a day (nightly) | Scheduled backups to Dropbox and Google Drive that are due |
 | `POST https://<host>/api/cron/reader` | every minute (`* * * * *`) | The reader: reads queued pages, and retries pages that waited for the AI allowance |
 
@@ -36,6 +36,14 @@ For all three:
 Without the reader job, pages upload and then wait in "Waiting to be read" forever.
 
 Three more jobs run on GitHub Actions and need `CRON_SECRET` as a repository secret: the ADS-B sweep (`.github/workflows/adsb-sweep.yml`, calls `/api/cron/adsb`; OpenSky blocks Google Cloud egress, so it can't run from Cloud Run), onboarding email (`.github/workflows/onboarding-emails.yml`, `/api/cron/onboarding`) and the nightly gap pass (`.github/workflows/gaps-nightly.yml`, 03:00 UTC, calls `POST /api/cron/gaps` until it answers `next: null`; it re-runs logbook gap detection for every aircraft).
+
+## Public sample record room
+
+`/sample-room` (linked from the home page and `/demo`) redirects to a read-only buyer's record room on the demo aircraft N734DM, so visitors can see what an owner sends a buyer or an IA. Set it up once per project with `apps/web/scripts/seed-sample-room.ts` (its header lists the environment it needs). It creates the system account, can give it ownership of the demo aircraft (`--assign-owner`), records the aircraft in `app_setting.sample_room_aircraft` and makes the first room. The daily job then makes a new room when the live one has under 30 days left of its 180, and revokes the old one. Until the script has run, `/sample-room` sends visitors to `/demo`.
+
+## Shared AI budget alerts
+
+Each request that meets the shared AI ceiling logs a line containing `"event":"ai_cap_hit"`. A Cloud Logging log-based alert on that text is the operator alert. The Admin page lists the days the ceiling was hit and when. To also get one email on the first hit of each UTC day, set `AI_CAP_ALERT_EMAIL`. For launch week, `AI_LAUNCH_DAILY_USD` and `AI_LAUNCH_UNTIL` (both required) raise the ceiling until that date. See the comments in `apps/web/apphosting.yaml`.
 
 ## Onboarding email exclusions
 

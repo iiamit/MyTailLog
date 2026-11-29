@@ -369,8 +369,11 @@ one metered line item is **LLM calls** — bounded (cents per page for the one-t
 backlog, then a trickle) and split so the cheap model does the high-volume text
 work. The operator sets an `ANTHROPIC_API_KEY` and/or `OPENAI_API_KEY`, then selects the shared provider in Admin; usage is capped **per user
 per day** (`AI_SHARED_USER_DAILY_CALLS`) and by a **global daily-$ ceiling**
-(`AI_SHARED_DAILY_USD`). Any user can also **bring their own key** to bill their
-own account and lift the limit.
+(`AI_SHARED_DAILY_USD`), which a time-boxed launch ceiling can replace
+(`AI_LAUNCH_DAILY_USD` until `AI_LAUNCH_UNTIL`). Each time a request meets the ceiling
+it is logged (`ai_cap_hit`) and counted per day on the Admin page, and the first hit of
+a day can be emailed (`AI_CAP_ALERT_EMAIL`). Any user can also **bring their own key** to bill their
+own account and lift the limit; Settings walks through getting one and checks it.
 
 ## Getting started (local)
 
@@ -435,7 +438,8 @@ from any scheduler with those three in the environment plus `MYTAILLOG_URL`.
 Non-secret config in [`apphosting.yaml`](apps/web/apphosting.yaml): `NEXT_PUBLIC_SITE_URL`
 (pins the public origin), Anthropic's `EXTRACTION_MODEL` / `TEXT_MODEL`, OpenAI's
 `OPENAI_HANDWRITING_MODEL` / `OPENAI_OCR_MODEL` / `OPENAI_TEXT_MODEL`, and the AI cost caps
-(`AI_SHARED_USER_DAILY_CALLS`, `AI_OWN_USER_DAILY_CALLS`, `AI_SHARED_DAILY_USD`).
+(`AI_SHARED_USER_DAILY_CALLS`, `AI_OWN_USER_DAILY_CALLS`, `AI_SHARED_DAILY_USD`, and the optional
+`AI_LAUNCH_DAILY_USD` / `AI_LAUNCH_UNTIL` launch ceiling).
 **`ENCRYPTION_KEY` must match between prod and any local `.env.local` that shares
 the same database** — a value encrypted under one key can't be decrypted under
 another.

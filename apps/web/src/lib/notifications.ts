@@ -30,6 +30,49 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const i0 = (r: Reminder) => r.item?.label ?? "An item";
 const lapsedWord = (i: DueItem) => (i.source === "document" ? "expired" : "lapsed");
 
+/**
+ * The Verdict for one aircraft's reminders (12 §4): the overdue sentence naming the oldest lapse (14 C11), else
+ * "Nothing tracked is overdue. Next: …". Built only from what is being reminded today, so it never claims more
+ * than the email says.
+ */
+export function reminderVerdict(reminders: Reminder[], today: string, hoursPerDay: number | null = null): string {
+  // "Annual" reads "annual" mid-sentence; "AD 2011-10-09" and "VOR check" keep their capitals.
+  const lc = (t: string) => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
+  const lapsed = reminders
+    .filter((r) => (r.kind === "lapse" || r.kind === "weekly") && r.item)
+    .map((r) => ({ r, on: lapsedOn(r.item!, today, hoursPerDay) }))
+    .sort((a, b) => a.on.localeCompare(b.on) || a.r.item!.label.localeCompare(b.r.item!.label))
+    .map((x) => x.r);
+  const ago = (i: DueItem) => {
+    if (!i.calendar || i.calendar.dueDate > today) return `${lapsedWord(i)} at ${h1(i.hours!.dueAt)} ${i.hours!.meter}`;
+    const days = Math.max(0, Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${i.calendar.dueDate}T00:00:00Z`)) / 86_400_000));
+    return `${lapsedWord(i)} ${days === 0 ? "today" : `${plural(days, "day", "days")} ago`}`;
+  };
+  if (lapsed.length === 1) return `1 item is overdue: ${lapsed[0].item!.label} ${ago(lapsed[0].item!)}.`;
+  if (lapsed.length > 1) {
+    const oldest = lapsed[0].item!;
+    return `${lapsed.length} items are overdue. The oldest: ${lc(oldest.label)}, ${ago(oldest)}.`;
+  }
+  const next = reminders[0];
+  if (!next) return "Nothing tracked is overdue.";
+  return `Nothing tracked is overdue. Next: ${lc(phrase(next, today))}.`;
+}
+
+/**
+ * When an overdue item lapsed, for naming the oldest (M7): the earlier of its calendar due date and the day its hours
+ * limit passed. The hours day is worked back from the hours over at the aircraft's rate (`hoursPerDay`); with no
+ * rate it is unknown and counts as today, so a dated lapse is never ranked behind a guess.
+ */
+export function lapsedOn(i: DueItem, today: string, hoursPerDay: number | null): string {
+  const dates: string[] = [];
+  if (i.calendar && i.calendar.dueDate <= today) dates.push(i.calendar.dueDate);
+  if (i.hours && i.hours.remaining <= 0) {
+    const days = hoursPerDay && hoursPerDay > 0 ? Math.floor(-i.hours.remaining / hoursPerDay) : 0;
+    dates.push(new Date(Date.parse(`${today}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10));
+  }
+  return dates.sort()[0] ?? i.calendar?.dueDate ?? today;
+}
+
 /** One line per reminder, for multi-item notifications and the email digest. */
 export function phrase(r: Reminder, today: string): string {
   if (r.kind === "visit") return `Shop visit the week of ${short(r.visit!.weekOf, today)}`;

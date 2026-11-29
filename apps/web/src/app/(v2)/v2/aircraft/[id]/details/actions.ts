@@ -8,7 +8,8 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { writeSession } from "@/lib/v2/session";
 import { tailMatches, type DetailsField } from "@/lib/v2/details";
 import { deleteAircraft } from "@/app/(v1)/aircraft/[id]/share/actions";
-import { transferOwnedAircraft } from "@/lib/aircraftLifecycle";
+import { cancelPendingTransfer, transferOrLeavePending } from "@/lib/pendingTransfer";
+import { sendEmail } from "@/lib/email";
 import type { ActionState } from "../equipment/ActionForm";
 
 const FIELDS = ["make", "model", "year", "serial_number", "engine_serials", "prop_serials", "home_base"] as const;
@@ -50,15 +51,28 @@ export async function transfer(aircraftId: string, _p: ActionState, f: FormData)
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter the new owner's email." };
   const { supabase, user } = await writeSession(aircraftId);
   if (!user) return { error: "Not signed in." };
-  const r = await transferOwnedAircraft(supabase, createServiceClient, user, aircraftId, {
-    newOwnerEmail: email,
-    keepAccessAs: f.get("keep") === "on" ? "viewer" : "none",
-  });
+  const body = { newOwnerEmail: email, keepAccessAs: f.get("keep") === "on" ? "viewer" : "none" };
+  // Owner decision 3: a buyer with no account gets a link to claim it after signing up; the aircraft stays here.
+  const r = await transferOrLeavePending(supabase, createServiceClient, user, aircraftId, body, sendEmail);
   if ("error" in r) return { error: r.error };
+  if ("pending" in r) {
+    revalidatePath(`/aircraft/${aircraftId}`, "layout");
+    redirect(`${base(aircraftId)}?done=${r.emailSent ? "pending" : "pending-unsent"}#transfer`);
+  }
   // The aircraft has moved; only the clean-up failed. Say so on the hangar rather than undo a transfer.
   const followUp = r.partial ? "partial" : "ok";
   revalidatePath("/dashboard");
   redirect(`/dashboard?transferred=${followUp}`);
+}
+
+/** Cancel the pending transfer (owner). The claim link stops working at once. */
+export async function cancelTransfer(aircraftId: string): Promise<ActionState> {
+  const { supabase, user } = await writeSession(aircraftId);
+  if (!user) return { error: "Not signed in." };
+  const r = await cancelPendingTransfer(supabase, user.id, aircraftId);
+  if ("error" in r) return { error: r.error };
+  revalidatePath(`/aircraft/${aircraftId}`, "layout");
+  redirect(`${base(aircraftId)}?done=pending-cancelled#transfer`);
 }
 
 /** Delete (owner): the typed tail must match; storage and rows go as in the current design's delete. */

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, OnboardingEmailCandidate } from "@/lib/database.types";
 import { sendEmail } from "@/lib/email";
+import { EMAIL } from "@/lib/reminderEmail";
 
 type Service = SupabaseClient<Database>;
 const SITE = "https://mytaillog.com";
@@ -41,6 +42,16 @@ export function excludedOnboardingEmail(email: string): boolean {
 const escapeHtml = (value: string) => value.replace(/&/g, "&amp;")
   .replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const clean = (value: string) => value.replace(/[\r\n\t]+/g, " ").trim().slice(0, 80);
+
+/**
+ * Every link in a setup email carries its stage as `onb=<stage>` (GRO-07), before any #fragment. A signed-in owner
+ * clicking it isn't re-attributed (the first-touch cookie needs an account under an hour old), so the stage tag is
+ * what lets a later click be told apart; the admin view measures each stage by its next milestone.
+ */
+export function tagLink(url: string, stage: string): string {
+  const [base, hash] = url.split("#");
+  return `${base}${base.includes("?") ? "&" : "?"}onb=${encodeURIComponent(stage)}${hash !== undefined ? `#${hash}` : ""}`;
+}
 
 export function onboardingMessage(candidate: OnboardingEmailCandidate) {
   const name = clean(candidate.full_name ?? "").split(/\s+/)[0] || "there";
@@ -100,6 +111,24 @@ export function onboardingMessage(candidate: OnboardingEmailCandidate) {
       link = `${SITE}${aircraftPath}/pages`;
       illustration = ["Pages uploaded · Originals saved", "Extract · Then review entries"];
       break;
+    case "reminders_off":
+      subject = `Turn on reminders for ${tail}`;
+      preheader = `${tail}'s status is ready. Reminders are off.`;
+      heading = `${tail} is ready. Reminders are off.`;
+      paragraphs = [`MyTailLog now shows what's coming due for ${tail}: the annual and the rest of what you track. Reminders are off, so nothing will tell you when something gets close.`, "Turn them on and you get one email a day at most, only when an item is coming due or has lapsed. You can turn them off again in Settings."];
+      button = "Turn on reminders";
+      link = `${SITE}/profile#reminders`;
+      illustration = [`${tail} · Status ready`, "Reminders · One email a day at most"];
+      break;
+    case "annual_handoff":
+      subject = `${tail}'s annual is coming up. Give your IA the records.`;
+      preheader = "One link with the summary, the logbooks and their pages.";
+      heading = `Give your IA ${tail}'s records before the annual.`;
+      paragraphs = [`${tail}'s annual is due within 60 days. A record room gives your IA one read-only link with the maintenance summary, the logbooks and their scanned pages, open until the annual.`, "You choose what's in it, you can see when it's opened, and you can revoke it at any time. The paper logbooks stay the legal record."];
+      button = `Make a link for ${tail}'s IA`;
+      link = `${SITE}${aircraftPath}/share?audience=ia`;
+      illustration = [`${tail} · Annual within 60 days`, "Record room · One link for your IA"];
+      break;
     case "success":
       subject = `Your first ${tail} logbook entry is ready`;
       preheader = "Your searchable maintenance history has started.";
@@ -111,35 +140,44 @@ export function onboardingMessage(candidate: OnboardingEmailCandidate) {
       break;
   }
 
-  const footerReason = catchup
-    ? "You’re receiving this one-time note because your MyTailLog setup is still in progress."
-    : "You’re receiving this because you’re setting up MyTailLog.";
-  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#edf2f8;font-family:Arial,Helvetica,sans-serif;color:#172235;">
+  const stage = candidate.stage;
+  link = tagLink(link, stage);
+  const unsubscribe = tagLink(unsubscribeUrl, stage);
+  const preferences = tagLink(`${SITE}/profile`, stage);
+  const lifecycle = stage === "reminders_off" || stage === "annual_handoff";
+  const footerReason = lifecycle
+    ? "You’re receiving this because you keep an aircraft in MyTailLog."
+    : catchup
+      ? "You’re receiving this one-time note because your MyTailLog setup is still in progress."
+      : "You’re receiving this because you’re setting up MyTailLog.";
+  const kicker = lifecycle ? "For the year ahead" : catchup ? "Pick up where you left off" : "Your next step";
+  const c = EMAIL;
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:${c.leaf2};font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:${c.ink};">
     <span style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</span>
-    <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:0 auto;background:#fff;border-collapse:collapse;">
-      <tr><td style="background:#0b2244;padding:22px 30px;color:#fff;font-size:20px;font-weight:600;"><span style="color:#69b4ff;margin-right:8px;">▲</span>MyTailLog</td></tr>
-      <tr><td style="padding:34px 34px 26px;font-size:15px;line-height:1.6;">
-        <div style="color:#2269aa;font-size:12px;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">${catchup ? "Pick up where you left off" : "Your next step"}</div>
-        <h1 style="margin:0 0 22px;color:#112b4d;font-size:26px;line-height:1.2;">${escapeHtml(heading)}</h1>
-        <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;background:#f3f8fd;border:1px solid #d7e4f2;margin-bottom:24px;"><tr>
-          <td style="width:46%;padding:15px;color:#173253;font-size:13px;">${escapeHtml(illustration[0])}</td>
-          <td style="width:8%;text-align:center;color:#407eb9;">→</td>
-          <td style="width:46%;padding:15px;color:#173253;font-size:13px;">${escapeHtml(illustration[1])}</td>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;margin:0 auto;background:${c.leaf};border:1px solid ${c.rule};border-collapse:collapse;">
+      <tr><td style="background:${c.cover};padding:20px 30px;color:${c.onCover};font-size:19px;font-weight:600;">MyTailLog</td></tr>
+      <tr><td style="padding:32px 34px 26px;font-size:15px;line-height:1.6;">
+        <div style="color:${c.ink3};font-size:12px;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">${kicker}</div>
+        <h1 style="margin:0 0 22px;color:${c.ink};font-size:25px;line-height:1.2;">${escapeHtml(heading)}</h1>
+        <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;background:${c.leaf2};border:1px solid ${c.rule};margin-bottom:24px;"><tr>
+          <td style="width:46%;padding:15px;color:${c.ink2};font-size:13px;">${escapeHtml(illustration[0])}</td>
+          <td style="width:8%;text-align:center;color:${c.ink3};">→</td>
+          <td style="width:46%;padding:15px;color:${c.ink2};font-size:13px;">${escapeHtml(illustration[1])}</td>
         </tr></table>
         ${paragraphs.map((p) => `<p style="margin:0 0 16px;">${escapeHtml(p)}</p>`).join("")}
-        <p style="margin:22px 0;"><a href="${link}" style="display:inline-block;background:#1766ad;color:#fff;text-decoration:none;border-radius:8px;padding:12px 18px;font-size:14px;font-weight:600;">${escapeHtml(button)}</a></p>
+        <p style="margin:22px 0;"><a href="${escapeHtml(link)}" style="display:inline-block;background:${c.ink};color:${c.leaf};text-decoration:none;border-radius:6px;padding:12px 18px;font-size:14px;font-weight:600;">${escapeHtml(button)}</a></p>
         <p style="margin:0;">If you got stuck, just reply and tell me where.<br>Ian · MyTailLog</p>
       </td></tr>
-      <tr><td style="padding:22px 34px;background:#f7f9fc;border-top:1px solid #e5eaf1;color:#69798b;font-size:12px;line-height:1.5;">
-        ${footerReason}<br><a href="${unsubscribeUrl}" style="color:#245d98;">Unsubscribe from setup emails</a> · <a href="${SITE}/profile" style="color:#245d98;">Email preferences</a><br>
+      <tr><td style="padding:22px 34px;background:${c.leaf2};border-top:1px solid ${c.rule};color:${c.ink3};font-size:12px;line-height:1.5;">
+        ${footerReason}<br><a href="${escapeHtml(unsubscribe)}" style="color:${c.ink2};">Unsubscribe from these emails</a> · <a href="${escapeHtml(preferences)}" style="color:${c.ink2};">Email preferences</a><br>
         MyTailLog · ${ADDRESS}
       </td></tr>
     </table></body></html>`;
-  const text = `${heading}\n\n${paragraphs.join("\n\n")}\n\n${button}: ${link}\n\nIf you got stuck, just reply and tell me where.\nIan · MyTailLog\n\n${footerReason}\nUnsubscribe: ${unsubscribeUrl}\nEmail preferences: ${SITE}/profile\nMyTailLog · ${ADDRESS}`;
+  const text = `${heading}\n\n${paragraphs.join("\n\n")}\n\n${button}: ${link}\n\nIf you got stuck, just reply and tell me where.\nIan · MyTailLog\n\n${footerReason}\nUnsubscribe: ${unsubscribe}\nEmail preferences: ${preferences}\nMyTailLog · ${ADDRESS}`;
   return {
     subject, html, text, replyTo: "mytaillog@iamit.org",
     headers: {
-      "List-Unsubscribe": `<${unsubscribeUrl}>`,
+      "List-Unsubscribe": `<${unsubscribe}>`,
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     idempotencyKey: `onboarding-${candidate.user_id}-${candidate.stage}`,

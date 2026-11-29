@@ -1,7 +1,7 @@
 -- Transfer to a buyer (F24, GRO-02). The record room's buyer line says the owner can transfer the index to the
 -- buyer once the buyer has a free account. This pins down that behaviour of transfer_aircraft (0015): an email
--- with no MyTailLog account is refused, and an existing account receives the aircraft. If a pending transfer
--- that is claimed at sign-up is added later, this test and the buyer line change together. Rolls back.
+-- with no MyTailLog account is refused, and an existing account receives the aircraft. A buyer with no account gets
+-- a pending transfer they claim after signing up instead (0195, pending-transfer.sql). Rolls back.
 begin;
 insert into auth.users(id,email) values
  ('01520000-0000-4000-a000-00000000000a','tb-seller@example.test'),

@@ -89,6 +89,10 @@ export default async function Home() {
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
               <Link href={start} className={buttonClass("primary", "l")}>{startLabel}</Link>
               <Link href="/demo" className={buttonClass("quiet", "l")}>See the product tour</Link>
+              {/* GRO-06: the public sample record room, through a redirect to its live link (a plain link, not prefetched). */}
+              <a href="/sample-room" className="inline-flex min-h-11 items-center text-[15px] font-semibold text-ink underline underline-offset-4">
+                See what a buyer or IA sees
+              </a>
             </div>
             <p className="mt-3 max-w-[54ch] text-small text-ink-2">
               Reading pages with AI has a daily allowance: about 50 pages in any 24 hours on the shared key. Add your own

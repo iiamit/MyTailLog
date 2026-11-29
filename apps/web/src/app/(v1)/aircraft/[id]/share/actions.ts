@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { removeAircraftPrefix, removeBlobs } from "@/lib/storage";
 import { deleteAircraftAndFiles } from "@/lib/accountDeletion";
 import { sendEmail } from "@/lib/email";
+import { cancelPendingTransfer, createPendingTransfer } from "@/lib/pendingTransfer";
 import type { ShareRole } from "@/lib/database.types";
 import { encryptSecret } from "@/lib/crypto";
 import { hashRoomToken, newRoomToken, roomUrl, ROOM_MAX_DAYS } from "@/lib/recordRoom";
@@ -83,15 +84,33 @@ export async function removeShare(
 export async function transferAircraft(
   aircraftId: string,
   email: string,
-): Promise<{ error?: string }> {
-  const { supabase, error } = await assertOwner(aircraftId);
-  if (error) return { error };
+): Promise<{ error?: string; pending?: { emailSent: boolean } }> {
+  const { supabase, user, error } = await assertOwner(aircraftId);
+  if (error || !user) return { error: error ?? "Not signed in." };
+  const clean = email.trim().toLowerCase();
   const { error: rpcErr } = await supabase.rpc("transfer_aircraft", {
     target_aircraft: aircraftId,
-    new_owner_email: email.trim().toLowerCase(),
+    new_owner_email: clean,
   });
+  if (rpcErr && /no mytaillog account/i.test(rpcErr.message)) {
+    // A buyer with no account yet: leave a transfer they claim after signing up (0195, owner decision 3).
+    const left = await createPendingTransfer(supabase, user, aircraftId, { newOwnerEmail: clean, keepAccessAs: "none" }, sendEmail);
+    if ("error" in left) return { error: left.error };
+    revalidatePath(`/aircraft/${aircraftId}/share`);
+    return { pending: { emailSent: left.emailSent } };
+  }
   if (rpcErr) return { error: rpcErr.message };
   revalidatePath("/dashboard");
+  return {};
+}
+
+/** Cancel the aircraft's pending transfer (owner). The buyer's claim link stops working at once. */
+export async function cancelTransfer(aircraftId: string): Promise<{ error?: string }> {
+  const { supabase, user, error } = await assertOwner(aircraftId);
+  if (error || !user) return { error: error ?? "Not signed in." };
+  const r = await cancelPendingTransfer(supabase, user.id, aircraftId);
+  if ("error" in r) return { error: r.error };
+  revalidatePath(`/aircraft/${aircraftId}/share`);
   return {};
 }
 
