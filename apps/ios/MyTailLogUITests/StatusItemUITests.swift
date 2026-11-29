@@ -22,11 +22,16 @@ final class StatusItemUITests: XCTestCase {
         defer { app.terminate() }
         let mark = app.buttons["Mark done"]
         XCTAssertTrue(mark.waitForExistence(timeout: 15))
+        // Let Logbooks load the cited page first, so the screen has settled before the tap.
+        XCTAssertTrue(app.buttons["Airframe logbook, page 12"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Waiting changes: 0"].exists)
         mark.tap()
-        XCTAssertTrue(app.staticTexts["Done on"].waitForExistence(timeout: 5))
+        let save = app.buttons["Save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "the Mark done sheet opens")
+        XCTAssertTrue(text(app, containing: "Done on").exists, "the date is asked for")
         XCTAssertTrue(app.textFields["Tach"].exists, "the meter reading is asked for")
-        app.buttons["Save"].tap()
+        if !save.isHittable { app.swipeUp() }
+        save.tap()
         XCTAssertTrue(text(app, containing: "marked done").waitForExistence(timeout: 5))
         XCTAssertTrue(text(app, containing: "On this phone").exists)
         let undo = app.buttons["Undo"]
@@ -36,8 +41,9 @@ final class StatusItemUITests: XCTestCase {
 
         // Save again, then Undo: the change leaves the outbox.
         mark.tap()
-        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 5))
-        app.buttons["Save"].tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        if !save.isHittable { app.swipeUp() }
+        save.tap()
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         undo.tap()
         XCTAssertTrue(app.staticTexts["Waiting changes: 1"].waitForExistence(timeout: 5), "Undo took back only the second one")

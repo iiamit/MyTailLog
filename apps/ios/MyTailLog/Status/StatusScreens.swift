@@ -404,9 +404,11 @@ struct ItemDetail: View {
             if let done = item.lastDoneText { KeyValue(key: "Last done", value: done) }
             if let signer = item.lastDone?.signer { KeyValue(key: "Usually", value: signer) }
             if let recs, canMarkDone(recs) {
+                // The sheet hangs on its own button, apart from the page viewer's cover below: one presenter per view.
                 Button("Mark done") { marking = true }
                     .buttonStyle(.primary)
                     .padding(.top, Tokens.Space.s4)
+                    .sheet(isPresented: $marking) { MarkDoneSheet(recs: recs, item: item, logbooks: logbookChoices(recs)) }
             }
             Text("The page that says so").dFont(.bodyStrong).foregroundStyle(Tokens.Colors.ink)
                 .accessibilityAddTraits(.isHeader)
@@ -436,9 +438,6 @@ struct ItemDetail: View {
             }
         }
         .environment(\.section, .status)
-        .sheet(isPresented: $marking) {
-            if let recs { MarkDoneSheet(recs: recs, item: item, logbooks: logbookChoices(recs)) }
-        }
         .fullScreenCover(item: $viewing) { s in
             if let books { ScanViewerScreen(model: books, pageIds: [s.pageId], current: s.pageId, highlight: s.box.map { [s.pageId: $0] } ?? [:]) }
         }
