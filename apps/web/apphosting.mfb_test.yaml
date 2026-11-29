@@ -26,6 +26,8 @@ env:
     availability: [RUNTIME]
   # Required for OAuth (no ENCRYPTION_KEY fallback). Create MFB_TEST_OIDC_COOKIE_SECRET
   # first, then uncomment; see docs/deploy-prerequisites.md "OAuth cookie secret".
+  # RELEASE GATE (PEN-07): uncomment before the merge that ships the required
+  # secret, and delete this line; test/apphosting-oidc-secret.test.mjs checks it.
   # - variable: OIDC_COOKIE_SECRET
   #   secret: MFB_TEST_OIDC_COOKIE_SECRET
   #   availability: [RUNTIME]

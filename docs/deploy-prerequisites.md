@@ -62,6 +62,8 @@ firebase apphosting:secrets:set MFB_TEST_OIDC_COOKIE_SECRET --project <project-i
 
 Paste `openssl rand -base64 32`, then uncomment the `OIDC_COOKIE_SECRET` entry in `apps/web/apphosting.yaml` (or `apphosting.mfb_test.yaml`). App Hosting fails a deploy that names a secret that doesn't exist, so create the secret before uncommenting. For local development, add a value to `.env.local`.
 
+This is a release gate: the merge that ships the required secret must also uncomment both mappings (and delete the `RELEASE GATE (PEN-07)` note above each), or OAuth, including the MyFlightBook integration, is down from that deploy until it is done. `apps/web/test/apphosting-oidc-secret.test.mjs` fails if a config loses both the mapping and the note.
+
 ## Public sample record room
 
 `/sample-room` (linked from the home page and `/demo`) redirects to a read-only buyer's record room on the demo aircraft N734DM, so visitors can see what an owner sends a buyer or an IA. Set it up once per project with `apps/web/scripts/seed-sample-room.ts` (its header lists the environment it needs). It creates the system account, can give it ownership of the demo aircraft (`--assign-owner`), records the aircraft in `app_setting.sample_room_aircraft` and makes the first room. The daily job then makes a new room when the live one has under 30 days left of its 180, and revokes the old one. Until the script has run, `/sample-room` sends visitors to `/demo`.
