@@ -5,6 +5,7 @@ import type { MapModel } from "@/lib/mapModel";
 import { SpineStrip } from "@/ui/SpineStrip";
 import { OfflineStrip } from "@/ui/OfflineStrip";
 import { ShowPageButton } from "@/ui/SourceView";
+import { BoardTail } from "@/ui/AircraftShell";
 
 export { SourceMat } from "@/ui/SourceView";
 
@@ -47,6 +48,7 @@ export function BoardHead({
 }) {
   return (
     <header className={`board-head flex flex-wrap items-end gap-x-7 px-1 pt-4 ${spine ? "min-h-[70px]" : "min-h-[78px]"}`}>
+      <BoardTail />
       <h1 id="board-title" tabIndex={-1} className="mb-3.5 text-board-title max-lg:text-[24px]">
         {title}
       </h1>
@@ -105,8 +107,9 @@ export function Spine({
   const lines = [8, 16, 24, 32];
   const life = model ? `${model.range.from.slice(0, 4)} to ${model.range.to.slice(0, 4)}` : null;
   return (
-    <div className="spine mb-2.5 grid grid-cols-[auto_1fr_auto] items-center gap-3.5 rounded-leaf bg-leaf px-3.5 pt-1.5 pb-1 text-ink shadow-leaf">
-      <div className="text-[13px] leading-[1.2]">
+    <div className="spine mb-2.5 grid grid-cols-[auto_1fr_auto] items-center gap-3.5 rounded-leaf bg-leaf px-3.5 pt-1.5 pb-1 text-ink shadow-leaf md:max-lg:grid-cols-[1fr_auto]">
+      {/* 768 to 1023: the label column hides and the tail moves into the board head (BoardTail, 03 §15). */}
+      <div className="spine-label text-[13px] leading-[1.2] md:max-lg:hidden">
         <div className="font-bold text-ink-2">{tail}</div>
         <div className="font-medium text-ink-3">{context}</div>
       </div>

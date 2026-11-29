@@ -78,6 +78,7 @@ async function loadDueTables(supabase: SupabaseClient<Database>, id: string): Pr
 }
 
 function assemble(head: DueHead, tables: DueTables): LoadedDueInput {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- seqKnown is a cache hint, not engine input
   const { aircraft, record_room, seqKnown: _seqKnown, ...rest } = head;
   return { input: { aircraft, ...tables, record_room } as MapInput, ...rest };
 }
@@ -121,7 +122,7 @@ export type DueCacheDeps = {
 };
 
 export function createDueCache(deps: Partial<DueCacheDeps> = {}) {
-  const d: DueCacheDeps = { head: loadDueHead, tables: loadDueTables, now: Date.now, max: 64, ttlMs: 5 * 60_000, ...deps };
+  const d: DueCacheDeps = { head: loadDueHead, tables: loadDueTables, now: Date.now, max: 24, ttlMs: 5 * 60_000, ...deps };
   const entries = new Map<string, CacheEntry>();
   const scope = (id: string, userId: string) => `${id}|${userId}|`;
 

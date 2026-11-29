@@ -38,6 +38,12 @@ test("new design: tablet width shows the 72px icon rail", async ({ page, scratch
   const search = rail.getByRole("link", { name: "Search or ask" });
   await expect(search).toHaveAttribute("title", /Search or ask/);
   expect((await search.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // The board in this band: 12px padding, 24px title, the tail in the board head and the spine's label column hidden.
+  const board = page.locator("main.board");
+  expect(await board.evaluate((el) => getComputedStyle(el).paddingLeft)).toBe("12px");
+  expect(await page.locator("#board-title").evaluate((el) => getComputedStyle(el).fontSize)).toBe("24px");
+  await expect(board.getByTestId("board-tail")).toBeVisible();
+  await expect(page.locator(".spine .spine-label")).toBeHidden();
   // The board takes the rest of the width; nothing on the page scrolls sideways.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -48,5 +54,7 @@ test("new design: 1024 shows the 184px rail and 1280 the 216px rail", async ({ p
     await page.setViewportSize({ width, height: 900 });
     await expect(page.locator("aside.rail")).toBeVisible();
     expect((await page.locator("aside.rail").boundingBox())!.width, `${width}`).toBeCloseTo(rail, 0);
+    await expect(page.getByTestId("board-tail"), "the board-head tail is tablet only").toBeHidden();
+    await expect(page.locator(".spine .spine-label")).toBeVisible();
   }
 });

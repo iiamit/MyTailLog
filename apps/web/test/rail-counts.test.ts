@@ -106,6 +106,16 @@ test("WEB-19: the review flag carries its count for the tablet badge, and the ra
   }
 });
 
+test("WEB-19: at tablet width the tail moves into the board head and the spine hides its label column", () => {
+  const read = (f: string) => readFileSync(fileURLToPath(new URL(`../src/ui/${f}`, import.meta.url)), "utf8");
+  const board = read("Board.tsx");
+  assert.match(board, /<BoardTail \/>\s*<h1/);
+  assert.match(board, /spine-label[^"]*md:max-lg:hidden/);
+  assert.ok(board.includes("md:max-lg:grid-cols-[1fr_auto]"));
+  assert.ok(board.includes("max-lg:px-3") && board.includes("max-lg:text-[24px]"), "12px padding and 24px title below 1024");
+  assert.match(read("AircraftShell.tsx"), /board-tail hidden[^"]*md:max-lg:block/);
+});
+
 test("row-based counts page past Supabase's 1000-row cap", async () => {
   const many: Rows = {
     page: Array.from({ length: 2500 }, (_, i) => ({ aircraft_id: A, logbook_id: `b${i % 3}` })),
