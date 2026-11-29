@@ -52,7 +52,7 @@ def main() -> None:
             for name in ('checks.sql', 'owner-workspace.sql', 'document-mime.sql', 'p0-integrity.sql',
                          'data-hardening.sql', 'logbook-identity.sql', 'rls-records.sql',
                          'calendar-feed.sql', 'new-ad-digest.sql', 'transfer-buyer.sql',
-                         'status-ready.sql', 'onboarding-stages.sql',
+                         'pending-transfer.sql', 'status-ready.sql', 'onboarding-stages.sql',
                          'ai-cap-events.sql', 'sample-room-setting.sql'):
                 result = subprocess.run(
                     # Options before the connection string: psql on Windows does not permute arguments.

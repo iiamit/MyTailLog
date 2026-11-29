@@ -13,8 +13,9 @@ import { Board, BoardHead, HungSection, Leaf, Leaves, Spine } from "@/ui/Board";
 import { Button, buttonClass } from "@/ui/Button";
 import { Field, Notice, fieldClass } from "@/ui/Form";
 import { DetailsForm } from "./DetailsForm";
-import { DeleteForm, TransferForm } from "./DangerZone";
-import { applyRegistryValue, deleteIt, saveDetails, transfer } from "./actions";
+import { DeleteForm, PendingTransferForm, TransferForm } from "./DangerZone";
+import { applyRegistryValue, cancelTransfer, deleteIt, saveDetails, transfer } from "./actions";
+import { fmtDate, pendingTransferFor } from "@/lib/pendingTransfer";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -47,6 +48,7 @@ export default async function DetailsPage({ params, searchParams }: { params: Pr
         count(supabase.from("record_room").select("id", { count: "exact", head: true }).eq("aircraft_id", id).is("revoked_at", null).gt("expires_at", new Date().toISOString())),
       ])
     : null;
+  const pending = owner ? await pendingTransferFor(supabase, id) : null;
 
   const input = (name: string, label: string, value: string | number | null | undefined, opts: { help?: string; type?: string } = {}) => (
     <Field label={label} help={opts.help}>
@@ -97,10 +99,27 @@ export default async function DetailsPage({ params, searchParams }: { params: Pr
             <>
               <section id="transfer" className="mt-8 border-t-2 border-ink pt-4">
                 <h2 className="text-section">Transfer to a new owner</h2>
-                <p className="mt-1 mb-3 max-w-[56ch] text-body text-ink-2">
-                  Moves {tail} and all its records to another MyTailLog account. They must already have an account. Live record room and mechanic links are revoked.
-                </p>
-                <TransferForm action={transfer.bind(null, id)} tail={tail} />
+                {done === "pending" && <Notice>Transfer link sent. {tail} stays yours until they accept it.</Notice>}
+                {done === "pending-unsent" && (
+                  <Notice tone="alarm">The transfer is saved, but the email didn&apos;t go out. Cancel it and try again in a few minutes.</Notice>
+                )}
+                {done === "pending-cancelled" && <Notice>Transfer cancelled. The link no longer works.</Notice>}
+                {pending ? (
+                  <>
+                    <p className="mt-1 mb-3 max-w-[56ch] text-body text-ink-2">
+                      Waiting for <strong className="text-ink">{pending.buyer_email}</strong> to accept {tail}. The link works until {fmtDate(pending.expires_at)}.
+                      Until then {tail} stays yours{pending.keep_access_as === "viewer" ? ", and you keep view access after it moves" : ""}.
+                    </p>
+                    <PendingTransferForm action={cancelTransfer.bind(null, id)} tail={tail} />
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-1 mb-3 max-w-[56ch] text-body text-ink-2">
+                      Moves {tail} and all its records to another MyTailLog account. If they don&apos;t have an account yet, we email them a link to accept it within 14 days, and {tail} stays yours until they do. Live record room and mechanic links are revoked when it moves.
+                    </p>
+                    <TransferForm action={transfer.bind(null, id)} tail={tail} />
+                  </>
+                )}
               </section>
               <section id="delete" className="mt-8 border-t-2 border-alarm pt-4">
                 <h2 className="text-section text-alarm-text">Delete {tail}</h2>

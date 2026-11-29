@@ -388,6 +388,21 @@ export type AiCapEvent = {
   ceiling_usd: number | null;
 }
 
+/** 0195: a claimable transfer to a buyer's email (owner decision 3). token_hash is service-role only. */
+export type PendingTransfer = {
+  id: string;
+  aircraft_id: string;
+  from_owner: string;
+  buyer_email: string;
+  token_hash: string;
+  keep_access_as: "viewer" | "none";
+  status: "pending" | "claimed" | "cancelled" | "expired";
+  created_at: string;
+  expires_at: string;
+  claimed_by: string | null;
+  closed_at: string | null;
+}
+
 export type AdCatalogModel = {
   make: string;
   model: string;
@@ -1170,6 +1185,7 @@ export type Database = {
       squawk_photo: { Row: SquawkPhoto; Insert: Partial<SquawkPhoto> & Pick<SquawkPhoto, "aircraft_id" | "squawk_id" | "storage_path">; Update: Partial<SquawkPhoto>; Relationships: [] };
       mechanic_link: { Row: MechanicLink; Insert: Partial<MechanicLink> & Pick<MechanicLink, "aircraft_id" | "kind" | "recipient_label" | "token_hash" | "token_enc" | "expires_at" | "created_by">; Update: Partial<MechanicLink>; Relationships: [] };
       ai_cap_event: { Row: AiCapEvent; Insert: Partial<AiCapEvent>; Update: Partial<AiCapEvent>; Relationships: [] };
+      pending_transfer: { Row: PendingTransfer; Insert: Partial<PendingTransfer>; Update: Partial<PendingTransfer>; Relationships: [] };
       calendar_feed: { Row: CalendarFeed; Insert: Partial<CalendarFeed> & Pick<CalendarFeed, "aircraft_id" | "created_by" | "token_hash">; Update: Partial<CalendarFeed>; Relationships: [] };
       mechanic_link_view: { Row: MechanicLinkView; Insert: Partial<MechanicLinkView> & Pick<MechanicLinkView, "link_id">; Update: never; Relationships: [] };
       scan_batch: { Row: ScanBatch; Insert: Partial<ScanBatch> & Pick<ScanBatch, "aircraft_id" | "logbook_id" | "source" | "expected_pages">; Update: Partial<ScanBatch>; Relationships: [] };
@@ -1262,8 +1278,15 @@ export type Database = {
       // 0150: owner-only calendar feed management (M12.1).
       rotate_calendar_feed: { Args: { p_aircraft: string }; Returns: { id: string; created_at: string; token: string } };
       revoke_calendar_feed: { Args: { p_aircraft: string }; Returns: number };
+      // 0195: claimable transfer to a buyer with no account yet.
+      create_pending_transfer: {
+        Args: { p_aircraft: string; p_buyer_email: string; p_token_hash: string; p_keep_access: "viewer" | "none" };
+        Returns: { id: string; expires_at: string; tail: string };
+      };
+      cancel_pending_transfer: { Args: { p_aircraft: string }; Returns: boolean };
       // 0198: service role only; true for the first cap hit of the UTC day.
       record_ai_cap_hit: { Args: { p_kind: string; p_spent: number | null; p_ceiling: number | null }; Returns: boolean };
+      claim_pending_transfer: { Args: { p_token_hash: string }; Returns: { aircraft_id: string; tail: string } };
       // 0059: SECURITY DEFINER, because a phone signed into a second account has
       // to be able to move its APNs or FCM token off the first.
       register_device_token: {

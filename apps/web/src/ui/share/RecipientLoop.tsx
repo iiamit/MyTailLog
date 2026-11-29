@@ -35,7 +35,7 @@ export function MechanicLinkFooter() {
 
 /**
  * The record room's line about MyTailLog. In a buyer's room it says the owner can transfer the index and its pages
- * (a transfer moves the aircraft to an existing account, so the buyer makes the free account first); in any other
+ * (a buyer with no account gets a link to accept it after signing up, 0195); in any other
  * room, or on a link that has ended (`room` null), it is the general prompt. `place` is where it sits: inside "In this
  * room" on the map, or under the leaf.
  */
@@ -45,7 +45,7 @@ export function RoomLoop({ room, tail, place }: { room: Pick<Room, "audience" | 
   const strong = place === "aside" ? "text-ink" : "text-on-cover";
   return buyer ? (
     <p className={`text-small ${tone}`}>
-      If you buy {tail}, the owner can transfer this index and its pages to you. It moves to a free MyTailLog account in your name.{" "}
+      If you buy {tail}, the owner can transfer this index and its pages to you, even before you have an account. It moves to a free MyTailLog account in your name.{" "}
       <a href={BUYER_SIGNUP_HREF} className={`${link} ${strong}`}>Make a free account</a>
     </p>
   ) : (
