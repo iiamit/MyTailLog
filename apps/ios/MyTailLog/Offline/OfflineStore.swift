@@ -71,13 +71,18 @@ final class OfflineStore {
         return s
     }
 
-    init(userId: String, apiURL: URL, root: URL? = nil) {
+    /// `protocolClasses` (tests only): URLProtocol stubs that answer the core's sync requests.
+    init(userId: String, apiURL: URL, root: URL? = nil, protocolClasses: [AnyClass]? = nil) {
         self.userId = userId
         self.apiURL = apiURL
         let base = root ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         dir = base.appending(path: "users/\(userId)", directoryHint: .isDirectory)
         Self.prepare(dir)
-        core = OfflineCore(dir: dir.path(percentEncoded: false), baseUrl: apiURL.absoluteString)
+        if let protocolClasses {
+            core = OfflineCore(dir: dir.path(percentEncoded: false), baseUrl: apiURL.absoluteString, protocolClasses: protocolClasses.map { $0 as Any })
+        } else {
+            core = OfflineCore(dir: dir.path(percentEncoded: false), baseUrl: apiURL.absoluteString)
+        }
         core.appVersion = Self.appVersion
         updateRequired = core.updateRequired()
         lastSyncAt = UserDefaults.standard.object(forKey: "lastSync.\(userId)") as? Date

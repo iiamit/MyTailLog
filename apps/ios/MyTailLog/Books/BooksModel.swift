@@ -13,6 +13,10 @@ final class BooksModel {
     private(set) var logbooks: [LogbookRow] = []
     private(set) var pages: [PageRow] = []
     private(set) var entries: [EntryRow] = []
+    /// The rows as the mirror (or the server) gave them; `pages` and `entries` lay the review writes still on this phone
+    /// over them (`overlayQueuedReview`).
+    private var sourcePages: [PageRow] = []
+    private var sourceEntries: [EntryRow] = []
     private(set) var identityTargets: [IdentityTarget] = []
     private(set) var loading = true
     private(set) var failed = false
@@ -61,7 +65,9 @@ final class BooksModel {
                 async let b = api.logbooks(token: t, aircraftId: id)
                 async let p = api.pages(token: t, aircraftId: id)
                 async let e = api.entries(token: t, aircraftId: id)
-                (logbooks, pages, entries) = try await (b, p, e)
+                let (books, rows, items) = try await (b, p, e)
+                logbooks = books
+                show(pages: rows, entries: items)
             }
         } catch {
             map = map ?? loadMap()
@@ -82,9 +88,24 @@ final class BooksModel {
         }
         identityTargets = (offline.rows("aircraft", aircraftId: id) as [IdentityTarget]).filter { $0.id == id } + componentTargets
         logbooks = b
-        pages = (offline.rows("page", aircraftId: id) as [PageRow]).sorted { ($0.page_sequence ?? .max, $0.id) < ($1.page_sequence ?? .max, $1.id) }
-        entries = (offline.rows("log_entry", aircraftId: id) as [MirrorEntry]).filter { $0.replaced_by_entry_id == nil }.map(\.entry)
-            .sorted { ($0.entry_date ?? "~") < ($1.entry_date ?? "~") }
+        show(pages: (offline.rows("page", aircraftId: id) as [PageRow]).sorted { ($0.page_sequence ?? .max, $0.id) < ($1.page_sequence ?? .max, $1.id) },
+             entries: (offline.rows("log_entry", aircraftId: id) as [MirrorEntry]).filter { $0.replaced_by_entry_id == nil }.map(\.entry)
+                .sorted { ($0.entry_date ?? "~") < ($1.entry_date ?? "~") })
+    }
+
+    private func show(pages: [PageRow], entries: [EntryRow]) {
+        sourcePages = pages
+        sourceEntries = entries
+        overlayQueued()
+    }
+
+    /// Lays the review writes waiting on this phone over the rows, so a page confirmed offline leaves the queue at once.
+    private func overlayQueued() {
+        let id = aircraft.id
+        let items = offline?.items.filter { $0.aircraftId == id } ?? []
+        let shown = overlayQueuedReview(pages: sourcePages, entries: sourceEntries, items: items)
+        pages = shown.pages
+        entries = shown.entries
     }
 
     private var mapURL: URL? { offline?.dir.appending(path: "Cache/map-\(aircraft.id).json") }
@@ -219,6 +240,7 @@ final class BooksModel {
         }
         if !offline.isOffline { await offline.sync() }
         readMirror(offline)
+        overlayQueued()
         let ids = Set(mutations.map(\.id))
         if let stuck = offline.items.first(where: { ids.contains($0.id) && ($0.status == "refused" || $0.status == "conflict") }) {
             return stuck.error ?? (stuck.status == "conflict"
@@ -332,8 +354,9 @@ final class BooksModel {
         let before: [EntryRow]
         let outcomes: [String: [String: FieldOutcome]]
         let stamps: [String: String]
-        /// The outbox ids it queued; any still on the phone are simply taken back by Undo.
-        var mutationIds: [String] = []
+        /// The writes it queued, with their outbox ids; any still on the phone are simply taken back by Undo.
+        var mutations: [Mutation] = []
+        var mutationIds: [String] { mutations.map(\.id) }
     }
 
     /// M-REVIEW-03 "Confirm page and next". Returns the confirmation for Undo, or the problem. Works offline: the writes
@@ -348,7 +371,7 @@ final class BooksModel {
         for e in before { if let at = mirrorStamp("log_entry", e.id) { stamps[e.id] = at } }
         if let at = mirrorStamp("page", page.id) { stamps[page.id] = at }
         await refreshAfterWrite()
-        return .success(Confirmation(page: page, before: before, outcomes: outcomes, stamps: stamps, mutationIds: ms.map(\.id)))
+        return .success(Confirmation(page: page, before: before, outcomes: outcomes, stamps: stamps, mutations: ms))
     }
 
     private func confirmOnline(_ page: PageRow, before: [EntryRow], outcomes: [String: [String: FieldOutcome]],
@@ -364,27 +387,38 @@ final class BooksModel {
     }
 
     /// Undo puts back what the owner edited, then un-confirms the entries and the page. Writes of the confirmation still
-    /// waiting on this phone are taken back from the outbox instead: nothing reached the server for them.
+    /// on this phone (waiting, refused or in conflict) are taken back from the outbox instead: the server never applied
+    /// them. Each write is judged on its own, so an entry whose edit landed gets its edit put back even if a later write
+    /// for it is still held. While a write is being sent its outcome isn't known, so Undo waits for it.
     func undo(_ c: Confirmation) async -> String? {
         guard let offline else { return await undoOnline(c) }
-        let held = offline.items.filter { c.mutationIds.contains($0.id) && $0.status != "sending" }
+        let ids = Set(c.mutationIds)
+        let held = offline.items.filter { ids.contains($0.id) }
+        if held.contains(where: { $0.status == "sending" }) {
+            return "This page is uploading right now. Try Undo again in a moment."
+        }
         held.forEach { offline.discard($0.id) }
         readMirror(offline)
-        if held.count == c.mutationIds.count { return nil }
+        overlayQueued()
+        let heldIds = Set(held.map(\.id))
+        let sent = c.mutations.filter { !heldIds.contains($0.id) }
+        if sent.isEmpty { return nil }
+        func entryId(_ m: Mutation) -> String? { if case .value(.string(let e)) = m.payload["entryId"] { return e }; return nil }
         // What was sent needs undo writes, based on the rows as this phone pulled them back.
-        let heldTargets = Set(held.compactMap(\.targetId))
-        let sent = c.before.filter { !heldTargets.contains($0.id) }
+        let edited = Set(sent.filter { $0.type == "entry.update" }.compactMap(entryId))
+        let confirmed = edited.union(sent.filter { $0.type == "entry.confirm" }.compactMap(entryId))
+        let pageSent = sent.contains { $0.type == "page.review" }
         var stamps: [String: String] = c.stamps
-        for e in sent { if let at = mirrorStamp("log_entry", e.id) { stamps[e.id] = at } }
+        for id in confirmed { if let at = mirrorStamp("log_entry", id) { stamps[id] = at } }
         if let at = mirrorStamp("page", c.page.id) { stamps[c.page.id] = at }
-        let edits = undoEditsMutations(aircraftId: aircraft.id, before: sent, stamps: stamps, outcomes: c.outcomes)
+        let edits = undoEditsMutations(aircraftId: aircraft.id, before: c.before.filter { edited.contains($0.id) },
+                                       stamps: stamps, outcomes: c.outcomes)
         if !edits.isEmpty {
             if let problem = await write(edits) { return problem }
-            for e in sent { if let at = mirrorStamp("log_entry", e.id) { stamps[e.id] = at } }
+            for id in edited { if let at = mirrorStamp("log_entry", id) { stamps[id] = at } }
         }
-        let pageHeld = heldTargets.contains(c.page.id)
-        let back = undoConfirmMutations(aircraftId: aircraft.id, page: c.page, before: sent, stamps: stamps)
-            .filter { !(pageHeld && $0.type == "page.review") }
+        let back = undoConfirmMutations(aircraftId: aircraft.id, page: c.page, before: c.before.filter { confirmed.contains($0.id) }, stamps: stamps)
+            .filter { pageSent || $0.type != "page.review" }
         let problem = await write(back)
         await refreshAfterWrite()
         return problem
