@@ -14,22 +14,40 @@ import Foundation
 enum HermeticRoot {
     /// Set while the simulator holds a session or device copy made against the stub.
     static let usedKey = "hermetic.root.used"
+    /// "Reminders on this phone" as it was before the first hermetic launch turned it off; absent means unset.
+    static let pushOnKey = "hermetic.root.push.on"
 
     static func install(scenario: String, reset: Bool) {
         HermeticBackend.scenario = scenario
         if reset { clear() }
         UserDefaults.standard.set(true, forKey: usedKey)
-        // No APNs here, so no permission prompt over the flows: reminders stay off on this simulator (Push.onKey).
-        UserDefaults.standard.set(false, forKey: "push.on")
+        turnOffReminders()
         URLProtocol.registerClass(HermeticBackend.self)
         OfflineStore.stubProtocols = [HermeticBackend.self]
     }
 
-    /// An ordinary launch after a hermetic one starts signed out with no device copy. Returns whether it cleared.
+    /// No APNs here, so no permission prompt over the flows: reminders stay off while hermetic launches run
+    /// (Push.onKey). The value before the first of them is kept so `clearLeftovers` can put it back.
+    static func turnOffReminders(defaults: UserDefaults = .standard) {
+        if !defaults.bool(forKey: usedKey + ".push") {
+            if let on = defaults.object(forKey: Push.onKey) as? Bool { defaults.set(on, forKey: pushOnKey) } else { defaults.removeObject(forKey: pushOnKey) }
+            defaults.set(true, forKey: usedKey + ".push")
+        }
+        defaults.set(false, forKey: Push.onKey)
+    }
+
+    /// An ordinary launch after a hermetic one starts signed out with no device copy, and with "Reminders on this
+    /// phone" as it was before: left off, the next launch's Push.start() would stop before reading the permission and
+    /// the primer (06 M-SYS-04) would never show. Returns whether it cleared.
     @discardableResult
     static func clearLeftovers(defaults: UserDefaults = .standard) -> Bool {
         guard defaults.bool(forKey: usedKey) else { return false }
         clear(defaults: defaults)
+        if defaults.bool(forKey: usedKey + ".push") {
+            if let on = defaults.object(forKey: pushOnKey) as? Bool { defaults.set(on, forKey: Push.onKey) } else { defaults.removeObject(forKey: Push.onKey) }
+            defaults.removeObject(forKey: pushOnKey)
+            defaults.removeObject(forKey: usedKey + ".push")
+        }
         defaults.removeObject(forKey: usedKey)
         return true
     }

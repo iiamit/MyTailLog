@@ -77,4 +77,21 @@ struct HermeticBackendTests {
         #expect(defaults.bool(forKey: HermeticRoot.usedKey) == false)
         #expect(HermeticRoot.clearLeftovers(defaults: defaults) == false, "cleared once")
     }
+
+    /// Hermetic launches turn reminders off; the next ordinary launch (the primer's UI test) gets them back as they were.
+    @MainActor @Test func ordinaryLaunchPutsRemindersBackAsTheyWere() throws {
+        let defaults = try #require(UserDefaults(suiteName: "HermeticBackendTests.push"))
+        defer { defaults.removePersistentDomain(forName: "HermeticBackendTests.push") }
+        for before in [nil, true, false] as [Bool?] {
+            if let before { defaults.set(before, forKey: Push.onKey) } else { defaults.removeObject(forKey: Push.onKey) }
+            // Two hermetic launches in a row: the second must not record the first's "off" as the owner's choice.
+            defaults.set(true, forKey: HermeticRoot.usedKey)
+            HermeticRoot.turnOffReminders(defaults: defaults)
+            HermeticRoot.turnOffReminders(defaults: defaults)
+            #expect(defaults.object(forKey: Push.onKey) as? Bool == false)
+            #expect(HermeticRoot.clearLeftovers(defaults: defaults))
+            #expect(defaults.object(forKey: Push.onKey) as? Bool == before)
+            #expect(defaults.object(forKey: HermeticRoot.pushOnKey) == nil)
+        }
+    }
 }
