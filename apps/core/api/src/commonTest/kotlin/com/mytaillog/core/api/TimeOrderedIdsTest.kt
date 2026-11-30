@@ -14,7 +14,7 @@ class TimeOrderedIdsTest {
         val ids = List(5000) { TimeOrderedIds.next(now) }
         assertEquals(ids, ids.sorted())
         assertEquals(ids.size, ids.toSet().size)
-        assertTrue(ids.all { uuid.matches(it) }, ids.first { !uuid.matches(it) })
+        assertEquals(emptyList<String>(), ids.filterNot { uuid.matches(it) })
         // The first 48 bits are the milliseconds.
         assertTrue(ids.first().replace("-", "").take(12).toLong(16) >= now)
     }
