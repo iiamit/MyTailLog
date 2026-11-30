@@ -2,6 +2,7 @@
 // no identifiers and no tracking script. Prefetches and obvious robots aren't visits, so they don't count.
 
 import { createHash } from "node:crypto";
+import { ipHashSalt } from "@/lib/crypto";
 import { hit } from "@/lib/rateLimit";
 
 export type PublicMetric = "home_view" | "home_create_click";
@@ -33,7 +34,7 @@ export const COUNT_RATE: Record<PublicMetric, number> = { home_create_click: 1, 
 function visitorKey(h: HeaderBag, now: Date): string {
   const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim();
   if (!ip) return "unknown";
-  return createHash("sha256").update(`${ip}|${now.toISOString().slice(0, 10)}|${process.env.ENCRYPTION_KEY ?? ""}`).digest("hex").slice(0, 32);
+  return createHash("sha256").update(`${ip}|${now.toISOString().slice(0, 10)}|${ipHashSalt()}`).digest("hex").slice(0, 32);
 }
 
 /** Whether this request adds to `metric`: a countable visit, within the visitor's per-minute allowance. */

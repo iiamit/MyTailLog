@@ -29,12 +29,23 @@ export { ASK_PENDING_MODEL };
 
 export type AiProvider = "anthropic" | "openai";
 export type AiUsage = { provider: AiProvider; model: string; inputTokens: number; outputTokens: number };
-type AiCtx = { provider: AiProvider; apiKey: string; onUsage?: (u: AiUsage) => void | Promise<void> };
+type AiCtx = {
+  provider: AiProvider;
+  apiKey: string;
+  onUsage?: (u: AiUsage) => void | Promise<void>;
+  /** The model that answered this request's latest call (set by generateAi), for provenance on the rows it writes. */
+  lastModel?: string;
+};
 
 const store = new AsyncLocalStorage<AiCtx>();
 
 export function runWithAiContext<T>(ctx: AiCtx, fn: () => Promise<T>): Promise<T> {
   return store.run(ctx, fn);
+}
+
+/** The model that answered the latest call in this request, or null outside one. */
+export function lastAiModel(): string | null {
+  return store.getStore()?.lastModel ?? null;
 }
 
 export function currentAiContext(): AiCtx {

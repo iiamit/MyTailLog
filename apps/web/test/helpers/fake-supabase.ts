@@ -8,7 +8,7 @@
 
 export type Row = Record<string, unknown>;
 export type Role = "owner" | "editor" | "viewer";
-export type FakeUser = { id: string; email: string; token: string; isAdmin?: boolean };
+export type FakeUser = { id: string; email: string; token: string; isAdmin?: boolean; /** Defaults to now: a fresh sign-in. */ lastSignInAt?: string };
 type Who = { kind: "service" } | { kind: "anon" } | { kind: "user"; user: FakeUser };
 export type WriteLog = { who: string; table: string; op: string; rows: Row[] };
 type RpcResult = { data?: unknown; error?: { code: string; message: string }; status?: number };
@@ -171,12 +171,27 @@ export class FakeSupabase {
         if (pages.length) this.writes.push({ who: this.whoName(who), table: "page", op: "delete", rows: pages });
         return { data: { status: "ok", row: { deleted: pages.length } } };
       },
-      // 0059: security definer; the token is (re)claimed for the caller only.
+      // 0059/0225: security definer; the token is (re)claimed for the caller only, and a token bound to an
+      // installation moves only to a caller sending that installation id (a provisional binding doesn't lock).
       register_device_token: (args, { who }) => {
         if (who.kind !== "user") return denied("not signed in");
         const rows = (this.tables.device_token ??= []);
         const existing = rows.find((r) => r.token === args.p_token);
-        const row: Row = { id: existing?.id ?? crypto.randomUUID(), user_id: who.user.id, token: args.p_token, platform: args.p_platform };
+        const installation = (args.p_installation as string | undefined) ?? null;
+        const firm = Boolean(existing?.installation_id) && !existing?.binding_provisional;
+        if (existing && firm && existing.installation_id !== installation && existing.user_id !== who.user.id)
+          return denied("registered to another installation");
+        const holder = existing?.user_id === who.user.id;
+        const installation_id = installation ?? (holder ? (existing?.installation_id ?? null) : null);
+        const binding_provisional = !existing
+          ? false
+          : holder
+            ? Boolean(existing.binding_provisional)
+            : !(firm && existing.installation_id === installation);
+        const row: Row = {
+          id: existing?.id ?? crypto.randomUUID(), user_id: who.user.id, token: args.p_token, platform: args.p_platform,
+          installation_id, binding_provisional,
+        };
         if (existing) Object.assign(existing, row); else rows.push(row);
         this.writes.push({ who: this.whoName(who), table: "device_token", op: "upsert", rows: [row] });
         return { data: null };
@@ -325,7 +340,7 @@ export class FakeSupabase {
     if (path === "/auth/v1/user") {
       if (who.kind !== "user") return json({ code: 401, error_code: "bad_jwt", msg: "invalid JWT" }, 401);
       const u = who.user;
-      return json({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: {}, user_metadata: {}, created_at: "2025-01-01T00:00:00Z" });
+      return json({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: {}, user_metadata: {}, created_at: "2025-01-01T00:00:00Z", last_sign_in_at: u.lastSignInAt ?? new Date().toISOString() });
     }
     if (path.startsWith("/auth/v1/admin/users/")) {
       if (who.kind !== "service") return json({ msg: "forbidden" }, 403);

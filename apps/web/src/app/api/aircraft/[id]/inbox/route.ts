@@ -1,7 +1,7 @@
 import { ownerJson, ownerBody } from "@/lib/owner/body";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { ownerAccess, ownerError } from "@/lib/owner/access";
+import { ownerAccess, ownerError, dbError } from "@/lib/owner/access";
 import { ownerRows } from "@/lib/owner/load";
 import { UUID } from "@/lib/owner/validation";
 import {
@@ -25,7 +25,7 @@ export async function GET(
       ownerRows(a.supabase, "aircraft_inbox", id),
       a.supabase.from("logbook").select("id,type").eq("aircraft_id", id),
     ]);
-    if (books.error) throw new Error(books.error.message);
+    if (books.error) throw dbError(books.error);
   } catch (e) {
     return ownerError(e, 503);
   }
@@ -108,7 +108,7 @@ export async function POST(
       )
       .limit(1)
       .maybeSingle();
-    if (readError) throw new Error(readError.message);
+    if (readError) throw dbError(readError);
     if (existing) {
       if (existing.sha256 !== sha)
         return ownerError(
@@ -148,7 +148,7 @@ export async function POST(
           .maybeSingle();
         if (replay) return NextResponse.json({ item: replay, duplicate: true });
       }
-      throw new Error(error.message);
+      throw dbError(error);
     }
     return NextResponse.json({ item: data });
   } catch (e) {

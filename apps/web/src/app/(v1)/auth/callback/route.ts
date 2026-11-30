@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { publicOrigin } from "@/lib/publicOrigin";
+import { safeNext } from "@/lib/uiV2";
 
 /**
  * Exchanges the magic-link / OAuth code for a session, then redirects to the
@@ -9,9 +10,8 @@ import { publicOrigin } from "@/lib/publicOrigin";
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
-  // Only allow relative in-app paths (avoid open redirects).
-  const nextParam = searchParams.get("next") ?? "/hangar";
-  const next = nextParam.startsWith("/") && !nextParam.startsWith("//") ? nextParam : "/hangar";
+  // Only relative in-app paths (no open redirects), through the same guard as every other redirect.
+  const next = safeNext(searchParams.get("next"), "/hangar");
 
   const origin = publicOrigin(request);
 

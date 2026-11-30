@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 
 // A throwaway RS256 signing key for the OAuth provider (OIDC_JWKS) — ephemeral
 // per test run, so no key material is committed.
@@ -106,6 +106,8 @@ export default defineConfig({
           CRON_SECRET: "e2e-cron-secret",
           // OAuth provider signing keys (see e2e/oauth.spec.ts).
           OIDC_JWKS: process.env.TEST_OIDC_JWKS ?? testJwks(),
+          // Dedicated cookie-signing secret (required; must differ from ENCRYPTION_KEY). Throwaway per run.
+          OIDC_COOKIE_SECRET: process.env.TEST_OIDC_COOKIE_SECRET ?? randomBytes(32).toString("base64"),
         },
       },
 });

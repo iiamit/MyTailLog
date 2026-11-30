@@ -1,6 +1,6 @@
 import { ownerJson } from "@/lib/owner/body";
 import { NextResponse } from "next/server";
-import { ownerAccess, ownerError } from "@/lib/owner/access";
+import { ownerAccess, ownerError, dbError } from "@/lib/owner/access";
 import { expenseInput, UUID } from "@/lib/owner/validation";
 export async function PATCH(
   req: Request,
@@ -22,7 +22,7 @@ export async function PATCH(
       .eq("updated_at", b.base)
       .select("*")
       .maybeSingle();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     if (!data)
       return ownerError(
         new Error("This expense changed; reload before editing."),
@@ -50,7 +50,7 @@ export async function DELETE(
     .eq("id", expense)
     .eq("updated_at", base)
     .select("id");
-  if (error) return ownerError(new Error(error.message));
+  if (error) return ownerError(dbError(error));
   if (!data?.length)
     return ownerError(
       new Error("This expense changed; reload before deleting."),

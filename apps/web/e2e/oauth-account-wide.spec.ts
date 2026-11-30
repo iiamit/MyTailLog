@@ -2,8 +2,8 @@ import { test, expect } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
-// The account-wide grant (0040, the default): after a client is authorized for
-// "all my aircraft", an aircraft added LATER is visible to it WITHOUT re-consent.
+// The account-wide grant (0040, an explicit opt-in since PEN-06; per-aircraft is
+// the default): after a client is authorized for "all my aircraft", an aircraft added LATER is visible to it WITHOUT re-consent.
 // Fresh user + clean context so the state is deterministic.
 const b64url = (b: Buffer) => b.toString("base64url");
 const env = (k: string): string => {
@@ -43,8 +43,8 @@ test("account-wide grant: an aircraft added after consent appears without re-aut
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.waitForURL("**/dashboard", { timeout: 15_000 });
 
-    // Authorize with the DEFAULT scope of sharing (account-wide) — don't touch
-    // the picker, just Allow.
+    // Authorize with the account-wide scope of sharing: since PEN-06 the default is
+    // per-aircraft, so pick "All my aircraft" explicitly, then Allow.
     const verifier = b64url(randomBytes(32));
     const challenge = b64url(createHash("sha256").update(verifier).digest());
     await page.goto(
@@ -59,6 +59,7 @@ test("account-wide grant: an aircraft added after consent appears without re-aut
         }).toString(),
     );
     await expect(page.getByText(/All my aircraft/)).toBeVisible();
+    await page.getByRole("radio", { name: /all my aircraft/i }).check();
     await page.getByRole("button", { name: /allow access/i }).click();
     await page.waitForURL(/\/oauth-e2e-callback\?.*code=/, { timeout: 15_000 });
     const code = new URL(page.url()).searchParams.get("code")!;

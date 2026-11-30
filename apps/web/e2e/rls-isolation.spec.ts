@@ -396,6 +396,7 @@ test.describe("RLS multi-tenant isolation", () => {
     expect(s.has_secret, "a client secret is configured").toBe(true);
     // …and that payload carries no ciphertext of any kind.
     expect(JSON.stringify(s)).not.toContain("v1:");
+    expect(JSON.stringify(s)).not.toContain("v2:");
   });
 
   // Cloud backups (0049). Three separate boundaries: the destination TOKENS are
@@ -490,6 +491,7 @@ test.describe("RLS multi-tenant isolation", () => {
       const payload = JSON.stringify(status.data ?? []);
       expect(payload, "another user's destination must not appear").not.toContain("victim-dropbox");
       expect(payload, "no ciphertext may reach the browser").not.toContain("v1:");
+      expect(payload, "no ciphertext may reach the browser").not.toContain("v2:");
     } finally {
       await admin.rpc("delete_backup_destination", { p_user_id: victimId, p_provider: "dropbox" });
     }

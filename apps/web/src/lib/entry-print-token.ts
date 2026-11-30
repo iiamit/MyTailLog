@@ -1,9 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { subkey } from "@/lib/crypto";
 
+// Signed with the print-token subkey (HKDF of ENCRYPTION_KEY), never the master itself.
 const key = () => {
-  const secret = process.env.ENCRYPTION_KEY;
-  if (!secret) throw new Error("Print token secret is not configured");
-  return secret;
+  if (!process.env.ENCRYPTION_KEY) throw new Error("Print token secret is not configured");
+  return subkey("print-token");
 };
 
 export function issueEntryPrintToken(entryId: string, userId: string, now = Date.now()): string {

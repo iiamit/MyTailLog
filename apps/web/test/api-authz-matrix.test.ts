@@ -29,6 +29,7 @@ before(() => {
   const set = (k: string, v: string) => { env[k] = process.env[k]; process.env[k] = v; };
   set("CRON_SECRET", CRON);
   set("ENCRYPTION_KEY", "authz-matrix-encryption-key-0123456789abcdef");
+  set("OIDC_COOKIE_SECRET", "authz-matrix-oidc-cookie-secret-0123456789abcdef");
   set("NEXT_PUBLIC_SITE_URL", "http://localhost:3000");
   // The allowed callers reach the model and email stubs in helpers/authz-world.ts.
   set("OPENAI_API_KEY", "sk-test-not-real");

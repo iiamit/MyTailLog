@@ -59,7 +59,8 @@ test("OAuth consent completes for an account with no aircraft (empty API results
         }).toString(),
     );
 
-    // The consent screen loads with the (default account-wide) picker — allow.
+    // The consent screen loads with the picker (per-aircraft by default, nothing
+    // to pick) — allow. It still connects the app with no aircraft shared.
     await expect(page.getByText(/All my aircraft/)).toBeVisible();
     await page.getByRole("button", { name: "Allow access" }).click();
 

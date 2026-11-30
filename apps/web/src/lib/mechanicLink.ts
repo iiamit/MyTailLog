@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, MechanicLink } from "@/lib/database.types";
-import { encryptSecret } from "@/lib/crypto";
+import { encryptLinkToken, ipHashSalt } from "@/lib/crypto";
 
 type Db = SupabaseClient<Database>;
 
@@ -117,7 +117,7 @@ export async function createLink(
   const expiresAt = new Date(Date.now() + input.days * 86_400_000).toISOString();
   const { data: row, error } = await supabase.from("mechanic_link").insert({
     aircraft_id: o.aircraftId, kind: o.kind, squawk_ids: input.squawkIds, visit_id: o.kind === "visit" ? o.visitId! : null,
-    recipient_label: input.recipientLabel, provider_id: input.providerId, token_hash: hashLinkToken(token), token_enc: encryptSecret(token),
+    recipient_label: input.recipientLabel, provider_id: input.providerId, token_hash: hashLinkToken(token), token_enc: encryptLinkToken(token),
     include_photos: input.includePhotos, include_reporter: input.includeReporter, expires_at: expiresAt, created_by: o.userId,
   }).select("id").maybeSingle();
   if (error || !row) return { error: error?.message ?? "Couldn't make the link.", code: "failed", status: 500 };
@@ -164,7 +164,7 @@ export async function linkPhoto(svc: Db, link: MechanicLink, photoId: string) {
 export function viewIpHash(ip: string | null): string | null {
   if (!ip) return null;
   const day = new Date().toISOString().slice(0, 10);
-  return createHash("sha256").update(`${ip}|${day}|${process.env.ENCRYPTION_KEY ?? ""}`).digest("hex").slice(0, 32);
+  return createHash("sha256").update(`${ip}|${day}|${ipHashSalt()}`).digest("hex").slice(0, 32);
 }
 
 const LINK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

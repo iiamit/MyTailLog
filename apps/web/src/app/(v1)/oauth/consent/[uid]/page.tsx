@@ -5,6 +5,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { getOAuthProvider } from "@/lib/oauth/provider";
 import { toNode } from "@/lib/oauth/bridge";
 import { SCOPE_LABELS } from "@/lib/oauth/scopes";
+import { developerDomain, redirectHost, registeredAgo } from "@/lib/oauth/consent";
 import { AircraftPicker } from "./AircraftPicker";
 
 export const runtime = "nodejs";
@@ -63,12 +64,18 @@ export default async function ConsentPage({ params }: { params: Promise<{ uid: s
 
   // Client display name — service client because oauth_client RLS is owner-scoped
   // (the developer), not the consenting user.
-  const { data: client } = await createServiceClient()
+  const svc = createServiceClient();
+  const { data: client } = await svc
     .from("oauth_client")
-    .select("name")
+    .select("name, owner_id, created_at")
     .eq("client_id", clientId)
     .maybeSingle();
   const appName = client?.name ?? "An application";
+  // Who made it: a MyTailLog user, shown by their confirmed email domain only (never the address).
+  const developer = client?.owner_id ? (await svc.auth.admin.getUserById(client.owner_id)).data.user : null;
+  const domain = developerDomain(developer?.email, developer?.email_confirmed_at);
+  const age = registeredAgo(client?.created_at);
+  const host = redirectHost(details!.params.redirect_uri);
 
   // Aircraft the user OWNS (only an owner consents to share their aircraft).
   const { data: aircraft } = await supabase
@@ -88,6 +95,20 @@ export default async function ConsentPage({ params }: { params: Promise<{ uid: s
           Signed in as {user.email}.{hasWrite ? "" : " Read-only — no changes are ever made."}
         </p>
       </div>
+
+      <section aria-label="About this app" className="rounded-md border border-annun-amber/40 bg-annun-amber/10 p-3 text-sm">
+        <p className="font-medium text-ink">Made by a MyTailLog user, not by MyTailLog.</p>
+        <p className="mt-1 text-dim">
+          {domain ? <>The developer&apos;s email is at <span className="font-medium text-ink">{domain}</span>. </> : null}
+          {age ? <>Registered {age}. </> : null}
+          Allow it only if you trust whoever sent you here.
+        </p>
+        {host && (
+          <p className="mt-1 text-dim">
+            After you choose, you&apos;ll be sent to <span className="font-mono font-medium text-ink">{host}</span>.
+          </p>
+        )}
+      </section>
 
       <form action={`/oauth/consent/${uid}/decide`} method="post" className="flex flex-col gap-4">
         <section>

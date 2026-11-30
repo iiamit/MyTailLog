@@ -1,3 +1,4 @@
+import { dbError } from "./errors";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 type Table =
@@ -29,7 +30,7 @@ export async function ownerRows<T extends Table>(
       if (period.to) query = query.lte("date", period.to);
     }
     const { data, error } = await query;
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     rows.push(
       ...((data ?? []) as unknown as Database["public"]["Tables"][T]["Row"][]),
     );

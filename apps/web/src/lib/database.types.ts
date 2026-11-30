@@ -157,6 +157,8 @@ export type SyncMutation = {
 };
 
 export type LogEntry = {
+  /** The prompt version that read this entry ("extract@2"), or null (0227). */
+  ai_prompt_version: string | null;
   id: string;
   page_id: string | null;
   logbook_id: string;
@@ -411,6 +413,9 @@ export type AdCatalogModel = {
 }
 
 export type EquipmentProposal = {
+  /** AI provenance (0227): the model that wrote this row and the prompt version ("maintenance@2"), or null. */
+  ai_model: string | null;
+  ai_prompt_version: string | null;
   id: string;
   aircraft_id: string;
   page_id: string | null;
@@ -454,6 +459,10 @@ export type MaintenanceItem = {
   visit_window_hours: number | null;
   remind_lead_days: number | null;
   remind_lead_hours: number | null;
+  /** The model and prompt version that set last_done / next_due (0227); cleared when anyone else changes them. */
+  ai_model: string | null;
+  ai_prompt_version: string | null;
+  ai_updated_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -462,6 +471,9 @@ export type ShopKind = "mechanic" | "avionics_shop" | "prop_shop" | "engine_shop
 
 /** One completion of a tracked item or AD (0070). Exactly one parent is set. */
 export type ItemCompletion = {
+  /** AI provenance (0227): the model that wrote this row and the prompt version ("maintenance@2"), or null. */
+  ai_model: string | null;
+  ai_prompt_version: string | null;
   id: string;
   aircraft_id: string;
   maintenance_item_id: string | null;
@@ -700,6 +712,9 @@ export type ChangeLog = {
 export type ScannedDocumentType = "weight_balance" | "ad_report" | "other";
 
 export type ScannedDocument = {
+  /** AI provenance (0227): the model that wrote this row and the prompt version ("maintenance@2"), or null. */
+  ai_model: string | null;
+  ai_prompt_version: string | null;
   id: string;
   aircraft_id: string;
   page_id: string;
@@ -884,6 +899,9 @@ export type OilAddition = {
 }
 
 export type OilAnalysisSample = {
+  /** AI provenance (0227): the model that wrote this row and the prompt version ("maintenance@2"), or null. */
+  ai_model: string | null;
+  ai_prompt_version: string | null;
   source_inbox_id?: string | null;
   id: string;
   aircraft_id: string;
@@ -1081,6 +1099,10 @@ export type DeviceToken = {
   user_id: string;
   platform: string;
   created_at: string;
+  /** The app installation the token is bound to (0225), or null for an older app. */
+  installation_id: string | null;
+  /** True when the row came from taking a token another account held without an installation id (0225): it doesn't lock. */
+  binding_provisional: boolean;
 };
 
 export type BackupRun = {
@@ -1241,7 +1263,7 @@ export type Database = {
       write_record: { Args: { p_table: string; p_aircraft: string; p_id: string; p_base: string; p_patch: Record<string, unknown> | null; p_delete: boolean }; Returns: unknown };
       can_read_inbox_blob: { Args: { p_path:string }; Returns:boolean };
       restore_inbox_destination: { Args: { p_aircraft: string; p_id: string; p_kind: string; p_proposal: Record<string,unknown>; p_approved: boolean; p_document?:string|null; p_pages?:string[] }; Returns: undefined };
-      complete_inbox_analysis: { Args: { p_aircraft: string; p_id: string; p_base: string; p_kind: string; p_proposal: Record<string, unknown>; p_error?: string | null }; Returns: unknown };
+      complete_inbox_analysis: { Args: { p_aircraft: string; p_id: string; p_base: string; p_kind: string; p_proposal: Record<string, unknown>; p_error?: string | null; p_ai_model?: string | null; p_ai_prompt_version?: string | null }; Returns: unknown };
       stage_inbox_page: { Args: { p_aircraft: string; p_id: string; p_page: unknown }; Returns: unknown };
       import_aircraft_expenses: { Args: { p_aircraft: string; p_rows: unknown }; Returns: undefined };
       approve_aircraft_inbox: { Args: { p_aircraft: string; p_id: string; p_base: string; p_kind: string; p_book?: string | null; p_component?: string | null; p_proposal?: Record<string, unknown>; p_count?: number }; Returns: unknown };
@@ -1298,7 +1320,7 @@ export type Database = {
       // 0059: SECURITY DEFINER, because a phone signed into a second account has
       // to be able to move its APNs or FCM token off the first.
       register_device_token: {
-        Args: { p_token: string; p_platform: string };
+        Args: { p_token: string; p_platform: string } | { p_token: string; p_platform: string; p_installation: string };
         Returns: undefined;
       };
       search_log_entries: {

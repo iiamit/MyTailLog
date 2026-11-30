@@ -17,6 +17,8 @@
 // the caller wraps it so a failure never blocks anything else.
 // ===========================================================================
 
+import { lastAiModel } from "./aiContext";
+import { aiProvenance } from "./promptSafety";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import {
@@ -160,6 +162,8 @@ export async function applyMaintenanceFromEntries(
   const plan = planMaintenanceUpdates(events, entries, (items ?? []) as ExistingItem[]);
 
   let changed = 0;
+  // The item's last-done / next-due now come from this scan (0227); a later edit by anyone else clears these.
+  const itemProvenance = { ...aiProvenance(lastAiModel(), "maintenance"), ai_updated_at: new Date().toISOString() };
   // Completions only ever carry a standard kind held by at most one item (planMaintenanceUpdates rejects the rest).
   const kindCount = new Map<string, number>();
   for (const m of items ?? []) kindCount.set(m.kind, (kindCount.get(m.kind) ?? 0) + 1);
@@ -179,6 +183,7 @@ export async function applyMaintenanceFromEntries(
         last_done_hours: latest.hours,
         next_due_date: due.next_due_date,
         next_due_hours: due.next_due_hours,
+        ...itemProvenance,
       })
       .eq("id", item.id);
     if (!error) changed++;
@@ -205,6 +210,7 @@ export async function applyMaintenanceFromEntries(
         last_done_hours: latest.hours,
         next_due_date: due.next_due_date,
         next_due_hours: due.next_due_hours,
+        ...itemProvenance,
       })
       .select("id")
       .single();
@@ -229,6 +235,7 @@ export async function applyMaintenanceFromEntries(
       meter: c.meter,
       source: "extraction",
       created_by: userId ?? null,
+      ...aiProvenance(lastAiModel(), "maintenance"),
     });
     if (!error) recorded++;
   }

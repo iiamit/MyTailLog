@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
-import { decryptSecret } from "@/lib/crypto";
+import { tryDecryptLinkToken } from "@/lib/crypto";
 import { addDays, daysBetween, fmtDate } from "@/lib/due/engine";
 import { dueSnapshot } from "@/lib/due/load";
 import { documentTypeLabel } from "@/lib/documents";
@@ -336,7 +336,7 @@ function RoomPanel({
   err?: string;
 }) {
   const r = x.r;
-  const token = decryptSecret(r.token_enc);
+  const token = tryDecryptLinkToken(r.token_enc);
   const url = token ? roomUrl(token) : null;
   const shortUrl = url ? `${url.replace(/^https?:\/\//, "").replace(/\/r\/(.{6}).*$/, "/r/$1…")}` : null;
   const tabs = [r.logbook_ids.length && "the map", r.include_summary && "Summary", r.include_dossier && "the dossier", r.logbook_ids.length && "Logbooks", r.document_ids.length && "Documents"].filter(Boolean) as string[];
