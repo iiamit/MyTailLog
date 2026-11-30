@@ -44,6 +44,17 @@ class AppLinksTest {
     }
 
     @Test
+    fun linkArgumentsThatAreNotIdsNeverReachARoute() {
+        // PEN-03: the path is decoded before it is split, so encoded separators and dot segments arrive as text.
+        assertEquals(AppLink(id, LinkTarget.Status), parseAppLink("https://mytaillog.com/app/a/$id/visit/v1%3Fdate=x"))
+        assertEquals(AppLink(id, LinkTarget.Status), parseAppLink("https://mytaillog.com/app/a/$id/squawk/.."))
+        assertEquals(AppLink(id, LinkTarget.Status), parseAppLink("mytaillog://aircraft/$id/status/item/mx:1%26x=1"))
+        assertNull(parseAppLink("https://mytaillog.com/app/a/..%3F/status"))
+        assertNull(parseAppLink("mytaillog://aircraft/a%20b/status"))
+        assertEquals(AppLink(id, LinkTarget.Item, "ad:$id"), parseAppLink("https://mytaillog.com/app/a/$id/item/ad:$id"))
+    }
+
+    @Test
     fun signInReturnsAndOtherSitesAreNotAppLinks() {
         assertNull(parseAppLink("https://mytaillog.com/app/auth/callback?code=x"))
         assertNull(parseAppLink("com.mytaillog.app://auth/callback?code=x"))

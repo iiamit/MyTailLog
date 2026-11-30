@@ -1,7 +1,5 @@
 package com.mytaillog.app
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.background
@@ -189,7 +187,7 @@ fun SettingsContent(host: SettingsHost, unsent: Long) {
         Note(stringResource(R.string.settings_device, Build.VERSION.RELEASE ?: "", Build.VERSION.SDK_INT))
         DButton(stringResource(R.string.settings_copy_diagnostics), {
             val text = diagnostics(host.appVersion, sync, unsent, storage)
-            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("MyTailLog diagnostics", text))
+            copyPlain(context, "MyTailLog diagnostics", text)
             copied = true
         }, kind = ButtonKind.Secondary, modifier = Modifier.padding(top = Tokens.Space.s2))
         if (copied) Note(stringResource(R.string.settings_copied))

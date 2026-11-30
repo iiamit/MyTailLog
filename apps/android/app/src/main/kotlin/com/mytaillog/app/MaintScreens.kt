@@ -19,10 +19,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import com.mytaillog.design.ButtonKind
 import com.mytaillog.design.DButton
@@ -114,13 +112,13 @@ private fun SquawksView(recs: Recs, squawks: List<Rec>) {
 
 @Composable
 private fun SquawkRow(recs: Recs, s: Rec, photos: List<Rec>, onClick: () -> Unit) {
-    val clip = LocalClipboardManager.current
+    val context = LocalContext.current
     var resolving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val mine = photos.filter { it.s("squawk_id") == s.id }
     val menu = buildList {
         if (recs.canEdit && s.s("status") != "resolved") add(stringResource(R.string.maint_resolve) to { resolving = true })
-        add(stringResource(R.string.rec_copy) to { clip.setText(AnnotatedString(s.s("description") ?: "")) })
+        add(stringResource(R.string.rec_copy) to { copyPlain(context, "Squawk", s.s("description") ?: "") })
         if (recs.canEdit) add(stringResource(R.string.rec_delete) to { deleting = true })
     }
     RecRow(
@@ -260,7 +258,6 @@ fun severityOptions() = listOf(
 @Composable
 private fun SendSheet(recs: Recs, s: Rec, onDone: () -> Unit) {
     val context = LocalContext.current
-    val clip = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val sync by recs.store.sync.collectAsStateWithLifecycleCompat()
     var who by rememberSaveable { mutableStateOf("") }
@@ -275,7 +272,7 @@ private fun SendSheet(recs: Recs, s: Rec, onDone: () -> Unit) {
         if (l != null) {
             Lede(stringResource(R.string.maint_link_made))
             SelectionContainer { Text(l, color = c.ink, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(700))) }
-            ButtonPair(stringResource(R.string.rec_copy), { clip.setText(AnnotatedString(l)) }, stringResource(R.string.rec_share), {
+            ButtonPair(stringResource(R.string.rec_copy), { copySecretLink(context, "Mechanic link", l) }, stringResource(R.string.rec_share), {
                 context.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, l), null))
             }, secondaryIcon = LucideIcons.Copy)
             return@Sheet
@@ -410,7 +407,7 @@ fun ItemEditor(recs: Recs, id: String) {
 private fun AdsView(recs: Recs) {
     val nav = LocalRecNav.current
     val c = MyTailLogTheme.colors
-    val clip = LocalClipboardManager.current
+    val context = LocalContext.current
     val ads = recs.watch { recs.store.records("ad_compliance", recs.id) }
     val tach = recs.meter("tach")
     if (ads.isEmpty()) {
@@ -425,7 +422,7 @@ private fun AdsView(recs: Recs) {
                 a, onClick = { nav.open(Routes.of(Routes.AD, a.id)) },
                 menu = listOfNotNull(
                     (stringResource(R.string.maint_record_compliance) to { nav.open(Routes.of(Routes.AD, a.id) + ":record") }).takeIf { recs.canEdit },
-                    stringResource(R.string.maint_copy_number) to { clip.setText(AnnotatedString(a.s("reference") ?: "")) },
+                    stringResource(R.string.maint_copy_number) to { copyPlain(context, "AD number", a.s("reference") ?: "") },
                 ),
                 trailing = { StatusMark(st.first, st.second, compact = true) },
                 below = {

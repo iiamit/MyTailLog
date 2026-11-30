@@ -1,7 +1,6 @@
 package com.mytaillog.app
 
 import android.app.Activity
-import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -372,8 +371,11 @@ private fun FileButtons(recs: Recs, online: Boolean, viewer: Boolean, onToast: (
     if (!online) Note(stringResource(R.string.share_files_need_signal))
 }
 
+/** The FileProvider root (res/xml/share_paths.xml): copies made for a share sheet, wiped at sign-out. */
+const val SHARE_CACHE_DIR = "share"
+
 /** Writes [bytes] under cache/share and opens it: a PDF in the viewer (print and share from there), the CSV in the share sheet. */
-internal fun sharedFile(context: Context, name: String) = File(File(context.cacheDir, "share").apply { mkdirs() }, name.replace(Regex("[^A-Za-z0-9._ -]"), "_"))
+internal fun sharedFile(context: Context, name: String) = File(File(context.cacheDir, SHARE_CACHE_DIR).apply { mkdirs() }, name.replace(Regex("[^A-Za-z0-9._ -]"), "_"))
 
 fun openFile(context: Context, bytes: ByteArray, name: String) {
     val file = sharedFile(context, name)
@@ -442,8 +444,7 @@ fun LinkScreen(recs: Recs, roomId: String, made: Boolean, back: Pair<String, () 
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(top = Tokens.Space.s3), verticalAlignment = Alignment.CenterVertically) {
                 Text(shortUrl(url), color = c.ink, style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
                 DButton(stringResource(R.string.share_copy), {
-                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText(room.label, url))
+                    copySecretLink(context, room.label, url)
                     toast = Toast(recs.str(R.string.share_copied))
                 }, kind = ButtonKind.Secondary, icon = LucideIcons.Copy, modifier = Modifier.padding(start = Tokens.Space.s2).fillMaxWidth(0.4f))
             }
