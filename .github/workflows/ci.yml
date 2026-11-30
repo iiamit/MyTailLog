@@ -98,7 +98,7 @@ jobs:
       - run: npm run typecheck --prefix ../mobile
       - run: npm run build --prefix ../mobile
 
-  # Blocks high and critical advisories in production npm dependencies. The weekly
+  # Blocks moderate-or-higher advisories in production npm dependencies. The weekly
   # schedule above re-runs it, so a newly published advisory fails CI even when the
   # code has not changed.
   dependency-audit:
