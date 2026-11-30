@@ -281,7 +281,8 @@ class LegacyCapacitorImportTest {
             if (missingBody) File(old.uploadsDir, "$DOC.b64").delete()
             else File(old.uploadsDir, "$DOC.json").writeText("{broken")
             val store = store()
-            val flow = LegacyImportFlow(store, old).also { store.legacy = it }
+            // The same account signed the old app in (LegacySession), so only the unreadable originals stop the import.
+            val flow = flow(store, old).also { store.legacy = it }
             flow.check()
             assertNull(flow.import())
             flow.settle()

@@ -67,7 +67,8 @@ class MobileSecurityStaticTest {
     @Test
     fun widgetReceiverFiltersDeclareOnlyTheSystemsUpdateBroadcast() {
         // Exported receivers still take explicit broadcasts with any action; Glance's onReceive only re-renders the widget.
-        for (r in application.children("receiver")) {
+        // Unexported receivers (the notification actions) take only this app's own explicit intents.
+        for (r in application.children("receiver").filter { it.attr("exported") == "true" }) {
             val actions = r.children("action").map { it.attr("name") }
             assertEquals(r.attr("name"), listOf("android.appwidget.action.APPWIDGET_UPDATE"), actions)
             assertTrue(r.children("data").isEmpty())
