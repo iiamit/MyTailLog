@@ -1,0 +1,124 @@
+name: CodeQL
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "19 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  interpreted:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check scanning coverage and build wiring
+        if: matrix.language == 'actions'
+        run: python3 scripts/test-codeql-workflow.py
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          category: /language:${{ matrix.language }}
+
+  android:
+    name: Analyze (java-kotlin)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      # Kotlin is excluded by build-mode none; the compiler must run inside CodeQL's trace.
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: java-kotlin
+          build-mode: manual
+      - name: Compile Android and shared Kotlin
+        working-directory: apps/android
+        run: >-
+          ./gradlew --console=plain --no-daemon --no-build-cache --rerun-tasks
+          -Pkotlin.compiler.execution.strategy=in-process :app:assembleDebug
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          category: /language:java-kotlin
+
+  swift:
+    name: Analyze (swift)
+    # CodeQL cannot trace Xcode 27 / Swift 6.4; release and simulator CI keep their newer SDK.
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify the CodeQL-compatible toolchain
+        run: |
+          test "$(xcodebuild -version | sed -n 's/^Xcode //p')" = 26.6
+          python3 - <<'PY'
+          import re, subprocess
+          compiler = subprocess.check_output(["xcrun", "swift", "--version"], text=True)
+          print(compiler)
+          version = tuple(map(int, re.search(r"Swift version (\d+)\.(\d+)", compiler).groups()))
+          assert version <= (6, 3), "CodeQL requires Swift 6.3 or earlier"
+          PY
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      # Prepare the dependency before tracing, so this analysis covers our Swift compilation.
+      - name: Shared simulator framework
+        working-directory: apps/core
+        run: ./gradlew --console=plain :framework:linkDebugFrameworkIosSimulatorArm64
+      - name: Generate the simulator project
+        working-directory: apps/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec project-ci.yml
+      - name: Support CodeQL's Intel extractor on Apple Silicon
+        run: |
+          if [[ "$(uname -m)" == arm64 ]] && ! /usr/bin/arch -x86_64 /usr/bin/true; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          languages: swift
+          build-mode: manual
+      - name: Compile Swift without signing
+        working-directory: apps/ios
+        run: >-
+          xcodebuild build -project MyTailLog.xcodeproj -scheme MyTailLog -configuration Debug
+          -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/codeql-swift"
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          category: /language:swift

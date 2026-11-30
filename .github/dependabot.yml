@@ -2,7 +2,7 @@ version: 2
 # Every lockfile and Gradle build is listed here; scripts/test-dependency-audit.py
 # fails CI if one goes missing. The cooldown below delays version updates only:
 # Dependabot security updates ignore it and open as soon as an advisory lands.
-# CI also blocks high and critical npm advisories (scripts/npm-audit-gate.sh).
+# CI also blocks moderate-or-higher npm advisories (scripts/npm-audit-gate.sh).
 updates:
   # Keep the SHA-pinned GitHub Actions current (they can't self-update once pinned).
   - package-ecosystem: github-actions
