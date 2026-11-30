@@ -22,6 +22,18 @@ export const SAMPLE_DAYS = 180;
 export const RENEW_BEFORE_DAYS = 30;
 const DAY = 86_400_000;
 
+/** Preserve the previous owner's access before handing the sample to its system account. */
+export async function assignSampleOwner(svc: Db, aircraft: { id: string; owner_id: string }, systemId: string): Promise<void> {
+  const { data: owner, error: ownerError } = await svc.from("profile").select("email").eq("id", aircraft.owner_id).maybeSingle();
+  if (ownerError || !owner?.email) throw new Error("Could not find the sample aircraft owner's email; ownership was not changed.");
+  const { error: shareError } = await svc.from("aircraft_share").upsert({
+    aircraft_id: aircraft.id, invited_email: owner.email.toLowerCase(), role: "viewer", invited_by: systemId,
+  }, { onConflict: "aircraft_id,invited_email", ignoreDuplicates: true });
+  if (shareError) throw new Error(`Could not preserve the sample owner's access: ${shareError.message}`);
+  const { error } = await svc.from("aircraft").update({ owner_id: systemId }).eq("id", aircraft.id);
+  if (error) throw new Error(`Could not change the sample aircraft's owner: ${error.message}`);
+}
+
 export type SampleResult =
   | { status: "unconfigured" }
   | { status: "missing_aircraft"; aircraftId: string }
