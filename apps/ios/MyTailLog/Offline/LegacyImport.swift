@@ -208,6 +208,13 @@ extension OfflineStore {
         // Before the first pull every old mark-done would be refused for want of its base, so the import waits for one.
         guard hasPulled, let old = legacy, old.readManifest() == nil, let snapshot = old.read(), let summary = legacySummary(snapshot),
               !summary.isEmpty else { return nil }
+        // Never create a cleanup manifest that omits an unreadable original.
+        guard summary.unreadableLine == nil,
+              summary.batches.flatMap(\.pages).allSatisfy({ old.image($0.id)?.jpeg.isEmpty == false }),
+              summary.documentList.allSatisfy({ old.document($0.id)?.isEmpty == false }) else {
+            legacyNotice = "Some files from the previous version couldn't be read. Nothing was imported or deleted. Contact support@mytaillog.com for help."
+            return nil
+        }
         var mutationIds: [String] = []
         var fileJobIds: [String] = []
         let queuedIds = Set(items.map(\.id))

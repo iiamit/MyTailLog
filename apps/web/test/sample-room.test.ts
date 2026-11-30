@@ -106,3 +106,17 @@ test("only a room with the sample label on the configured aircraft is the sample
     "an owner who types the label on their own aircraft does not get the sample treatment");
   assert.equal(await isSampleRoom(svc, { label: "Buyer", aircraft_id: AC }), false);
 });
+
+
+test("sample redirect stays on the configured public site behind Cloud Run", async () => {
+  const prior = process.env.NEXT_PUBLIC_SITE_URL;
+  process.env.NEXT_PUBLIC_SITE_URL = "https://mfb-test.mytaillog.com";
+  try {
+    fake.tables.app_setting = [];
+    const res = await sampleRoute(new Request("http://0.0.0.0:8080/sample-room"));
+    assert.equal(res.headers.get("location"), "https://mfb-test.mytaillog.com/demo");
+  } finally {
+    if (prior === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+    else process.env.NEXT_PUBLIC_SITE_URL = prior;
+  }
+});

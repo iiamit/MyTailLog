@@ -99,3 +99,13 @@ test("the consent CSP is tightened the same way", () => {
   const consent = directivesOf(buildCsp("db.example.supabase.co", { broadFormAction: true }));
   assert.ok(!consent["script-src"].includes("'unsafe-eval'"));
 });
+
+test("only the exact local Supabase endpoint permits loopback HTTP and WebSocket", () => {
+  const local = directivesOf(buildCsp("127.0.0.1:54321"));
+  assert.ok(local["connect-src"].includes("http://127.0.0.1:54321"));
+  assert.ok(local["connect-src"].includes("ws://127.0.0.1:54321"));
+  assert.ok(local["img-src"].includes("http://127.0.0.1:54321"));
+  for (const host of ["db.example.supabase.co", "127.0.0.1.evil.example:54321"]) {
+    assert.ok(directivesOf(buildCsp(host))["connect-src"].every(v => !v.startsWith("http:") && !v.startsWith("ws:")));
+  }
+});

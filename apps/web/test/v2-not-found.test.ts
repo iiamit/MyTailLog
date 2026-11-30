@@ -75,6 +75,9 @@ test("the catch-alls exist and answer with notFound()", () => {
 });
 
 test("index addresses redirect in the proxy (a real 307), not inside a streamed page", () => {
+  assert.equal(v2IndexRedirect("/account"), "/account/settings");
+  assert.equal(v2IndexRedirect("/account/"), "/account/settings");
+  assert.equal(v2IndexRedirect("/account/settings"), null);
   assert.equal(v2IndexRedirect("/aircraft/a1"), "/aircraft/a1/status");
   assert.equal(v2IndexRedirect("/aircraft/a1/"), "/aircraft/a1/status");
   assert.equal(v2IndexRedirect("/aircraft/a1/logbooks"), "/aircraft/a1/logbooks/map");

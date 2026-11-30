@@ -1,15 +1,7 @@
 name: E2E
 
-# Runs on every PR, nightly, and on demand. Needs the TEST_* repo secrets + a
-# reachable test Supabase project (the preflight fails fast if either is off).
-# Fork PRs won't have secrets — this is a single-owner repo, so that's moot.
-# See docs/e2e-regression-plan.md.
-#
-# Two legs. `e2e` (UI_V2_DEFAULT=off) is the required PR check; its job id and name
-# must stay `e2e` so branch protection keeps matching. `e2e-v2` runs the same suite
-# with UI_V2_DEFAULT=on, nightly and on demand only. It is not required yet: its
-# job summary lists the specs that break under the new design (13 §6 makes a green
-# v2 leg a precondition for flipping the production default).
+# Full browser regressions use disposable local Auth/PostgREST/Storage, never hosted secrets.
+# The required check remains `e2e`; hosted integration coverage is in hosted-smoke.yml.
 on:
   pull_request:
   schedule:
@@ -37,10 +29,6 @@ jobs:
   e2e:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.leg != 'v2' }}
     runs-on: ubuntu-latest
-    # Both designs and all branches share the same small TEST database.
-    concurrency:
-      group: supabase-test-browser
-      queue: max
     defaults:
       run:
         working-directory: apps/web
@@ -55,12 +43,11 @@ jobs:
       # The hosted runner already has browser system libraries; avoid an apt
       # mirror dependency that can block the whole suite before it starts.
       - run: npx playwright install chromium
-      - name: Preflight — verify the TEST Supabase env before spending a browser run
-        env:
-          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
-          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
-          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
-          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+      - name: Start isolated Supabase and seed synthetic data
+        run: |
+          bash ../../scripts/start-local-e2e.sh "$RUNNER_TEMP/mtl-supabase" "$RUNNER_TEMP/mtl-e2e.env"
+          sed -n '/^TEST_/p' "$RUNNER_TEMP/mtl-e2e.env" >> "$GITHUB_ENV"
+      - name: Preflight local Auth
         run: bash ../../scripts/e2e-preflight.sh
       # Regression guard: font compilation must not depend on Google's live CSS.
       - name: Block Google Fonts during the build and browser tests
@@ -71,12 +58,6 @@ jobs:
           CI: "true"
           # The suite covers the old design, which production keeps as the default (apphosting.yaml).
           UI_V2_DEFAULT: "off"
-          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
-          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
-          TEST_SUPABASE_SECRET_KEY: ${{ secrets.TEST_SUPABASE_SECRET_KEY }}
-          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
-          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
-          TEST_ENCRYPTION_KEY: ${{ secrets.TEST_ENCRYPTION_KEY }}
       - name: Failure report
         if: ${{ !cancelled() }}
         run: node ../../scripts/e2e-failure-report.mjs e2e-results/results.json "E2E (UI_V2_DEFAULT=off)" >> "$GITHUB_STEP_SUMMARY"
@@ -91,6 +72,11 @@ jobs:
             apps/web/playwright-report/
             apps/web/e2e-results/
           retention-days: 7
+      - name: Stop disposable Supabase
+        if: always()
+        run: |
+          npm exec --yes --package=supabase@3.4.0 -- supabase --workdir "$RUNNER_TEMP/mtl-supabase" stop --no-backup
+          rm -f "$RUNNER_TEMP/mtl-e2e.env"
 
   # The cut-over safety net (TST-01): the same suite with the new design as the default.
   # Nightly and on demand only, never on PRs, and not a required check until the owner
@@ -98,14 +84,10 @@ jobs:
   # the job summary lists them.
   e2e-v2:
     name: e2e-v2 (UI_V2_DEFAULT=on, nightly)
-    # After the v1 leg, never beside it: both legs share the TEST project and the TEST user, and
-    # running them together produced statement timeouts unrelated to either design.
+    # Keep the v1/v2 reports ordered; each leg has its own isolated database.
     needs: e2e
     if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.leg != 'v1')) }}
     runs-on: ubuntu-latest
-    concurrency:
-      group: supabase-test-browser
-      queue: max
     timeout-minutes: 60
     defaults:
       run:
@@ -119,12 +101,11 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
       - run: npx playwright install chromium
-      - name: Preflight — verify the TEST Supabase env before spending a browser run
-        env:
-          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
-          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
-          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
-          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+      - name: Start isolated Supabase and seed synthetic data
+        run: |
+          bash ../../scripts/start-local-e2e.sh "$RUNNER_TEMP/mtl-supabase" "$RUNNER_TEMP/mtl-e2e.env"
+          sed -n '/^TEST_/p' "$RUNNER_TEMP/mtl-e2e.env" >> "$GITHUB_ENV"
+      - name: Preflight local Auth
         run: bash ../../scripts/e2e-preflight.sh
       - name: Block Google Fonts during the build and browser tests
         run: |
@@ -134,12 +115,6 @@ jobs:
           CI: "true"
           # New accounts and cookie-less visitors get the new design (the M4 cut-over state).
           UI_V2_DEFAULT: "on"
-          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
-          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
-          TEST_SUPABASE_SECRET_KEY: ${{ secrets.TEST_SUPABASE_SECRET_KEY }}
-          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
-          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
-          TEST_ENCRYPTION_KEY: ${{ secrets.TEST_ENCRYPTION_KEY }}
       - name: Failure report (specs that break under the new design)
         if: ${{ !cancelled() }}
         run: node ../../scripts/e2e-failure-report.mjs e2e-results/results.json "E2E with UI_V2_DEFAULT=on" >> "$GITHUB_STEP_SUMMARY"
@@ -154,3 +129,8 @@ jobs:
             apps/web/playwright-report/
             apps/web/e2e-results/
           retention-days: 14
+      - name: Stop disposable Supabase
+        if: always()
+        run: |
+          npm exec --yes --package=supabase@3.4.0 -- supabase --workdir "$RUNNER_TEMP/mtl-supabase" stop --no-backup
+          rm -f "$RUNNER_TEMP/mtl-e2e.env"

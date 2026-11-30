@@ -36,6 +36,8 @@ export const SCRIPT_CDN_ORIGINS = [];
  * allowlist check; this only unblocks the browser navigation on /oauth/consent.
  */
 export function buildCsp(supabaseHost, { broadFormAction = false, dev = false } = {}) {
+  const local = supabaseHost === "127.0.0.1:54321";
+  const origin = `${local ? "http" : "https"}://${supabaseHost}`;
   const formAction = broadFormAction
     ? "form-action 'self' https: http://localhost:* http://127.0.0.1:*"
     : "form-action 'self'";
@@ -44,7 +46,7 @@ export function buildCsp(supabaseHost, { broadFormAction = false, dev = false } 
     "base-uri 'self'",
     "object-src 'none'",
     "frame-ancestors 'none'",
-    "img-src 'self' data: blob: https:",
+    `img-src 'self' data: blob: https:${local ? ` ${origin}` : ""}`,
     "style-src 'self' 'unsafe-inline'",
     // 'unsafe-inline' remains for Next's inline hydration scripts. 'unsafe-eval'
     // is DEV ONLY (hot reload) — OpenCV.js was the only production need for it.
@@ -52,7 +54,7 @@ export function buildCsp(supabaseHost, { broadFormAction = false, dev = false } 
     // pdf.js worker is self-hosted (same origin); blob: covers pdf.js fallbacks.
     "worker-src 'self' blob:",
     "font-src 'self' data:",
-    `connect-src 'self' https://${supabaseHost} wss://${supabaseHost}`,
+    `connect-src 'self' ${origin} ${local ? "ws" : "wss"}://${supabaseHost}`,
     formAction,
   ].join("; ");
 }

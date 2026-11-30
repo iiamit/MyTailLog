@@ -76,6 +76,8 @@ test("catalog makes from registry and equipment text", () => {
   assert.equal(catalogMakeFor("MOONEY AIRPLANE CO INC")?.slug, "mooney");
   assert.equal(catalogMakeFor("TEXTRON AVIATION INC"), undefined, "not guessed between Cessna and Beechcraft");
   assert.equal(catalogMakeFor("Garmin"), undefined);
+  assert.equal(catalogMakeFor("Cirrus")?.slug, "cirrus");
+  assert.equal(catalogMakeFor("notcontinental"), undefined, "a slug must be a whole word");
   assert.equal(catalogMakeFor(null), undefined);
 });
 

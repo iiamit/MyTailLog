@@ -101,7 +101,9 @@ final class HangarUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Queued 0"].exists)
         seed.tap()
         XCTAssertTrue(app.staticTexts["Queued 1"].waitForExistence(timeout: 5))
-        XCTAssertTrue(button(app, "Adding the standard inspections").exists)
+        let busy = button(app, "Adding the standard inspections")
+        XCTAssertTrue(busy.waitForExistence(timeout: 5))
+        XCTAssertFalse(busy.isEnabled)
     }
 
     @MainActor func testAViewerGetsNoSeedButton() {

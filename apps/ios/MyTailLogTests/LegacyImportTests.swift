@@ -168,6 +168,28 @@ struct LegacyImportTests {
         #expect(exists(old.uploads.appending(path: "\(broken).b64")))
     }
 
+    @Test func unreadableOriginalsPreventImportAndAutomaticDeletion() throws {
+        for missingBody in [false, true] {
+            let (root, old, store) = try rig()
+            defer { cleanUp(root, store) }
+            pull(store)
+            if missingBody {
+                try FileManager.default.removeItem(at: old.uploads.appending(path: "\(doc).b64"))
+            } else {
+                try Data("{broken".utf8).write(to: old.uploads.appending(path: "\(doc).json"))
+            }
+            store.checkLegacy()
+            #expect(try store.importLegacy() == nil)
+            store.settleLegacy()
+            #expect(store.items.isEmpty)
+            #expect(store.files.isEmpty)
+            #expect(old.readManifest() == nil)
+            #expect(exists(old.dbCandidates[0]))
+            #expect(exists(old.uploads))
+            #expect(store.legacyNotice?.contains("Nothing was imported or deleted") == true)
+        }
+    }
+
     @Test func deleteThemRemovesTheOldFilesAndQueuesNothing() throws {
         let (root, old, store) = try rig()
         defer { cleanUp(root, store) }

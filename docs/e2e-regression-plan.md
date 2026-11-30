@@ -167,3 +167,59 @@ Phase 0 scaffolding (Playwright config + auth `global-setup` + cross-cutting
 guards + the `E2E_STUB_AI` hook + a login→dashboard smoke test) can be built now
 against `TEST_BASE_URL`/secrets read from env — it runs the moment the project +
 secrets above exist.
+
+## Current execution model: local regressions, bounded hosted checks
+
+The required `e2e` PR check and both nightly browser legs run the complete suite
+against a disposable **local Supabase stack**. They use real Auth, PostgREST,
+Storage and RLS, all repository migrations, a generated confirmed test account,
+and the synthetic N734DM seed. No hosted credentials or customer-data exports
+are needed. The required check keeps its existing name; cancellation still
+removes superseded PR runs. Each runner owns its database, so different PRs no
+longer queue against the shared hosted project.
+
+With Docker running and the web dependencies installed:
+
+```sh
+bash scripts/start-local-e2e.sh /tmp/mtl-supabase /tmp/mtl-e2e.env
+set -a
+. /tmp/mtl-e2e.env
+set +a
+cd apps/web
+CI=true UI_V2_DEFAULT=off npm run e2e
+# Repeat with UI_V2_DEFAULT=on for the second design.
+```
+
+The work directory must be empty. Historical migration names have duplicate
+numbers and letter suffixes; the harness copies **every** migration in the same
+lexical order as the database gate, assigning unique numeric CLI versions in
+that temporary directory. It never renames repository migrations or links a
+hosted project. The environment file contains ephemeral local credentials: keep
+it private and do not attach it to reports.
+
+Stop the stack after testing, then remove its temporary directory and env file:
+
+```sh
+npm exec --yes --package=supabase@3.4.0 -- supabase --workdir /tmp/mtl-supabase stop --no-backup
+rm -f /tmp/mtl-e2e.env
+```
+
+On the Mac build host, Docker runs through Colima. Configure Colima's Docker
+`ip` and `default-network-opts.bridge.com.docker.network.bridge.host_binding_ipv4`
+settings to `127.0.0.1` before creating the stack, so both default and custom
+Docker networks publish test services on loopback. Verify the listeners with
+`lsof -nP -iTCP:54321 -sTCP:LISTEN`. Keep
+simulator builds and tests on that host; ordinary native unit/UI fixture tests
+already avoid hosted Supabase. The small live native checks remain integration
+checks against TEST.
+
+`hosted-smoke.yml` checks the deployed test backend once daily, or on manual post-deployment release dispatch. It runs only authentication, private
+storage/RLS, native sync, and the full MyFlightBook OAuth exchange. Retries are
+disabled and execution is capped at ten minutes. No PR or push triggers another hosted browser run. It uses the existing TEST
+secrets and `E2E_BASE_URL=https://mfb-test.mytaillog.com`, without rebuilding the
+app or enabling AI stubs on the deployed backend. Run it after the test rollout
+is ready. Set `E2E_HOSTED_SMOKE=1` for a manual hosted run; the configuration then
+limits the suite to these two canaries and refuses production endpoints.
+
+Earlier environment setup notes in this plan describe the original hosted-only
+harness; the local stack above is now the default for full regressions.

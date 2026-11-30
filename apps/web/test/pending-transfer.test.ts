@@ -159,7 +159,7 @@ test("the buyer's email names the aircraft, the address to use and the date, and
   assert.ok(m.html.includes("&lt;b&gt;owner&lt;/b&gt;"));
   assert.ok(!m.html.includes("<b>owner"));
   assert.ok(m.html.includes("b@example.test") && m.html.includes("Dec 13, 2026"));
-  assert.ok(m.text.includes("https://mytaillog.com/transfer/abc"));
+  assert.ok(m.text.split(/\s+/).some((word) => word === "https://mytaillog.com/transfer/abc"));
   assert.equal(maskEmail("jane@example.com"), "j•••@example.com");
 });
 

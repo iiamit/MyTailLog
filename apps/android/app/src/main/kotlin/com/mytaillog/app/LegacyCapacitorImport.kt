@@ -145,6 +145,12 @@ class LegacyImportFlow(
         val snapshot = files.read() ?: return null
         val found = snapshot.found
         if (found.isEmpty) return null
+        // Never create a cleanup manifest that omits an unreadable original.
+        if (found.unreadableDocuments > 0 || found.captures.any { files.image(it.id)?.first?.isNotEmpty() != true }
+            || found.documents.any { files.document(it.id)?.isNotEmpty() != true }) {
+            store.setLegacyNotice("Some files from the previous version couldn't be read. Nothing was imported or deleted. Contact support@mytaillog.com for help.")
+            return null
+        }
         val mutationIds = mutableListOf<String>()
         val fileJobIds = mutableListOf<String>()
         // Pages a stopped import already moved: their file jobs join the manifest, and their (same) batch is closed below.

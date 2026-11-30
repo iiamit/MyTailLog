@@ -23,13 +23,15 @@ test("new design: every Add action opens its actual editor", async ({ page, scra
   await expect(page.locator("aside.rail").getByRole("button", { name: /Add/ })).toBeVisible();
 
   await page.locator("aside.rail").getByRole("button", { name: /Add/ }).click();
-  await expect(page.getByRole("menu", { name: `Add to ${scratch.tail}` }).getByRole("menuitem")).toHaveText(actions.map((a) => new RegExp(`^${a.name}`)));
+  await expect(page.getByRole("menu", { name: `Add to ${scratch.tail}` }).getByRole("menuitem")).toHaveText([
+    /^Log a flight/, /^Add oil/, /^Scan logbook pages/, /^Report a squawk/, /^Add a document/, /^Write a logbook entry/,
+  ]);
   await page.keyboard.press("Escape");
 
   for (const action of actions) {
     await page.goto(status);
     await page.locator("aside.rail").getByRole("button", { name: /Add/ }).click();
-    await page.getByRole("menuitem", { name: new RegExp(`^${action.name}`, "i") }).click();
+    await page.getByRole("menu", { name: `Add to ${scratch.tail}` }).getByText(action.name, { exact: true }).click();
     if ("dialog" in action) {
       const dialog = page.getByRole("dialog", { name: action.dialog });
       await expect(dialog).toBeVisible();

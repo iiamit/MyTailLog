@@ -162,7 +162,7 @@ test("increased contrast: rule takes the original rule-2 (not ink-2), and boards
   for (const s of ["status", "books", "maint", "aircraft", "docs", "share", "setup"]) {
     const want = new RegExp(`--color-section-${s}: ([^;]+);`).exec(dark)?.[1];
     assert.ok(want, `dark theme has section ${s}`);
-    assert.match(root!.body, new RegExp(`--color-section-${s}: ${want!.replace(/[()]/g, "\$&")};`), `${s} board darkens one step`);
+    assert.ok(root!.body.includes(`--color-section-${s}: ${want};`), `${s} board darkens one step`);
   }
   const books2 = /--color-on-section-2-books: ([^;]+);/.exec(dark)![1];
   assert.ok(root!.body.includes(`--color-on-section-2-books: ${books2};`), "the books board's secondary text follows its darker fill");
