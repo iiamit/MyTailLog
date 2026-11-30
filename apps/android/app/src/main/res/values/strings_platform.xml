@@ -28,6 +28,17 @@
     <string name="channel_reading">Reading progress</string>
     <string name="read_review">Review</string>
 
+    <!-- Notification actions (05 §10.2, 06 M-SCAN-04) -->
+    <string name="push_mark_done">Mark done</string>
+    <string name="push_remind_week">Remind me in a week</string>
+    <string name="push_open_page">Open the page</string>
+    <string name="push_plan_visit">Plan the visit</string>
+    <string name="push_remind_friday">Remind me Friday</string>
+    <string name="push_review_n">Review the %1$d</string>
+    <string name="push_later">Later</string>
+    <!-- The outbox label for a snooze queued from a notification. -->
+    <string name="push_snooze_label">Reminder moved</string>
+
     <!-- Inbox (03 §5.4, C-NOTIFY-02) -->
     <string name="notify_title">Notifications</string>
     <string name="notify_empty">Nothing new. Reminders and reading updates appear here for 90 days.</string>

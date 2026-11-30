@@ -1103,6 +1103,11 @@ export type DeviceToken = {
   installation_id: string | null;
   /** True when the row came from taking a token another account held without an installation id (0225): it doesn't lock. */
   binding_provisional: boolean;
+  /** 0210: the device record a phone registers with (05 §10.1). */
+  app_version: string | null;
+  locale: string | null;
+  time_zone: string | null;
+  updated_at: string;
 };
 
 export type BackupRun = {
@@ -1322,7 +1327,15 @@ export type Database = {
       // 0059: SECURITY DEFINER, because a phone signed into a second account has
       // to be able to move its APNs or FCM token off the first.
       register_device_token: {
-        Args: { p_token: string; p_platform: string } | { p_token: string; p_platform: string; p_installation: string };
+        // 0228: one function with 0210's device details and 0225's installation binding.
+        Args: {
+          p_token: string;
+          p_platform: string;
+          p_app_version?: string | null;
+          p_locale?: string | null;
+          p_time_zone?: string | null;
+          p_installation?: string | null;
+        };
         Returns: undefined;
       };
       search_log_entries: {

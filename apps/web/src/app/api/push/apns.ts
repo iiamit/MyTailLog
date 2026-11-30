@@ -1,5 +1,6 @@
 import { createSign } from "node:crypto";
 import { connect, constants, type ClientHttp2Session } from "node:http2";
+import { apnsBody, apnsHeaders, type PushMessage } from "../../../lib/pushPayload";
 
 // ===========================================================================
 // APNs, directly.
@@ -23,7 +24,7 @@ import { connect, constants, type ClientHttp2Session } from "node:http2";
 // cron logs one line and carries on, exactly as the backup sweep does.
 // ===========================================================================
 
-export type PushMessage = { title: string; body: string; data?: Record<string, string> };
+export type { PushMessage } from "../../../lib/pushPayload";
 
 /** Which tokens Apple rejected as dead, so the caller can delete them. */
 export type PushOutcome = { sent: number; dead: string[]; error?: string };
@@ -87,15 +88,13 @@ export async function sendPush(tokens: string[], msg: PushMessage): Promise<Push
   // Without this an unreachable APNs takes the whole cron down with it.
   const failed = new Promise<never>((_, reject) => session.once("error", reject));
 
-  const body = JSON.stringify({
-    aps: { alert: { title: msg.title, body: msg.body }, sound: "default", "thread-id": "due" },
-    ...(msg.data ?? {}),
-  });
+  const body = JSON.stringify(apnsBody(msg));
+  const headers = apnsHeaders(msg);
 
   const out: PushOutcome = { sent: 0, dead: [] };
   try {
     const results = await Promise.race([
-      Promise.all(tokens.map((t) => sendOne(session, c, t, body))),
+      Promise.all(tokens.map((t) => sendOne(session, c, t, body, headers))),
       failed,
     ]);
     for (const r of results) {
@@ -115,6 +114,7 @@ function sendOne(
   c: Config,
   token: string,
   body: string,
+  headers: Record<string, string>,
 ): Promise<{ token: string; ok: boolean; dead: boolean }> {
   return new Promise((resolve) => {
     const req = session.request({
@@ -122,10 +122,8 @@ function sendOne(
       [constants.HTTP2_HEADER_PATH]: `/3/device/${token}`,
       authorization: `bearer ${providerToken(c)}`,
       "apns-topic": c.topic,
-      "apns-push-type": "alert",
-      "apns-priority": "10",
-      // A reminder that arrives a day late is noise; let Apple drop it.
-      "apns-expiration": String(Math.floor(Date.now() / 1000) + 12 * 60 * 60),
+      // Push type, priority, expiry (a reminder a day late is noise) and collapse id: lib/pushPayload.ts.
+      ...headers,
     });
     let status = 0;
     let text = "";

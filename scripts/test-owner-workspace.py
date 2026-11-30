@@ -54,7 +54,7 @@ def main() -> None:
                          'calendar-feed.sql', 'new-ad-digest.sql', 'transfer-buyer.sql',
                          'pending-transfer.sql', 'status-ready.sql', 'onboarding-stages.sql',
                          'ai-cap-events.sql', 'sample-room-setting.sql', 'pen-auth.sql',
-                         'public-rate-limit.sql', 'aircraft-id-fixed.sql'):
+                         'public-rate-limit.sql', 'aircraft-id-fixed.sql', 'device-token-details.sql'):
                 result = subprocess.run(
                     # Options before the connection string: psql on Windows does not permute arguments.
                     [str(psql), '-X', '-q', '-v', 'ON_ERROR_STOP=1', '-d', uri,

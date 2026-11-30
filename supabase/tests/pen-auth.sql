@@ -1,3 +1,4 @@
+-- 0228 merged this with 0210 into one function: the installation id is passed by name.
 -- Auth hardening (PEN-06, PEN-09, PEN-11). Rolls back.
 begin;
 insert into auth.users(id, email) values
@@ -9,7 +10,7 @@ on conflict (id) do nothing;
 -- ---------------------------------------------------------------- PEN-09: push tokens bound to an installation (0225)
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000a"}';
-select register_device_token('tok-phone-1', 'ios', '0225aaaa-0000-4000-a000-000000000001');
+select register_device_token('tok-phone-1', 'ios', p_installation => '0225aaaa-0000-4000-a000-000000000001');
 reset role;
 do $$ begin
   assert (select installation_id from device_token where token = 'tok-phone-1') = '0225aaaa-0000-4000-a000-000000000001',
@@ -20,7 +21,7 @@ end $$;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000c"}';
 do $$ begin
-  perform register_device_token('tok-phone-1', 'ios', '0225cccc-0000-4000-a000-000000000009');
+  perform register_device_token('tok-phone-1', 'ios', p_installation => '0225cccc-0000-4000-a000-000000000009');
   raise exception 'a token bound to another installation was claimed';
 exception when insufficient_privilege then null; end $$;
 do $$ begin
@@ -36,9 +37,9 @@ end $$;
 -- The same phone signed into a second account (same installation id) still moves the token.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000b"}';
-select register_device_token('tok-phone-1', 'ios', '0225aaaa-0000-4000-a000-000000000001');
+select register_device_token('tok-phone-1', 'ios', p_installation => '0225aaaa-0000-4000-a000-000000000001');
 -- A new token for that installation replaces its old one.
-select register_device_token('tok-phone-1b', 'ios', '0225aaaa-0000-4000-a000-000000000001');
+select register_device_token('tok-phone-1b', 'ios', p_installation => '0225aaaa-0000-4000-a000-000000000001');
 reset role;
 do $$ begin
   assert (select user_id from device_token where token = 'tok-phone-1b') = '02250000-0000-4000-a000-00000000000b',
@@ -50,7 +51,7 @@ end $$;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000a"}';
 select register_device_token('tok-legacy', 'android');
-select register_device_token('tok-legacy', 'android', '0225aaaa-0000-4000-a000-000000000003');
+select register_device_token('tok-legacy', 'android', p_installation => '0225aaaa-0000-4000-a000-000000000003');
 reset role;
 do $$ begin
   assert (select installation_id from device_token where token = 'tok-legacy') = '0225aaaa-0000-4000-a000-000000000003',
@@ -60,7 +61,7 @@ end $$;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000c"}';
 do $$ begin
-  perform register_device_token('tok-legacy', 'android', '0225cccc-0000-4000-a000-000000000002');
+  perform register_device_token('tok-legacy', 'android', p_installation => '0225cccc-0000-4000-a000-000000000002');
   raise exception 'a firmly bound token was claimed by another account';
 exception when insufficient_privilege then null; end $$;
 reset role;
@@ -68,7 +69,7 @@ reset role;
 -- The holder re-registering with a new installation id (a reinstall that lost its Keychain / Keystore id) is allowed.
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000a"}';
-select register_device_token('tok-legacy', 'android', '0225aaaa-0000-4000-a000-000000000005');
+select register_device_token('tok-legacy', 'android', p_installation => '0225aaaa-0000-4000-a000-000000000005');
 reset role;
 do $$ begin
   assert (select installation_id from device_token where token = 'tok-legacy') = '0225aaaa-0000-4000-a000-000000000005',
@@ -85,7 +86,7 @@ reset role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000c"}';
 select register_device_token('tok-legacy-2', 'android');
-select register_device_token('tok-legacy-2', 'android', '0225cccc-0000-4000-a000-000000000002');
+select register_device_token('tok-legacy-2', 'android', p_installation => '0225cccc-0000-4000-a000-000000000002');
 reset role;
 do $$ begin
   assert (select installation_id from device_token where token = 'tok-legacy-2') = '0225cccc-0000-4000-a000-000000000002',
@@ -94,7 +95,7 @@ do $$ begin
 end $$;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"02250000-0000-4000-a000-00000000000a"}';
-select register_device_token('tok-legacy-2', 'android', '0225aaaa-0000-4000-a000-000000000004');
+select register_device_token('tok-legacy-2', 'android', p_installation => '0225aaaa-0000-4000-a000-000000000004');
 reset role;
 do $$ begin
   assert (select user_id from device_token where token = 'tok-legacy-2') = '02250000-0000-4000-a000-00000000000a',
@@ -106,7 +107,7 @@ end $$;
 -- Anonymous callers cannot register at all.
 set local role anon;
 do $$ begin
-  perform register_device_token('tok-anon', 'ios', null);
+  perform register_device_token('tok-anon', 'ios', p_installation => null);
   raise exception 'anon registered a device token';
 exception when insufficient_privilege then null; end $$;
 reset role;

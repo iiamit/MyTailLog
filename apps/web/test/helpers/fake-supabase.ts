@@ -200,6 +200,8 @@ export class FakeSupabase {
         const row: Row = {
           id: existing?.id ?? crypto.randomUUID(), user_id: who.user.id, token: args.p_token, platform: args.p_platform,
           installation_id, binding_provisional,
+          // 0210: the device details; a call without them stores nulls, like the function's defaults.
+          app_version: args.p_app_version ?? null, locale: args.p_locale ?? null, time_zone: args.p_time_zone ?? null,
         };
         if (existing) Object.assign(existing, row); else rows.push(row);
         this.writes.push({ who: this.whoName(who), table: "device_token", op: "upsert", rows: [row] });

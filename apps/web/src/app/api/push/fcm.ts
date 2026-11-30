@@ -1,5 +1,6 @@
 import { GoogleAuth } from "google-auth-library";
-import type { PushMessage, PushOutcome } from "./apns";
+import type { PushOutcome } from "./apns";
+import { fcmLegacyMessage, fcmMessage, type PushMessage } from "../../../lib/pushPayload";
 
 const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const auth = new GoogleAuth({ scopes: [SCOPE] });
@@ -11,8 +12,11 @@ export function isUnregistered(status: number, body: unknown): boolean {
   return error?.details?.some((d) => d.errorCode === "UNREGISTERED") ?? false;
 }
 
-/** Send the same due reminder to Android, using the server's Google identity. */
-export async function sendFcm(tokens: string[], msg: PushMessage): Promise<PushOutcome> {
+/**
+ * Send a push to Android, using the server's Google identity: a data message (lib/pushPayload.ts), or for `legacy`
+ * devices (no app version on their record) the notification message they can show.
+ */
+export async function sendFcm(tokens: string[], msg: PushMessage, legacy = false): Promise<PushOutcome> {
   if (tokens.length === 0) return { sent: 0, dead: [] };
   const project = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
   if (!project) return { sent: 0, dead: [], error: "FCM project is not configured" };
@@ -32,12 +36,7 @@ export async function sendFcm(tokens: string[], msg: PushMessage): Promise<PushO
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ message: {
-          token,
-          notification: { title: msg.title, body: msg.body },
-          android: { ttl: "43200s", priority: "HIGH", notification: { channel_id: "due" } },
-          ...(msg.data ? { data: msg.data } : {}),
-        } }),
+        body: JSON.stringify({ message: legacy ? fcmLegacyMessage(token, msg) : fcmMessage(token, msg) }),
         signal: AbortSignal.timeout(10_000),
       });
       if (res.ok) {

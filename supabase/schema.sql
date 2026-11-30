@@ -701,10 +701,10 @@ end;
 $$;
 
 --
--- Name: complete_inbox_analysis(uuid, uuid, timestamp with time zone, text, jsonb, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: complete_inbox_analysis(uuid, uuid, timestamp with time zone, text, jsonb, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text DEFAULT NULL::text, p_ai_model text DEFAULT NULL::text, p_ai_prompt_version text DEFAULT NULL::text) RETURNS jsonb
+CREATE FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
@@ -713,8 +713,7 @@ begin
  select * into item from aircraft_inbox where id=p_id and aircraft_id=p_aircraft and can_edit_aircraft(p_aircraft) and (created_by=auth.uid() or exists(select 1 from aircraft where id=p_aircraft and owner_id=auth.uid())) for update;
  if item.id is null then raise exception 'Inbox item not found' using errcode='42501'; end if;
  if item.state='approved' or item.updated_at<>p_base then raise exception 'Upload changed during analysis' using errcode='40001'; end if;
- update aircraft_inbox set kind=p_kind,proposal=p_proposal,state=case when p_error is null then 'review' else 'failed' end,error=p_error,processing_until=null,
-   ai_model=left(p_ai_model,120),ai_prompt_version=left(p_ai_prompt_version,40) where id=p_id returning * into item;
+ update aircraft_inbox set kind=p_kind,proposal=p_proposal,state=case when p_error is null then 'review' else 'failed' end,error=p_error,processing_until=null where id=p_id returning * into item;
  return to_jsonb(item);
 end $$;
 
@@ -1098,22 +1097,6 @@ CREATE FUNCTION public.finish_backup_run(p_run_id uuid, p_status text, p_bytes b
 $$;
 
 --
--- Name: forbid_aircraft_move(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.forbid_aircraft_move() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'public', 'pg_temp'
-    AS $$
-begin
-  if old.aircraft_id is not null and new.aircraft_id is not null and new.aircraft_id is distinct from old.aircraft_id then
-    raise exception '%.aircraft_id cannot change: a row stays with its aircraft', tg_table_name
-      using errcode = '42501';
-  end if;
-  return new;
-end $$;
-
---
 -- Name: guard_aircraft_links(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1377,25 +1360,6 @@ end;
 $$;
 
 --
--- Name: maintenance_item_clear_ai_provenance(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.maintenance_item_clear_ai_provenance() RETURNS trigger
-    LANGUAGE plpgsql
-    SET search_path TO 'public'
-    AS $$
-begin
-  if (new.last_done_date, new.last_done_hours, new.next_due_date, new.next_due_hours)
-       is distinct from (old.last_done_date, old.last_done_hours, old.next_due_date, old.next_due_hours)
-     and new.ai_updated_at is not distinct from old.ai_updated_at then
-    new.ai_model := null;
-    new.ai_prompt_version := null;
-    new.ai_updated_at := null;
-  end if;
-  return new;
-end $$;
-
---
 -- Name: mark_maintenance_done(uuid, uuid, timestamp with time zone, jsonb, jsonb, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1579,49 +1543,6 @@ CREATE FUNCTION public.my_mfb_status() RETURNS TABLE(client_id text, mfb_usernam
          access_token is not null as connected,
          client_secret is not null as has_secret
   from private.mfb_connection where user_id = auth.uid();
-$$;
-
---
--- Name: oauth_client_name_ok(text); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.oauth_client_name_ok(name text) RETURNS boolean
-    LANGUAGE sql IMMUTABLE PARALLEL SAFE
-    SET search_path TO 'pg_catalog'
-    AS $_$
-  select name is not null
-    and length(btrim(name)) between 1 and 80
-    and name ~ '^[ -~]+$'
-    and translate(regexp_replace(lower(name), '[^a-z0-9|!]', '', 'g'), 'i1|!0', 'llllo') !~ 'mytalllog';
-$_$;
-
---
--- Name: oauth_redirect_uri_ok(text); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.oauth_redirect_uri_ok(uri text) RETURNS boolean
-    LANGUAGE sql IMMUTABLE PARALLEL SAFE
-    SET search_path TO 'pg_catalog'
-    AS $_$
-  select uri is not null
-    and length(uri) <= 2000
-    and uri !~ '[[:space:][:cntrl:]#]'
-    and (
-      uri ~ '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?].*)?$'
-      or uri ~ '^http://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?([/?].*)?$'
-    );
-$_$;
-
---
--- Name: oauth_redirect_uris_ok(text[]); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.oauth_redirect_uris_ok(uris text[]) RETURNS boolean
-    LANGUAGE sql IMMUTABLE PARALLEL SAFE
-    SET search_path TO 'pg_catalog', 'public'
-    AS $$
-  select coalesce(cardinality(uris), 0) between 1 and 10
-    and not exists (select 1 from unnest(uris) u where not public.oauth_redirect_uri_ok(u));
 $$;
 
 --
@@ -1881,39 +1802,6 @@ begin
 end $$;
 
 --
--- Name: public_rate_hit(text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_window_seconds integer) RETURNS integer
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-declare
-  ts timestamptz := clock_timestamp();
-  span interval;
-  r public_rate_counter;
-begin
-  if p_key is null or p_limit is null or p_limit < 1 or p_window_seconds is null
-     or p_window_seconds < 1 or p_window_seconds > 86400 then
-    raise exception 'public_rate_hit: bad arguments' using errcode = '22023';
-  end if;
-  span := make_interval(secs => p_window_seconds);
-  insert into public_rate_counter as c (key, window_start, hits) values (p_key, ts, 1)
-  on conflict (key) do update
-    set window_start = case when c.window_start + span <= ts then ts else c.window_start end,
-        hits = case when c.window_start + span <= ts then 1 else least(c.hits + 1, 1000000) end
-  returning * into r;
-  -- Keep the table small without a scheduled job: about one call in a hundred sweeps stale windows.
-  if random() < 0.01 then
-    delete from public_rate_counter where window_start < ts - interval '1 day';
-  end if;
-  if r.hits <= p_limit then
-    return 0;
-  end if;
-  return greatest(1, ceil(extract(epoch from (r.window_start + span - ts)))::integer);
-end $$;
-
---
 -- Name: record_ad_compliance(uuid, uuid, timestamp with time zone, date, numeric, uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2002,62 +1890,26 @@ begin
 end $$;
 
 --
--- Name: register_device_token(text, text); Type: FUNCTION; Schema: public; Owner: -
+-- Name: register_device_token(text, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.register_device_token(p_token text, p_platform text) RETURNS void
-    LANGUAGE sql SECURITY DEFINER
-    SET search_path TO 'public'
-    AS $$
-  select register_device_token(p_token, p_platform, null::uuid);
-$$;
-
---
--- Name: register_device_token(text, text, uuid); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.register_device_token(p_token text, p_platform text, p_installation uuid) RETURNS void
+CREATE FUNCTION public.register_device_token(p_token text, p_platform text, p_app_version text DEFAULT NULL::text, p_locale text DEFAULT NULL::text, p_time_zone text DEFAULT NULL::text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-declare
-  me uuid := auth.uid();
-  bound uuid;
-  holder uuid;
-  provisional boolean;
-  existed boolean;
-  new_installation uuid;
-  new_provisional boolean;
 begin
-  if me is null then
-    raise exception 'Not signed in' using errcode = '42501';
-  end if;
-  select installation_id, user_id, binding_provisional into bound, holder, provisional
-    from device_token where token = p_token for update;
-  existed := found;
-  if existed and bound is not null and not provisional
-     and bound is distinct from p_installation and holder is distinct from me then
-    raise exception 'This device token is registered to another installation.' using errcode = '42501';
-  end if;
-
-  new_installation := coalesce(p_installation, case when holder = me then bound end);
-  new_provisional := case
-    -- a token nobody held: the caller registering it owns it
-    when not existed then false
-    -- the holder keeps its binding as it was (firm stays firm, provisional stays provisional)
-    when holder = me then provisional
-    -- the hand-off on one phone: same installation, firmly bound
-    when bound is not null and not provisional and bound = p_installation then false
-    -- taken from another account's unbound or provisional row: not a lock
-    else true
-  end;
-
-  if p_installation is not null then
-    delete from device_token where installation_id = p_installation and token <> p_token;
+  if auth.uid() is null then
+    raise exception 'Not signed in';
   end if;
   delete from device_token where token = p_token;
-  insert into device_token (token, user_id, platform, installation_id, binding_provisional)
-  values (p_token, me, p_platform, new_installation, new_provisional);
+  insert into device_token (token, user_id, platform, app_version, locale, time_zone)
+  values (
+    p_token, auth.uid(), p_platform,
+    -- Out-of-range details are dropped, not refused: a phone that can't register gets no reminders at all.
+    case when length(p_app_version) between 1 and 32 then p_app_version end,
+    case when length(p_locale) between 2 and 35 then p_locale end,
+    case when length(p_time_zone) between 1 and 64 then p_time_zone end
+  );
 end;
 $$;
 
@@ -2096,10 +1948,10 @@ begin
   for item in select value from jsonb_array_elements(p_entries) loop
     insert into log_entry(id,page_id,logbook_id,aircraft_id,entry_index,continues_next,is_continuation,
       entry_date,hobbs,tach,description,work_performed,parts,signature_name,mechanic_cert_number,
-      ad_refs,sb_refs,confidence,field_confidence,field_boxes,extraction_schema_version,extraction_model,ai_prompt_version,owner_confirmed)
+      ad_refs,sb_refs,confidence,field_confidence,field_boxes,extraction_schema_version,extraction_model,owner_confirmed)
     select gen_random_uuid(),p.id,p.logbook_id,p.aircraft_id,r.entry_index,r.continues_next,r.is_continuation,
       r.entry_date,r.hobbs,r.tach,r.description,r.work_performed,r.parts,r.signature_name,r.mechanic_cert_number,
-      r.ad_refs,r.sb_refs,r.confidence,r.field_confidence,r.field_boxes,r.extraction_schema_version,r.extraction_model,r.ai_prompt_version,false
+      r.ad_refs,r.sb_refs,r.confidence,r.field_confidence,r.field_boxes,r.extraction_schema_version,r.extraction_model,false
     from jsonb_populate_record(null::log_entry,item) r;
   end loop;
   insert into signed_entry_scan(page_id,entry_id,aircraft_id)
@@ -2566,7 +2418,6 @@ END) STORED,
     replaced_by_entry_id uuid,
     stated_times jsonb,
     entry_kind text,
-    ai_prompt_version text,
     CONSTRAINT authored_complete CHECK (((authored_signed_at IS NULL) OR ((authored_by IS NOT NULL) AND (authored_cert_kind IS NOT NULL) AND (authored_template_id IS NOT NULL) AND (authored_template_version IS NOT NULL) AND (authored_payload IS NOT NULL) AND (authored_digest IS NOT NULL) AND (signature_name IS NOT NULL) AND (mechanic_cert_number IS NOT NULL))))
 );
 
@@ -3473,7 +3324,6 @@ CREATE TABLE public.profile (
     heard_about text,
     time_zone text,
     CONSTRAINT profile_heard_about_check CHECK ((heard_about = ANY (ARRAY['reddit'::text, 'facebook_group'::text, 'forum'::text, 'type_club'::text, 'search'::text, 'app_store'::text, 'friend_or_mechanic'::text, 'myflightbook'::text, 'other'::text, 'dismissed'::text]))),
-    CONSTRAINT profile_notify_due_boolean CHECK ((((preferences -> 'notify_due'::text) IS NULL) OR (jsonb_typeof((preferences -> 'notify_due'::text)) = ANY (ARRAY['boolean'::text, 'null'::text])))),
     CONSTRAINT profile_time_zone_check CHECK (((length(time_zone) >= 1) AND (length(time_zone) <= 64)))
 );
 
@@ -3923,8 +3773,6 @@ CREATE TABLE public.aircraft_inbox (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     processing_until timestamp with time zone,
-    ai_model text,
-    ai_prompt_version text,
     CONSTRAINT aircraft_inbox_check CHECK ((storage_path ~~ ((((aircraft_id)::text || '/inbox/'::text) || (id)::text) || '/%'::text))),
     CONSTRAINT aircraft_inbox_file_name_check CHECK (((length(file_name) >= 1) AND (length(file_name) <= 255))),
     CONSTRAINT aircraft_inbox_kind_check CHECK ((kind = ANY (ARRAY['unclassified'::text, 'logbook'::text, 'invoice'::text, 'oil_report'::text]))),
@@ -4101,9 +3949,14 @@ CREATE TABLE public.device_token (
     user_id uuid NOT NULL,
     platform text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    installation_id uuid,
-    binding_provisional boolean DEFAULT false NOT NULL,
-    CONSTRAINT device_token_platform_check CHECK ((platform = ANY (ARRAY['ios'::text, 'android'::text])))
+    app_version text,
+    locale text,
+    time_zone text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT device_token_app_version_check CHECK (((app_version IS NULL) OR ((length(app_version) >= 1) AND (length(app_version) <= 32)))),
+    CONSTRAINT device_token_locale_check CHECK (((locale IS NULL) OR ((length(locale) >= 2) AND (length(locale) <= 35)))),
+    CONSTRAINT device_token_platform_check CHECK ((platform = ANY (ARRAY['ios'::text, 'android'::text]))),
+    CONSTRAINT device_token_time_zone_check CHECK (((time_zone IS NULL) OR ((length(time_zone) >= 1) AND (length(time_zone) <= 64))))
 );
 
 --
@@ -4199,9 +4052,7 @@ CREATE TABLE public.equipment_proposal (
     confidence numeric(4,3),
     source text,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    ai_model text,
-    ai_prompt_version text
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 --
@@ -4249,8 +4100,6 @@ CREATE TABLE public.item_completion (
     created_by uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    ai_model text,
-    ai_prompt_version text,
     CONSTRAINT item_completion_check CHECK (((maintenance_item_id IS NULL) <> (ad_compliance_id IS NULL))),
     CONSTRAINT item_completion_meter_check CHECK ((meter = ANY (ARRAY['tach'::text, 'hobbs'::text, 'airframe'::text]))),
     CONSTRAINT item_completion_source_check CHECK ((source = ANY (ARRAY['mark_done'::text, 'extraction'::text, 'owner_link'::text, 'import'::text, 'vor_check'::text, 'visit'::text])))
@@ -4308,9 +4157,6 @@ CREATE TABLE public.maintenance_item (
     visit_window_hours numeric(6,1),
     remind_lead_days integer,
     remind_lead_hours numeric(6,1),
-    ai_model text,
-    ai_prompt_version text,
-    ai_updated_at timestamp with time zone,
     CONSTRAINT maintenance_item_meter_check CHECK (((meter IS NULL) OR (meter = ANY (ARRAY['hobbs'::text, 'tach'::text, 'airframe'::text])))),
     CONSTRAINT maintenance_item_shop_kind_check CHECK ((shop_kind = ANY (ARRAY['mechanic'::text, 'avionics_shop'::text, 'prop_shop'::text, 'engine_shop'::text, 'self'::text]))),
     CONSTRAINT maintenance_item_visit_window_days_check CHECK (((visit_window_days >= 0) AND (visit_window_days <= 180))),
@@ -4530,9 +4376,7 @@ CREATE TABLE public.oil_analysis_sample (
     source_page_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    source_inbox_id uuid,
-    ai_model text,
-    ai_prompt_version text
+    source_inbox_id uuid
 );
 
 --
@@ -4605,18 +4449,6 @@ CREATE TABLE public.planned_visit_item (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT planned_visit_item_item_key_check CHECK ((item_key ~ '^(mx|ad|squawk):[0-9a-f-]{36}$'::text))
-);
-
---
--- Name: public_rate_counter; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.public_rate_counter (
-    key text NOT NULL,
-    window_start timestamp with time zone NOT NULL,
-    hits integer NOT NULL,
-    CONSTRAINT public_rate_counter_hits_check CHECK ((hits > 0)),
-    CONSTRAINT public_rate_counter_key_check CHECK (((length(key) >= 1) AND (length(key) <= 200)))
 );
 
 --
@@ -4719,8 +4551,6 @@ CREATE TABLE public.scanned_document (
     confidence numeric(4,3),
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    ai_model text,
-    ai_prompt_version text,
     CONSTRAINT scanned_document_doc_type_check CHECK ((doc_type = ANY (ARRAY['weight_balance'::text, 'ad_report'::text, 'other'::text])))
 );
 
@@ -5306,25 +5136,11 @@ ALTER TABLE ONLY public.oauth_aircraft_grant
     ADD CONSTRAINT oauth_aircraft_grant_pkey PRIMARY KEY (id);
 
 --
--- Name: oauth_client oauth_client_name_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE public.oauth_client
-    ADD CONSTRAINT oauth_client_name_check CHECK (public.oauth_client_name_ok(name)) NOT VALID;
-
---
 -- Name: oauth_client oauth_client_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.oauth_client
     ADD CONSTRAINT oauth_client_pkey PRIMARY KEY (client_id);
-
---
--- Name: oauth_client oauth_client_redirect_uris_check; Type: CHECK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE public.oauth_client
-    ADD CONSTRAINT oauth_client_redirect_uris_check CHECK (public.oauth_redirect_uris_ok(redirect_uris)) NOT VALID;
 
 --
 -- Name: oidc_payloads oidc_payloads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -5423,13 +5239,6 @@ ALTER TABLE ONLY public.profile
 
 ALTER TABLE ONLY public.public_page_count
     ADD CONSTRAINT public_page_count_pkey PRIMARY KEY (day, metric);
-
---
--- Name: public_rate_counter public_rate_counter_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.public_rate_counter
-    ADD CONSTRAINT public_rate_counter_pkey PRIMARY KEY (key);
 
 --
 -- Name: record_room record_room_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -5793,12 +5602,6 @@ CREATE INDEX component_install_entry_idx ON public.component USING btree (instal
 --
 
 CREATE INDEX component_removal_entry_idx ON public.component USING btree (removal_entry_id) WHERE (removal_entry_id IS NOT NULL);
-
---
--- Name: device_token_installation_idx; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX device_token_installation_idx ON public.device_token USING btree (installation_id) WHERE (installation_id IS NOT NULL);
 
 --
 -- Name: device_token_user_idx; Type: INDEX; Schema: public; Owner: -
@@ -6431,270 +6234,6 @@ CREATE TRIGGER aircraft_enrollment_stamps_status_ready BEFORE UPDATE OF enrollme
 CREATE TRIGGER aircraft_expense_updated BEFORE UPDATE ON public.aircraft_expense FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 --
--- Name: ad_compliance aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.ad_compliance FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: adsb_flight aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.adsb_flight FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: aircraft_expense aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.aircraft_expense FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: aircraft_inbox aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.aircraft_inbox FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: aircraft_share aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.aircraft_share FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: aircraft_status_snapshot aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.aircraft_status_snapshot FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: backup_run aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.backup_run FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: backup_schedule aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.backup_schedule FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: calendar_feed aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.calendar_feed FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: change_log aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.change_log FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: component aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.component FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: document aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.document FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: engine_observation aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.engine_observation FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: equipment_proposal aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.equipment_proposal FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: hours_reading aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.hours_reading FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: item_completion aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.item_completion FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: log_entry aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.log_entry FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: logbook aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.logbook FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: logbook_gap aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.logbook_gap FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: maintenance_item aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.maintenance_item FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: mechanic_link aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.mechanic_link FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: meter_reset aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.meter_reset FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: notification aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.notification FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: oauth_access_log aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.oauth_access_log FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: oauth_aircraft_grant aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.oauth_aircraft_grant FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: oil_addition aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.oil_addition FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: oil_analysis_sample aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.oil_analysis_sample FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: page aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.page FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: pending_transfer aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.pending_transfer FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: planned_visit aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.planned_visit FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: planned_visit_item aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.planned_visit_item FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: record_room aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.record_room FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: reminder_log aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.reminder_log FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: reminder_snooze aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.reminder_snooze FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: scan_batch aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.scan_batch FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: scanned_document aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.scanned_document FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: service_provider aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.service_provider FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: signed_entry_scan aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.signed_entry_scan FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: squawk aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.squawk FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: squawk_photo aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.squawk_photo FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: sync_mutation aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.sync_mutation FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: time_check_dismissal aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.time_check_dismissal FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: visit_suggestion_dismissal aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.visit_suggestion_dismissal FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
--- Name: weight_balance aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.weight_balance FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
-
---
 -- Name: aircraft_inbox aircraft_inbox_updated; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -7299,12 +6838,6 @@ CREATE TRIGGER logbook_gap_updated_at BEFORE UPDATE ON public.logbook_gap FOR EA
 --
 
 CREATE TRIGGER logbook_updated_at BEFORE UPDATE ON public.logbook FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
-
---
--- Name: maintenance_item maintenance_item_clear_ai_provenance; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER maintenance_item_clear_ai_provenance BEFORE UPDATE ON public.maintenance_item FOR EACH ROW EXECUTE FUNCTION public.maintenance_item_clear_ai_provenance();
 
 --
 -- Name: maintenance_item maintenance_item_stamps_status_ready; Type: TRIGGER; Schema: public; Owner: -
@@ -9450,12 +8983,6 @@ CREATE POLICY profile_self_update ON public.profile FOR UPDATE USING ((id = auth
 ALTER TABLE public.public_page_count ENABLE ROW LEVEL SECURITY;
 
 --
--- Name: public_rate_counter; Type: ROW SECURITY; Schema: public; Owner: -
---
-
-ALTER TABLE public.public_rate_counter ENABLE ROW LEVEL SECURITY;
-
---
 -- Name: record_room; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -10015,12 +9542,12 @@ REVOKE ALL ON FUNCTION public.complete_backup_schedule(p_schedule_id uuid, p_nex
 GRANT ALL ON FUNCTION public.complete_backup_schedule(p_schedule_id uuid, p_next_run_at timestamp with time zone, p_failed boolean) TO service_role;
 
 --
--- Name: FUNCTION complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text, p_ai_model text, p_ai_prompt_version text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text, p_ai_model text, p_ai_prompt_version text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text, p_ai_model text, p_ai_prompt_version text) TO authenticated;
-GRANT ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text, p_ai_model text, p_ai_prompt_version text) TO service_role;
+REVOKE ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text) TO authenticated;
+GRANT ALL ON FUNCTION public.complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text) TO service_role;
 
 --
 -- Name: FUNCTION complete_reading_batch(p_batch_id uuid); Type: ACL; Schema: public; Owner: -
@@ -10114,13 +9641,6 @@ REVOKE ALL ON FUNCTION public.finish_backup_run(p_run_id uuid, p_status text, p_
 GRANT ALL ON FUNCTION public.finish_backup_run(p_run_id uuid, p_status text, p_bytes bigint, p_remote_path text, p_error text) TO service_role;
 
 --
--- Name: FUNCTION forbid_aircraft_move(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.forbid_aircraft_move() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.forbid_aircraft_move() TO service_role;
-
---
 -- Name: FUNCTION guard_aircraft_links(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10207,13 +9727,6 @@ GRANT ALL ON FUNCTION public.log_change() TO authenticated;
 GRANT ALL ON FUNCTION public.log_change() TO service_role;
 
 --
--- Name: FUNCTION maintenance_item_clear_ai_provenance(); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.maintenance_item_clear_ai_provenance() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.maintenance_item_clear_ai_provenance() TO service_role;
-
---
 -- Name: FUNCTION mark_maintenance_done(p_aircraft uuid, p_item uuid, p_base timestamp with time zone, p_patch jsonb, p_reading jsonb, p_entry jsonb, p_completion jsonb); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10276,30 +9789,6 @@ GRANT ALL ON FUNCTION public.my_mfb_status() TO authenticated;
 GRANT ALL ON FUNCTION public.my_mfb_status() TO service_role;
 
 --
--- Name: FUNCTION oauth_client_name_ok(name text); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.oauth_client_name_ok(name text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.oauth_client_name_ok(name text) TO authenticated;
-GRANT ALL ON FUNCTION public.oauth_client_name_ok(name text) TO service_role;
-
---
--- Name: FUNCTION oauth_redirect_uri_ok(uri text); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.oauth_redirect_uri_ok(uri text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.oauth_redirect_uri_ok(uri text) TO authenticated;
-GRANT ALL ON FUNCTION public.oauth_redirect_uri_ok(uri text) TO service_role;
-
---
--- Name: FUNCTION oauth_redirect_uris_ok(uris text[]); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.oauth_redirect_uris_ok(uris text[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.oauth_redirect_uris_ok(uris text[]) TO authenticated;
-GRANT ALL ON FUNCTION public.oauth_redirect_uris_ok(uris text[]) TO service_role;
-
---
 -- Name: FUNCTION onboarding_email_candidates(p_preview boolean); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10337,13 +9826,6 @@ REVOKE ALL ON FUNCTION public.prune_retention(p_now timestamp with time zone, p_
 GRANT ALL ON FUNCTION public.prune_retention(p_now timestamp with time zone, p_batch integer) TO service_role;
 
 --
--- Name: FUNCTION public_rate_hit(p_key text, p_limit integer, p_window_seconds integer); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_window_seconds integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_window_seconds integer) TO service_role;
-
---
 -- Name: FUNCTION record_ad_compliance(p_aircraft uuid, p_ad uuid, p_base timestamp with time zone, p_date date, p_hours numeric, p_entry uuid, p_method text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10367,20 +9849,12 @@ GRANT ALL ON FUNCTION public.record_sync_result(p_mutation jsonb, p_result jsonb
 GRANT ALL ON FUNCTION public.record_sync_result(p_mutation jsonb, p_result jsonb, p_resolution text) TO service_role;
 
 --
--- Name: FUNCTION register_device_token(p_token text, p_platform text); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION register_device_token(p_token text, p_platform text, p_app_version text, p_locale text, p_time_zone text); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.register_device_token(p_token text, p_platform text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text) TO authenticated;
-GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text) TO service_role;
-
---
--- Name: FUNCTION register_device_token(p_token text, p_platform text, p_installation uuid); Type: ACL; Schema: public; Owner: -
---
-
-REVOKE ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_installation uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_installation uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_installation uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_app_version text, p_locale text, p_time_zone text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_app_version text, p_locale text, p_time_zone text) TO authenticated;
+GRANT ALL ON FUNCTION public.register_device_token(p_token text, p_platform text, p_app_version text, p_locale text, p_time_zone text) TO service_role;
 
 --
 -- Name: FUNCTION release_background_job(p_key text, p_token uuid); Type: ACL; Schema: public; Owner: -
@@ -11497,12 +10971,6 @@ GRANT ALL ON TABLE public.planned_visit TO service_role;
 GRANT ALL ON TABLE public.planned_visit_item TO anon;
 GRANT ALL ON TABLE public.planned_visit_item TO authenticated;
 GRANT ALL ON TABLE public.planned_visit_item TO service_role;
-
---
--- Name: TABLE public_rate_counter; Type: ACL; Schema: public; Owner: -
---
-
-GRANT ALL ON TABLE public.public_rate_counter TO service_role;
 
 --
 -- Name: TABLE record_room_opens; Type: ACL; Schema: public; Owner: -
