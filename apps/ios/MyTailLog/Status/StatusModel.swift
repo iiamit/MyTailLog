@@ -23,12 +23,26 @@ final class StatusModel {
     private var task: Task<Void, Never>?
     private let loadAircraft: @Sendable () async throws -> [AircraftAccess]
     private let loadStatus: @Sendable (String) async throws -> StatusSnapshot
+    /// The kept snapshot with what is waiting in the outbox now (NAT-07); nil when there is no offline store.
+    private let local: (@Sendable (String) async -> StatusSnapshot?)?
 
     init(loadAircraft: @escaping @Sendable () async throws -> [AircraftAccess],
-         loadStatus: @escaping @Sendable (String) async throws -> StatusSnapshot) {
+         loadStatus: @escaping @Sendable (String) async throws -> StatusSnapshot,
+         local: (@Sendable (String) async -> StatusSnapshot?)? = nil) {
         self.loadAircraft = loadAircraft
         self.loadStatus = loadStatus
+        self.local = local
         load(nil)
+    }
+
+    /// The outbox changed (a write, a send): show the kept snapshot with what is waiting now, without asking the server.
+    @discardableResult
+    func outboxChanged() -> Task<Void, Never>? {
+        guard let id = currentId, let local else { return nil }
+        return Task {
+            guard let snap = await local(id), currentId == id else { return }
+            snapshot = snap
+        }
     }
 
     /// Pull to refresh and Retry: the list and the current aircraft's snapshot again.

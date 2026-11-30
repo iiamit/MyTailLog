@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,6 +69,7 @@ import com.mytaillog.core.domain.due.DueItem
 import com.mytaillog.core.domain.due.LineAhead
 import com.mytaillog.core.domain.due.VisitView
 import com.mytaillog.core.domain.due.fmtDate
+import com.mytaillog.design.AdaptiveRow
 import com.mytaillog.design.ButtonKind
 import com.mytaillog.design.DButton
 import com.mytaillog.design.FirstBadge
@@ -278,6 +280,8 @@ private fun LazyListScope.statusContent(
     items(body.verdict.lines) { line -> Small(line, Modifier.padding(top = Tokens.Space.s2)) }
     // 09 §3.12: a reading saved on this phone shows with its marker until the next pull brings the server's.
     host.onPhoneTach?.let { t -> item { Small(stringResource(R.string.status_on_phone_tach, hours1(t)), Modifier.padding(top = Tokens.Space.s2)) } }
+    // NAT-07: hours left, items and the Verdict above include changes still waiting in the outbox.
+    if (ui.onThisPhone) item(key = "onphone") { Small(stringResource(R.string.status_on_phone_adjusted), Modifier.padding(top = Tokens.Space.s2).testTag("status-on-phone")) }
     if (nothingTracked) item { Small(stringResource(R.string.status_scan_hint), Modifier.padding(top = Tokens.Space.s2)) }
     if (nothingTracked) host.seedStandard?.let { seed -> item(key = "seed") { SeedStandardButton(body.aircraftId, seed, host.seedWaiting) } }
     freshness(snap.computedAt, Instant.now(), ZoneId.systemDefault())?.let { item { Small(it, Modifier.padding(top = Tokens.Space.s2)) } }
@@ -403,28 +407,33 @@ private fun StatusError(retry: () -> Unit, compact: Boolean = false) {
 fun DueRow(item: DueItem, today: String, onClick: () -> Unit, showLimitIcon: Boolean = false, selected: Boolean = false) {
     val c = MyTailLogTheme.colors
     val spoken = spokenRow(item, today)
-    Row(
-        Modifier
+    // 05 §19: from 150% font scale the value and status move under the title (AdaptiveRow), start-aligned.
+    // TalkBack reads the one sentence on the row; the parts below say nothing of their own (cleared), and carry test
+    // tags only so the 200% layout can be checked (NAT-15).
+    AdaptiveRow(
+        leading = {
+            Column(Modifier.testTag(DUE_ROW_LABEL)) {
+                Column(Modifier.clearAndSetSemantics {}) {
+                    Text(item.label, color = c.ink, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(700)))
+                    DueMeta(item, today, showLimitIcon)
+                }
+            }
+        },
+        modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = Tokens.Size.phoneRowMin)
             .background(if (selected) c.leaf2 else Color.Transparent)
             .focusRing()
             .clickable(onClick = onClick)
-            .clearAndSetSemantics {
+            .semantics(mergeDescendants = true) {
                 contentDescription = spoken
                 role = Role.Button
                 this.selected = selected
             }
             .padding(vertical = Tokens.Space.s3),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(item.label, color = c.ink, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(700)))
-            DueMeta(item, today, showLimitIcon)
-        }
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val slip = overdueText(item)
+    ) { stacked ->
+        val slip = overdueText(item)
+        val parts: @Composable () -> Unit = {
             if (slip != null) {
                 StatusMark(MarkKind.Overdue, slip, compact = true)
             } else {
@@ -432,9 +441,17 @@ fun DueRow(item: DueItem, today: String, onClick: () -> Unit, showLimitIcon: Boo
                 StatusMark(markKind(item.status), statusWord(item.status), compact = true)
             }
         }
+        Box(Modifier.testTag(DUE_ROW_STATUS)) {
+            if (stacked) Row(Modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) { parts() }
+            else Column(Modifier.clearAndSetSemantics {}, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) { parts() }
+        }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.rule))
 }
+
+/** Test tags on a DueRow's two columns (NAT-15 layout checks); they carry no words for TalkBack. */
+internal const val DUE_ROW_LABEL = "dueRowLabel"
+internal const val DUE_ROW_STATUS = "dueRowStatus"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

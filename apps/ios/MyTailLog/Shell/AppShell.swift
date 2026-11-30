@@ -178,6 +178,7 @@ struct RootView: View {
         }
         .onChange(of: offline?.revision) {
             if let offline { books?.readMirror(offline) }
+            status?.outboxChanged()
         }
     }
 
@@ -300,19 +301,31 @@ struct RootView: View {
                 }
             },
             loadStatus: { id in
+                let server: Data
                 do {
                     let data = try await api.statusData(token: store.currentSession().accessToken, aircraftId: id)
-                    let snap = try JSONDecoder().decode(StatusSnapshot.self, from: data)
+                    _ = try JSONDecoder().decode(StatusSnapshot.self, from: data)
                     await offline.saveStatus(data, aircraftId: id)
-                    // The widgets' copy (05 §11.2): written after every load; the server's body is confirmed data only.
-                    SharedSnapshots.saveStatus(data, aircraftId: id)
-                    WidgetCenter.shared.reloadAllTimelines()
-                    return snap
+                    server = data
                 } catch {
-                    guard let cached = await offline.cachedStatus(id) else { throw error }
-                    return cached
+                    guard let cached = await offline.cachedStatusData(id) else { throw error }
+                    server = cached
                 }
+                return try await Self.shownStatus(server, aircraftId: id, offline: offline)
+            },
+            local: { id in
+                guard let kept = await offline.cachedStatusData(id) else { return nil }
+                return try? await Self.shownStatus(kept, aircraftId: id, offline: offline)
             })
+    }
+
+    /// The server's snapshot with this phone's waiting changes laid over it (NAT-07, 09 §3.12). The widgets' copy
+    /// (05 §11.2) is the same result; the widgets reload only when it changed, not on every pull or write.
+    @MainActor
+    private static func shownStatus(_ server: Data, aircraftId: String, offline: OfflineStore) throws -> StatusSnapshot {
+        let shown = try offline.shownStatus(server)
+        if SharedSnapshots.saveStatusIfChanged(shown.data, aircraftId: aircraftId) { WidgetCenter.shared.reloadAllTimelines() }
+        return shown.snapshot
     }
 }
 

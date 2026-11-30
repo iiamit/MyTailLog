@@ -131,4 +131,7 @@
     <string name="review_page_no_entries">No maintenance entries on this page. Review its details, then mark it reviewed.</string>
     <string name="review_document_on_website">Review document on website</string>
     <string name="review_back_to">Back to %1$s</string>
+    <!-- NAT-19 (05 §21): TalkBack actions on the phone map. -->
+    <string name="books_map_zoom_in">Zoom in</string>
+    <string name="books_map_zoom_out">Zoom out</string>
 </resources>

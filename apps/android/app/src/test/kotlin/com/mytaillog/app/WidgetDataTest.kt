@@ -1,6 +1,8 @@
 package com.mytaillog.app
 
 import com.mytaillog.core.domain.due.VisitItem
+import com.mytaillog.core.domain.due.WaitingChange
+import com.mytaillog.core.domain.due.offlineStatus
 import com.mytaillog.core.domain.due.VisitView
 import com.mytaillog.core.domain.due.Visits
 import kotlinx.serialization.json.JsonPrimitive
@@ -114,5 +116,20 @@ class WidgetDataTest {
         assertEquals("1 h ago", inboxWhen("2026-11-18T12:00:00Z", now))
         assertEquals(buildJsonObject { put("alerts", buildJsonObject { put("oil", buildJsonObject { put("lead_hours", 12) }) }) }, alertPatch("oil", buildJsonObject { put("lead_hours", 12) }))
         assertEquals("""{"alerts":{"weekly_while_lapsed":false}}""", alertPatch("weekly_while_lapsed", JsonPrimitive(false)).toString())
+    }
+
+    /** NAT-07: the widget reads the same adjusted Status as the app, so a flight logged offline moves it too. */
+    @Test
+    fun aFlightLoggedOfflineMovesTheWidget() {
+        val oil = snap.body.items.single { it.label == "Oil change" }
+        val meter = oil.hours!!.meter
+        val face = snap.body.meters[meter]!!.face!!
+        val flight = WaitingChange("f1", "reading.create", buildJsonObject { put("id", "f1"); put("date", snap.body.today); put(meter, face + 3.0); put("source", "manual") })
+        val local = offlineStatus(snap.body, listOf(flight))
+        assertTrue(local.onThisPhone)
+        assertEquals("9.7 h", widgetView("N734DM", snap, today, now).rows.single { it.lead == "Oil change" }.value)
+        val v = widgetView("N734DM", snap.copy(body = local.body), today, now)
+        assertEquals("6.7 h", v.rows.single { it.lead == "Oil change" }.value)
+        assertTrue(v.summary.contains("Oil change in 6.7 h"))
     }
 }

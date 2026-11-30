@@ -68,6 +68,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mytaillog.design.AdaptiveRow
 import com.mytaillog.design.ButtonKind
 import com.mytaillog.design.DButton
 import com.mytaillog.design.LucideIcons
@@ -219,13 +220,18 @@ fun RecRow(
                 .semantics { if (menu.isNotEmpty()) customActions = menu.map { (l, a) -> CustomAccessibilityAction(l) { a(); true } } }
                 .padding(vertical = Tokens.Space.s3),
         ) {
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
-                Column(Modifier.weight(1f)) {
+            // 05 §19: from 150% font scale the right side moves under the title and lines (AdaptiveRow).
+            AdaptiveRow(
+                leading = {
                     if (title.isNotEmpty()) Text(title, color = c.ink, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(700)))
                     lines.forEach { Text(it, color = c.ink2, style = MaterialTheme.typography.bodyMedium) }
                     PendingCaption(rec)
+                },
+            ) { stacked ->
+                if (trailing != null) {
+                    if (stacked) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) { trailing() }
+                    else Row(verticalAlignment = Alignment.Top) { trailing() }
                 }
-                trailing?.invoke(this)
             }
             below?.invoke(this)
         }

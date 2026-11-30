@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -47,6 +48,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -54,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,6 +77,7 @@ import com.mytaillog.core.api.PageRow
 import com.mytaillog.core.domain.due.fmtDate
 import com.mytaillog.core.domain.map.LANES
 import com.mytaillog.core.domain.map.MapModel
+import com.mytaillog.core.domain.map.MapZoom
 import com.mytaillog.design.ButtonKind
 import com.mytaillog.design.DButton
 import com.mytaillog.design.GroupHeader
@@ -199,10 +203,21 @@ private fun MapTab(vm: BooksViewModel, ui: BooksUi, b: Books, nav: BooksNav) {
     var list by rememberSaveable { mutableStateOf(false) }
     var target by remember { mutableStateOf<MapTarget?>(null) }
     val model = remember(b, book) { shownModel(b, book) }
+    // 05 §21: the phone map zooms in time (pinch, double-tap); a new book filter starts from the whole life.
+    var zoom by rememberSaveable(book) { mutableDoubleStateOf(MapZoom.MIN) }
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val horizontal = maxWidth >= 600.dp && maxWidth > maxHeight
-            val layout = rememberMapLayout(model, if (horizontal) "routemap" else "phone", maxWidth.value)
+            val base = rememberMapLayout(model, if (horizontal) "routemap" else "phone", maxWidth.value)
+            val layout = remember(base, zoom) { MapZoom.zoomed(base, zoom) }
+            val zoomControl = if (horizontal) null else MapZoomControl(zoom) { to, focusPx ->
+                val dy = MapZoom.scrollBy(focusPx, zoom, to)
+                zoom = to
+                // Once the taller (or shorter) map is laid out, scroll so the point under the finger stays there.
+                scope.launch { withFrameNanos { }; withFrameNanos { }; scroll.scrollBy(dy) }
+            }
             val unit = maxWidth.value / layout.width.toFloat()
             Column(Modifier.fillMaxSize()) {
                 // Column heads stay put while the map scrolls (10 §8.4).
@@ -218,11 +233,11 @@ private fun MapTab(vm: BooksViewModel, ui: BooksUi, b: Books, nav: BooksNav) {
                 if (list) {
                     EntriesList(b, book, onOpen = nav.openEntry)
                 } else {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 72.dp)) {
+                    Column(Modifier.verticalScroll(scroll).padding(bottom = 72.dp)) {
                         val reading = beingRead(b)
                         if (reading.isNotEmpty()) Meta(pluralStringResource(R.plurals.books_being_read, reading.size, reading.size), Modifier.padding(bottom = Tokens.Space.s2))
                         if (model.stops.isEmpty()) Meta(stringResource(R.string.books_map_empty), Modifier.padding(bottom = Tokens.Space.s2))
-                        RouteMapView(b, model, layout, onTarget = { target = it }, selected = target)
+                        RouteMapView(b, model, layout, onTarget = { target = it }, selected = target, zoom = zoomControl)
                         if (layout.more > 0) Meta(pluralStringResource(R.plurals.books_map_more, layout.more, layout.more))
                         OffMapBooks(b, nav)
                         if (ui.aircraft?.canEdit == false) Meta(stringResource(R.string.books_viewer), Modifier.padding(top = Tokens.Space.s3))

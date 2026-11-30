@@ -155,6 +155,11 @@ struct StatusContent: View {
                 Verdict(text: snap.verdict.text, emphasis: snap.verdict.emphasis)
             }
             ForEach(snap.verdict.lines, id: \.self) { Small($0) }
+            // NAT-07: hours left, items and the Verdict include changes still waiting on this phone.
+            if snap.onThisPhone == true {
+                Small("On this phone: hours and due dates include changes that haven't synced yet.")
+                    .accessibilityIdentifier("status-on-phone")
+            }
             if snap.nothingTracked { Small("Scan the logbooks so we can find when they were last done.") }
             if snap.nothingTracked, let recs, recs.canEdit, recs.id == snap.aircraftId { SeedStandardButton(recs: recs) }
             if let fresh = snap.freshness() { Small(fresh) }

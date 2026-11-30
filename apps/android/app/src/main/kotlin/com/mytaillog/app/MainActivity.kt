@@ -156,6 +156,8 @@ private fun AppRoot(
                 StatusViewModel(
                     { lastKnown(java.io.File(cache, "aircraft.json"), { statusApi.aircraft(user.id, user.email) }, ::encodeAircraft, ::decodeAircraft) },
                     { id -> lastKnown(java.io.File(cache, "status-$id.json"), { statusApi.status(id) }, ::encodeStatus, ::decodeStatus) },
+                    // NAT-07 (09 §3.12): the server's snapshot with this phone's outbox laid over it, from core.
+                    local = { snap -> withContext(Dispatchers.IO) { store.offlineStatus(snap) } },
                 )
             }
             val ui by model.ui.collectAsStateWithLifecycle()
@@ -163,6 +165,8 @@ private fun AppRoot(
             // After a sync lands, Status asks for the server's snapshot again (it replaces "On this phone" values).
             val openedAt = remember(store) { sync.lastSync }
             LaunchedEffect(sync.lastSync) { if (sync.lastSync != openedAt) model.refresh() }
+            // Every write goes through the outbox; when it changes, Status shows the waiting changes at once (NAT-07).
+            LaunchedEffect(sync.version) { model.outboxChanged() }
             val onPhoneTach = remember(ui.currentId, sync.version) { ui.currentId?.let { lastTach(null, store, it) }?.takeIf { it.onPhone }?.value }
             val books = viewModel(key = "books-${user.id}") {
                 BooksViewModel(
