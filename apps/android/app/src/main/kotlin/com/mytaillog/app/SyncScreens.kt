@@ -1,5 +1,6 @@
 package com.mytaillog.app
 
+import com.mytaillog.core.sync.LegacyOwner
 import androidx.compose.ui.platform.LocalResources
 
 import androidx.compose.foundation.background
@@ -156,7 +157,8 @@ fun WaitingScreen(host: CaptureHost, section: Section, backLabel: String, onBack
                 DButton(stringResource(R.string.sync_now), { host.kick(); scope.launch { store.syncNow() } }, kind = ButtonKind.Secondary, enabled = sync.online && !sync.syncing, busyText = if (sync.syncing) stringResource(R.string.syncing) else null, modifier = Modifier.padding(vertical = Tokens.Space.s2))
 
                 sync.legacyNotice?.let { notice ->
-                    LegacySection(notice, canImport = store.legacy?.canImport(sync) == true && !importingLegacy, busy = importingLegacy, onUpload = {
+                    LegacySection(notice, owner = store.legacy?.owner ?: LegacyOwner.Unknown, canImport = store.legacy?.canImport(sync) == true && !importingLegacy, busy = importingLegacy,
+                        onKeep = { store.legacy?.keepForNow() }, onUpload = {
                         importingLegacy = true
                         scope.launch {
                             withContext(Dispatchers.IO) { runCatching { store.legacy?.import() } }
@@ -249,13 +251,21 @@ fun WaitingScreen(host: CaptureHost, section: Section, backLabel: String, onBack
 
 /**
  * M-SYS-01's "From the previous version" (05 §29.3): what the Capacitor build left, kept until the owner uploads it with
- * this account or deletes it (asked first). Upload waits for the first sync, so an old mark-done finds its item.
+ * this account or deletes it (asked first). Upload waits for the first sync, so an old mark-done finds its item. Upload
+ * is offered only when the old app's session was this account's ([owner] Same, step 2); otherwise only "Keep them for
+ * now" and "Delete them", with the reason.
  */
 @Composable
-private fun LegacySection(notice: String, canImport: Boolean, busy: Boolean, onUpload: () -> Unit, onDelete: () -> Unit) {
+internal fun LegacySection(notice: String, owner: LegacyOwner, canImport: Boolean, busy: Boolean, onKeep: () -> Unit, onUpload: () -> Unit, onDelete: () -> Unit) {
     val c = MyTailLogTheme.colors
     GroupHeader(stringResource(R.string.legacy_title))
     Text(notice, color = c.ink, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(600)), modifier = Modifier.padding(top = Tokens.Space.s2))
+    if (owner != LegacyOwner.Same) {
+        Text(stringResource(if (owner == LegacyOwner.Other) R.string.legacy_other_account else R.string.legacy_unknown_account), color = c.ink2, style = MaterialTheme.typography.bodyMedium)
+        DButton(stringResource(R.string.legacy_keep_for_now), onKeep, kind = ButtonKind.Secondary, modifier = Modifier.padding(top = Tokens.Space.s2))
+        DButton(stringResource(R.string.legacy_delete), onDelete, kind = ButtonKind.Quiet)
+        return
+    }
     Text(stringResource(R.string.legacy_why), color = c.ink2, style = MaterialTheme.typography.bodyMedium)
     if (!canImport && !busy) Text(stringResource(R.string.legacy_needs_sync), color = c.ink2, style = MaterialTheme.typography.bodyMedium)
     DButton(stringResource(R.string.legacy_upload), onUpload, enabled = canImport, busyText = if (busy) stringResource(R.string.legacy_upload) else null, modifier = Modifier.padding(top = Tokens.Space.s2))

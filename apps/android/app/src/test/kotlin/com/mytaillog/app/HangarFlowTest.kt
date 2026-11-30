@@ -4,7 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -21,11 +24,16 @@ import com.mytaillog.core.api.AircraftAccess
 import com.mytaillog.core.api.AircraftRole
 import com.mytaillog.core.api.AircraftSummary
 import com.mytaillog.core.api.EnrolledAircraft
+import com.mytaillog.core.api.ApiHttpException
 import com.mytaillog.core.api.HangarService
+import com.mytaillog.core.api.HangarStatusRow
+import com.mytaillog.core.api.HangarSummary
 import com.mytaillog.core.api.ManualDetails
 import com.mytaillog.core.api.RegistryRecord
 import com.mytaillog.design.MyTailLogTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -225,5 +233,103 @@ class HangarFlowTest {
         compose.onNodeWithText("Next").performScrollTo().performClick()
         compose.onNodeWithText("Pick a real date on or before today.").assertExists()
         assertTrue(service.calls.isEmpty())
+    }
+
+    // Owner decision 8: the Hangar sorts by worst status and marks each row (stubbed GET /api/hangar/summary).
+    private fun fleet() = listOf(
+        AircraftAccess(AircraftSummary("ok", "N100OK", "me"), AircraftRole.Owner),
+        AircraftAccess(AircraftSummary("soon", "N300DS", "x"), AircraftRole.Viewer),
+        AircraftAccess(AircraftSummary("od", "N900OD", "x"), AircraftRole.Editor),
+        AircraftAccess(AircraftSummary("none", "N050NA", "me"), AircraftRole.Owner),
+        demo,
+    )
+
+    private fun summary(stale: Boolean = false) = HangarSummary(
+        "2026-11-29T15:00:00Z",
+        listOf(
+            HangarStatusRow("ok", "ok", "Everything tracked is current."),
+            HangarStatusRow("soon", "due_soon", "The annual is due Dec 31, 2026."),
+            HangarStatusRow("od", "overdue", "2 items are overdue.", "Transponder check"),
+            HangarStatusRow("d", "ok", "Everything tracked is current."),
+        ),
+        stale = stale,
+    )
+
+    private fun rowsInOrder(): List<String> = compose
+        .onAllNodes(hasClickAction() and hasContentDescription("Open its Status.", substring = true))
+        .fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].single() }
+
+    @Test
+    fun theHangarSortsByWorstStatusAndMarksEachRow() {
+        compose.setContent {
+            MyTailLogTheme(dark = false) {
+                HangarGate(StatusUi(fleet(), "ok", loading = false), FakeHangar(), online = true, { sampleSnapshot() }, {}, {},
+                    loadSummary = { summary() }) { open -> androidx.compose.material3.TextButton(open) { Text("All aircraft") } }
+            }
+        }
+        compose.onNodeWithText("All aircraft").performClick()
+        compose.waitUntil(5_000) { rowsInOrder().firstOrNull()?.startsWith("N900OD") == true }
+        assertEquals(
+            listOf(
+                "N900OD, Overdue. 2 items are overdue. Overdue longest: Transponder check. Shared with you as an editor. Open its Status.",
+                "N300DS, Due soon. The annual is due Dec 31, 2026. Shared with you as a viewer. Open its Status.",
+                "N100OK, Current. Everything tracked is current. Yours. Open its Status.",
+                // Not in the summary: unknown, never shown as fine.
+                "N050NA, No status yet. Yours. Open its Status.",
+                "N734DM, Current. Everything tracked is current. Demo aircraft, read only. Open its Status.",
+            ),
+            rowsInOrder(),
+        )
+        // The mark carries its word on screen too (never colour alone).
+        compose.onNodeWithText("Overdue", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Due soon", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("No status yet", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Last known statuses", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun offlineTheHangarShowsTheKeptStatusesMarkedStale() {
+        compose.setContent {
+            MyTailLogTheme(dark = false) {
+                HangarGate(StatusUi(fleet(), "ok", loading = false), FakeHangar(), online = false, { sampleSnapshot() }, {}, {},
+                    loadSummary = { summary(stale = true) }) { open -> androidx.compose.material3.TextButton(open) { Text("All aircraft") } }
+            }
+        }
+        compose.onNodeWithText("All aircraft").performClick()
+        compose.waitUntil(5_000) { rowsInOrder().firstOrNull()?.startsWith("N900OD") == true }
+        compose.onNodeWithText("Last known statuses, from", substring = true).assertExists()
+    }
+
+    @Test
+    fun withoutASummaryTheHangarKeepsTheRoleOrderAndNoMarks() {
+        compose.setContent {
+            MyTailLogTheme(dark = false) {
+                HangarGate(StatusUi(fleet(), "ok", loading = false), FakeHangar(), online = true, { sampleSnapshot() }, {}, {},
+                    loadSummary = { error("no signal, nothing kept") }) { open -> androidx.compose.material3.TextButton(open) { Text("All aircraft") } }
+            }
+        }
+        compose.onNodeWithText("All aircraft").performClick()
+        compose.waitForIdle()
+        assertEquals(
+            listOf("N050NA, Yours. Open its Status.", "N100OK, Yours. Open its Status.", "N900OD, Shared with you as an editor. Open its Status.",
+                "N300DS, Shared with you as a viewer. Open its Status.", "N734DM, Demo aircraft, read only. Open its Status."),
+            rowsInOrder(),
+        )
+    }
+
+    @Test
+    fun theKeptSummaryIsUsedOnlyWhenTheServerCantBeReached() = runBlocking {
+        val file = kotlin.io.path.createTempDirectory("hangar").toFile().resolve("hangar-summary.json")
+        // Online: the server's answer, kept.
+        assertEquals(summary(), keptHangarSummary(file) { summary() })
+        assertTrue(file.exists())
+        // No signal: the kept copy, marked stale.
+        val offline = keptHangarSummary(file) { throw java.io.IOException("no route") }!!
+        assertTrue(offline.stale)
+        assertEquals(summary().aircraft, offline.aircraft)
+        // An outage reads the same as no signal; a refusal (signed out, an older server) gives no summary.
+        assertTrue(keptHangarSummary(file) { throw ApiHttpException(503, "down") }!!.stale)
+        assertNull(keptHangarSummary(file) { throw ApiHttpException(401, "Not signed in.") })
+        assertNull(keptHangarSummary(file) { throw ApiHttpException(404, "") })
     }
 }

@@ -3,11 +3,12 @@ import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import type {
-  AdminActivationCohort, AdminGrowthFunnel, AdminHomeCta, AdminOnboardingStageOutcome, AdminRoomFunnel, AdminSignupsByLanding, AdminSignupsBySource, AdminUserStat,
+  AdminActivationCohort, AdminGrowthFunnel, AdminHomeCta, AdminSyncProtocolDaily, AdminOnboardingStageOutcome, AdminRoomFunnel, AdminSignupsByLanding, AdminSignupsBySource, AdminUserStat,
 } from "@/lib/database.types";
 import { clicksPerView } from "@/lib/publicCount";
 import { endAnnouncement, publishAnnouncement, saveSharedAiProvider } from "./actions";
 import { ActivationFunnel, CapNotice } from "./Funnel";
+import { SyncProtocols } from "./SyncProtocols";
 import { sharedDailyUsd } from "@/lib/extraction/aiBudget";
 
 export const metadata = { title: "Admin — MyTailLog" };
@@ -50,6 +51,9 @@ export default async function AdminPage() {
   // GRO-10: the last 14 days of home page views and create-account clicks (first-party daily totals, 0200).
   const { data: ctaData } = await svc.from("admin_home_cta").select("*").order("day", { ascending: false }).limit(14);
   const homeCta = (ctaData ?? []) as AdminHomeCta[];
+  // REL-06: distinct users per day on sync v1 and v2 (0215), the measure for the dated Capacitor sunset.
+  const { data: syncData } = await svc.from("admin_sync_protocol_daily").select("*").order("day", { ascending: false }).limit(30);
+  const syncDays = (syncData ?? []) as AdminSyncProtocolDaily[];
   const { data: announcements } = await svc.from("announcement").select("id,title,body,published_at,expires_at").order("published_at", { ascending: false }).limit(10);
   const funnel = funnelData as AdminGrowthFunnel | null;
   const sharedAiProvider = aiSetting?.value ?? "anthropic";
@@ -141,6 +145,8 @@ export default async function AdminPage() {
         rooms={(roomData ?? null) as AdminRoomFunnel | null}
         stages={(stageData ?? []) as AdminOnboardingStageOutcome[]}
       />
+      <SyncProtocols days={syncDays} />
+
       {homeCta.length > 0 && (
         <section className="panel mb-8 p-4">
           <h2 className="font-semibold">Home page to create account</h2>

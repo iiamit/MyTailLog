@@ -4,6 +4,7 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import com.mytaillog.core.api.HttpSyncApi
 import com.mytaillog.core.api.createHttpClient
+import com.mytaillog.core.api.createStubbedHttpClient
 import com.mytaillog.core.db.MIRROR_DB
 import com.mytaillog.core.db.MirrorStore
 import com.mytaillog.core.db.MirrorTables
@@ -16,11 +17,13 @@ import com.mytaillog.core.domain.markdone.MarkDoneRequest
 import com.mytaillog.core.domain.markdone.buildMarkDone
 import com.mytaillog.core.db.MarkDonePreviewer
 import com.mytaillog.core.db.markDonePreviewer
+import com.mytaillog.core.db.offlineStatus
 import com.mytaillog.core.sync.Conflicts
 import com.mytaillog.core.sync.LegacyFound
 import com.mytaillog.core.sync.LegacyImport
 import com.mytaillog.core.sync.LegacyImporter
 import com.mytaillog.core.sync.LegacyManifest
+import com.mytaillog.core.sync.LegacySession
 import com.mytaillog.core.sync.FieldDiff
 import com.mytaillog.core.sync.PushReport
 import com.mytaillog.core.sync.Resolution
@@ -43,12 +46,15 @@ import kotlinx.serialization.json.put
  * Payloads, rows and lists cross as JSON text, so Swift decodes them with Codable and never sees kotlinx JSON trees
  * or the outbox's generated row classes.
  */
-class OfflineCore(dir: String, baseUrl: String) {
+class OfflineCore(dir: String, baseUrl: String, protocolClasses: List<*>?) {
+    constructor(dir: String, baseUrl: String) : this(dir, baseUrl, null)
+
     var accessToken: String = ""
 
     private val mirrorDriver = NativeSqliteDriver(MirrorDatabase.Schema, MIRROR_DB, onConfiguration = { it.copy(extendedConfig = it.extendedConfig.copy(basePath = dir)) })
     private val outboxDriver = NativeSqliteDriver(OutboxDatabase.Schema, OUTBOX_DB, onConfiguration = { it.copy(extendedConfig = it.extendedConfig.copy(basePath = dir)) })
-    private val http = createHttpClient()
+    // protocolClasses: the Debug app's hermetic UI-test stub (REL-01); null everywhere else.
+    private val http = if (protocolClasses == null) createHttpClient() else createStubbedHttpClient(protocolClasses)
 
     val mirror = MirrorStore(mirrorDriver)
     private val outbox = OutboxDatabase(outboxDriver)
@@ -96,7 +102,8 @@ class OfflineCore(dir: String, baseUrl: String) {
     }
 
     /** The owner's Discard on a waiting or refused change (M-SYS-01). */
-    fun discard(mutationId: String) = q.remove(mutationId)
+    /** A discarded change never lands, so offline Status stops counting it at once (NAT-07). */
+    fun discard(mutationId: String) = q.remove(mutationId).also { statusHold.forget() }
 
     /** Every queued change, oldest first, as a JSON array. */
     fun outboxJson(): String = buildJsonArray {
@@ -211,6 +218,31 @@ class OfflineCore(dir: String, baseUrl: String) {
         val item = p.preview(mutationId, req, today)
         previewJson?.takeIf { it.first === item }?.second
             ?: (item?.let { Json.encodeToString(DueItem.serializer(), it) }.orEmpty()).also { previewJson = item to it }
+    }.getOrDefault("")
+
+    // --- Offline Status (NAT-07, 09 §3.12) -----------------------------------------------------
+
+    private val statusOut = Json { encodeDefaults = true; explicitNulls = true }
+
+    /** Status held across a send until the next snapshot counts it (StatusHold). Swift calls in on the main actor. */
+    private val statusHold = com.mytaillog.core.domain.due.StatusHold()
+
+    /**
+     * The server's status JSON ([statusJson], GET /api/aircraft/{id}/status as fetched or kept) with this phone's waiting
+     * changes laid over it by the core: the same result Android's Status and widgets show. Returns the adjusted
+     * snapshot in the same shape, plus `"onThisPhone": true` and `"localItems"`, or "" when nothing waiting moves Status
+     * (show the server's as it is). Right after a send it keeps the changes just sent until a newer snapshot counts them.
+     */
+    fun offlineStatusJson(statusJson: String): String = runCatching {
+        val server = com.mytaillog.core.api.parseStatus(statusJson)
+        val local = mirror.offlineStatus(server.body, server.computedAt, q.all().executeAsList(), statusHold)
+        if (!local.onThisPhone) return@runCatching ""
+        val body = statusOut.encodeToJsonElement(com.mytaillog.core.domain.due.StatusBody.serializer(), local.body).jsonObject
+        kotlinx.serialization.json.JsonObject(body + mapOf(
+            "computedAt" to (server.computedAt?.let { JsonPrimitive(it) } ?: JsonNull),
+            "onThisPhone" to JsonPrimitive(true),
+            "localItems" to JsonArray(local.items.sorted().map { JsonPrimitive(it) }),
+        )).toString()
     }.getOrDefault("")
 
     // --- Mirror reads -----------------------------------------------------------------------
@@ -352,6 +384,18 @@ class OfflineCore(dir: String, baseUrl: String) {
     fun legacyManifestUser(manifestJson: String): String? = LegacyManifest.fromJson(manifestJson)?.userId
 
     fun legacyLog(text: String) = legacy.log(text)
+
+    /**
+     * Whose work the previous version left (05 §29.3 step 2): "same", "other" or "unknown". `sessionsJson` is an array of
+     * the stored session texts Swift read from the old app's Keychain items (LegacySession.isSessionKey accounts).
+     */
+    fun legacyOwnership(sessionsJson: String, signedInUserId: String): String {
+        val sessions = runCatching { Json.parseToJsonElement(sessionsJson).jsonArray.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }.getOrDefault(emptyList())
+        return LegacySession.ownership(sessions, signedInUserId).name.lowercase()
+    }
+
+    /** The old app's Keychain account names that hold its Supabase session (LegacySession.isSessionKey). */
+    fun legacyIsSessionKey(key: String): Boolean = LegacySession.isSessionKey(key)
 
     fun close() {
         http.close()

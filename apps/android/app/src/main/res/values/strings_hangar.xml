@@ -17,6 +17,14 @@
     <string name="hangar_demo_line">Demo aircraft, read only</string>
     <string name="hangar_row_spoken">%1$s, %2$s. Open its Status.</string>
     <string name="hangar_close">Close</string>
+    <!-- Owner decision 8: each row's worst status (GET /api/hangar/summary); the word always goes with the mark. -->
+    <string name="hangar_level_overdue">Overdue</string>
+    <string name="hangar_level_due_soon">Due soon</string>
+    <string name="hangar_level_ok">Current</string>
+    <string name="hangar_level_unknown">No status yet</string>
+    <string name="hangar_oldest_overdue">Overdue longest: %1$s</string>
+    <string name="hangar_row_status_spoken">%1$s, %2$s. %3$s. Open its Status.</string>
+    <string name="hangar_stale">Last known statuses, from %1$s. This phone couldn\'t reach MyTailLog to update them.</string>
 
     <!-- M-HANGAR-02 Add an aircraft -->
     <string name="add_aircraft_title">Add an aircraft</string>

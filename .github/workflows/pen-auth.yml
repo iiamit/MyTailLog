@@ -1,0 +1,33 @@
+name: Pen test (auth, TEST stack)
+
+# Live auth hardening checks (security plan W9 and the push-token binding) against
+# the TEST Supabase project only, never production. Manual only: it needs
+# migrations 0225 and 0226 on TEST, and must not overlap an e2e run on the shared
+# TEST database. Non-destructive; see scripts/pen-auth-live.mjs.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-test-browser
+  queue: max
+
+jobs:
+  pen-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: W9 and push-token checks
+        env:
+          TEST_SUPABASE_URL: ${{ secrets.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_SUPABASE_SECRET_KEY: ${{ secrets.TEST_SUPABASE_SECRET_KEY }}
+          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+        run: node scripts/pen-auth-live.mjs

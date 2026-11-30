@@ -26,6 +26,8 @@ final class OfflineStore {
     private(set) var updateRequired: String?
 
     #if DEBUG
+    /// The hermetic UI-test launch's URLProtocol stub, handed to the core's HTTP session (REL-01). Nil otherwise.
+    nonisolated(unsafe) static var stubProtocols: [AnyClass]?
     /// UI fixtures only: the store as a gated pull leaves it.
     func setUpdateRequiredForUITest(_ version: String?) { updateRequired = version }
     #endif
@@ -34,6 +36,10 @@ final class OfflineStore {
     var legacyNotice: String?
     /// The previous (Capacitor) version's files; nil in tests that don't model them.
     var legacy: LegacyCapacitorFiles?
+    /// The previous version's stored Supabase session texts (05 §29.3 step 2); none read means the owner is unknown.
+    var legacySessions: @Sendable () -> [String] = { [] }
+    /// Whose work the old files hold, read once from `legacySessions` (LegacyImport.swift `legacyOwner`).
+    var legacyOwnerRead: LegacyOwner?
 
     /// Debug transport switch for the airplane-mode scripts in the simulator (07 B-OFFLINE): launch with
     /// `-MTLForceOffline YES` and nothing reaches the network; flip it from M-SYS-01 in Debug builds.
@@ -62,17 +68,29 @@ final class OfflineStore {
         current = s
         // Unsent work the previous version left: the notice, or the end of an import (05 §29.3).
         s.legacy = .standard
+        s.legacySessions = { LegacyCapacitorSession.readKeychain() }
         s.checkLegacy()
         return s
     }
 
-    init(userId: String, apiURL: URL, root: URL? = nil) {
+    /// `protocolClasses` (tests only): URLProtocol stubs that answer the core's sync requests.
+    init(userId: String, apiURL: URL, root: URL? = nil, protocolClasses: [AnyClass]? = nil) {
         self.userId = userId
         self.apiURL = apiURL
         let base = root ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         dir = base.appending(path: "users/\(userId)", directoryHint: .isDirectory)
         Self.prepare(dir)
-        core = OfflineCore(dir: dir.path(percentEncoded: false), baseUrl: apiURL.absoluteString)
+        // Explicit stubs (unit tests), else the hermetic UI-test launch's stub (HermeticBackend.swift, REL-01, Debug only).
+        var stubs: [AnyClass]? = protocolClasses
+        #if DEBUG
+        if stubs == nil { stubs = Self.stubProtocols }
+        #endif
+        if let stubs {
+            core = OfflineCore(dir: dir.path(percentEncoded: false), baseUrl: apiURL.absoluteString,
+                               protocolClasses: stubs.map { $0 as AnyObject })
+        } else {
+            core = OfflineCore(dir: dir.path(percentEncoded: false), baseUrl: apiURL.absoluteString)
+        }
         core.appVersion = Self.appVersion
         updateRequired = core.updateRequired()
         lastSyncAt = UserDefaults.standard.object(forKey: "lastSync.\(userId)") as? Date

@@ -1,6 +1,10 @@
 package com.mytaillog.app
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,7 +17,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,9 +30,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -45,6 +58,7 @@ import com.mytaillog.core.domain.map.LSegment
 import com.mytaillog.core.domain.map.Layout
 import com.mytaillog.core.domain.map.LayoutOptions
 import com.mytaillog.core.domain.map.MapModel
+import com.mytaillog.core.domain.map.MapZoom
 import com.mytaillog.core.domain.map.layoutMap
 import com.mytaillog.design.MyTailLogColors
 import com.mytaillog.design.MyTailLogTheme
@@ -53,6 +67,7 @@ import com.mytaillog.design.Tokens
 import com.mytaillog.design.line
 import com.mytaillog.design.section
 import com.mytaillog.design.statusMark
+import kotlinx.coroutines.delay
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -132,6 +147,31 @@ fun rememberMapLayout(model: MapModel, kind: String, widthDp: Float): Layout {
     return remember(model, kind, widthDp, fontScale) { layoutMap(model, LayoutOptions(kind, renderedWidth = (widthDp / fontScale).toDouble())) }
 }
 
+/**
+ * The phone map's time zoom (05 §21): the committed [zoom] (the layout drawn is [MapZoom.zoomed] at it) and how to
+ * change it. [onZoom] gets the new zoom and the point (px from the map's top) to keep under the finger.
+ */
+class MapZoomControl(val zoom: Double, val onZoom: (to: Double, focusPx: Float) -> Unit)
+
+/**
+ * Two-finger pinch only: one finger is left alone so the list scrolls. Each move reports the change in finger spread
+ * and where the fingers are; those moves are consumed so the list doesn't scroll under a pinch.
+ */
+private suspend fun PointerInputScope.detectPinch(onPinch: (zoomChange: Float, focusY: Float) -> Unit) = awaitEachGesture {
+    awaitFirstDown(requireUnconsumed = false)
+    while (true) {
+        val event = awaitPointerEvent()
+        if (event.changes.none { it.pressed }) break
+        if (event.changes.count { it.pressed } >= 2) {
+            val change = event.calculateZoom()
+            if (change != 1f && change.isFinite()) {
+                onPinch(change, event.calculateCentroid(useCurrent = true).y)
+                event.changes.forEach { if (it.positionChanged()) it.consume() }
+            }
+        }
+    }
+}
+
 @Composable
 fun RouteMapView(
     books: Books,
@@ -140,24 +180,66 @@ fun RouteMapView(
     onTarget: (MapTarget) -> Unit,
     modifier: Modifier = Modifier,
     selected: MapTarget? = null,
+    /** The phone's vertical map zooms in time (05 §21); null (the tablet's horizontal map) doesn't. */
+    zoom: MapZoomControl? = null,
 ) {
     val c = MyTailLogTheme.colors
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelMedium.copy(color = c.ink2, fontWeight = FontWeight(600))
     val tickStyle = MaterialTheme.typography.labelSmall.copy(color = c.ink3, fontWeight = FontWeight(600))
     var menu by remember { mutableStateOf<List<MapTarget>>(emptyList()) }
+    // A pinch scales the drawn map at once (live) and re-runs the layout at the new zoom once the fingers rest for
+    // MapZoom.RELAYOUT_DEBOUNCE_MS, so labels and marks come back to their size (05 §21).
+    var live by remember { mutableFloatStateOf(1f) }
+    var focus by remember { mutableFloatStateOf(0f) }
+    if (zoom != null) LaunchedEffect(live) {
+        if (live == 1f) return@LaunchedEffect
+        delay(MapZoom.RELAYOUT_DEBOUNCE_MS)
+        val to = MapZoom.clamp(zoom.zoom * live)
+        live = 1f
+        if (to != zoom.zoom) zoom.onZoom(to, focus)
+    }
+    val zoomIn = stringResource(R.string.books_map_zoom_in)
+    val zoomOut = stringResource(R.string.books_map_zoom_out)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val widthDp = maxWidth.value
         val all = remember(books, model, layout) { targets(books, model, layout) }
         val unitDp = widthDp / layout.width.toFloat()
-        Box(Modifier.fillMaxWidth().height((layout.height * unitDp).dp)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height((layout.height * unitDp).dp)
+                .graphicsLayer {
+                    if (live != 1f) {
+                        scaleY = live
+                        transformOrigin = TransformOrigin(0.5f, (focus / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f))
+                    }
+                },
+        ) {
             Canvas(
                 Modifier
                     .fillMaxWidth()
                     .height((layout.height * unitDp).dp)
-                    .semantics { contentDescription = mapName(model) }
-                    .pointerInput(layout, all) {
-                        detectTapGestures { pos ->
+                    .semantics {
+                        contentDescription = mapName(model)
+                        // TalkBack can zoom too (05 §21); the list view stays the full equivalent.
+                        if (zoom != null) customActions = listOfNotNull(
+                            CustomAccessibilityAction(zoomIn) { zoom.onZoom(MapZoom.clamp(zoom.zoom * MapZoom.STEP), 0f); true }
+                                .takeIf { zoom.zoom < MapZoom.MAX },
+                            CustomAccessibilityAction(zoomOut) { zoom.onZoom(MapZoom.clamp(zoom.zoom / MapZoom.STEP), 0f); true }
+                                .takeIf { zoom.zoom > MapZoom.MIN },
+                        )
+                    }
+                    .then(
+                        if (zoom == null) Modifier else Modifier.pointerInput(zoom.zoom) {
+                            detectPinch { change, y ->
+                                focus = y
+                                live = (MapZoom.clamp(zoom.zoom * live * change) / zoom.zoom).toFloat()
+                            }
+                        },
+                    )
+                    .pointerInput(layout, all, zoom?.zoom) {
+                        val onTap: (Offset) -> Unit = { pos ->
                             val u = size.width / layout.width
                             val found = hits(layout, all, pos.x / u, pos.y / u, 22.dp.toPx() / u)
                             when (found.size) {
@@ -166,6 +248,9 @@ fun RouteMapView(
                                 else -> menu = found
                             }
                         }
+                        // Double-tap zooms one step at the tap (05 §21); from the closest zoom, back to the whole life.
+                        if (zoom != null) detectTapGestures(onDoubleTap = { pos -> zoom.onZoom(MapZoom.step(zoom.zoom), pos.y) }, onTap = onTap)
+                        else detectTapGestures(onTap = onTap)
                     },
             ) { drawLayout(layout, model, c, (size.width / layout.width).toFloat(), measurer, labelStyle, tickStyle, selected) }
             // TalkBack: years as headings and every element as a node, newest first (05 §21, 10 §10).

@@ -13,6 +13,7 @@
 // ===========================================================================
 
 import { generateAi } from "@/lib/extraction/ai";
+import { untrusted } from "@/lib/extraction/promptSafety";
 import { stripFormulaGuard, type ParsedCsv } from "./parse";
 import { detectDateFormat, parseDate, type DateFormat } from "./dates";
 import { IMPORT_FIELDS, FIELD_LABEL, type ImportField } from "./fields";
@@ -97,7 +98,7 @@ export async function proposeMapping(parsed: ParsedCsv, sampleCount = 5): Promis
     maxOutputTokens: 2000,
     systemPrompt: SYSTEM_PROMPT,
     jsonSchema: MAPPING_SCHEMA,
-    content: [{ type: "text", text: `${preview}\n\nMap every column to a field following the schema.` }],
+    content: [{ type: "text", text: `${untrusted("spreadsheet", preview)}\n\nMap every column to a field following the schema.` }],
   });
 
   if (response.stopReason === "refusal") {

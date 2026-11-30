@@ -33,6 +33,19 @@ extension EnvironmentValues {
     @Entry var aircraftLine = AircraftLine()
 }
 
+/// The "·" between words in a line of details, drawn rather than typed: it carries no meaning, so it is no
+/// accessibility element. A Text("·") inside a Menu label stays one even with accessibilityHidden (the Menu flattens
+/// its label's modifiers), and the audit's contrast check then measures a two-pixel glyph.
+/// Sized with the small type (`.subheadline`) and as tall as its line, so it stays centred in top-aligned layouts.
+struct SeparatorDot: View {
+    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 3
+    @ScaledMetric(relativeTo: .subheadline) private var line: CGFloat = 18
+
+    var body: some View {
+        Circle().frame(width: size, height: size).frame(height: line).accessibilityHidden(true)
+    }
+}
+
 /// PhoneHeader (02 §9.1) on the board colour. Top-level: the tail line, then the board title. Pushed (`back` set):
 /// the back control above the screen's title. Does not collapse on scroll (02 §9.1 Decision: the colour is the place marker).
 struct PhoneHeader: View {
@@ -63,7 +76,7 @@ struct PhoneHeader: View {
                         HStack(spacing: Tokens.Space.s1) {
                             Text(line.tailText).dFont(.small).fontWeight(.semibold).lineLimit(1).layoutPriority(1)
                             Icon("chevron-down", size: 16)
-                            Text("·").dFont(.small)
+                            SeparatorDot()
                             if line.syncing { ProgressView().controlSize(.mini).tint(section.onBoard2) }
                             if line.offline && !line.alarm && line.waiting == 0 { Icon("wifi-off", size: 14) }
                             if line.waiting > 0 && !line.alarm { Icon("cloud-upload", size: 14) }

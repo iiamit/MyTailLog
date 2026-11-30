@@ -7,12 +7,28 @@ import {
   type PacketEvidence,
 } from "./annualPacket";
 
+/** How a hand-off preset (lib/handoff.ts) names its PDF and heads its index; the annual packet uses the defaults. */
+export type ArchiveOptions = {
+  /** The PDF's name at the root of the ZIP (default annual-summary.pdf). */
+  pdfName?: string;
+  /** Lines put above the records text in README.txt, e.g. who the ZIP is for and what was left out. */
+  preface?: string[];
+  /**
+   * Replaces the annual packet's records text in README.txt. A hand-off passes its own summary so its ZIP carries
+   * no annual warnings, AD rationale or other out-of-preset content.
+   */
+  body?: string;
+  /** Replaces the packet fields in manifest.json (selectedEvidence is always added), for the same reason. */
+  manifest?: Record<string, unknown>;
+};
+
 /** One source file at a time, with stream backpressure; a missing selection fails the download. */
 export function annualArchive(
   packet: AnnualPacket,
   pdf: Buffer,
   selected: PacketEvidence[],
   read: (e: PacketEvidence) => Promise<Uint8Array | null>,
+  options: ArchiveOptions = {},
 ): ReadableStream<Uint8Array> {
   async function* chunks() {
     const pending: Uint8Array[] = [];
@@ -33,18 +49,19 @@ export function annualArchive(
     };
     const enc = new TextEncoder();
     const manifest = {
-      ...packet,
+      ...(options.manifest ?? packet),
       selectedEvidence: selected.map((e) => ({
         id: e.id,
         kind: e.kind,
         fileName: e.fileName,
       })),
     };
-    add("annual-summary.pdf", pdf);
+    add(options.pdfName ?? "annual-summary.pdf", pdf);
     add(
       "README.txt",
       enc.encode(
-        annualPacketText(packet) +
+        (options.preface?.length ? options.preface.join("\n") + "\n\n" : "") +
+          (options.body ?? annualPacketText(packet)) +
           "\n\nIncluded files\n" +
           selected.map((e) => e.fileName).join("\n"),
       ),

@@ -30,6 +30,9 @@ struct RootView: View {
     @State private var recs: Recs?
     /// "Keep working offline" on the update gate, for this launch.
     @State private var keepWorkingOffline = false
+    /// The notification primer was answered on this phone (06 M-SYS-04); it never comes back on its own.
+    @AppStorage(PermissionPrimer.seenKey) private var primerSeen = false
+    @AppStorage(Push.onKey) private var pushOn = true
 
     /// Whether the minAppVersion gate covers the shell: signed in, the store says this build is too old, and the owner
     /// hasn't chosen "Keep working offline" this launch.
@@ -54,7 +57,7 @@ struct RootView: View {
                                loaded: model.map { $0.noAircraft || !$0.aircraft.isEmpty } ?? false,
                                online: !(offline?.isOffline ?? false),
                                service: hangarAPI, loadStatus: setupStatus, select: { model?.select($0) },
-                               refresh: { Task { await model?.refresh() } }) {
+                               refresh: { Task { await model?.refresh() } }, loadSummary: hangarSummary) {
                         LayoutShell(layout: layout, size: window.size, insets: window.safeAreaInsets)
                     }
                 }
@@ -67,6 +70,14 @@ struct RootView: View {
                                             keptOffline: keepWorkingOffline) },
                 set: { if !$0 { keepWorkingOffline = true } })) {
                 UpdateGateView { keepWorkingOffline = true }
+            }
+            // M-SYS-04: the notification primer once the first tracked item exists, never at session start; the system
+            // prompt only from its "Turn on reminders".
+            .fullScreenCover(isPresented: Binding(get: { showsPrimer }, set: { if !$0 { primerSeen = true } })) {
+                PermissionPrimerView(allow: {
+                    primerSeen = true
+                    Task { await Push.shared.requestPermission() }
+                }, notNow: { primerSeen = true })
             }
         }
         // Settings (06 M-SYS-02), Notifications and Reminders (M-SYS-05) over either shell.
@@ -129,10 +140,7 @@ struct RootView: View {
                     previous.close()
                     status = nil; books = nil; recs = nil
                     searchAsk = nil; tabs.searchOpen = false
-                    SharedSnapshots.clear()
-                    WidgetCenter.shared.reloadAllTimelines()
-                    ReadingLive.shared.endAll()
-                    await Spotlight.clear()
+                    await DeviceCopy.forgetShared()
                     guard !Task.isCancelled, store.session?.userId == userId else { return }
                 }
                 let o = OfflineStore.open(userId: userId, apiURL: statusAPI.apiURL)
@@ -156,11 +164,7 @@ struct RootView: View {
                 offline = nil
                 status = nil
                 searchAsk = nil; tabs.searchOpen = false
-                // The widgets, Spotlight and the Live Activity forget this user too.
-                SharedSnapshots.clear()
-                WidgetCenter.shared.reloadAllTimelines()
-                ReadingLive.shared.endAll()
-                await Spotlight.clear()
+                await DeviceCopy.forgetShared()
             }
         }
         .task(id: "\(status?.current?.id ?? "")|\(offline?.userId ?? "")") {
@@ -174,10 +178,19 @@ struct RootView: View {
         }
         .onChange(of: offline?.revision) {
             if let offline { books?.readMirror(offline) }
+            status?.outboxChanged()
         }
     }
 
     private var links: LinkInbox { LinkInbox.shared }
+
+    private var showsPrimer: Bool {
+        let signedIn = store.session != nil && !store.needsSignIn
+        let gated = Self.showsUpdateGate(signedIn: signedIn, updateRequired: offline?.updateRequired, keptOffline: keepWorkingOffline)
+        let hasItem = status?.current?.isDemo == false && !(status?.snapshot?.items.isEmpty ?? true)
+        return !gated && !tabs.searchOpen && PermissionPrimer.shows(signedIn: signedIn, phoneOn: pushOn, authorization: Push.shared.authorization,
+                                                                   seen: primerSeen, hasItem: hasItem)
+    }
 
     /// Settings for the signed-in user: deletion through the app API, the wipe through SessionStore (05 §8.6).
     private var settingsLinks: SettingsLinks {
@@ -194,6 +207,17 @@ struct RootView: View {
     private var hangarAPI: HangarAPI {
         let store = store
         return HangarAPI(apiURL: statusAPI.apiURL, token: { try await store.currentSession().accessToken })
+    }
+
+    /// The Hangar's status summary (owner decision 8), the kept copy when the server can't be reached.
+    private var hangarSummary: @Sendable () async -> HangarSummary? {
+        let api = hangarAPI, offline = offline
+        // Without the offline store (still opening) the server is still asked; there is just no copy to keep or show.
+        return {
+            await HangarAPI.keptSummary(fetch: { try await api.summary() },
+                                        load: { guard let offline else { return nil }; return await offline.cachedHangarSummaryData() },
+                                        save: { data in if let offline { await offline.saveHangarSummary(data) } })
+        }
     }
 
     /// First setup's Verdict: the server's snapshot for the aircraft just set up.
@@ -277,19 +301,31 @@ struct RootView: View {
                 }
             },
             loadStatus: { id in
+                let server: Data
                 do {
                     let data = try await api.statusData(token: store.currentSession().accessToken, aircraftId: id)
-                    let snap = try JSONDecoder().decode(StatusSnapshot.self, from: data)
+                    _ = try JSONDecoder().decode(StatusSnapshot.self, from: data)
                     await offline.saveStatus(data, aircraftId: id)
-                    // The widgets' copy (05 §11.2): written after every load; the server's body is confirmed data only.
-                    SharedSnapshots.saveStatus(data, aircraftId: id)
-                    WidgetCenter.shared.reloadAllTimelines()
-                    return snap
+                    server = data
                 } catch {
-                    guard let cached = await offline.cachedStatus(id) else { throw error }
-                    return cached
+                    guard let cached = await offline.cachedStatusData(id) else { throw error }
+                    server = cached
                 }
+                return try await Self.shownStatus(server, aircraftId: id, offline: offline)
+            },
+            local: { id in
+                guard let kept = await offline.cachedStatusData(id) else { return nil }
+                return try? await Self.shownStatus(kept, aircraftId: id, offline: offline)
             })
+    }
+
+    /// The server's snapshot with this phone's waiting changes laid over it (NAT-07, 09 §3.12). The widgets' copy
+    /// (05 §11.2) is the same result; the widgets reload only when it changed, not on every pull or write.
+    @MainActor
+    private static func shownStatus(_ server: Data, aircraftId: String, offline: OfflineStore) throws -> StatusSnapshot {
+        let shown = try offline.shownStatus(server)
+        if SharedSnapshots.saveStatusIfChanged(shown.data, aircraftId: aircraftId) { WidgetCenter.shared.reloadAllTimelines() }
+        return shown.snapshot
     }
 }
 
@@ -611,5 +647,21 @@ struct Rail: View {
         .hoverEffect(.highlight)
         .padding(.trailing, selected ? 0 : Tokens.Space.s3)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+/// What a signed-out (or replaced) user leaves outside their OfflineStore directory, forgotten with it (05 §8.6, §26).
+enum DeviceCopy {
+    /// The widgets, Spotlight and the Live Activity forget the user, and so does the HTTP cache: page images are served
+    /// `private, max-age=604800` and URLSession keeps them, with other GET responses, in Library/Caches.
+    /// Only the shared cache is cleared: neither the app nor the KMP Darwin engine sets its own
+    /// `URLSessionConfiguration.urlCache` today. Any session given its own cache must be emptied here too.
+    /// This also runs on a launch that starts signed out, which is harmless.
+    @MainActor static func forgetShared(httpCache: URLCache = .shared) async {
+        SharedSnapshots.clear()
+        WidgetCenter.shared.reloadAllTimelines()
+        ReadingLive.shared.endAll()
+        httpCache.removeAllCachedResponses()
+        await Spotlight.clear()
     }
 }

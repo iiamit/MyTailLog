@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ShareClient, type ShareRow } from "./ShareClient";
 import { pendingTransferFor } from "@/lib/pendingTransfer";
 import { RoomsPanel, type RoomRow } from "./RoomsPanel";
-import { tryDecryptSecret } from "@/lib/crypto";
+import { tryDecryptLinkToken } from "@/lib/crypto";
 import { roomActive, roomUrl } from "@/lib/recordRoom";
 import { documentTypeLabel } from "@/lib/documents";
 
@@ -53,7 +53,7 @@ export default async function SharePage({
   if ((views ?? []).length >= 5000) console.warn("[shortcut-trigger]", { at: "app/aircraft/[id]/share/page.tsx:51", views: views!.length });
   const roomRows: RoomRow[] = (rooms ?? []).map((r) => {
     const mine = (views ?? []).filter((v) => v.room_id === r.id);
-    const token = tryDecryptSecret(r.token_enc);
+    const token = tryDecryptLinkToken(r.token_enc);
     return {
       id: r.id,
       label: r.label,

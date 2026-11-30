@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 
@@ -17,7 +18,8 @@ test(`sharing: ${role} invite creates a share, then remove deletes it`, async ({
   });
   const invite = `share-${randomUUID().slice(0, 8)}@e2e.invalid`;
 
-  await page.goto(`${scratch.path}/share`);
+  // This journey is the current design's Share page; the nightly UI_V2_DEFAULT=on leg would otherwise open the new one.
+  await chooseDesign(page, "v1", `${scratch.path}/share`);
   await page.getByPlaceholder("person@example.com").fill(invite);
   await page.locator("form").filter({ has: page.getByPlaceholder("person@example.com") }).getByRole("combobox").selectOption(role);
   await page.getByRole("button", { name: /Invite/ }).click();

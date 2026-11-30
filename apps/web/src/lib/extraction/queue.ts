@@ -6,6 +6,8 @@ import { extractPage } from "./pipeline";
 import { configureImageWorker } from "@/lib/images/guard";
 import { prepareAi, reserveAiCall, releaseAiReservation, runWithAiContext, logAiUsage } from "./aiContext";
 import { pageReadSummary, MAX_READ_ATTEMPTS, type EntryForLook } from "./queueRules";
+import { readingDonePush } from "@/lib/pushPayload";
+import { sendReadingProgress } from "./readingProgress";
 
 // ===========================================================================
 // The server reading queue (09 §3.9.1). Pages uploaded into the queue are read
@@ -110,15 +112,18 @@ export async function completeBatch(svc: Svc, batchId: string): Promise<boolean>
     if (readError) throw readError;
     if (!batch?.completed_at || batch.notified_at) return completed;
     if (batch.created_by) {
-      const { data: notice, error: noticeError } = await svc.from("notification").select("title, body, deep_link")
+      const { data: notice, error: noticeError } = await svc.from("notification").select("title, body, deep_link, payload")
         .eq("user_id", batch.created_by).eq("kind", "reading_done").contains("payload", { batchId }).limit(1).maybeSingle();
       if (noticeError) throw noticeError;
       if (!notice) throw new Error("Reading finished without its inbox message.");
-      const { data: devices, error: devicesError } = await svc.from("device_token").select("token, platform").eq("user_id", batch.created_by);
+      const { data: devices, error: devicesError } = await svc.from("device_token").select("*").eq("user_id", batch.created_by);
       if (devicesError) throw devicesError;
       if (devices?.length) {
         const { sendToDevices } = await import("@/app/api/push/devices");
-        const result = await sendToDevices(devices, { title: notice.title, body: notice.body, data: { deepLink: notice.deep_link } });
+        const needsLook = Number((notice.payload as { needsLook?: unknown } | null)?.needsLook ?? 0) || 0;
+        const result = await sendToDevices(devices, readingDonePush({
+          title: notice.title, body: notice.body, deepLink: notice.deep_link, batchId, aircraftId: batch.aircraft_id, needsLook,
+        }));
         if (result.dead.length) {
           const { error } = await svc.from("device_token").delete().in("token", result.dead);
           if (error) throw error;
@@ -172,6 +177,12 @@ export async function readQueuedPages(budgetMs = 240_000): Promise<Record<Outcom
     for (const b of batches) {
       try { await completeBatch(svc, b); }
       catch (error) { console.error("Reading notice will retry", { batchId: b, error: error instanceof Error ? error.name : "unknown" }); }
+    }
+    // Batches still being read: their progress, after completion so a finished batch sends only its done push.
+    const touched = new Set(claimed.filter((p) => p.batch_id).map((p) => p.batch_id!));
+    for (const b of touched) {
+      try { await sendReadingProgress(svc, b); }
+      catch (error) { console.error("Reading progress push failed", { batchId: b, error: error instanceof Error ? error.name : "unknown" }); }
     }
   }
   return tally;

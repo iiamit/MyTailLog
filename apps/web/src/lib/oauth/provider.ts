@@ -14,7 +14,28 @@ export function oauthIssuer(): string {
 
 let provider: Provider | null = null;
 
-// Lazily build a singleton. Throws (→ route returns 503) when OIDC_JWKS is unset
+/**
+ * Signing keys for oidc-provider's interaction and session cookies. A dedicated
+ * OIDC_COOKIE_SECRET is required: it fails closed (the OAuth routes answer 503)
+ * rather than reuse ENCRYPTION_KEY, so one leaked secret can't both decrypt
+ * stored credentials and forge consent cookies. Comma-separated values rotate:
+ * the first signs, the rest still verify.
+ */
+export function oidcCookieKeys(env: Partial<Record<string, string>> = process.env): string[] {
+  const keys = (env.OIDC_COOKIE_SECRET ?? "").split(",").map((k) => k.trim()).filter(Boolean);
+  if (keys.length === 0) {
+    throw new Error("OIDC_COOKIE_SECRET is not set. OAuth is disabled until it is (see docs/deploy-prerequisites.md).");
+  }
+  if (keys.some((k) => k.length < 32)) {
+    throw new Error("OIDC_COOKIE_SECRET must be at least 32 characters (`openssl rand -base64 32`).");
+  }
+  if (env.ENCRYPTION_KEY && keys.includes(env.ENCRYPTION_KEY)) {
+    throw new Error("OIDC_COOKIE_SECRET must differ from ENCRYPTION_KEY.");
+  }
+  return keys;
+}
+
+// Lazily build a singleton. Throws (→ route returns 503) when OIDC_JWKS or OIDC_COOKIE_SECRET is unset
 // so the rest of the app runs fine without the secret; only /api/oidc/* needs it.
 export function getOAuthProvider(): Provider {
   if (provider) return provider;
@@ -27,9 +48,7 @@ export function getOAuthProvider(): Provider {
   } catch {
     throw new Error("OIDC_JWKS is not valid JSON");
   }
-  // Reuse an existing server secret for cookie signing unless a dedicated one is set.
-  const cookieSecret = process.env.OIDC_COOKIE_SECRET || process.env.ENCRYPTION_KEY;
-  if (!cookieSecret) throw new Error("OIDC_COOKIE_SECRET or ENCRYPTION_KEY is required");
+  const cookieKeys = oidcCookieKeys();
 
   const config: Configuration = {
     adapter: (name) => new SupabaseAdapter(name),
@@ -41,7 +60,7 @@ export function getOAuthProvider(): Provider {
     claims: { openid: ["sub"] },
     responseTypes: ["code"], // OAuth 2.1: authorization code only (no implicit)
     pkce: { required: () => true },
-    cookies: { keys: [cookieSecret] },
+    cookies: { keys: cookieKeys },
     ttl: {
       AccessToken: 3600, // 1h
       AuthorizationCode: 600, // 10m

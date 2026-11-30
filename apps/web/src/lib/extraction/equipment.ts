@@ -13,6 +13,7 @@
 // ===========================================================================
 
 import { generateAi } from "./ai";
+import { untrusted } from "./promptSafety";
 
 export const EQUIPMENT_SCHEMA_VERSION = 1;
 
@@ -103,7 +104,7 @@ export async function extractEquipmentFromEntries(
   // When scanning a single new page, tell the model what's already installed so
   // it can match a removal to a known component and avoid re-proposing it.
   const context = opts.knownComponents?.length
-    ? `Already-tracked components on this aircraft (do not re-propose these unless the entries show them being removed or replaced):\n${opts.knownComponents.map((c) => `- ${c}`).join("\n")}\n\n`
+    ? `Already-tracked components on this aircraft (do not re-propose these unless the entries show them being removed or replaced):\n${untrusted("tracked components", opts.knownComponents.map((c) => `- ${c}`).join("\n"))}\n\n`
     : "";
 
   const response = await generateAi({
@@ -111,7 +112,7 @@ export async function extractEquipmentFromEntries(
     maxOutputTokens: 16000,
     systemPrompt: SYSTEM_PROMPT,
     jsonSchema: EQUIPMENT_JSON_SCHEMA,
-    content: [{ type: "text", text: `${context}Maintenance entries in chronological order:\n\n${transcript}\n\nReconstruct the consolidated equipment list following the schema.` }],
+    content: [{ type: "text", text: `${context}Maintenance entries in chronological order:\n\n${untrusted("logbook entries", transcript)}\n\nReconstruct the consolidated equipment list following the schema.` }],
   });
 
   if (response.stopReason === "refusal") {

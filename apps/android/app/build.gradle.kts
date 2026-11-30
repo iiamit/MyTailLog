@@ -52,8 +52,10 @@ android {
         applicationId = "com.mytaillog.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 109
+        versionCode = 110
         versionName = "2.0.0"
+        // Instrumented smoke tests (src/androidTest, REL-02) run on the CI emulators: links, WorkManager, widgets, ATF.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", quoted(googleWebClientId.getOrElse("")))
         listOf("AppId" to "FIREBASE_APP_ID", "ApiKey" to "FIREBASE_API_KEY", "ProjectId" to "FIREBASE_PROJECT_ID", "SenderId" to "FIREBASE_SENDER_ID").forEach { (k, field) ->
             buildConfigField("String", field, quoted(firebase[k] ?: ""))
@@ -115,6 +117,10 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach {
         check(url.isPresent && key.isPresent && api.isPresent) {
             "Release builds need -Pmytaillog.supabaseUrl, -Pmytaillog.supabaseKey and -Pmytaillog.apiUrl (see apps/android/README.md)."
         }
+        // Sessions and records only travel over TLS (05 §26); the platform refuses cleartext, so fail at build time.
+        check(url.get().startsWith("https://") && api.get().startsWith("https://")) {
+            "-Pmytaillog.supabaseUrl and -Pmytaillog.apiUrl must be https:// URLs."
+        }
     }
 }
 
@@ -152,6 +158,9 @@ dependencies {
     // Phase 6 (05 §10–13): home-screen widgets and FCM delivery only (no analytics).
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("com.google.firebase:firebase-messaging:26.0.2")
+    // GRO-12: Play's install referrer (the utm tags of the store link), read once and sent to the profile. Google's
+    // own client for the Play Store's referrer service: no analytics, ads or device identifiers.
+    implementation("com.android.installreferrer:installreferrer:2.2")
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
@@ -162,5 +171,13 @@ dependencies {
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
+    // Device smoke tests (REL-02); ci.yml's android-emulator job runs them on API 29 and 35.
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test:core-ktx:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.work:work-testing:2.12.0")
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4-accessibility")
     debugImplementation(libs.ktor.client.mock)
 }

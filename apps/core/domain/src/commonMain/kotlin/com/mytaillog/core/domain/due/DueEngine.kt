@@ -340,7 +340,7 @@ fun fmtAbout(d: String, today: String): String {
     return if (n <= 120) "${MONTHS[m - 1]} $day" else if (n <= 540) "${MONTHS[m - 1]} $y" else "$y"
 }
 
-private fun round1(x: Double): Double = floor(x * 10 + 0.5) / 10
+internal fun round1(x: Double): Double = floor(x * 10 + 0.5) / 10
 /** One decimal, as JS toFixed(1) on an already-rounded value. */
 private fun fmt1(x: Double): String {
     val tenths = floor(round1(x) * 10 + 0.5).toLong()
@@ -354,9 +354,9 @@ private fun num(x: Double): String = if (x == floor(x)) x.toLong().toString() el
 // --- Rule tables (as engine.ts) ----------------------------------------------------
 
 val CALENDAR_MONTH_KINDS = setOf("annual", "transponder", "pitot_static", "elt")
-private const val DUE_SOON_DAYS = 90
-private const val DUE_SOON_HOURS = 10.0
-private const val VOR_DUE_SOON_DAYS = 5
+internal const val DUE_SOON_DAYS = 90
+internal const val DUE_SOON_HOURS = 10.0
+internal const val VOR_DUE_SOON_DAYS = 5
 private const val DOC_LEAD_DAYS = 60
 private const val STALE_METER_DAYS = 30
 private val LANES = listOf("airframe", "engine", "prop", "avionics")
@@ -504,7 +504,7 @@ private class Draft(
 )
 private class LastOf(val last: LastDone?, val waiting: String?, val hadRows: Boolean)
 
-private val RANK = mapOf("overdue" to 0, "due_soon" to 1, "current" to 2, "no_record" to 3)
+internal val RANK = mapOf("overdue" to 0, "due_soon" to 1, "current" to 2, "no_record" to 3)
 
 fun computeStatus(input: DueInput, today: String, horizonMonths: Int = 12, visitLimit: Int = 2): StatusBody {
     val a = input.aircraft
@@ -894,13 +894,11 @@ internal fun oldestOverdue(overdue: List<DueItem>): DueItem {
 private fun list(xs: List<String>): String =
     if (xs.size <= 1) xs.joinToString("") else "${xs.dropLast(1).joinToString(", ")} and ${xs.last()}"
 
-private fun composeVerdict(
-    situation: String, items: List<DueItem>, today: String, tail: String, meters: Map<String, MeterView>,
-    shopVisit: PlannedVisitRow?, providers: List<ServiceProviderRow>, visitItems: List<PlannedVisitItemRow>,
-    buyerRoom: RecordRoomRow?, annualItem: DueItem?, waiting: Int, groundSquawks: List<SquawkRow>,
-): Verdict {
-    var text = ""
-    var bold = ""
+/**
+ * The Verdict sentence when no situation has its own (12 §4 overdue, due soon, next): (bold part, whole text). Pure over
+ * the due items, so the phones' offline adjustment (OfflineStatus, 09 §3.12) re-runs it on the adjusted items.
+ */
+internal fun fallbackSentence(items: List<DueItem>, today: String): Pair<String, String> {
     val dated = items.filter { it.status != "no_record" && it.firstDate != null }
     fun next(pool: List<DueItem>) = pool.firstOrNull { it.regulatory } ?: pool.firstOrNull()
     fun whenOf(i: DueItem) = if (i.first == "hours")
@@ -911,31 +909,61 @@ private fun composeVerdict(
     fun nextSentence(i: DueItem, soon: Boolean) =
         if (soon) "Next: ${mid(i.label)} ${soonWhen(i)}." else "Next: ${mid(i.label)}, ${whenOf(i)}."
 
-    fun fallback() {
-        val overdue = items.filter { it.status == "overdue" }
-        val soon = items.filter { it.status == "due_soon" }
-        fun ago(i: DueItem) = if (i.calendar != null && i.calendar.daysLeft < 0) "${plural(-i.calendar.daysLeft, "day", "days")} ago"
-            else "${fmt1(-i.hours!!.remaining)} hours ago"
-        if (overdue.size == 1) {
-            val i = overdue[0]
-            if (i.ifrOnly) { bold = "1 item has lapsed"; text = "$bold: ${i.label}, ${ago(i)} (IFR only)." }
-            else { bold = "1 item is overdue"; text = "$bold: ${i.label} lapsed ${ago(i)}." }
-        } else if (overdue.size > 1) {
-            // 12 §4 verdict.overdue.many, 14 C11: the oldest lapse is named.
-            val i = oldestOverdue(overdue)
-            bold = "${overdue.size} items are overdue"; text = "$bold. The oldest: ${mid(i.label)}, lapsed ${ago(i)}."
-        } else if (soon.isNotEmpty()) {
-            bold = "Nothing tracked is overdue"; text = "$bold. ${nextSentence(next(soon)!!, true)}"
+    val overdue = items.filter { it.status == "overdue" }
+    val soon = items.filter { it.status == "due_soon" }
+    fun ago(i: DueItem) = if (i.calendar != null && i.calendar.daysLeft < 0) "${plural(-i.calendar.daysLeft, "day", "days")} ago"
+        else "${fmt1(-i.hours!!.remaining)} hours ago"
+    return if (overdue.size == 1) {
+        val i = overdue[0]
+        if (i.ifrOnly) "1 item has lapsed".let { it to "$it: ${i.label}, ${ago(i)} (IFR only)." }
+        else "1 item is overdue".let { it to "$it: ${i.label} lapsed ${ago(i)}." }
+    } else if (overdue.size > 1) {
+        // 12 §4 verdict.overdue.many, 14 C11: the oldest lapse is named.
+        val i = oldestOverdue(overdue)
+        "${overdue.size} items are overdue".let { it to "$it. The oldest: ${mid(i.label)}, lapsed ${ago(i)}." }
+    } else if (soon.isNotEmpty()) {
+        "Nothing tracked is overdue".let { it to "$it. ${nextSentence(next(soon)!!, true)}" }
+    } else {
+        val i = next(dated)
+        if (i != null && i.firstDate!! <= Dates.addDays(today, DUE_SOON_DAYS.toLong())) {
+            "Nothing tracked is overdue".let { it to "$it. ${nextSentence(i, false)}" }
         } else {
-            val i = next(dated)
-            if (i != null && i.firstDate!! <= Dates.addDays(today, DUE_SOON_DAYS.toLong())) {
-                bold = "Nothing tracked is overdue"; text = "$bold. ${nextSentence(i, false)}"
-            } else {
-                bold = "Nothing tracked is due in the next 90 days"
-                text = if (i != null) "$bold. ${nextSentence(i, false)}" else "$bold."
-            }
+            "Nothing tracked is due in the next 90 days".let { it to if (i != null) "$it. ${nextSentence(i, false)}" else "$it." }
         }
     }
+}
+
+/** The annual-month Verdict (12 §4): (bold part, whole text). */
+internal fun annualSentence(annualItem: DueItem, items: List<DueItem>): Pair<String, String> {
+    val due = annualItem.calendar!!.dueDate
+    val n = items.count { it.status != "no_record" && it.firstDate != null && it.key != annualItem.key && it.source != "document" && it.firstDate <= due }
+    val bold = "The annual is due by ${fmtDate(due)}"
+    return bold to (if (n > 0) "$bold. ${if (n == 1) "1 item can" else "$n items can"} ride along." else "$bold.")
+}
+
+/** "Hours are from your last tach reading on Oct 2. Log a flight to update." when a meter Status uses is stale. */
+internal fun staleMeterLine(items: List<DueItem>, meters: Map<String, MeterView>, today: String): String? {
+    val used = items.mapNotNull { it.hours?.meter }.toSet()
+    val stale = METERS.firstOrNull { m -> m in used && meters[m]?.asOf?.let { Dates.between(it, today) > STALE_METER_DAYS } == true }
+        ?: return null
+    return "Hours are from your last $stale reading on ${fmtShort(meters[stale]!!.asOf!!, today)}. Log a flight to update."
+}
+
+/** Wraps a sentence as a [Verdict], emphasising its bold part. */
+internal fun verdictOf(bold: String, text: String, lines: List<String>): Verdict {
+    val at = if (bold.isNotEmpty()) text.indexOf(bold) else -1
+    return Verdict(text, if (at >= 0) listOf(listOf(at, at + bold.length)) else emptyList(), lines)
+}
+
+private fun composeVerdict(
+    situation: String, items: List<DueItem>, today: String, tail: String, meters: Map<String, MeterView>,
+    shopVisit: PlannedVisitRow?, providers: List<ServiceProviderRow>, visitItems: List<PlannedVisitItemRow>,
+    buyerRoom: RecordRoomRow?, annualItem: DueItem?, waiting: Int, groundSquawks: List<SquawkRow>,
+): Verdict {
+    var text = ""
+    var bold = ""
+    val dated = items.filter { it.status != "no_record" && it.firstDate != null }
+    fun fallback() { val (b, t) = fallbackSentence(items, today); bold = b; text = t }
 
     if (situation == "setup") {
         text = "Nothing to show yet. Scan or add your logbooks to see what's due."
@@ -953,22 +981,14 @@ private fun composeVerdict(
         bold = "A buyer's record room is open until ${fmtDate(until)}"
         text = "$bold. ${if (n == 1) "1 item is" else "$n items are"} due before then."
     } else if (situation == "annual_month" && annualItem?.calendar != null) {
-        val due = annualItem.calendar.dueDate
-        val n = dated.count { it.key != annualItem.key && it.source != "document" && it.firstDate!! <= due }
-        bold = "The annual is due by ${fmtDate(due)}"
-        text = if (n > 0) "$bold. ${if (n == 1) "1 item can" else "$n items can"} ride along." else "$bold."
+        val (b, t) = annualSentence(annualItem, items); bold = b; text = t
     } else fallback()
 
     val lines = mutableListOf<String>()
     if (waiting == 1) lines.add("1 entry read by AI is waiting for you. It doesn't count until you confirm it.")
     else if (waiting > 1) lines.add("$waiting entries read by AI are waiting for you. They don't count until you confirm them.")
-    if (situation != "setup") {
-        val used = items.mapNotNull { it.hours?.meter }.toSet()
-        val stale = METERS.firstOrNull { m -> m in used && meters[m]!!.asOf?.let { Dates.between(it, today) > STALE_METER_DAYS } == true }
-        if (stale != null) lines.add("Hours are from your last $stale reading on ${fmtShort(meters[stale]!!.asOf!!, today)}. Log a flight to update.")
-    }
+    if (situation != "setup") staleMeterLine(items, meters, today)?.let(lines::add)
     for (s in groundSquawks) lines.add("A squawk is marked Ground: ${s.description.trimEnd('.')}.")
 
-    val at = if (bold.isNotEmpty()) text.indexOf(bold) else -1
-    return Verdict(text, if (at >= 0) listOf(listOf(at, at + bold.length)) else emptyList(), lines)
+    return verdictOf(bold, text, lines)
 }

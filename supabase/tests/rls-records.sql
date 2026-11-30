@@ -180,11 +180,11 @@ do $$ declare r record; o record; begin
   assert tst03_rows((select stmt from tst03_inserts(3) where t='reminder_snooze')) = 1, 'editor cannot snooze';
   -- WITH CHECK on a move: an A row cannot be re-pointed at B, which the editor has no access to. The gap and the
   -- time check move with B's own logbook and entry, so the link guard (0128) is satisfied and the refusal is the
-  -- policy's. The engine guard refuses the observation first (A's engine is not on B).
+  -- policy's. Since 0221 the aircraft_id guard refuses every move first (42501), before the engine guard runs.
   assert tst03_rows('update logbook_gap set aircraft_id=''11300000-0000-4000-a000-000000000002'', logbook_id=''11300000-0000-4000-a000-000000000020'' where id=''11300000-0000-4000-a000-000000000031''') = -1, 'editor moves a gap to B';
   assert tst03_rows('update time_check_dismissal set aircraft_id=''11300000-0000-4000-a000-000000000002'', log_entry_id=''11300000-0000-4000-a000-000000000201'' where id=''11300000-0000-4000-a000-000000000041''') = -1, 'editor moves a time check to B';
   assert tst03_rows('update visit_suggestion_dismissal set aircraft_id=''11300000-0000-4000-a000-000000000002'' where id=''11300000-0000-4000-a000-000000000051''') = -1, 'editor moves a visit dismissal to B';
-  assert tst03_rows('update engine_observation set aircraft_id=''11300000-0000-4000-a000-000000000002'' where id=''11300000-0000-4000-a000-000000000061''', tst03_engine_guard()) = -2, 'editor moves an observation to B';
+  assert tst03_rows('update engine_observation set aircraft_id=''11300000-0000-4000-a000-000000000002'' where id=''11300000-0000-4000-a000-000000000061''') = -1, 'editor moves an observation to B';
 end $$;
 reset role;
 

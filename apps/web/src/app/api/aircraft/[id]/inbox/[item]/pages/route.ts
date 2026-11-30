@@ -1,6 +1,6 @@
 import { ownerJson } from "@/lib/owner/body";
 import { NextResponse } from "next/server";
-import { ownerAccess, ownerError } from "@/lib/owner/access";
+import { ownerAccess, ownerError, dbError } from "@/lib/owner/access";
 import { stagePage } from "@/lib/owner/inbox";
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -18,7 +18,7 @@ export async function POST(
       .eq("aircraft_id", id)
       .eq("id", item)
       .maybeSingle();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     if (!data) return ownerError(new Error("Inbox item not found."), 404);
     if (data.state === "approved")
       return ownerError(new Error("Already approved."), 409);

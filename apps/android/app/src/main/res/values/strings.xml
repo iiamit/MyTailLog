@@ -107,6 +107,8 @@
     <string name="status_seed">Add the standard inspections</string>
     <string name="status_seeding">Adding the standard inspections</string>
     <string name="status_scan_hint">Scan the logbooks so we can find when they were last done.</string>
+    <!-- NAT-07 (09 §3.12): Status worked out from changes still waiting on this phone. -->
+    <string name="status_on_phone_adjusted">On this phone: hours and due dates include changes that haven\'t synced yet.</string>
     <string name="status_meter_line">%1$s, read %2$s.</string>
     <string name="status_rate_line">Flying about %1$s hours a week.</string>
     <string name="status_boundary">Worked out from your confirmed entries. The paper logbooks are the record.</string>

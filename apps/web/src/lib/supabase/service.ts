@@ -4,10 +4,11 @@ import type { Database } from "@/lib/database.types";
 /**
  * ELEVATED Supabase client — bypasses row-level security and carries NO user
  * session. Cross-user by design, so import it ONLY from places that have
- * independently verified privileged access: the daily cron (gated by
- * CRON_SECRET) and the /admin dashboard (gated by profile.is_admin, checked with
- * the normal authed client first). Never from a client component or anything
- * reachable by the browser.
+ * independently verified access first (a cron secret, the admin flag, a link
+ * token, an OAuth grant, or the signed-in user's own id). Every such module is
+ * listed in SECURITY.md ("Paths that bypass row-level security") and allowlisted
+ * in .semgrep/service-role.yml; Semgrep fails CI on any other import. Never from
+ * a client component or anything reachable by the browser.
  *
  * Authenticates with a Supabase SECRET API KEY (`sb_secret_...`, created under
  * Project Settings → API Keys → "Create secret key") — the recommended,

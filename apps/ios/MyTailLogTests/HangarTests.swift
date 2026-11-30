@@ -82,4 +82,64 @@ final class HangarTests: XCTestCase {
         XCTAssertEqual(writeEntryURL(apiURL: URL(string: "https://mytaillog.com")!, aircraftId: "a1").absoluteString,
                        "https://mytaillog.com/aircraft/a1/entries/new")
     }
+
+    // Owner decision 8: GET /api/hangar/summary and the Hangar's status order (core HangarApiTest's cases).
+    func testSummaryDecodesAndAnUnknownLevelIsNeverFine() throws {
+        let json = #"{"asOf":"2026-11-29T15:00:00.000Z","aircraft":[{"id":"a1","level":"overdue","verdict":"2 items are overdue.","oldestOverdue":"Transponder check","counts":{"overdue":2,"dueSoon":0}},{"id":"a2","level":"due_soon"},{"id":"a3","level":"something_new"},{"id":"a4"}],"limit":200,"truncated":false}"#
+        let s = try JSONDecoder().decode(HangarSummary.self, from: Data(json.utf8))
+        XCTAssertEqual(s.asOf, "2026-11-29T15:00:00.000Z")
+        XCTAssertEqual(s.row("a1")?.worst, .overdue)
+        XCTAssertEqual(s.row("a1")?.oldestOverdue, "Transponder check")
+        XCTAssertEqual(s.row("a2")?.worst, .dueSoon)
+        XCTAssertEqual(s.row("a3")?.worst, .unknown)
+        XCTAssertEqual(s.row("a4")?.worst, .unknown)
+        XCTAssertEqual(s.status("missing").worst, .unknown)
+        XCTAssertFalse(s.stale)
+        XCTAssertEqual(HangarLevel.unknown.word, "No status yet")
+        XCTAssertEqual(HangarLevel.ok.mark, .current)
+    }
+
+    func testStatusOrderSortsWorstFirstThenByTail() {
+        func a(_ id: String, _ tail: String, _ role: AircraftRole = .owner, demo: Bool = false) -> AircraftAccess {
+            AircraftAccess(id: id, tailNumber: tail, isDemo: demo, role: role)
+        }
+        let list = [a("d", "N734DM", .viewer, demo: true), a("ok", "N100OK"), a("none", "N050NA"), a("soon2", "N300DS", .viewer),
+                    a("od", "N900OD", .editor), a("soon1", "N200DS"), a("unk", "N010UN")]
+        let summary = HangarSummary(asOf: "t", aircraft: [
+            HangarStatusRow(id: "d", level: "overdue"), HangarStatusRow(id: "ok", level: "ok"), HangarStatusRow(id: "soon2", level: "due_soon"),
+            HangarStatusRow(id: "od", level: "overdue"), HangarStatusRow(id: "soon1", level: "due_soon"), HangarStatusRow(id: "unk", level: "unknown"),
+        ])
+        XCTAssertEqual(HangarRules.statusOrder(list, summary: summary).map(\.id), ["od", "soon1", "soon2", "ok", "unk", "none", "d"])
+        XCTAssertEqual(HangarRules.statusOrder(list, summary: nil), HangarRules.order(list))
+    }
+
+    func testTheKeptSummaryIsUsedOnlyWhenTheServerCantBeReached() async throws {
+        var kept: Data?
+        let fresh = HangarSummary(asOf: "2026-11-29T15:00:00Z", aircraft: [HangarStatusRow(id: "a1", level: "overdue", verdict: "Overdue.")])
+        func read(_ fetch: () async throws -> HangarSummary?) async -> HangarSummary? {
+            await HangarAPI.keptSummary(fetch: fetch, load: { kept }, save: { kept = $0 })
+        }
+        let online = await read { fresh }
+        XCTAssertEqual(online, fresh)
+        XCTAssertNotNil(kept)
+        let unreachable = await read { throw URLError(.notConnectedToInternet) }
+        let offline = try XCTUnwrap(unreachable)
+        XCTAssertTrue(offline.stale)
+        XCTAssertEqual(offline.aircraft, fresh.aircraft)
+        let outage = await read { throw HangarAPI.HTTPError(status: 503) }
+        XCTAssertEqual(outage?.stale, true)
+        // A refusal (signed out, a server without the endpoint) gives no summary rather than an old one as current.
+        let refused = await read { throw HangarAPI.HTTPError(status: 401) }
+        XCTAssertNil(refused)
+        let missing = await read { throw HangarAPI.HTTPError(status: 404) }
+        XCTAssertNil(missing)
+        // The stale flag never reaches the kept copy.
+        let reread = try JSONDecoder().decode(HangarSummary.self, from: try XCTUnwrap(kept))
+        XCTAssertFalse(reread.stale)
+    }
+
+    func testAsOfReadsInThePhonesZone() {
+        XCTAssertEqual(HangarRules.asOfText("2026-11-29T15:05:00.000Z", zone: TimeZone(identifier: "America/New_York")!), "Nov 29, 10:05 AM")
+        XCTAssertEqual(HangarRules.asOfText("not a time"), "not a time")
+    }
 }

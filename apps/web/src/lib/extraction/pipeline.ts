@@ -9,6 +9,8 @@
 // review UI (step 5) confirms them before they ever drive a reminder.
 // ===========================================================================
 
+import { lastAiModel } from "./aiContext";
+import { promptVersion } from "./promptSafety";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { extractFromImage, extractRotatedFromImage } from "./extract";
@@ -199,7 +201,9 @@ export async function extractPage(
         field_confidence: fieldConfidence(e),
         field_boxes: fieldBoxes(e),
         extraction_schema_version: EXTRACTION_SCHEMA_VERSION,
-        extraction_model: EXTRACTION_MODEL,
+        // The model that actually answered (a BYOK OpenAI key reads with an OpenAI model), and the prompt version.
+        extraction_model: lastAiModel() ?? EXTRACTION_MODEL,
+        ai_prompt_version: promptVersion("extract"),
         owner_confirmed: false,
       }));
     const confidences = result.entries.map((e) => e.confidence).filter(Number.isFinite);

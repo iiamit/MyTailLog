@@ -88,3 +88,8 @@ e2e/.auth/
 /docs/internal/
 /docs/plans/
 /docs/plan-*.md
+
+# Security scan output is private, including encrypted report bundles.
+/apps/web/pentest-results.*
+/zap-out/
+/zap-baseline.tar.gz.age

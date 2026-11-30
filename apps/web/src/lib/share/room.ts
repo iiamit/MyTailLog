@@ -10,7 +10,7 @@ import { loadShareInput, type ShareInput } from "@/lib/share/model";
  */
 export async function roomShare(req: Request, token: string, section: "summary" | "dossier"): Promise<{ room: Room; share: ShareInput } | Response> {
   const visitor = visitorOf(req.headers);
-  const wait = roomRateLimited(visitor);
+  const wait = await roomRateLimited(visitor);
   if (wait) return new Response("Too many requests", { status: 429, headers: { "retry-after": String(wait) } });
   const room = await openRoom(token);
   if (!room || !(section === "summary" ? room.include_summary : room.include_dossier)) return new Response("Not found", { status: 404 });

@@ -7,7 +7,8 @@ on:
   push:
     branches: [main, "redesign/**"]
   schedule:
-    - cron: "41 7 * * 0"
+    - cron: "41 7 * * 0" # weekly full run, release builds included
+    - cron: "23 5 * * *" # nightly Android emulator smoke tests only (scripts/ci-native-changes.py NIGHTLY)
   workflow_dispatch:
   release:
     types: [published]
@@ -29,6 +30,9 @@ jobs:
     outputs:
       android: ${{ steps.native.outputs.android }}
       apple: ${{ steps.native.outputs.apple }}
+      emulator: ${{ steps.native.outputs.emulator }}
+      release_android: ${{ steps.native.outputs.release_android }}
+      release_apple: ${{ steps.native.outputs.release_apple }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,17 +44,20 @@ jobs:
         id: native
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          SCHEDULE: ${{ github.event.schedule }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          # Schedules, releases, manual runs and new branches get complete coverage.
+          # Schedules, releases, manual runs and new branches get complete coverage (the nightly cron: emulator only).
           if [[ "$EVENT_NAME" != pull_request && "$EVENT_NAME" != push ]] ||
              [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
-            printf 'android=true\napple=true\n' >> "$GITHUB_OUTPUT"
+            python3 scripts/ci-native-changes.py --event "$EVENT_NAME" --ref "$REF" --schedule "$SCHEDULE" --full >> "$GITHUB_OUTPUT"
           else
             git diff --no-renames --name-only -z "$BASE_SHA" "$HEAD_SHA" -- |
-              python3 scripts/ci-native-changes.py >> "$GITHUB_OUTPUT"
+              python3 scripts/ci-native-changes.py --event "$EVENT_NAME" --ref "$REF" --schedule "$SCHEDULE" >> "$GITHUB_OUTPUT"
           fi
+          cat "$GITHUB_OUTPUT"
 
   check:
     needs: changes
@@ -123,6 +130,7 @@ jobs:
           "$RUNNER_TEMP/mtl-database-tests/bin/python" scripts/test-audit-review-versions.py
           "$RUNNER_TEMP/mtl-database-tests/bin/python" scripts/test-audit-compliance.py
           "$RUNNER_TEMP/mtl-database-tests/bin/python" scripts/test-owner-workspace.py
+          "$RUNNER_TEMP/mtl-database-tests/bin/python" scripts/test-audit-sync-protocol.py
       - name: Committed schema.sql matches the migrations
         run: |
           "$RUNNER_TEMP/mtl-database-tests/bin/python" scripts/schema-dump.py --check
@@ -146,6 +154,7 @@ jobs:
       # Library compilation does not execute its tests; include each shared host suite explicitly.
       - run: >-
           ./gradlew --console=plain :app:testDebugUnitTest :core-design:testDebugUnitTest :app:assembleDebug
+          :app:assembleDebugAndroidTest
           :core:domain:testAndroidHostTest :core:api:testAndroidHostTest
           :core:db:testAndroidHostTest :core:sync:testAndroidHostTest
       - name: Release bundle gate tests
@@ -166,12 +175,132 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # Device smoke tests (REL-02): links, WorkManager, widgets and ATF on API 29 (the minSdk) and 35. Nightly, on
+  # manual runs, and on PRs that touch apps/android or apps/core; never on redesign/** pushes.
+  android-emulator:
+    needs: changes
+    if: needs.changes.outputs.emulator == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [29, 35]
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Compile before the emulator boots, so its time goes to the tests.
+      - name: Build the app and its device tests
+        run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
+      # The runner's adb sometimes hangs while the emulator boots (a 45-minute stall at sys.boot_completed); a hung
+      # attempt times out and gets one fresh emulator. Test failures are judged by the count step below either way.
+      - name: Instrumented smoke tests
+        id: device
+        continue-on-error: true
+        timeout-minutes: 15
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          working-directory: apps/android
+          script: ./gradlew --console=plain :app:connectedDebugAndroidTest
+      - name: Instrumented smoke tests (second attempt)
+        if: steps.device.outcome == 'failure'
+        timeout-minutes: 15
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          working-directory: apps/android
+          script: ./gradlew --console=plain :app:connectedDebugAndroidTest
+      # A green Gradle run with no tests found would pass silently; count what ran and fail on none.
+      - name: Device test counts
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, sys, xml.etree.ElementTree as ET
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          for path in glob.glob("app/build/outputs/androidTest-results/connected/**/TEST-*.xml", recursive=True):
+              suite = ET.parse(path).getroot()
+              for k in totals: totals[k] += int(suite.get(k, 0))
+          print(f"API ${{ matrix.api-level }} device tests: {totals}")
+          sys.exit(0 if totals["tests"] >= 9 and not (totals["failures"] or totals["errors"]) else 1)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: android-emulator-${{ matrix.api-level }}
+          path: |
+            apps/android/app/build/reports/androidTests/connected
+            apps/android/app/build/outputs/androidTest-results/connected
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The Play release path without the Play key (REL-03): an R8 bundle signed with a keystore made in this job and
+  # thrown away with the runner, then verify-release.py. Pushes to main, manual runs, releases and the weekly run.
+  android-release:
+    needs: changes
+    if: needs.changes.outputs.release_android == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Throwaway upload key (never the Play upload key)
+        run: |
+          dir="$RUNNER_TEMP/throwaway-signing"
+          mkdir -p "$dir"
+          pass="$(openssl rand -hex 24)"
+          echo "::add-mask::$pass"
+          keytool -genkeypair -noprompt -keystore "$dir/ci.p12" -storetype PKCS12 -alias ci -keyalg RSA -keysize 2048 \
+            -validity 2 -storepass "$pass" -keypass "$pass" -dname "CN=MyTailLog CI throwaway"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=ci\nkeyPassword=%s\n' "$dir/ci.p12" "$pass" "$pass" > "$dir/signing.properties"
+          echo "MYTAILLOG_ANDROID_SIGNING_PROPERTIES=$dir/signing.properties" >> "$GITHUB_ENV"
+      # The TEST project's public values: a release must name a project, and this bundle is never uploaded.
+      - name: R8 release bundle
+        run: >-
+          ./gradlew --console=plain :app:bundleRelease
+          -Pmytaillog.supabaseUrl=https://arpirbajxbrjbkldteaz.supabase.co
+          -Pmytaillog.supabaseKey=sb_publishable_ud1Z3aaPzJVCVvedMIgOKQ_EWdVln9D
+          -Pmytaillog.apiUrl=https://mfb-test.mytaillog.com
+      - name: Release bundle gate
+        run: python3 scripts/verify-release.py app/build/outputs/bundle/release/app-release.aab
+      - name: Signed with the throwaway key
+        run: keytool -printcert -jarfile app/build/outputs/bundle/release/app-release.aab | grep -q "CN=MyTailLog CI throwaway"
+
+  # iOS on the release Xcode (REL-04: apps/ios/project.yml xcodeVersion, the version release.sh checks), iPhone and
+  # iPad simulators (REL-01), and an unsigned Release archive on main, manual runs, releases and the weekly run.
   apple:
     needs: changes
     if: needs.changes.outputs.apple == 'true'
-    runs-on: macos-latest
+    runs-on: xcode-27
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select the release Xcode
+        run: bash apps/ios/scripts/xcode-version.sh --select
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -193,7 +322,7 @@ jobs:
           :db:iosSimulatorArm64Test :sync:iosSimulatorArm64Test
           :framework:linkDebugFrameworkIosSimulatorArm64
       - name: Release framework verification
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || needs.changes.outputs.release_apple == 'true'
         working-directory: apps/core
         run: ./gradlew --console=plain :framework:assembleMyTailLogCoreReleaseXCFramework
       - name: iOS tests
@@ -201,6 +330,33 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate --spec project-ci.yml
-          # Runner images change their simulator set; use the first available iPhone.
-          SIM=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+' | sed 's/ *$//')
-          xcodebuild test -scheme MyTailLog -destination "platform=iOS Simulator,name=$SIM"
+          # One build for an iPhone and an iPad on the release SDK's runtime. The two run one after the other: booting
+          # both at once starved the runner. The iPhone runs every test; the iPad runs the real-app flows and the audit.
+          eval "$(bash scripts/ci-simulators.sh)"
+          limits=(-test-timeouts-enabled YES -default-test-execution-time-allowance 300 -retry-tests-on-failure -test-iterations 2)
+          xcodebuild build-for-testing -scheme MyTailLog -destination "id=$IPHONE" -destination "id=$IPAD"
+          # The iPad runs even when the iPhone fails, so one CI round reports both; either failing fails the step.
+          # Each simulator is booted to the end (bootstatus) before its first launch, and the iPhone is shut down
+          # before the iPad boots: a first launch on a half-booted iPad beside a running iPhone timed out in Xcode.
+          phone=0 pad=0
+          xcrun simctl bootstatus "$IPHONE" -b
+          xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPHONE" "${limits[@]}" || phone=$?
+          xcrun simctl shutdown "$IPHONE" || true
+          xcrun simctl bootstatus "$IPAD" -b
+          xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPAD" "${limits[@]}" \
+            -only-testing:MyTailLogUITests/RootFlowUITests -only-testing:MyTailLogUITests/AccessibilityAuditUITests || pad=$?
+          echo "iPhone exit $phone, iPad exit $pad"
+          [[ $phone -eq 0 && $pad -eq 0 ]]
+      - name: Unsigned Release archive
+        if: needs.changes.outputs.release_apple == 'true'
+        working-directory: apps/ios
+        run: |
+          # The TEST project's public values; the archive proves Release compiles, links and strips. It is never uploaded.
+          printf '%s\n' 'SUPABASE_HOST = arpirbajxbrjbkldteaz.supabase.co' \
+            'SUPABASE_PUBLISHABLE_KEY = sb_publishable_ud1Z3aaPzJVCVvedMIgOKQ_EWdVln9D' \
+            'API_HOST = mfb-test.mytaillog.com' > Config/Release.local.xcconfig
+          xcodegen generate
+          xcodebuild archive -project MyTailLog.xcodeproj -scheme MyTailLog -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/MyTailLog.xcarchive" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+          test -d "$RUNNER_TEMP/MyTailLog.xcarchive/Products/Applications/MyTailLog.app/PlugIns/MyTailLogWidgets.appex"

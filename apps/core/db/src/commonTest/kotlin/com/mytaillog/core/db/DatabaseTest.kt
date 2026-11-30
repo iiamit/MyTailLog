@@ -8,6 +8,7 @@ import com.mytaillog.core.db.mirror.MirrorDatabase
 import com.mytaillog.core.db.outbox.OutboxDatabase
 import com.mytaillog.core.domain.PullPage
 import com.mytaillog.core.domain.SyncChange
+import com.mytaillog.core.domain.due.OfflineStatus
 import com.mytaillog.core.domain.markdone.MarkDoneRequest
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -169,4 +170,100 @@ class DatabaseTest {
         assertNull(store.markDonePreviewer("nope").preview("m1", req, "2026-11-18"), "no aircraft mirrored")
     }
 
+
+    /**
+     * NAT-07: Status on the phone is the snapshot with the outbox laid over it. A flight and a Mark done waiting in the
+     * outbox move hours left and the item; refused and conflicted changes don't; once the outbox drains, the snapshot is
+     * shown as the server sent it.
+     */
+    @Test
+    fun offlineStatusLaysTheOutboxOverTheSnapshot() {
+        val store = MirrorStore(inMemoryDriver(MirrorDatabase.Schema))
+        store.apply(PullPage(listOf(
+            upsert("aircraft", "a1", 1, row("id" to "a1", "tail_number" to "N734DM", "enrollment_date" to "2026-01-01", "enrollment_tach" to 2000.0)),
+            upsert("maintenance_item", "mx1", 2, row("id" to "mx1", "aircraft_id" to "a1", "kind" to "annual", "label" to "Annual",
+                "regulatory" to true, "interval_months" to 12, "last_done_date" to "2025-10-02")),
+            upsert("maintenance_item", "mx2", 3, row("id" to "mx2", "aircraft_id" to "a1", "kind" to "oil_change", "label" to "Oil change",
+                "regulatory" to false, "interval_hours" to 50.0, "last_done_date" to "2026-10-01", "last_done_hours" to 2040.0, "meter" to "tach")),
+            upsert("hours_reading", "hr1", 4, row("id" to "hr1", "aircraft_id" to "a1", "reading_date" to "2026-11-10", "tach" to 2080.0, "source" to "manual")),
+        ), nextCursor = 4, hasMore = false))
+        val snapshot = com.mytaillog.core.domain.due.computeStatus(store.markDoneInput("a1")!!, "2026-11-18")
+        assertEquals(10.0, snapshot.items.single { it.key == "mx:mx2" }.hours?.remaining)
+        assertEquals("overdue", snapshot.items.single { it.key == "mx:mx1" }.status)
+
+        val q = OutboxDatabase(inMemoryDriver(OutboxDatabase.Schema)).outboxQueries
+        q.enqueue("f1", "a1", "reading.create", """{"id":"f1","date":"2026-11-18","tach":2084.5,"source":"manual"}""", "hours_reading", "f1", null, null, "Flight", 1_000, null)
+        q.enqueue("d1", "a1", "mx.complete", """{"itemId":"mx1","entryId":"d1","completionId":"d1","date":"2026-11-17","hours":null,"meter":"tach"}""", "maintenance_item", "mx1", "base", null, "Annual marked done", 2_000, null)
+        q.enqueue("x1", "a1", "reading.create", """{"id":"x1","date":"2026-11-18","tach":2300.0}""", "hours_reading", "x1", null, null, "Flight", 3_000, null)
+        q.setStatus("refused", "No", null, "x1")
+        q.enqueue("o1", "a2", "reading.create", """{"id":"o1","date":"2026-11-18","tach":9999.0}""", "hours_reading", "o1", null, null, "Flight", 4_000, null)
+
+        val waiting = waitingChanges(q.all().executeAsList(), "a1")
+        assertEquals(listOf("f1", "d1"), waiting.map { it.id }, "refused changes and other aircraft are left out")
+        val local = store.offlineStatus(snapshot, q.all().executeAsList())
+        assertEquals(true, local.onThisPhone)
+        assertEquals(5.5, local.body.items.single { it.key == "mx:mx2" }.hours?.remaining)
+        val annual = local.body.items.single { it.key == "mx:mx1" }
+        assertEquals("current", annual.status)
+        assertEquals("2027-11-30", annual.calendar?.dueDate)
+
+        // Every change lands: nothing waits, and the server's snapshot is shown as it is.
+        listOf("f1", "d1", "x1", "o1").forEach(q::remove)
+        val synced = store.offlineStatus(snapshot, q.all().executeAsList())
+        assertEquals(false, synced.onThisPhone)
+        assertEquals(snapshot, synced.body)
+    }
+
+    /**
+     * NAT-07: a push drains the outbox before the next snapshot arrives. The adjusted Status is held over the same
+     * server snapshot until a newer one comes; a refusal or a discarded change ends the hold.
+     */
+    @Test
+    fun offlineStatusIsHeldAcrossASendUntilANewerSnapshot() {
+        val store = MirrorStore(inMemoryDriver(MirrorDatabase.Schema))
+        store.apply(PullPage(listOf(
+            upsert("aircraft", "a1", 1, row("id" to "a1", "tail_number" to "N734DM", "enrollment_date" to "2026-01-01", "enrollment_tach" to 2000.0)),
+            upsert("maintenance_item", "mx2", 2, row("id" to "mx2", "aircraft_id" to "a1", "kind" to "oil_change", "label" to "Oil change",
+                "regulatory" to false, "interval_hours" to 50.0, "last_done_date" to "2026-10-01", "last_done_hours" to 2040.0, "meter" to "tach")),
+            upsert("hours_reading", "hr1", 3, row("id" to "hr1", "aircraft_id" to "a1", "reading_date" to "2026-11-10", "tach" to 2080.0, "source" to "manual")),
+        ), nextCursor = 3, hasMore = false))
+        val snapshot = com.mytaillog.core.domain.due.computeStatus(store.markDoneInput("a1")!!, "2026-11-18")
+        val at = "2026-11-18T08:00:00Z"
+        val hold = com.mytaillog.core.domain.due.StatusHold()
+        val q = OutboxDatabase(inMemoryDriver(OutboxDatabase.Schema)).outboxQueries
+        fun oil(s: OfflineStatus) = s.body.items.single { it.key == "mx:mx2" }.hours?.remaining
+
+        q.enqueue("f1", "a1", "reading.create", """{"id":"f1","date":"2026-11-18","tach":2084.5,"source":"manual"}""", "hours_reading", "f1", null, null, "Flight", 1_000, null)
+        assertEquals(5.5, oil(store.offlineStatus(snapshot, at, q.all().executeAsList(), hold)))
+
+        // The push lands: the outbox is empty, but the snapshot is still the one from before it. The flight still counts.
+        q.remove("f1")
+        val sent = store.offlineStatus(snapshot, at, q.all().executeAsList(), hold)
+        assertEquals(true, sent.onThisPhone)
+        assertEquals(5.5, oil(sent))
+        // Without a hold (the old path) it would jump back.
+        assertEquals(10.0, oil(store.offlineStatus(snapshot, q.all().executeAsList())))
+
+        // The server's next snapshot counts it: shown as it is, and the hold is gone.
+        val newer = com.mytaillog.core.domain.due.computeStatus(store.markDoneInput("a1")!!, "2026-11-18")
+        val next = store.offlineStatus(newer, "2026-11-18T09:00:00Z", q.all().executeAsList(), hold)
+        assertEquals(false, next.onThisPhone)
+        assertEquals(newer, next.body)
+        assertEquals(false, store.offlineStatus(snapshot, at, q.all().executeAsList(), hold).onThisPhone, "an old snapshot never brings it back")
+
+        // A refused change never lands: no hold.
+        q.enqueue("f2", "a1", "reading.create", """{"id":"f2","date":"2026-11-18","tach":2084.5,"source":"manual"}""", "hours_reading", "f2", null, null, "Flight", 2_000, null)
+        assertEquals(true, store.offlineStatus(snapshot, at, q.all().executeAsList(), hold).onThisPhone)
+        q.setStatus("refused", "No", null, "f2")
+        val refused = store.offlineStatus(snapshot, at, q.all().executeAsList(), hold)
+        assertEquals(false, refused.onThisPhone)
+        assertEquals(10.0, oil(refused))
+
+        // A change discarded here never lands either.
+        q.remove("f2")
+        q.enqueue("f3", "a1", "reading.create", """{"id":"f3","date":"2026-11-18","tach":2084.5,"source":"manual"}""", "hours_reading", "f3", null, null, "Flight", 3_000, null)
+        assertEquals(true, store.offlineStatus(snapshot, at, q.all().executeAsList(), hold).onThisPhone)
+        q.remove("f3"); hold.forget()
+        assertEquals(10.0, oil(store.offlineStatus(snapshot, at, q.all().executeAsList(), hold)))
+    }
 }

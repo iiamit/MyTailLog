@@ -14,7 +14,7 @@
  */
 
 import { createServiceClient } from "@/lib/supabase/service";
-import { encryptSecret, decryptSecret, isLegacyPlaintext } from "@/lib/crypto";
+import { encryptSecret, decryptSecret, needsReencryption } from "@/lib/crypto";
 
 const MFB_BASE = "https://myflightbook.com/logbook";
 
@@ -248,8 +248,9 @@ export async function getValidAccessToken(userId: string): Promise<string | null
   const clientSecret = decryptSecret(conn.client_secret);
 
   // L9 sweep: a client_secret stored before at-rest encryption existed
-  // (2026-07-03..07-07) is still plaintext. Re-encrypt it in place, once.
-  if (isLegacyPlaintext(conn.client_secret) && clientSecret) {
+  // (2026-07-03..07-07) is still plaintext, and one sealed as v1 or under a
+  // retired key id must move to the current key. Re-encrypt it in place, once.
+  if (needsReencryption(conn.client_secret) && clientSecret) {
     await svc.rpc("set_mfb_client_secret", {
       p_user_id: userId,
       p_cipher: encryptSecret(clientSecret),

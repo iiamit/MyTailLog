@@ -17,6 +17,9 @@ struct StatusSnapshot: Decodable, Equatable, Sendable {
     let computedAt: String?
     /// Suggested and booked visits over Status's 12 months (09 §3.5); older snapshots have none.
     var visits: Visits? = nil
+    /// NAT-07 (09 §3.12): true when this is the server's snapshot with this phone's waiting changes laid over it by
+    /// the core (OfflineCore.offlineStatusJson); absent on the server's own.
+    var onThisPhone: Bool? = nil
 
     struct Verdict: Decodable, Equatable, Sendable {
         let text: String

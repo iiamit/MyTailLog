@@ -55,6 +55,11 @@ class MyTailLogApp : Application() {
     val cacheSettings by lazy { PrefsCacheSettings(this) }
     /** profile.time_zone follows this phone's zone (14-decisions.md K4). */
     val timeZone by lazy { TimeZoneSync(ProfileApi(http, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token)::saveTimeZone) }
+    /** GRO-12: the Play campaign this install came from, sent once after the first sign-in (InstallSource.kt). */
+    val installSource by lazy {
+        val api = com.mytaillog.core.api.InstallSourceApi(http, BuildConfig.API_URL, token)
+        InstallSourceSync(PrefsInstallSourceMarker(getSharedPreferences("install_source", MODE_PRIVATE)), { readPlayReferrer(this) }) { api.send("play", it) }
+    }
 
     /** Work that outlives a screen: push registration from the FCM service, widget refreshes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -67,6 +72,8 @@ class MyTailLogApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Reading progress polls only while the app is on screen (ReadingWorker, NAT-13).
+        registerActivityLifecycleCallbacks(AppForeground)
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         online.value = cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
@@ -89,9 +96,11 @@ class MyTailLogApp : Application() {
         val outbox = AndroidSqliteDriver(OutboxDatabase.Schema, this, File(dir, OUTBOX_DB).path)
         OfflineStore(userId, dir, mirror, outbox, syncApi, captureApi, records = recordsApi, appVersion = BuildConfig.VERSION_NAME).also {
             it.setOnline(online.value)
-            it.cacheCeiling = settings.cacheCeiling.value.bytes
+            // Trims and "Clear cached pages" go through the pin-aware page cache, held to the Settings limit (cacheSettings).
+            it.pageImages = pageCache(it)
             // Unsent work the previous (Capacitor) version left: the notice, or the end of an import (05 §29.3).
-            it.legacy = LegacyImportFlow(it, LegacyCapacitorFiles.of(this)).also { flow -> runCatching { flow.check() } }
+            it.legacy = LegacyImportFlow(it, LegacyCapacitorFiles.of(this), sessions = LegacyCapacitorSession.of(this)::read)
+                .also { flow -> runCatching { withContext(Dispatchers.IO) { flow.check() } } }
             offline = it
         }
     }
@@ -114,7 +123,7 @@ class MyTailLogApp : Application() {
         OfflineCopyWorker.cancel(this@MyTailLogApp)
         cache = null
         if (offline?.userId == userId) { offline?.close(); offline = null }
-        File(filesDir, userId).deleteRecursively()
+        wipeUserFiles(filesDir, cacheDir, userId)
         // Work imported from the previous version went with the outbox, as the old app's own sign-out discarded it.
         LegacyCapacitorFiles.of(this@MyTailLogApp).let { old -> if (old.manifest()?.userId == userId) { old.delete(); old.manifestFile.delete() } }
         // Widgets and launcher shortcuts name the aircraft; they go with the account (05 §8.6).
@@ -122,4 +131,13 @@ class MyTailLogApp : Application() {
         ShortcutManagerCompat.removeAllDynamicShortcuts(this@MyTailLogApp)
         scope.launch { refreshWidgets(this@MyTailLogApp) }
     } }
+}
+
+/**
+ * The files sign-out deletes (05 §7.1, §26): the user's directory (mirror, outbox, held pages, cached copies) and the
+ * copies made for a share sheet under cache/share, the FileProvider root, which hold documents and packets.
+ */
+internal fun wipeUserFiles(filesDir: File, cacheDir: File, userId: String) {
+    File(filesDir, userId).deleteRecursively()
+    File(cacheDir, SHARE_CACHE_DIR).deleteRecursively()
 }

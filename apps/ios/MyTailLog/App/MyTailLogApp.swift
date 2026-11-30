@@ -11,6 +11,15 @@ struct MyTailLogApp: App {
     @AppStorage(Appearance.key) private var appearance = Appearance.system.rawValue
 
     init() {
+        #if DEBUG
+        // The real app against an in-app stub backend (REL-01); before SessionStore.shared reads the Keychain.
+        if let scenario = ProcessInfo.processInfo.environment["MTL_UI_TEST_ROOT"] {
+            HermeticRoot.install(scenario: scenario, reset: ProcessInfo.processInfo.environment["MTL_UI_TEST_ROOT_RESET"] != nil)
+        } else {
+            // A later ordinary launch on the same simulator never inherits the stub's session or device copy.
+            HermeticRoot.clearLeftovers()
+        }
+        #endif
         _store = State(initialValue: SessionStore.shared)
     }
 
@@ -32,11 +41,13 @@ struct MyTailLogApp: App {
                 } else if ProcessInfo.processInfo.environment["MTL_UI_TEST_UPDATE_GATE"] != nil {
                     UpdateGateView {}
                 } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_HANGAR"] {
-                    HangarUITestScreen(online: mode != "offline")
+                    if mode.hasPrefix("fleet") { HangarFleetUITestScreen(stale: mode == "fleet-offline") } else { HangarUITestScreen(online: mode != "offline") }
                 } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_SEED"] {
                     SeedUITestScreen(viewer: mode == "viewer")
                 } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_SEARCH"] {
                     SearchUITestScreen(online: mode == "online")
+                } else if let mode = ProcessInfo.processInfo.environment["MTL_UI_TEST_PRIMER"] {
+                    PrimerUITestScreen(hasItem: mode == "item")
                 } else {
                     RootView(statusAPI: statusAPI)
                 }
@@ -93,6 +104,9 @@ private struct AddUITestScreen: View {
 
 /// A stub of the hangar calls for the UI tests: answers like the server, records nothing, never touches the network.
 private struct StubHangar: HangarService {
+    /// GET /api/hangar/summary's reply; nil is a server without statuses.
+    var statuses: HangarSummary?
+    func summary() async throws -> HangarSummary? { statuses }
     func lookup(_ tail: String) async throws -> RegistryRecord? {
         tail == "N734DM" ? RegistryRecord(tailNumber: "N734DM", make: "CESSNA", model: "172N", serialNumber: "17269841", year: 1978,
                                           engineMake: "LYCOMING", engineModel: "O-320-H2AD", registrantName: "DANA MORGAN") : nil
@@ -145,6 +159,39 @@ private struct HangarUITestScreen: View {
                 ShellStateProbe()
                 Button("All aircraft") { tabs.hangarOpen = true }
             }
+        }
+        .environment(tabs)
+    }
+}
+
+/// Owner decision 8 against the stub: five aircraft, the summary's worst statuses, the Hangar sorted with a mark per row.
+/// `stale` is the copy kept from the last time there was signal.
+private struct HangarFleetUITestScreen: View {
+    let stale: Bool
+    @State private var tabs = TabModel()
+    private let aircraft = [
+        AircraftAccess(id: "ok", tailNumber: "N100OK", isDemo: false, role: .owner),
+        AircraftAccess(id: "soon", tailNumber: "N300DS", isDemo: false, role: .viewer),
+        AircraftAccess(id: "od", tailNumber: "N900OD", isDemo: false, role: .editor),
+        AircraftAccess(id: "none", tailNumber: "N050NA", isDemo: false, role: .owner),
+        AircraftAccess(id: "demo", tailNumber: "N734DX", isDemo: true, role: .viewer),
+    ]
+
+    private var statuses: HangarSummary {
+        HangarSummary(asOf: "2026-11-29T15:00:00Z", aircraft: [
+            HangarStatusRow(id: "ok", level: "ok", verdict: "Everything tracked is current."),
+            HangarStatusRow(id: "soon", level: "due_soon", verdict: "The annual is due Dec 31, 2026."),
+            HangarStatusRow(id: "od", level: "overdue", verdict: "2 items are overdue.", oldestOverdue: "Transponder check"),
+            HangarStatusRow(id: "demo", level: "ok", verdict: "Everything tracked is current."),
+        ], stale: stale)
+    }
+
+    var body: some View {
+        let reply = statuses
+        HangarGate(aircraft: aircraft, currentTail: "N100OK", loaded: true, online: !stale,
+                   service: StubHangar(statuses: reply), loadStatus: { id in stubStatus(id, verdict: "Ready.") },
+                   select: { _ in }, refresh: {}, loadSummary: { reply }) {
+            Button("All aircraft") { tabs.hangarOpen = true }
         }
         .environment(tabs)
     }

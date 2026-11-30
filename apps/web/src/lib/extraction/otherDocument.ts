@@ -1,3 +1,5 @@
+import { lastAiModel } from "./aiContext";
+import { aiProvenance } from "./promptSafety";
 import { normalizePageDetails } from "./normalizePageDetails";
 import { PAGE_DETAILS_SCHEMA, PAGE_DETAILS_PROMPT, type ContentKind, type IdentitySuggestion } from "./pageDetails";
 // ===========================================================================
@@ -225,6 +227,7 @@ export async function applyScannedDocument(
     aircraft_id: page.aircraft_id, page_id: page.id, doc_type: payload.doc_type,
     document_date: payload.document_date, extracted: payload as unknown as Record<string, unknown>,
     summary, applied: false, confidence: payload.confidence,
+    ...aiProvenance(lastAiModel(), "document"),
   }, { onConflict: "page_id" });
   if (error) throw new Error(`Could not save document reading: ${error.message}`);
   return { docType: payload.doc_type, wbApplied: false, adsCorrelated: 0, adsCreated: 0, summary };

@@ -79,6 +79,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "POST /api/me/notifications/[id]": { gate: "owner-row", body: () => json({ read: true }) },
   "POST /api/me/notifications/[id]/action": { gate: "owner-row", body: () => json({ actionId: "later" }) },
   "GET /api/me/fleet": { gate: "signed-in", why: "verdicts of the aircraft the caller can already see (RLS)" },
+  "GET /api/hangar/summary": { gate: "signed-in", why: "the Hangar status of the aircraft the caller can already see (RLS, Bearer session)" },
   "GET /api/me/preferences": { gate: "signed-in" },
   "PATCH /api/me/preferences": { gate: "signed-in", body: () => json({ notify_due: true }) },
   "POST /api/me/reminders/test": { gate: "signed-in", why: "sends to the caller's own devices" },
@@ -86,6 +87,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "DELETE /api/push": { gate: "owner-row", body: () => json({ token: "CANARY-ME-device", platform: "ios" }), why: "only the account that registered a device token can remove it" },
   "POST /api/push/test": { gate: "signed-in", why: "sends to the caller's own devices" },
   "POST /api/growth/heard-about": { gate: "signed-in", body: () => json({ answer: "reddit" }) },
+  "POST /api/growth/install-source": { gate: "signed-in", body: () => json({ store: "play", utm_source: "aso", utm_campaign: "launch" }), why: "the caller's own profile row only" },
   "POST /api/growth/summary": { gate: "signed-in", body: () => json({ event: "summary_shared" }) },
   "GET /api/registry": { gate: "signed-in", query: () => "?tail=N12345", why: "public FAA registry lookup for signed-in users (answered by a local stub)" },
   "POST /api/aircraft/enroll": { gate: "signed-in", body: () => json({ id: NEW_ID, tail_number: "N99999" }), why: "creates an aircraft the caller owns" },
@@ -130,6 +132,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "GET /api/aircraft/[id]/first-read": { gate: "aircraft", min: "viewer", query: (t) => `?logbookId=${t.ids.logbook}` },
   "GET /api/aircraft/[id]/gaps/[gapId]/evidence": { gate: "aircraft", min: "viewer" },
   "GET /api/aircraft/[id]/annual-packet": { gate: "aircraft", min: "viewer", query: () => "?format=json" },
+  "GET /api/aircraft/[id]/handoff": { gate: "aircraft", min: "viewer", query: () => "?audience=buyer" },
   "POST /api/aircraft/[id]/annual-packet": { gate: "aircraft", min: "viewer", body: () => json({ format: "zip", pageIds: [], documentIds: [] }) },
   "POST /api/aircraft/[id]/plan": { gate: "aircraft", min: "viewer", body: () => json({ date: "2027-03-01" }) },
   "GET /api/aircraft/[id]/engine-history": { gate: "aircraft", min: "viewer" },
@@ -253,6 +256,10 @@ export const MATRIX: Record<string, MatrixRow> = {
   "POST /api/ui": {
     gate: "public", body: () => ({ form: { design: "v2", next: "/hangar" } }), status: 303,
     why: "saves the caller's own design choice (their own profile row, or a cookie when signed out) and redirects to a same-origin page; a cross-site form is refused by the Fetch Metadata / Origin check",
+  },
+  "POST /api/csp-report": {
+    gate: "public", body: () => ({ raw: JSON.stringify({ "csp-report": { "effective-directive": "script-src-elem", "blocked-uri": "inline" } }), type: "application/csp-report" }), status: 204,
+    why: "where browsers post CSP violation reports (csp.config.mjs); it writes only a redacted log line and answers 204 to everyone",
   },
   "GET /api/calendar/[token]": {
     gate: "public", status: 404,

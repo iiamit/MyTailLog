@@ -343,7 +343,13 @@ export function themeColorFor(theme: Theme): string | { media: string; color: st
   ];
 }
 
-/** A same-origin relative path, or the fallback. Guards the opt-in redirect against open redirects. */
-export function safeNext(next: string | null, fallback = "/dashboard"): string {
-  return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : fallback;
+/**
+ * A same-origin relative path, or the fallback. The one guard for every post-sign-in and opt-in redirect.
+ * Control characters are refused outright: the URL parser drops tabs and newlines, so a slash, a tab
+ * and "/evil" would otherwise resolve as "//evil", another host. A backslash is refused anywhere (browsers read it as "/").
+ */
+export function safeNext(next: string | null | undefined, fallback = "/dashboard"): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//")) return fallback;
+  if (/[\x00-\x1f\x7f\\]/.test(next)) return fallback;
+  return next;
 }

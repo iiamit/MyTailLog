@@ -157,6 +157,8 @@ export type SyncMutation = {
 };
 
 export type LogEntry = {
+  /** The prompt version that read this entry ("extract@2"), or null (0227). */
+  ai_prompt_version: string | null;
   id: string;
   page_id: string | null;
   logbook_id: string;
@@ -411,6 +413,9 @@ export type AdCatalogModel = {
 }
 
 export type EquipmentProposal = {
+  /** AI provenance (0227): the model that wrote this row and the prompt version ("maintenance@2"), or null. */
+  ai_model: string | null;
+  ai_prompt_version: string | null;
   id: string;
   aircraft_id: string;
   page_id: string | null;
@@ -454,6 +459,10 @@ export type MaintenanceItem = {
   visit_window_hours: number | null;
   remind_lead_days: number | null;
   remind_lead_hours: number | null;
+  /** The model and prompt version that set last_done / next_due (0227); cleared when anyone else changes them. */
+  ai_model: string | null;
+  ai_prompt_version: string | null;
+  ai_updated_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -462,6 +471,9 @@ export type ShopKind = "mechanic" | "avionics_shop" | "prop_shop" | "engine_shop
 
 /** One completion of a tracked item or AD (0070). Exactly one parent is set. */
 export type ItemCompletion = {
+  /** AI provenance (0227): the model that wrote this row and the prompt version ("maintenance@2"), or null. */
+  ai_model: string | null;
+  ai_prompt_version: string | null;
   id: string;
   aircraft_id: string;
   maintenance_item_id: string | null;
@@ -700,6 +712,9 @@ export type ChangeLog = {
 export type ScannedDocumentType = "weight_balance" | "ad_report" | "other";
 
 export type ScannedDocument = {
+  /** AI provenance (0227): the model that wrote this row and the prompt version ("maintenance@2"), or null. */
+  ai_model: string | null;
+  ai_prompt_version: string | null;
   id: string;
   aircraft_id: string;
   page_id: string;
@@ -783,6 +798,9 @@ export type AdminUserStat = {
 
 /** Daily first-party home page views and create-account clicks (0200, GRO-10). */
 export type AdminHomeCta = { day: string; home_views: number; create_clicks: number };
+
+/** 0215 (REL-06): distinct users per UTC day on sync v1 and v2. */
+export type AdminSyncProtocolDaily = { day: string; v1_users: number; v2_users: number };
 
 export type AdminGrowthFunnel = {
   signed_up: number;
@@ -884,6 +902,9 @@ export type OilAddition = {
 }
 
 export type OilAnalysisSample = {
+  /** AI provenance (0227): the model that wrote this row and the prompt version ("maintenance@2"), or null. */
+  ai_model: string | null;
+  ai_prompt_version: string | null;
   source_inbox_id?: string | null;
   id: string;
   aircraft_id: string;
@@ -1081,6 +1102,15 @@ export type DeviceToken = {
   user_id: string;
   platform: string;
   created_at: string;
+  /** The app installation the token is bound to (0225), or null for an older app. */
+  installation_id: string | null;
+  /** True when the row came from taking a token another account held without an installation id (0225): it doesn't lock. */
+  binding_provisional: boolean;
+  /** 0210: the device record a phone registers with (05 §10.1). */
+  app_version: string | null;
+  locale: string | null;
+  time_zone: string | null;
+  updated_at: string;
 };
 
 export type BackupRun = {
@@ -1206,6 +1236,7 @@ export type Database = {
       admin_user_stats: { Row: AdminUserStat; Relationships: [] };
       admin_growth_funnel: { Row: AdminGrowthFunnel; Relationships: [] };
       admin_home_cta: { Row: AdminHomeCta; Relationships: [] };
+      admin_sync_protocol_daily: { Row: AdminSyncProtocolDaily; Relationships: [] };
       admin_signups_by_source: { Row: AdminSignupsBySource; Relationships: [] };
       admin_activation_cohorts: { Row: AdminActivationCohort; Relationships: [] };
       admin_signups_by_landing: { Row: AdminSignupsByLanding; Relationships: [] };
@@ -1241,12 +1272,13 @@ export type Database = {
       write_record: { Args: { p_table: string; p_aircraft: string; p_id: string; p_base: string; p_patch: Record<string, unknown> | null; p_delete: boolean }; Returns: unknown };
       can_read_inbox_blob: { Args: { p_path:string }; Returns:boolean };
       restore_inbox_destination: { Args: { p_aircraft: string; p_id: string; p_kind: string; p_proposal: Record<string,unknown>; p_approved: boolean; p_document?:string|null; p_pages?:string[] }; Returns: undefined };
-      complete_inbox_analysis: { Args: { p_aircraft: string; p_id: string; p_base: string; p_kind: string; p_proposal: Record<string, unknown>; p_error?: string | null }; Returns: unknown };
+      complete_inbox_analysis: { Args: { p_aircraft: string; p_id: string; p_base: string; p_kind: string; p_proposal: Record<string, unknown>; p_error?: string | null; p_ai_model?: string | null; p_ai_prompt_version?: string | null }; Returns: unknown };
       stage_inbox_page: { Args: { p_aircraft: string; p_id: string; p_page: unknown }; Returns: unknown };
       import_aircraft_expenses: { Args: { p_aircraft: string; p_rows: unknown }; Returns: undefined };
       approve_aircraft_inbox: { Args: { p_aircraft: string; p_id: string; p_base: string; p_kind: string; p_book?: string | null; p_component?: string | null; p_proposal?: Record<string, unknown>; p_count?: number }; Returns: unknown };
       confirm_scanned_document: { Args: { p_page: string; p_base: string }; Returns: undefined };
       bump_public_count: { Args: { p_metric: "home_view" | "home_create_click" }; Returns: undefined };
+      note_sync_protocol: { Args: { p_protocol: "v1" | "v2" }; Returns: undefined };
       replace_page_extraction: { Args: { p_page: string; p_started_at: string; p_entries: unknown[]; p_state: Record<string, unknown>; p_stickers: string[] }; Returns: undefined };
       merge_log_entry: { Args: { p_aircraft: string; p_head: string; p_tail: string; p_head_base: string; p_tail_base: string; p_fields: Record<string, unknown> }; Returns: unknown };
 
@@ -1294,11 +1326,21 @@ export type Database = {
       cancel_pending_transfer: { Args: { p_aircraft: string }; Returns: boolean };
       // 0198: service role only; true for the first cap hit of the UTC day.
       record_ai_cap_hit: { Args: { p_kind: string; p_spent: number | null; p_ceiling: number | null }; Returns: boolean };
+      // 0220: service role only; 0 when allowed, else the seconds until the window resets.
+      public_rate_hit: { Args: { p_key: string; p_limit: number; p_window_seconds: number }; Returns: number };
       claim_pending_transfer: { Args: { p_token_hash: string }; Returns: { aircraft_id: string; tail: string } };
       // 0059: SECURITY DEFINER, because a phone signed into a second account has
       // to be able to move its APNs or FCM token off the first.
       register_device_token: {
-        Args: { p_token: string; p_platform: string };
+        // 0228: one function with 0210's device details and 0225's installation binding.
+        Args: {
+          p_token: string;
+          p_platform: string;
+          p_app_version?: string | null;
+          p_locale?: string | null;
+          p_time_zone?: string | null;
+          p_installation?: string | null;
+        };
         Returns: undefined;
       };
       search_log_entries: {

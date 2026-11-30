@@ -156,6 +156,8 @@ private fun AppRoot(
                 StatusViewModel(
                     { lastKnown(java.io.File(cache, "aircraft.json"), { statusApi.aircraft(user.id, user.email) }, ::encodeAircraft, ::decodeAircraft) },
                     { id -> lastKnown(java.io.File(cache, "status-$id.json"), { statusApi.status(id) }, ::encodeStatus, ::decodeStatus) },
+                    // NAT-07 (09 §3.12): the server's snapshot with this phone's outbox laid over it, from core.
+                    local = { snap -> withContext(Dispatchers.IO) { store.offlineStatus(snap) } },
                 )
             }
             val ui by model.ui.collectAsStateWithLifecycle()
@@ -163,6 +165,8 @@ private fun AppRoot(
             // After a sync lands, Status asks for the server's snapshot again (it replaces "On this phone" values).
             val openedAt = remember(store) { sync.lastSync }
             LaunchedEffect(sync.lastSync) { if (sync.lastSync != openedAt) model.refresh() }
+            // Every write goes through the outbox; when it changes, Status shows the waiting changes at once (NAT-07).
+            LaunchedEffect(sync.version) { model.outboxChanged() }
             val onPhoneTach = remember(ui.currentId, sync.version) { ui.currentId?.let { lastTach(null, store, it) }?.takeIf { it.onPhone }?.value }
             val books = viewModel(key = "books-${user.id}") {
                 BooksViewModel(
@@ -198,6 +202,8 @@ private fun AppRoot(
             // The account's time zone is this phone's (14-decisions.md K4): at sign-in, on each launch, on return to the
             // foreground if it moved, and at once when the system zone changes while the app is open.
             FollowTimeZone(user.id, { id, zone -> app.timeZone.sync(id, zone) })
+            // GRO-12: the Play campaign of this install goes to the new account once; done for good after that.
+            LaunchedEffect(user.id) { app.installSource.sendOnce() }
             // Widgets and the launcher's aircraft shortcut follow the aircraft Status has open (05 §11.2, §13.3).
             LaunchedEffect(ui.current, ui.snapshot) {
                 val a = ui.current?.aircraft ?: return@LaunchedEffect
@@ -243,7 +249,10 @@ private fun AppRoot(
             var keepOffline by androidx.compose.runtime.saveable.rememberSaveable(user.id) { mutableStateOf(false) }
             if (sync.updateRequired != null && !keepOffline) UpdateGate(onUpdate = { openStoreListing(context) }, onKeepOffline = { keepOffline = true })
             // M-HANGAR-01/02/03: the hangar while the account has no aircraft of its own, Add an aircraft, first setup.
-            HangarGate(ui, app.hangarApi, sync.online, statusApi::status, model::select, model::refresh) { openHangar ->
+            HangarGate(
+                ui, app.hangarApi, sync.online, statusApi::status, model::select, model::refresh,
+                loadSummary = { keptHangarSummary(java.io.File(cache, "hangar-summary.json")) { app.hangarApi.summary() } },
+            ) { openHangar ->
                 Shell(email = user.email, status = StatusHost(ui, model::refresh, model::select, onPhoneTach, openHangar), books = books, capture = capture,
                     records = app.recordsApi, notify = app.notifyApi, link = link, onLinkHandled = onLinkHandled, keys = keys, searchAsk = searchAsk,
                     online = online, onSignOut = signOut, settings = settings)

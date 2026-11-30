@@ -1,5 +1,7 @@
 package com.mytaillog.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
@@ -57,5 +59,17 @@ class StatusScreenTest {
         compose.setContent { MyTailLogTheme(dark = false) { Shell(status = host(StatusUi(loading = false, failed = true))) } }
         compose.onNodeWithText("We could not work out what is due right now.").assertExists()
         compose.onNodeWithText("Retry").assertExists()
+    }
+
+    /** NAT-07: Status worked out from changes still on this phone says so, and stops saying so once synced. */
+    @Test
+    fun adjustedStatusIsMarkedOnThisPhone() {
+        var ui by androidx.compose.runtime.mutableStateOf(StatusUi(listOf(demo), "d", sampleSnapshot(), loading = false, onThisPhone = true, localItems = setOf("mx:oil")))
+        compose.setContent { MyTailLogTheme(dark = false) { Shell(status = host(ui)) } }
+        val words = "On this phone: hours and due dates include changes that haven't synced yet."
+        compose.onNodeWithText(words).assertExists()
+        ui = ui.copy(onThisPhone = false, localItems = emptySet())
+        compose.waitForIdle()
+        compose.onNodeWithText(words).assertDoesNotExist()
     }
 }

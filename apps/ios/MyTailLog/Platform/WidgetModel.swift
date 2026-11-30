@@ -156,6 +156,15 @@ enum SharedSnapshots {
 
     static func saveStatus(_ data: Data, aircraftId: String) { write(data, "status-\(aircraftId).json") }
 
+    /// Saves the snapshot when it differs from the copy the widgets have; true when the widgets should reload.
+    @discardableResult
+    static func saveStatusIfChanged(_ data: Data, aircraftId: String) -> Bool {
+        let name = "status-\(aircraftId).json"
+        guard dir != nil, read(name) != data else { return false }
+        write(data, name)
+        return true
+    }
+
     static func status(_ aircraftId: String) -> StatusSnapshot? {
         read("status-\(aircraftId).json").flatMap { try? JSONDecoder().decode(StatusSnapshot.self, from: $0) }
     }

@@ -51,7 +51,8 @@ test("resource server enforces token + per-aircraft grant boundary", async ({ pa
 
     await page.goto(authUrl);
     await expect(page.getByRole("heading", { name: /wants to read your aircraft data/i })).toBeVisible();
-    // Grant only A: switch to per-aircraft mode (default is now account-wide),
+    // Grant only A: per-aircraft mode (the default since PEN-06; checked
+    // explicitly so the test doesn't depend on it),
     // uncheck everything, then check the scratch aircraft's row.
     await page.getByRole("radio", { name: /only the aircraft i choose/i }).check();
     const boxes = page.locator('input[name="aircraft"]');

@@ -1,7 +1,7 @@
 import { isEngineComponent } from "@/lib/engineComponent";
 import { ownerJson } from "@/lib/owner/body";
 import { NextResponse } from "next/server";
-import { ownerAccess, ownerError } from "@/lib/owner/access";
+import { ownerAccess, ownerError, dbError } from "@/lib/owner/access";
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string; component: string }> },
@@ -27,7 +27,7 @@ export async function POST(
       .eq("updated_at", b.base)
       .select("*")
       .maybeSingle();
-    if (error) throw new Error(error.message);
+    if (error) throw dbError(error);
     if (!data)
       return ownerError(
         new Error("Engine changed; reload before editing."),

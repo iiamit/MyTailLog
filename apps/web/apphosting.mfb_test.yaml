@@ -24,6 +24,11 @@ env:
   - variable: OIDC_JWKS
     secret: MFB_TEST_OIDC_JWKS
     availability: [RUNTIME]
+  # Dedicated OAuth cookie-signing key; distinct from the encryption master.
+  - variable: OIDC_COOKIE_SECRET
+    secret: MFB_TEST_OIDC_COOKIE_SECRET
+    availability: [RUNTIME]
+
 
   # OAuth issuer, consent links, and all public redirects must name the test
   # origin at both build and runtime. Connect the domain before the live test.

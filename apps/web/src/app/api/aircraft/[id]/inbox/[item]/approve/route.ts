@@ -2,7 +2,7 @@ import { ownerJson } from "@/lib/owner/body";
 import { decodeImage, withImageSlot } from "@/lib/images/guard";
 import { checkOilProposal } from "@/lib/owner/oilProposal";
 import { NextResponse } from "next/server";
-import { ownerAccess, ownerError } from "@/lib/owner/access";
+import { ownerAccess, ownerError, dbError } from "@/lib/owner/access";
 import { getBlob } from "@/lib/storage";
 import { stagePage } from "@/lib/owner/inbox";
 import { expenseInput, UUID } from "@/lib/owner/validation";
@@ -23,7 +23,7 @@ export async function POST(
       .eq("id", item)
       .eq("aircraft_id", id)
       .maybeSingle();
-    if (readError) throw new Error(readError.message);
+    if (readError) throw dbError(readError);
     if (!source) return ownerError(new Error("Inbox item not found."), 404);
     if (source.state === "approved")
       return NextResponse.json({ item: source, replayed: true });
@@ -104,8 +104,7 @@ export async function POST(
       p_count: count,
     });
     if (error)
-      return ownerError(
-        new Error(error.message),
+      return ownerError(dbError(error),
         error.code === "40001" ? 409 : 400,
       );
     return NextResponse.json({ item: data });

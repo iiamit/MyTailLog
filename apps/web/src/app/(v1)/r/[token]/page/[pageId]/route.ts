@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export async function GET(req: Request, { params }: { params: Promise<{ token: string; pageId: string }> }) {
   const { token, pageId } = await params;
   const visitor = visitorOf(req.headers);
-  const wait = roomRateLimited(visitor);
+  const wait = await roomRateLimited(visitor);
   if (wait) return new Response("Too many requests", { status: 429, headers: { "retry-after": String(wait) } });
   const room = await openRoom(token);
   const page = room && (await roomPage(room, pageId));

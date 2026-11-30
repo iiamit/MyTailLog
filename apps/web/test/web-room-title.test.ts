@@ -41,6 +41,6 @@ test("a live room's title names the tail and the owner; an unknown token gets th
 
 test("past the room's rate limit the title is generic, even for a live token", async () => {
   // The harness's headers() carries no X-Forwarded-For, so every request here is the same unknown visitor.
-  for (let i = 0; i <= ROOM_VIEW_RATE; i++) roomRateLimited({ ip: null, userAgent: null });
+  for (let i = 0; i <= ROOM_VIEW_RATE; i++) await roomRateLimited({ ip: null, userAgent: null });
   assert.equal(await title(TOKEN), GENERIC);
 });

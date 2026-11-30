@@ -85,7 +85,7 @@ Ship 2.0 and every later version with **phased release for automatic updates** (
 - **Release to all users** ends the phases early once the build is proven.
 - To make an old build stop syncing (for a server change it can't handle), set `SYNC_MIN_APP_VERSION` on the web app: older builds show "Update MyTailLog to keep syncing" with "Keep working offline", and their changes stay queued until the update.
 
-Android's staged rollout (5, 20, 50, 100 percent) is in [`release-android.md`](release-android.md).
+Android's staged rollout (5, 20, 50, 100 percent) is in [`release-android.md`](release-android.md); the 2.0 checklist, hold times and halt rules are in [`release-2.0.md`](release-2.0.md).
 
 ## 6. Push
 

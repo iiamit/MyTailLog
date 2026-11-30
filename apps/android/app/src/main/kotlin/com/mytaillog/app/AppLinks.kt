@@ -39,21 +39,24 @@ fun parseAppLink(raw: String?): AppLink? {
     val segs = path.split('/').filter { it.isNotEmpty() }
     if (segs.firstOrNull() == "auth") return null
     val (id, rest) = if (segs.size >= 2 && segs[0] in setOf("a", "aircraft")) segs[1] to segs.drop(2) else null to segs
+    if (id != null && !isLinkArg(id)) return null
     // The web's section words ("status", "books", "logbooks", "maint") are dropped so both vocabularies meet.
     val r = if (rest.firstOrNull() in setOf("status", "books", "logbooks", "maint", "maintenance") && rest.size > 1) rest.drop(1) else rest
     fun link(t: LinkTarget, arg: String? = null) = AppLink(id, t, arg)
+    // An argument that isn't an id or key (`..`, a decoded `?` or `&`) is not put into a route: the aircraft opens.
+    fun withArg(t: LinkTarget, arg: String) = if (isLinkArg(arg)) AppLink(id, t, arg) else AppLink(id, LinkTarget.Status)
     return when {
         r.isEmpty() || r == listOf("status") -> link(LinkTarget.Status)
         r == listOf("due") || r == listOf("items") -> link(LinkTarget.Items)
-        r.size == 2 && r[0] == "item" -> link(LinkTarget.Item, r[1])
+        r.size == 2 && r[0] == "item" -> withArg(LinkTarget.Item, r[1])
         r == listOf("plan") -> link(LinkTarget.Plan)
-        r.size == 2 && r[0] == "visit" -> link(LinkTarget.Visit, r[1])
+        r.size == 2 && r[0] == "visit" -> withArg(LinkTarget.Visit, r[1])
         r.firstOrNull() == "review" -> link(LinkTarget.Review)
         r == listOf("queue") -> link(LinkTarget.Queue)
         r == listOf("scan") -> link(LinkTarget.Scan)
         r == listOf("flight") -> link(LinkTarget.Flight)
         r == listOf("squawk", "new") -> link(LinkTarget.NewSquawk)
-        r.size == 2 && r[0] == "squawk" -> link(LinkTarget.Squawk, r[1])
+        r.size == 2 && r[0] == "squawk" -> withArg(LinkTarget.Squawk, r[1])
         r == listOf("docs") || r == listOf("documents") -> link(LinkTarget.Docs)
         r == listOf("share") -> link(LinkTarget.Share)
         r == listOf("settings") -> link(LinkTarget.Settings)
@@ -62,6 +65,14 @@ fun parseAppLink(raw: String?): AppLink? {
         else -> link(LinkTarget.Status) // an unknown path still opens the aircraft (03 §10.3)
     }
 }
+
+/**
+ * Ids and keys a link may carry into a route: uuids and `kind:uuid` item keys (`mx:…`, `ad:…`). The path is decoded
+ * before it is split, so `%2F`, `%3F` and `..` would otherwise reach the navigation route as separators or arguments.
+ */
+private val LINK_ARG = Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
+
+fun isLinkArg(s: String): Boolean = LINK_ARG.matches(s)
 
 /** The scan setup sheet, which is not a route: Shell opens it over Logbooks. */
 const val SCAN_SHEET = "logbooks/scan-sheet"

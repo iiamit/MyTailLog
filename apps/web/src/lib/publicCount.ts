@@ -1,7 +1,9 @@
 // GRO-10: home page to create-account clicks per visit, counted on our own server (migration 0200). Two daily totals,
 // no identifiers and no tracking script. Prefetches and obvious robots aren't visits, so they don't count.
 
+import { clientIp } from "@/lib/clientIp";
 import { createHash } from "node:crypto";
+import { ipHashSalt } from "@/lib/crypto";
 import { hit } from "@/lib/rateLimit";
 
 export type PublicMetric = "home_view" | "home_create_click";
@@ -29,11 +31,11 @@ export function isCountableVisit(h: HeaderBag): boolean {
  */
 export const COUNT_RATE: Record<PublicMetric, number> = { home_create_click: 1, home_view: 3 };
 
-/** The visitor as the rate limit sees them: first X-Forwarded-For hop, hashed with a per-day salt, never stored. */
+/** The visitor as the rate limit sees them: the trusted X-Forwarded-For hop (lib/clientIp.ts), hashed with a per-day salt, never stored. */
 function visitorKey(h: HeaderBag, now: Date): string {
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const ip = clientIp(h);
   if (!ip) return "unknown";
-  return createHash("sha256").update(`${ip}|${now.toISOString().slice(0, 10)}|${process.env.ENCRYPTION_KEY ?? ""}`).digest("hex").slice(0, 32);
+  return createHash("sha256").update(`${ip}|${now.toISOString().slice(0, 10)}|${ipHashSalt()}`).digest("hex").slice(0, 32);
 }
 
 /** Whether this request adds to `metric`: a countable visit, within the visitor's per-minute allowance. */

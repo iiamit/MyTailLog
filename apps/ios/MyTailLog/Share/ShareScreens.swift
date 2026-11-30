@@ -343,8 +343,7 @@ struct LinkScreen: View {
                 Text(shortUrl(url)).dFont(.body).foregroundStyle(Tokens.Colors.ink).monospacedDigit()
                     .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                 Button {
-                    UIPasteboard.general.string = url
-                    recs.say("Link copied.")
+                    copySecretLink(url, recs)
                 } label: { Label { Text("Copy") } icon: { Icon("copy", size: 18) } }
                 .buttonStyle(.secondary)
                 .fixedSize()

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { prepareAi, runWithAiContext, logAiUsage, reserveAiCall, releaseAiReservation, aiBudgetMessage } from "@/lib/extraction/aiContext";
+import { prepareAi, runWithAiContext, logAiUsage, reserveAiCall, releaseAiReservation, aiBudgetMessage, lastAiModel } from "@/lib/extraction/aiContext";
+import { aiProvenance, type AiProvenance } from "@/lib/extraction/promptSafety";
 import { extractOilAnalysis, oilReportToRows } from "@/lib/extraction/oilAnalysis";
 import type { ImageMediaType } from "@/lib/extraction/extract";
 
@@ -74,6 +75,7 @@ export async function POST(
   }
 
   let payload;
+  let provenance: AiProvenance = aiProvenance(null, "oil");
   try {
     payload = await runWithAiContext(
       {
@@ -81,7 +83,11 @@ export async function POST(
         apiKey: gate.apiKey,
         onUsage: (u) => logAiUsage(user.id, "oil-analysis", u, gate.ownKey),
       },
-      () => extractOilAnalysis(base64, mediaType),
+      async () => {
+        const read = await extractOilAnalysis(base64, mediaType);
+        provenance = aiProvenance(lastAiModel(), "oil");
+        return read;
+      },
     );
   } catch (err) {
     const message = err instanceof Error ? err.message : "Oil report extraction failed.";
@@ -102,7 +108,8 @@ export async function POST(
   // place rather than duplicating. Low volume (a report has a handful of samples).
   let inserted = 0;
   let updated = 0;
-  for (const row of rows) {
+  for (const bare of rows) {
+    const row = { ...bare, ...provenance };
     const { data: existing } = await supabase
       .from("oil_analysis_sample")
       .select("id")

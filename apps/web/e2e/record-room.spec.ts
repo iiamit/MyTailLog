@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
 import { request as playwrightRequest } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
@@ -16,7 +17,8 @@ test("record room: owner creates a link, a visitor opens it, revocation closes i
   ]);
   expect(entryError).toBeNull();
 
-  await page.goto(`${scratch.path}/share`);
+  // This journey is the current design's Share page; the nightly UI_V2_DEFAULT=on leg would otherwise open the new one.
+  await chooseDesign(page, "v1", `${scratch.path}/share`);
   await expect(page.getByRole("checkbox", { name: /Page scans from selected logbooks/ })).not.toBeChecked();
   await page.getByPlaceholder("Buyer · J. Smith").fill("Test buyer");
   await page.getByRole("button", { name: "Create link" }).click();

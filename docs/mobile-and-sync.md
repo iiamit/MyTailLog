@@ -127,6 +127,37 @@ Bearer-enabled routes: `/api/sync/pull`, `/api/sync/push`, `/api/page/[id]/image
 `/api/aircraft/[id]/backup/run`, `/api/pages/[id]/extract`, the two scan routes,
 `/api/registry`, `/api/aircraft/enroll` and `/api/push`.
 
+Two of them have extra rules the apps rely on:
+
+- `POST /api/push` takes `{ token, platform, installation_id? }`. `installation_id`
+  is a UUID the app generates once per install and keeps in the Keychain or
+  Keystore (the same across accounts on that phone). A token bound to an
+  installation moves to another account only when the caller sends the same id;
+  the account holding it may re-register it with a new id (a reinstall that lost
+  its stored id). Anyone else gets 409 `token_in_use`: the app should not retry
+  in a loop, should keep the account signed in, and can show that notifications
+  are registered elsewhere on this phone. Registering without an id is still
+  accepted.
+
+  The native 2.0 apps send it on every registration. iOS keeps it in the Keychain
+  (`InstallationID`, `Platform/Installation.swift`; service
+  `com.mytaillog.app.installation`, `AfterFirstUnlockThisDeviceOnly`, not
+  synchronizable). Android keeps it in the app-private `installation` shared
+  preferences (`InstallationId`, `Installation.kt`), which Auto Backup and device
+  transfer exclude. The id belongs to the install, not the account, so sign-out,
+  account deletion and the device-copy wipe leave it; a fresh id on the same phone
+  would turn that phone's own token into a 409 for the next account. When the
+  Keychain can't be read yet (before first unlock), iOS registers without an id
+  rather than make a new one. On 409 `token_in_use` the apps make no further
+  attempt until the next registration (launch, sign-in or a new token), drop the
+  stored token (it isn't theirs to unregister at sign-out), and show "Notifications
+  on this phone are registered to another account" in Reminders, not as an error.
+- `POST /api/account/delete` needs a recent interactive sign-in on that session
+  (a token refresh doesn't count): within 24 hours for a bearer token (the apps),
+  within 10 minutes for a web cookie session. Otherwise it answers 401
+  `reauth_required`; the apps already show a 401 here as "Sign in again, then
+  delete your account. Nothing was deleted."
+
 The session itself lives in the **iOS Keychain**
 (`@aparajita/capacitor-secure-storage` as supabase-js's `auth.storage`), so it
 survives a force-quit, a new TestFlight build, and a launch with no signal.

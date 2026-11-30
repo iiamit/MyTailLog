@@ -2,6 +2,9 @@ import { publicOrigin } from "@/lib/publicOrigin";
 import { NextResponse } from "next/server";
 import { createSyncClient } from "@/lib/supabase/sync";
 import { UUID } from "./validation";
+import { OwnerDbError, ownerErrorMessage, looksInternal } from "./errors";
+
+export { OwnerDbError, dbError, ownerErrorMessage, looksInternal } from "./errors";
 export async function ownerAccess(
   req: Request,
   aircraftId: string,
@@ -81,13 +84,18 @@ export async function ownerAccess(
     };
   return { supabase, user, aircraft, canEdit: !!canEdit };
 }
-export const ownerError = (error: unknown, status = 400) =>
-  NextResponse.json(
-    {
-      error:
-        error instanceof Error
-          ? error.message
-          : "Could not complete that request.",
-    },
+export const ownerError = (error: unknown, status = 400) => {
+  if (error instanceof OwnerDbError || (error instanceof Error && looksInternal(error.message))) {
+    // Code only: the raw text can carry record values.
+    console.error("[owner] request failed on a database error", {
+      code: error instanceof OwnerDbError ? error.code : undefined,
+    });
+  }
+  // EXPOSE_SERVER_ERRORS is set only on the test backend (apphosting.mfb_test.yaml), never in production.
+  const detail =
+    process.env.EXPOSE_SERVER_ERRORS === "1" && error instanceof OwnerDbError ? { detail: error.detail } : {};
+  return NextResponse.json(
+    { error: ownerErrorMessage(error), ...detail },
     { status: error instanceof RangeError ? 413 : status },
   );
+};

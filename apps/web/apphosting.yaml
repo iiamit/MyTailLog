@@ -118,10 +118,11 @@ env:
     secret: GOOGLE_DRIVE_CLIENT_SECRET
     availability:
       - RUNTIME
-  # Server-only. Encrypts MyFlightBook secrets/tokens and users' own Anthropic
-  # keys at rest (AES-256-GCM, src/lib/crypto.ts). Any non-empty string works
-  # (SHA-256'd to a 32-byte key); rotating it makes existing ciphertext
-  # undecryptable, so users would re-enter those secrets. Create with:
+  # Server-only. Master secret for at-rest encryption of third-party tokens,
+  # users' own AI keys and copyable link tokens (AES-256-GCM with per-purpose
+  # HKDF subkeys, src/lib/crypto.ts). Rotate by setting ENCRYPTION_KEY_ID to a
+  # new id and moving the old pair into ENCRYPTION_KEYS_PREVIOUS ("k1:<old>");
+  # see docs/deploy-prerequisites.md. Create with:
   #   firebase apphosting:secrets:set ENCRYPTION_KEY   (paste `openssl rand -base64 32`)
   # Local dev shares the same Supabase DB, so use the SAME value in .env.local.
   - variable: ENCRYPTION_KEY
@@ -133,11 +134,14 @@ env:
   # once and keep stable (rotating invalidates issued tokens):
   #   node scripts/gen-oidc-jwks.mjs | firebase apphosting:secrets:set OIDC_JWKS --data-file -
   # Without it, /api/oidc/* returns 503 but the rest of the app is unaffected.
-  # (OAuth session cookies are signed with ENCRYPTION_KEY unless OIDC_COOKIE_SECRET is set.)
   - variable: OIDC_JWKS
     secret: OIDC_JWKS
     availability:
       - RUNTIME
+  # Dedicated OAuth cookie-signing key; distinct from the encryption master.
+  - variable: OIDC_COOKIE_SECRET
+    secret: OIDC_COOKIE_SECRET
+    availability: [RUNTIME]
   # Apple Push Notification service, for the iOS app's due/overdue reminders
   # (migration 0059 + src/app/api/push). The .p8 key can only be downloaded once,
   # so the user provisions these; until all five exist the sender logs "APNs is

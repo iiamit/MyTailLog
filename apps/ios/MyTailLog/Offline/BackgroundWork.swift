@@ -18,6 +18,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // A background relaunch for the upload session needs the signed-in user's store before any scene exists.
         MainActor.assumeIsolated { _ = Self.openStore() }
         UNUserNotificationCenter.current().delegate = self
+        // The actions the server's pushes name (05 §10.2, 06 M-SCAN-04). Registering asks nothing of the owner.
+        UNUserNotificationCenter.current().setNotificationCategories(PushCategory.all)
         return true
     }
 
@@ -30,6 +32,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
         let message = error.localizedDescription
         MainActor.assumeIsolated { Push.shared.didFail(message) }
+    }
+
+    /// A silent `sync` push, or an alert with `content-available`: pull the change behind it (05 §6.7) within the
+    /// background time the system gives.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        guard PushActions.shouldPull(userInfo), let store = Self.openStore() else { return .noData }
+        let before = store.revision
+        _ = await store.sync()
+        return store.revision != before ? .newData : .noData
     }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
@@ -80,13 +91,29 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
         -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
 
-    /// Tapping a notification opens its `deepLink` (the server's `data.deepLink`, 05 §5.5).
+    /// Tapping a notification, Mark done, Review and Plan the visit open its `deepLink` (the server's `data.deepLink`,
+    /// 05 §5.5); Remind me queues the snooze in the background, offline too; Later dismisses (05 §10.2).
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
-        let link = response.notification.request.content.userInfo["deepLink"] as? String
+        let request = response.notification.request
+        let info = request.content.userInfo
+        let link = info["deepLink"] as? String
+        let aircraftId = info["aircraftId"] as? String ?? AppLinks.parse(link)?.aircraftId
+        let items = PushActions.items(info)
+        let requestId = request.identifier
+        let thread = request.content.threadIdentifier
+        let action = PushActions.response(response.actionIdentifier)
         // UIKit saves app state after completion; finish on its main thread.
-        DispatchQueue.main.async {
-            LinkInbox.shared.pending = AppLinks.parse(link) ?? AppLinks.parse(AppLinks.root)
+        Task { @MainActor in
+            switch action {
+            case .open:
+                LinkInbox.shared.pending = AppLinks.parse(link) ?? AppLinks.parse(AppLinks.root)
+            case .snooze(let f):
+                _ = await PushActions.snooze(f, aircraftId: aircraftId, items: items, requestId: requestId, thread: thread,
+                                             store: Self.openStore())
+            case .dismiss:
+                break
+            }
             completionHandler()
         }
     }
