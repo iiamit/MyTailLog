@@ -3,6 +3,51 @@ import Testing
 import UserNotifications
 @testable import MyTailLog
 
+/// Answers POST /api/push for the installation tests with `status` and `body`, recording each request's body.
+final class PushRouteStub: URLProtocol {
+    nonisolated(unsafe) static var status = 200
+    nonisolated(unsafe) static var body = #"{"ok":true}"#
+    nonisolated(unsafe) static var requests: [(request: URLRequest, body: [String: Any])] = []
+
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "push.test" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        var data = request.httpBody ?? Data()
+        if data.isEmpty, let stream = request.httpBodyStream {
+            stream.open()
+            var buffer = [UInt8](repeating: 0, count: 1024)
+            while stream.hasBytesAvailable { let n = stream.read(&buffer, maxLength: buffer.count); if n <= 0 { break }; data.append(buffer, count: n) }
+            stream.close()
+        }
+        Self.requests.append((request, (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]))
+        let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(Self.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+/// An in-memory InstallationIDStore that counts what is stored.
+final class MemoryInstallationStore: InstallationIDStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: String?
+    private let unreadable: Bool
+    private(set) var saves = 0
+    init(_ value: String? = nil, unreadable: Bool = false) { self.value = value; self.unreadable = unreadable }
+    struct Locked: Error {}
+    func load() throws -> String? {
+        lock.lock(); defer { lock.unlock() }
+        if unreadable { throw Locked() }
+        return value
+    }
+    func save(_ id: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        saves += 1; value = id
+        return true
+    }
+}
+
 /// NAT-12 / NAT-20 on iOS: the categories the server names, what each action does, "Remind me" queued in the outbox
 /// with no signal, the silent-push pull, the device record, and the permission never asked at session start.
 @MainActor
@@ -210,5 +255,101 @@ struct PushTests {
         #expect(!PermissionPrimer.shows(signedIn: true, phoneOn: true, authorization: .authorized, seen: false, hasItem: true))
         #expect(!PermissionPrimer.shows(signedIn: true, phoneOn: false, authorization: .notDetermined, seen: false, hasItem: true))
         #expect(!PermissionPrimer.shows(signedIn: true, phoneOn: true, authorization: nil, seen: false, hasItem: true))
+    }
+
+    // MARK: installation id (migration 0228, docs/mobile-and-sync.md)
+
+    @Test func theInstallationIdIsMadeOnceAndStaysTheSame() throws {
+        let store = MemoryInstallationStore()
+        let first = try #require(InstallationID.current(store))
+        #expect(UUID(uuidString: first) != nil)
+        #expect(first == first.lowercased())
+        #expect(InstallationID.current(store) == first)
+        #expect(InstallationID.current(store) == first)
+        #expect(store.saves == 1)
+        // A stored id is used as it is, in the server's lower case.
+        #expect(InstallationID.current(MemoryInstallationStore("6F9619FF-8B86-D011-B42D-00CF4FC964FF")) == "6f9619ff-8b86-d011-b42d-00cf4fc964ff")
+        // A value that isn't a UUID is replaced once, then kept.
+        let bad = MemoryInstallationStore("not-a-uuid")
+        let replaced = try #require(InstallationID.current(bad))
+        #expect(UUID(uuidString: replaced) != nil)
+        #expect(InstallationID.current(bad) == replaced)
+        #expect(bad.saves == 1)
+        // The Keychain locked (before first unlock): no id this time, and nothing new is stored over the real one.
+        let locked = MemoryInstallationStore(unreadable: true)
+        #expect(InstallationID.current(locked) == nil)
+        #expect(locked.saves == 0)
+    }
+
+    @Test func theKeychainKeepsTheIdForTheNextLaunch() throws {
+        let store = KeychainInstallationIDStore(service: "com.mytaillog.app.tests.installation")
+        store.remove()
+        defer { store.remove() }
+        let id = try #require(InstallationID.current(store))
+        #expect(InstallationID.current(store) == id)
+        let stored = try store.load()
+        #expect(stored == id)
+        // A second reader (the next launch) finds the same id; sign-out deletes only SessionKeychain's own service.
+        #expect(InstallationID.current(KeychainInstallationIDStore(service: "com.mytaillog.app.tests.installation")) == id)
+    }
+
+    @Test func theDeviceRecordCarriesTheInstallationId() {
+        let body = NotifyAPI.deviceRecord(token: "apns", installation: "6f9619ff-8b86-d011-b42d-00cf4fc964ff", appVersion: "2.0.0",
+                                          locale: Locale(identifier: "en_US"), zone: TimeZone(identifier: "America/New_York")!)
+        #expect(body["installation_id"] as? String == "6f9619ff-8b86-d011-b42d-00cf4fc964ff")
+        let without = NotifyAPI.deviceRecord(token: "apns", installation: nil, appVersion: nil, locale: .current, zone: .current)
+        #expect(without["installation_id"] == nil)
+    }
+
+    private func pushAPI() -> NotifyAPI {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PushRouteStub.self]
+        return NotifyAPI(apiURL: URL(string: "https://push.test/")!, token: { "session" }, http: URLSession(configuration: config))
+    }
+
+    @Test func everyRegistrationSendsTheSameInstallationId() async {
+        let defaults = UserDefaults.standard
+        let savedOn = defaults.object(forKey: Push.onKey)
+        defer { defaults.set(savedOn, forKey: Push.onKey) }
+        defaults.removeObject(forKey: Push.onKey)
+        PushRouteStub.requests = []; PushRouteStub.status = 200; PushRouteStub.body = #"{"ok":true}"#
+        let store = MemoryInstallationStore()
+        let push = Push(authorizer: RecordingAuthorizer(.authorized), installation: { InstallationID.current(store) })
+        push.api = pushAPI()
+        await push.didRegister(Data([0xab, 0xcd]))
+        await push.didRegister(Data([0x01, 0x02]))
+        #expect(push.state == .registered)
+        #expect(PushRouteStub.requests.count == 2)
+        let ids = PushRouteStub.requests.map { $0.body["installation_id"] as? String }
+        #expect(ids.count == 2 && ids[0] != nil && ids[0] == ids[1])
+        #expect(PushRouteStub.requests.map { $0.body["token"] as? String } == ["abcd", "0102"])
+        #expect(PushRouteStub.requests.allSatisfy { $0.request.httpMethod == "POST" && $0.request.url?.path == "/api/push" })
+        await push.stop()
+    }
+
+    @Test func tokenInUseIsNotRetriedAndIsNotAFailure() async {
+        let defaults = UserDefaults.standard
+        let savedOn = defaults.object(forKey: Push.onKey)
+        defer { defaults.set(savedOn, forKey: Push.onKey); PushRouteStub.status = 200; PushRouteStub.body = #"{"ok":true}"# }
+        defaults.removeObject(forKey: Push.onKey)
+        PushRouteStub.requests = []
+        PushRouteStub.status = 409
+        PushRouteStub.body = #"{"error":"This device is registered for notifications by another installation.","code":"token_in_use"}"#
+        let authorizer = RecordingAuthorizer(.authorized)
+        let push = Push(authorizer: authorizer, installation: { "6f9619ff-8b86-d011-b42d-00cf4fc964ff" })
+        push.api = pushAPI()
+        await push.didRegister(Data([0xab]))
+        // One request, no retry, and the phone shows where its notifications are rather than an error.
+        #expect(PushRouteStub.requests.count == 1)
+        #expect(push.state == .elsewhere)
+        #expect(authorizer.registrations == 0)
+        // Sign-out doesn't try to unregister a token this install doesn't hold.
+        PushRouteStub.requests = []
+        await push.stop()
+        #expect(PushRouteStub.requests.isEmpty)
+        // A 409 that isn't token_in_use is still a failure.
+        PushRouteStub.body = #"{"error":"Conflict."}"#
+        await push.didRegister(Data([0xab]))
+        #expect(push.state == .failed("Conflict."))
     }
 }

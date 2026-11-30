@@ -23,8 +23,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import kotlin.uuid.ExperimentalUuidApi
-import kotlin.uuid.Uuid
 
 // What Logbooks reads while there is no local mirror (phase 3): the server's MapModel, and the
 // rows behind it through PostgREST under RLS (09 §4.6, §4.7). Writes go through POST /api/sync/push.
@@ -188,11 +186,11 @@ fun parseMap(json: String): MapModel = wireJson.decodeFromString(MapModel.serial
 /**
  * The Logbooks writes (09 §5.3), as push mutations. `base` is the row's updated_at so a change made
  * elsewhere since this phone read the row comes back as a conflict instead of being overwritten.
+ * Ids are time-ordered (TimeOrderedIds) so a batch queued offline is sent in the order it was built.
  */
-@OptIn(ExperimentalUuidApi::class)
 object BookWrites {
     private fun m(type: String, aircraftId: String, base: String?, payload: JsonObject) =
-        Mutation(Uuid.random().toString(), type, aircraftId, payload, base)
+        Mutation(TimeOrderedIds.next(), type, aircraftId, payload, base)
 
     fun confirm(aircraftId: String, e: EntryRow, confirmed: Boolean = true, base: String = e.updatedAt) =
         m("entry.confirm", aircraftId, base, buildJsonObject { put("entryId", e.id); put("confirmed", confirmed) })

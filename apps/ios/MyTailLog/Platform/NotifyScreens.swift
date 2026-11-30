@@ -227,6 +227,7 @@ struct RemindersScreen: View {
         if osOff { return "Notifications are off for MyTailLog in your phone's settings." }
         switch push.state {
         case .registered: return "On this phone: on"
+        case .elsewhere: return "Notifications on this phone are registered to another account."
         case .failed(let why): return "This phone couldn't register for reminders: \(why)"
         default: return nil
         }

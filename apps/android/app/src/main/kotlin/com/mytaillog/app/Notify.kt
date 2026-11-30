@@ -213,8 +213,16 @@ sealed interface PushState {
     data object Registered : PushState
     data object Off : PushState
     data object NotConfigured : PushState
+    /**
+     * POST /api/push answered 409 token_in_use: this phone's token is registered by another installation
+     * (docs/mobile-and-sync.md). Not a failure: the account stays signed in and nothing retries until the next launch.
+     */
+    data object Elsewhere : PushState
     data class Failed(val reason: String) : PushState
 }
+
+/** POST /api/push's 409 token_in_use. Carries no token. */
+class PushTokenInUse : Exception("This device is registered for notifications by another installation.")
 
 object Push {
     const val PREF_ON = "push_on"
@@ -238,14 +246,33 @@ object Push {
     /** On sign-in and on every launch (a stale token is a reminder that silently stops arriving), unless turned off here. */
     suspend fun register(context: Context, api: NotifyApi, token: String? = null) {
         if (!devicePrefs(context).getBoolean(PREF_ON, true)) { state.value = PushState.Off; return }
-        state.value = try {
+        val t = try {
             val m = messaging(context) ?: return run { state.value = PushState.NotConfigured }
-            val t = token ?: withContext(Dispatchers.IO) { Tasks.await(m.token, 10, TimeUnit.SECONDS) }
-            api.registerDevice(t, BuildConfig.VERSION_NAME, Locale.getDefault().toLanguageTag(), TimeZone.getDefault().id)
-            devicePrefs(context).edit().putString(PREF_TOKEN, t).apply()
+            token ?: withContext(Dispatchers.IO) { Tasks.await(m.token, 10, TimeUnit.SECONDS) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return run { state.value = PushState.Failed(e.message ?: e.javaClass.simpleName) }
+        }
+        send(context, api, t)
+    }
+
+    /**
+     * One POST /api/push with this install's id (InstallationId). A 409 token_in_use is tried once per registration
+     * (launch, sign-in, a new token), never in a loop; the token isn't kept, since it isn't this install's to unregister
+     * at sign-out. There is no logcat in this app (MobileSecurityStaticTest): the state is the record.
+     */
+    internal suspend fun send(context: Context, api: NotifyApi, token: String) {
+        state.value = try {
+            val id = withContext(Dispatchers.IO) { InstallationId.get(context) }
+            api.registerDevice(token, BuildConfig.VERSION_NAME, Locale.getDefault().toLanguageTag(), TimeZone.getDefault().id, id)
+            devicePrefs(context).edit().putString(PREF_TOKEN, token).apply()
             PushState.Registered
         } catch (e: CancellationException) {
             throw e
+        } catch (e: PushTokenInUse) {
+            devicePrefs(context).edit().remove(PREF_TOKEN).apply()
+            PushState.Elsewhere
         } catch (e: Exception) {
             PushState.Failed(e.message ?: e.javaClass.simpleName)
         }
@@ -339,9 +366,23 @@ class NotifyApi(private val http: HttpClient, private val baseUrl: String, priva
         return TestResult(o["devices"]?.jsonPrimitive?.intOrNull ?: 0, o["email"]?.jsonPrimitive?.contentOrNull == "true")
     }
 
-    /** The full device record (05 §10.1): the server keeps the version, locale and IANA zone with the token. */
-    suspend fun registerDevice(token: String, appVersion: String? = null, locale: String? = null, timeZone: String? = null) {
-        post("$root/api/push", deviceRecord(token, appVersion, locale, timeZone))
+    /**
+     * The full device record (05 §10.1): the server keeps the version, locale and IANA zone with the token, bound to
+     * this install's id when sent. Throws PushTokenInUse on 409 token_in_use.
+     */
+    suspend fun registerDevice(
+        token: String, appVersion: String? = null, locale: String? = null, timeZone: String? = null, installationId: String? = null,
+    ) {
+        val response = http.post("$root/api/push") {
+            bearerAuth(accessToken()); contentType(ContentType.Application.Json)
+            setBody(deviceRecord(token, appVersion, locale, timeZone, installationId).toString())
+        }
+        val text = response.bodyAsText()
+        val o = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
+        if (response.status.value == 409 && o?.get("code")?.jsonPrimitive?.contentOrNull == "token_in_use") throw PushTokenInUse()
+        if (!response.status.isSuccess()) {
+            throw UploadHttpException(response.status.value, o?.get("error")?.jsonPrimitive?.contentOrNull ?: "The server refused it (${response.status.value}).")
+        }
     }
 
     suspend fun unregisterDevice(token: String) {
@@ -350,9 +391,10 @@ class NotifyApi(private val http: HttpClient, private val baseUrl: String, priva
 
     private fun device(token: String) = buildJsonObject { put("token", token); put("platform", "android") }
 
-    private fun deviceRecord(token: String, appVersion: String?, locale: String?, timeZone: String?) = buildJsonObject {
+    private fun deviceRecord(token: String, appVersion: String?, locale: String?, timeZone: String?, installationId: String?) = buildJsonObject {
         put("token", token)
         put("platform", "android")
+        installationId?.let { put("installation_id", it) }
         appVersion?.let { put("appVersion", it) }
         locale?.let { put("locale", it) }
         timeZone?.let { put("timeZone", it) }

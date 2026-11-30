@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import UIKit
 import UserNotifications
 
@@ -60,7 +61,12 @@ struct NotifyAPI: Sendable {
     let token: @Sendable () async throws -> String
     var http: URLSession = .shared
 
-    struct Failed: Error { let status: Int; let message: String }
+    struct Failed: Error {
+        let status: Int
+        let message: String
+        /// The server's `code`, when it names one (`token_in_use` from POST /api/push).
+        var code: String? = nil
+    }
 
     func inbox() async throws -> [InboxItem] {
         struct Body: Decodable { let items: [InboxItem] }
@@ -90,17 +96,21 @@ struct NotifyAPI: Sendable {
         return testResultText(devices: o["devices"] as? Int ?? 0, email: o["email"] as? Bool ?? false)
     }
 
-    /// The full device record (05 §10.1): the token with this build's version, the locale and the IANA zone. A zone the
-    /// server can't use (a custom offset) is left out, as profile.time_zone does (TimeZoneSync.swift).
-    static func deviceRecord(token: String, appVersion: String?, locale: Locale, zone: TimeZone) -> [String: Any] {
+    /// The full device record (05 §10.1): the token with this install's id (InstallationID), this build's version, the
+    /// locale and the IANA zone. A zone the server can't use (a custom offset) is left out, as profile.time_zone does
+    /// (TimeZoneSync.swift).
+    static func deviceRecord(token: String, installation: String? = nil, appVersion: String?, locale: Locale, zone: TimeZone) -> [String: Any] {
         var body: [String: Any] = ["token": token, "platform": "ios", "locale": locale.identifier(.bcp47)]
+        if let installation { body["installation_id"] = installation }
         if let appVersion { body["appVersion"] = appVersion }
         if let tz = profileTimeZone(zone.identifier) { body["timeZone"] = tz }
         return body
     }
 
-    func registerDevice(_ deviceToken: String, appVersion: String?, locale: Locale = .current, zone: TimeZone = .current) async throws {
-        _ = try await send("POST", "api/push", Self.deviceRecord(token: deviceToken, appVersion: appVersion, locale: locale, zone: zone))
+    func registerDevice(_ deviceToken: String, installation: String?, appVersion: String?, locale: Locale = .current,
+                        zone: TimeZone = .current) async throws {
+        _ = try await send("POST", "api/push", Self.deviceRecord(token: deviceToken, installation: installation, appVersion: appVersion,
+                                                                 locale: locale, zone: zone))
     }
 
     func unregisterDevice(_ deviceToken: String) async throws { _ = try await send("DELETE", "api/push", ["token": deviceToken, "platform": "ios"]) }
@@ -116,8 +126,8 @@ struct NotifyAPI: Sendable {
         let (data, response) = try await http.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
-            throw Failed(status: status, message: message ?? "The server refused it (\(status)).")
+            let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            throw Failed(status: status, message: o?["error"] as? String ?? "The server refused it (\(status)).", code: o?["code"] as? String)
         }
         return data
     }
@@ -142,6 +152,8 @@ final class SystemPushAuthorizer: PushAuthorizer {
     func unregisterRemote() { UIApplication.shared.unregisterForRemoteNotifications() }
 }
 
+private let pushLog = Logger(subsystem: "com.mytaillog.app", category: "push")
+
 /// This phone's APNs registration (05 §10). The device token goes to POST /api/push on sign-in and every launch (a
 /// stale token is a reminder that silently stops arriving), unless "Reminders on this phone" is off.
 @MainActor @Observable
@@ -150,13 +162,19 @@ final class Push {
     static let onKey = "push.on"
     private static let tokenKey = "push.token"
 
-    enum State: Equatable { case unknown, registered, off, failed(String) }
+    /// `elsewhere`: the server answered 409 token_in_use, so this phone's token is registered by another installation
+    /// (docs/mobile-and-sync.md). Not a failure: the account stays signed in and nothing retries until the next launch.
+    enum State: Equatable { case unknown, registered, off, elsewhere, failed(String) }
     private(set) var state: State = .unknown
     var api: NotifyAPI?
     private let authorizer: any PushAuthorizer
+    private let installation: @Sendable () -> String?
 
-    init() { authorizer = SystemPushAuthorizer() }
-    init(authorizer: any PushAuthorizer) { self.authorizer = authorizer }
+    init() { authorizer = SystemPushAuthorizer(); installation = { InstallationID.current() } }
+    init(authorizer: any PushAuthorizer, installation: @escaping @Sendable () -> String? = { InstallationID.current() }) {
+        self.authorizer = authorizer
+        self.installation = installation
+    }
 
     /// The system's answer for this app, read at each start; `.notDetermined` until the owner answers the primer.
     private(set) var authorization: UNAuthorizationStatus?
@@ -188,9 +206,16 @@ final class Push {
         let hex = deviceToken.map { String(format: "%02x", $0) }.joined()
         guard Self.on, let api else { return }
         do {
-            try await api.registerDevice(hex, appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+            try await api.registerDevice(hex, installation: installation(),
+                                         appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
             UserDefaults.standard.set(hex, forKey: Self.tokenKey)
             state = .registered
+        } catch let refused as NotifyAPI.Failed where refused.status == 409 && refused.code == "token_in_use" {
+            // One attempt per registration (launch, sign-in, a new token), never a loop. The token isn't ours to
+            // unregister at sign-out, so it isn't kept. Logged without the token.
+            pushLog.notice("POST /api/push: 409 token_in_use, registered by another installation; not retried")
+            UserDefaults.standard.removeObject(forKey: Self.tokenKey)
+            state = .elsewhere
         } catch {
             state = .failed((error as? NotifyAPI.Failed)?.message ?? error.localizedDescription)
         }

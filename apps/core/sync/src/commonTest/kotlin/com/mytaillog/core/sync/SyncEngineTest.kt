@@ -3,6 +3,8 @@ package com.mytaillog.core.sync
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlSchema
+import com.mytaillog.core.api.BookWrites
+import com.mytaillog.core.api.EntryRow
 import com.mytaillog.core.api.SyncApi
 import com.mytaillog.core.api.SyncHttpException
 import com.mytaillog.core.db.MirrorStore
@@ -730,6 +732,25 @@ class SyncEngineTest {
             assertEquals(5L, rig.mirror.cursor())
             assertEquals("pending", rig.status("m1"))
             if (gated) assertEquals("3.0", rig.engine.updateRequired())
+        }
+    }
+
+    @Test
+    fun aReviewBatchQueuedInOneMillisecondIsSentInTheOrderItWasBuilt() = runTest {
+        // Android's queueBookWrites queues a page's entries and then its page.review back to back, so they share
+        // created_at; the outbox breaks the tie on id. Random ids sent page.review first about three times in four.
+        repeat(40) {
+            val rig = Rig()
+            val entries = (1..3).map { EntryRow(id = "e$it", logbookId = "L1", trust = "ai_read", updatedAt = "t0") }
+            val batch = entries.map { BookWrites.confirm("a1", it) } + BookWrites.reviewPage("a1", "p1", "confirmed", "t0")
+            val undo = entries.map { BookWrites.confirm("a1", it, confirmed = false, base = "t1") } +
+                BookWrites.reviewPage("a1", "p1", "unreviewed", "t1")
+            for (m in batch + undo) {
+                val target = if (m.type == "page.review") RowRef("page", "p1") else RowRef("log_entry", m.payload["entryId"]!!.jsonPrimitive.content)
+                rig.engine.enqueue(m, m.type, target)
+            }
+            rig.engine.push()
+            assertEquals((batch + undo).map { it.id }, rig.api.batches.flatten().map { it.id })
         }
     }
 }

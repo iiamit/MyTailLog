@@ -309,6 +309,7 @@ private fun PhoneSwitch(api: NotifyApi) {
         !on -> stringResource(R.string.reminders_phone_off)
         !osOn -> stringResource(R.string.reminders_os_off)
         state == PushState.Registered -> stringResource(R.string.reminders_phone_on)
+        state == PushState.Elsewhere -> stringResource(R.string.reminders_elsewhere)
         state == PushState.NotConfigured -> stringResource(R.string.reminders_failed, stringResource(R.string.reminders_no_fcm))
         state is PushState.Failed -> stringResource(R.string.reminders_failed, (state as PushState.Failed).reason)
         else -> null
