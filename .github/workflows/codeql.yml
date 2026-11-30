@@ -93,6 +93,11 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate --spec project-ci.yml
+      - name: Support CodeQL's Intel extractor on Apple Silicon
+        run: |
+          if [[ "$(uname -m)" == arm64 ]] && ! /usr/bin/arch -x86_64 /usr/bin/true; then
+            softwareupdate --install-rosetta --agree-to-license
+          fi
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           languages: swift
