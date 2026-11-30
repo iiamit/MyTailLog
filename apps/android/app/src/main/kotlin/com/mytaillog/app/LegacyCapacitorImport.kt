@@ -7,11 +7,16 @@ import com.mytaillog.core.sync.LegacyFound
 import com.mytaillog.core.sync.LegacyImport
 import com.mytaillog.core.sync.LegacyImporter
 import com.mytaillog.core.sync.LegacyManifest
+import com.mytaillog.core.sync.LegacyOwner
+import com.mytaillog.core.sync.LegacySession
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.io.File
 import java.util.Base64
+import javax.crypto.Cipher
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 /**
  * The previous app's files on this phone (05 §29.3): the Capacitor build kept unsent changes and held page scans in
@@ -102,17 +107,66 @@ class LegacyCapacitorFiles(val dbFile: File, val uploadsDir: File, val manifestF
 }
 
 /**
+ * The previous app's stored Supabase session (05 §29.3 step 2), read only: `@aparajita/capacitor-secure-storage` kept it
+ * in SharedPreferences [LegacySession.ANDROID_PREFS], encrypted under an AndroidKeyStore key of the same alias (the
+ * format is in core's LegacySession). [read] gives the session texts it could decrypt; nothing is written or removed.
+ */
+class LegacyCapacitorSession(
+    private val entries: () -> Map<String, String>,
+    private val decrypt: (alias: String, value: String) -> String?,
+) {
+    fun read(): List<String> = runCatching { entries() }.getOrDefault(emptyMap())
+        .filterKeys(LegacySession::isSessionKey)
+        .mapNotNull { (alias, value) -> runCatching { decrypt(alias, value) }.getOrNull() }
+
+    companion object {
+        fun of(context: Context) = LegacyCapacitorSession(
+            entries = {
+                context.getSharedPreferences(LegacySession.ANDROID_PREFS, Context.MODE_PRIVATE).all
+                    .mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+            },
+            decrypt = { alias, value -> keyStoreKey(alias)?.let { decryptWith(it, value) } },
+        )
+
+        private fun keyStoreKey(alias: String): SecretKey? {
+            val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            return (ks.getEntry(alias, null) as? java.security.KeyStore.SecretKeyEntry)?.secretKey
+        }
+
+        private const val BASE64_FLAGS = android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
+
+        /** One stored value, `base64(ciphertext) U+0010 base64(iv)`, AES/GCM with a 128-bit tag; null when it doesn't open. */
+        fun decryptWith(key: SecretKey, value: String): String? {
+            val parts = value.split(LegacySession.ANDROID_IV_SEPARATOR)
+            if (parts.size != 2) return null
+            return runCatching {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, android.util.Base64.decode(parts[1], BASE64_FLAGS)))
+                String(cipher.doFinal(android.util.Base64.decode(parts[0], BASE64_FLAGS)), Charsets.UTF_8)
+            }.getOrNull()
+        }
+    }
+}
+
+/**
  * The first-launch flow for one signed-in user's store (05 §29.3): the notice that keeps the files, the import the owner
- * asks for ("Upload them"), "Delete them", and removing the old files once everything imported is accepted or discarded.
- * The old app's session can't be read here, so the import waits for the owner to choose it under the account they
- * signed in with.
+ * asks for ("Upload them"), "Delete them", "Keep them for now", and removing the old files once everything imported is
+ * accepted or discarded. The import runs only when the old app's stored session is this user's ([owner] Same, step 2):
+ * another account's work, or work whose account can't be read, is never uploaded under this one.
  */
 class LegacyImportFlow(
     private val store: OfflineStore,
     private val files: LegacyCapacitorFiles,
     private val now: () -> Long = System::currentTimeMillis,
+    /** The old app's stored session texts ([LegacyCapacitorSession.read]); none read means [LegacyOwner.Unknown]. */
+    private val sessions: () -> List<String> = { emptyList() },
 ) {
     private val importer = LegacyImporter(store.engine, store.outbox, store.mirror, now)
+
+    /** Whose work the old files hold, read once per store from the old app's session (first in [check]). */
+    val owner: LegacyOwner by lazy { LegacySession.ownership(sessions(), store.userId) }
+
+    private fun readOwner(): LegacyOwner = owner
 
     /** On opening the store: settle a finished import, or show the notice; nothing is deleted that wasn't sent. */
     fun check() {
@@ -128,18 +182,25 @@ class LegacyImportFlow(
             files.delete() // no queued rows and no held document files at all: nothing to keep
             store.setLegacyNotice(null)
         } else {
+            // Read whose work this is now, off the main thread (MyTailLogApp.offline runs check on Dispatchers.IO): the
+            // keystore load and decrypt must not run in a frame when the Waiting screen first asks.
+            readOwner()
             store.setLegacyNotice(found.notice())
         }
     }
 
     /** The import may run once this phone has pulled: an old mark-done takes its base from the pulled item. */
-    fun canImport(state: SyncState): Boolean = state.pulled && state.legacyNotice != null
+    fun canImport(state: SyncState): Boolean = owner == LegacyOwner.Same && state.pulled && state.legacyNotice != null
+
+    /** "Keep them for now": the notice goes until the next launch; the files stay untouched. */
+    fun keepForNow() = store.setLegacyNotice(null)
 
     /**
      * Moves the old changes, pages and documents into this user's outbox and file jobs; the old files stay until every
      * one is accepted or discarded. Returns the welcome line, or null when there was nothing to import.
      */
     fun import(): String? {
+        if (owner != LegacyOwner.Same) return null // never another account's work, nor work whose account is unknown
         if (store.mirror.cursor() <= 0) return null // before the first pull every old mark-done would be refused for its base
         if (files.manifest() != null) return null
         val snapshot = files.read() ?: return null

@@ -24,11 +24,19 @@ struct HangarGate<Content: View>: View {
     let refresh: () -> Void
     var today: String = todayISO()
     var newId: () -> String = { UUID().uuidString.lowercased() }
+    /// Owner decision 8: the server's worst status per aircraft (the last copy kept, marked stale, without signal).
+    var loadSummary: @Sendable () async -> HangarSummary? = { nil }
     @ViewBuilder var content: Content
     @Environment(TabModel.self) private var tabs
+    /// Nil until it arrives: the hangar keeps its role order and shows no marks meanwhile.
+    @State private var summary: HangarSummary?
     @State private var lookingAround = false
     @State private var adding = false
     @State private var setup: SetupTarget?
+
+    private var showingHangar: Bool {
+        setup == nil && (tabs.hangarOpen || (HangarRules.needsHangar(aircraft: aircraft, loaded: loaded) && !lookingAround))
+    }
 
     var body: some View {
         Group {
@@ -40,7 +48,7 @@ struct HangarGate<Content: View>: View {
                 }
             } else if HangarRules.needsHangar(aircraft: aircraft, loaded: loaded) && !lookingAround {
                 // On launch with no aircraft of the owner's, the hangar is the whole screen (there is no shell yet).
-                HangarScreen(aircraft: HangarRules.order(aircraft), online: online,
+                HangarScreen(aircraft: HangarRules.statusOrder(aircraft, summary: summary), online: online, summary: summary,
                              close: tabs.hangarOpen && currentTail != nil ? { tabs.hangarOpen = false } : nil,
                              open: { id in tabs.hangarOpen = false; lookingAround = true; select(id) },
                              add: { adding = true })
@@ -52,7 +60,7 @@ struct HangarGate<Content: View>: View {
                         .accessibilityHidden(tabs.hangarOpen)
                         .allowsHitTesting(!tabs.hangarOpen)
                     if tabs.hangarOpen {
-                        HangarScreen(aircraft: HangarRules.order(aircraft), online: online,
+                        HangarScreen(aircraft: HangarRules.statusOrder(aircraft, summary: summary), online: online, summary: summary,
                                      close: currentTail != nil ? { tabs.hangarOpen = false } : nil,
                                      open: { id in tabs.hangarOpen = false; lookingAround = true; select(id) },
                                      add: { adding = true })
@@ -60,6 +68,12 @@ struct HangarGate<Content: View>: View {
                     }
                 }
             }
+        }
+        // Read each time the hangar shows, again when the aircraft list changes under it, and when signal comes or goes
+        // (so the "Last known statuses" note leaves once the server answers).
+        .task(id: "\(showingHangar)|\(online)|\(aircraft.map(\.id).joined(separator: ","))") {
+            guard showingHangar, let s = await loadSummary() else { return }
+            summary = s
         }
         .sheet(isPresented: $adding) {
             AddAircraftSheet(service: service, known: aircraft, online: online, newId: newId,
@@ -97,6 +111,8 @@ private struct BoardTop: View {
 struct HangarScreen: View {
     let aircraft: [AircraftAccess]
     let online: Bool
+    /// With a summary each row carries its worst StatusMark and Verdict line; `aircraft` arrives in hangar order.
+    var summary: HangarSummary?
     var close: (() -> Void)?
     let open: (String) -> Void
     let add: () -> Void
@@ -114,10 +130,13 @@ struct HangarScreen: View {
                         Button("Look around the demo") { open(demo.id) }.buttonStyle(.quiet)
                     }
                 } else {
+                    if let summary, summary.stale {
+                        Note("Last known statuses, from \(HangarRules.asOfText(summary.asOf)). This phone couldn't reach MyTailLog to update them.")
+                    }
                     VStack(spacing: 0) {
                         ForEach(Array(aircraft.enumerated()), id: \.element.id) { i, a in
                             if i > 0 { Rectangle().fill(Tokens.Colors.ink).frame(height: 2) }
-                            HangarRow(aircraft: a) { open(a.id) }
+                            HangarRow(aircraft: a, status: summary?.status(a.id)) { open(a.id) }
                         }
                     }
                 }
@@ -136,7 +155,23 @@ struct HangarScreen: View {
 
 private struct HangarRow: View {
     let aircraft: AircraftAccess
+    /// Nil when there is no summary at all (no mark); unknown when the summary doesn't name this aircraft.
+    let status: HangarStatusRow?
     let action: () -> Void
+
+    private var verdict: String? {
+        guard let v = status?.verdict?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return nil }
+        return v
+    }
+
+    private var oldest: String? { status?.oldestOverdue.map { "Overdue longest: \($0)" } }
+
+    /// "N900OD, Overdue. 2 items are overdue. Overdue longest: Transponder check. Shared with you as an editor".
+    var spoken: String {
+        guard let status else { return "\(aircraft.tailNumber), \(line)" }
+        let said = [status.worst.word, verdict.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }, oldest].compactMap { $0 }
+        return "\(aircraft.tailNumber), \(said.joined(separator: ". ")). \(line)"
+    }
 
     private var line: String {
         if aircraft.isDemo { return "Demo aircraft, read only" }
@@ -159,6 +194,11 @@ private struct HangarRow: View {
                                 .overlay(RoundedRectangle(cornerRadius: Tokens.Radius.s).strokeBorder(Tokens.Colors.controlBorder, lineWidth: 1))
                         }
                     }
+                    if let status {
+                        StatusMark(kind: status.worst.mark, label: status.worst.word, compact: true).padding(.top, Tokens.Space.s1)
+                        if let verdict { Text(verdict).dFont(.small).foregroundStyle(Tokens.Colors.ink).lineLimit(2) }
+                        if let oldest { Text(oldest).dFont(.caption).foregroundStyle(Tokens.Colors.ink2).lineLimit(1) }
+                    }
                     Text(line).dFont(.small).foregroundStyle(Tokens.Colors.ink3)
                 }
                 Spacer(minLength: 0)
@@ -169,7 +209,8 @@ private struct HangarRow: View {
         }
         .buttonStyle(RowButtonStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(aircraft.tailNumber), \(line)")
+        .accessibilityLabel(spoken)
+        .accessibilityIdentifier("hangar-row-\(aircraft.tailNumber)")
         .accessibilityHint("Opens its Status")
         .accessibilityAddTraits(.isButton)
     }

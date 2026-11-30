@@ -236,3 +236,56 @@ func needsWebsiteReview(_ page: PageRow, entries: [EntryRow]) -> Bool {
     page.extraction_status == "extracted" && page.needs_look == true && page.review_status != "confirmed"
         && !entries.contains { $0.page_id == page.id }
 }
+
+/// Review writes still on this phone, laid over the rows the mirror (or the server) last gave (NAT-10): a confirmed page
+/// leaves the review queue at once offline, so it can't be reviewed twice on the same stale bases. Applied in outbox
+/// order; refused writes are left out, so their page comes back to the queue. Undo discards the writes, which takes the
+/// overlay away with them.
+func overlayQueuedReview(pages: [PageRow], entries: [EntryRow], items: [OutboxItem]) -> (pages: [PageRow], entries: [EntryRow]) {
+    var pages = pages, entries = entries
+    func string(_ v: AnyJSON?) -> String? { if case .string(let s)? = v { return s }; return nil }
+    for item in items where item.status != "refused" {
+        switch item.type {
+        case "page.review":
+            guard let id = string(item.payload["pageId"]), let status = string(item.payload["status"]),
+                  let i = pages.firstIndex(where: { $0.id == id }) else { continue }
+            pages[i].review_status = status
+        case "entry.confirm":
+            guard let id = string(item.payload["entryId"]), case .bool(let confirmed)? = item.payload["confirmed"],
+                  let i = entries.firstIndex(where: { $0.id == id }) else { continue }
+            entries[i].owner_confirmed = confirmed
+            if entries[i].trust != "signed" { entries[i].trust = confirmed ? "confirmed" : "ai_read" }
+        case "entry.update":
+            guard let id = string(item.payload["entryId"]), let i = entries.firstIndex(where: { $0.id == id }) else { continue }
+            // An update confirms the entry (09 §5).
+            entries[i].owner_confirmed = true
+            if entries[i].trust != "signed" { entries[i].trust = "confirmed" }
+            guard case .object(let fields)? = item.payload["fields"] else { continue }
+            for (key, value) in fields { entries[i].set(key, value) }
+        case "entry.delete":
+            guard let id = string(item.payload["entryId"]) else { continue }
+            entries.removeAll { $0.id == id }
+        default:
+            continue
+        }
+    }
+    return (pages, entries)
+}
+
+private extension EntryRow {
+    /// One edited column from a queued entry.update.
+    mutating func set(_ key: String, _ value: AnyJSON) {
+        let text: String? = { if case .string(let s) = value { return s }; return nil }()
+        let number: Double? = { if case .number(let n) = value { return n }; return nil }()
+        switch key {
+        case "entry_date": entry_date = text
+        case "tach": tach = number
+        case "hobbs": hobbs = number
+        case "description": description = text
+        case "work_performed": work_performed = text
+        case "signature_name": signature_name = text
+        case "mechanic_cert_number": mechanic_cert_number = text
+        default: break
+        }
+    }
+}

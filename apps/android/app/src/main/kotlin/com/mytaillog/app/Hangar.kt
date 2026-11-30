@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,11 +61,14 @@ import androidx.compose.ui.unit.dp
 import com.mytaillog.core.api.AircraftAccess
 import com.mytaillog.core.api.AircraftRole
 import com.mytaillog.core.api.EnrolledAircraft
+import com.mytaillog.core.api.HangarLevel
 import com.mytaillog.core.api.HangarService
+import com.mytaillog.core.api.HangarStatusRow
+import com.mytaillog.core.api.HangarSummary
 import com.mytaillog.core.api.ManualDetails
 import com.mytaillog.core.api.RegistryRecord
 import com.mytaillog.core.api.StatusSnapshot
-import com.mytaillog.core.api.hangarOrder
+import com.mytaillog.core.api.hangarStatusOrder
 import com.mytaillog.core.api.refusalMessage
 import com.mytaillog.core.domain.hangar.HEARD_ABOUT
 import com.mytaillog.core.domain.hangar.annualDate
@@ -73,10 +77,12 @@ import com.mytaillog.core.domain.hangar.normalizeTail
 import com.mytaillog.design.ButtonKind
 import com.mytaillog.design.DButton
 import com.mytaillog.design.LucideIcons
+import com.mytaillog.design.MarkKind
 import com.mytaillog.design.MyTailLogTheme
 import com.mytaillog.design.PhoneHeader
 import com.mytaillog.design.PhoneLeaf
 import com.mytaillog.design.Section
+import com.mytaillog.design.StatusMark
 import com.mytaillog.design.StateLayerIndication
 import com.mytaillog.design.Tokens
 import com.mytaillog.design.Verdict
@@ -113,6 +119,7 @@ fun HangarGate(
     refresh: () -> Unit,
     today: String = LocalDate.now().toString(),
     newId: () -> String = { UUID.randomUUID().toString() },
+    loadSummary: suspend () -> HangarSummary? = { null },
     content: @Composable (openHangar: () -> Unit) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -123,6 +130,21 @@ fun HangarGate(
     var firstAircraft by rememberSaveable { mutableStateOf(false) }
     // On launch with no aircraft of the owner's, the hangar is the whole screen (there is no shell yet).
     val launchHangar = needsHangar(ui) && !lookingAround
+    // Owner decision 8: the server's worst status per aircraft, read each time the hangar shows (the last copy kept when
+    // there is no signal, marked stale). Null until it arrives: the hangar keeps the role order meanwhile.
+    var summary by remember { mutableStateOf<HangarSummary?>(null) }
+    val showing = setupId == null && (launchHangar || open)
+    // Read again when signal returns, so the "Last known statuses" note goes once the server answers.
+    LaunchedEffect(showing, ui.aircraft, online) {
+        if (!showing) return@LaunchedEffect
+        try {
+            loadSummary()?.let { summary = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // No summary: the hangar stays in role order without marks.
+        }
+    }
 
     val id = setupId
     when {
@@ -132,8 +154,9 @@ fun HangarGate(
             refresh()
         }
         launchHangar -> HangarScreen(
-            aircraft = hangarOrder(ui.aircraft),
+            aircraft = hangarStatusOrder(ui.aircraft, summary),
             online = online,
+            summary = summary,
             onOpen = { a -> open = false; lookingAround = true; select(a) },
             onAdd = { adding = true },
         )
@@ -144,8 +167,9 @@ fun HangarGate(
             if (open) {
                 Box(Modifier.fillMaxSize().pointerInput(Unit) {}) {
                     HangarScreen(
-                        aircraft = hangarOrder(ui.aircraft),
+                        aircraft = hangarStatusOrder(ui.aircraft, summary),
                         online = online,
+                        summary = summary,
                         onOpen = { a -> open = false; lookingAround = true; select(a) },
                         onAdd = { adding = true },
                         back = ui.current?.let { it.aircraft.tailNumber to { open = false } },
@@ -170,7 +194,10 @@ fun HangarGate(
     }
 }
 
-/** M-HANGAR-01: every aircraft the owner can open, and **Add an aircraft** pinned at the foot. */
+/**
+ * M-HANGAR-01: every aircraft the owner can open, and **Add an aircraft** pinned at the foot. With [summary] (owner
+ * decision 8) each row carries its worst StatusMark and Verdict line; [aircraft] arrives already in hangar order.
+ */
 @Composable
 fun HangarScreen(
     aircraft: List<AircraftAccess>,
@@ -178,6 +205,7 @@ fun HangarScreen(
     onOpen: (String) -> Unit,
     onAdd: () -> Unit,
     back: Pair<String, () -> Unit>? = null,
+    summary: HangarSummary? = null,
 ) {
     val c = MyTailLogTheme.colors
     back?.let { (_, go) -> BackHandler(onBack = go) }
@@ -196,9 +224,12 @@ fun HangarScreen(
                             DButton(stringResource(R.string.hangar_look_around), { onOpen(d.aircraft.id) }, kind = ButtonKind.Quiet)
                         }
                     } else {
+                        summary?.takeIf { it.stale }?.let { Note(stringResource(R.string.hangar_stale, asOfText(it.asOf)), Modifier.padding(bottom = Tokens.Space.s2)) }
                         aircraft.forEachIndexed { i, a ->
                             if (i > 0) Box(Modifier.fillMaxWidth().height(2.dp).background(c.ink))
-                            HangarRow(a) { onOpen(a.aircraft.id) }
+                            // A row the summary doesn't name is Unknown, never shown as fine; no summary at all, no mark.
+                            val status = summary?.let { it.row(a.aircraft.id) ?: HangarStatusRow(a.aircraft.id) }
+                            HangarRow(a, status) { onOpen(a.aircraft.id) }
                         }
                     }
                 }
@@ -211,8 +242,22 @@ fun HangarScreen(
     }
 }
 
+private fun HangarLevel.mark(): MarkKind = when (this) {
+    HangarLevel.Overdue -> MarkKind.Overdue
+    HangarLevel.DueSoon -> MarkKind.DueSoon
+    HangarLevel.Ok -> MarkKind.Current
+    HangarLevel.Unknown -> MarkKind.NoRecord
+}
+
+private fun HangarLevel.word(): Int = when (this) {
+    HangarLevel.Overdue -> R.string.hangar_level_overdue
+    HangarLevel.DueSoon -> R.string.hangar_level_due_soon
+    HangarLevel.Ok -> R.string.hangar_level_ok
+    HangarLevel.Unknown -> R.string.hangar_level_unknown
+}
+
 @Composable
-private fun HangarRow(a: AircraftAccess, onClick: () -> Unit) {
+private fun HangarRow(a: AircraftAccess, status: HangarStatusRow?, onClick: () -> Unit) {
     val c = MyTailLogTheme.colors
     val line = stringResource(
         when {
@@ -222,7 +267,15 @@ private fun HangarRow(a: AircraftAccess, onClick: () -> Unit) {
             else -> R.string.hangar_role_viewer
         },
     )
-    val spoken = stringResource(R.string.hangar_row_spoken, a.aircraft.tailNumber, line)
+    val word = status?.let { stringResource(it.worst.word()) }
+    val verdict = status?.verdict?.trim()?.takeIf { it.isNotEmpty() }
+    val oldest = status?.oldestOverdue?.let { stringResource(R.string.hangar_oldest_overdue, it) }
+    val spoken = if (word == null) {
+        stringResource(R.string.hangar_row_spoken, a.aircraft.tailNumber, line)
+    } else {
+        val said = listOfNotNull(word, verdict?.trimEnd('.'), oldest).joinToString(". ")
+        stringResource(R.string.hangar_row_status_spoken, a.aircraft.tailNumber, said, line)
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 72.dp).focusRing()
             .clickable(role = Role.Button, interactionSource = null, indication = StateLayerIndication(c.ink), onClick = onClick)
@@ -239,6 +292,11 @@ private fun HangarRow(a: AircraftAccess, onClick: () -> Unit) {
                         modifier = Modifier.border(1.dp, c.controlBorder, RoundedCornerShape(Tokens.Radius.s)).padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
+            }
+            if (status != null && word != null) {
+                StatusMark(status.worst.mark(), word, Modifier.padding(top = Tokens.Space.s1), compact = true)
+                verdict?.let { Text(it, color = c.ink, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                oldest?.let { Text(it, color = c.ink2, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             Text(line, color = c.ink3, style = MaterialTheme.typography.bodyMedium)
         }

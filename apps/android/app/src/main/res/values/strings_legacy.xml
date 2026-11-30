@@ -2,12 +2,16 @@
 <!-- The previous (Capacitor) version's unsent work on this phone (05 §29.3, M-SYS-01). -->
 <resources>
     <string name="legacy_title">From the previous version</string>
-    <string name="legacy_why">These were made in the previous version of MyTailLog and never reached the server. They stay on this phone until you choose. Upload them with the account you are signed in with, or delete them if they aren\'t yours.</string>
+    <string name="legacy_why">These were made in the previous version of MyTailLog and never reached the server. They were made with this account and stay on this phone until you choose: upload them, or delete them.</string>
     <string name="legacy_upload">Upload them</string>
     <string name="legacy_delete">Delete them</string>
     <string name="legacy_needs_sync">They can upload after this phone has synced once. Connect to the internet and try again.</string>
     <string name="legacy_delete_title">Delete what the previous version left?</string>
     <string name="legacy_delete_body">These changes never reached the server. Deleting them can\'t be undone.</string>
     <string name="legacy_keep">Keep them</string>
+    <!-- 05 §29.3 step 2: the old session isn't this account's (or can't be read): never uploaded, keep or delete. -->
+    <string name="legacy_other_account">They were made in the previous version while a different account was signed in, so they won\'t upload under this one. Keep them for now and sign in with that account to upload them, or delete them if they aren\'t needed.</string>
+    <string name="legacy_unknown_account">This phone can\'t tell which account made them in the previous version, so they won\'t upload. Keep them for now, or delete them if they aren\'t needed.</string>
+    <string name="legacy_keep_for_now">Keep them for now</string>
     <string name="legacy_import_failed">They couldn\'t be moved. They are still on this phone. Try again.</string>
 </resources>

@@ -4,6 +4,8 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import com.mytaillog.core.api.HttpSyncApi
 import com.mytaillog.core.api.createHttpClient
+import com.mytaillog.core.api.createStubbedHttpClient
+import io.ktor.client.HttpClient
 import com.mytaillog.core.db.MIRROR_DB
 import com.mytaillog.core.db.MirrorStore
 import com.mytaillog.core.db.MirrorTables
@@ -21,6 +23,7 @@ import com.mytaillog.core.sync.LegacyFound
 import com.mytaillog.core.sync.LegacyImport
 import com.mytaillog.core.sync.LegacyImporter
 import com.mytaillog.core.sync.LegacyManifest
+import com.mytaillog.core.sync.LegacySession
 import com.mytaillog.core.sync.FieldDiff
 import com.mytaillog.core.sync.PushReport
 import com.mytaillog.core.sync.Resolution
@@ -43,12 +46,16 @@ import kotlinx.serialization.json.put
  * Payloads, rows and lists cross as JSON text, so Swift decodes them with Codable and never sees kotlinx JSON trees
  * or the outbox's generated row classes.
  */
-class OfflineCore(dir: String, baseUrl: String) {
+class OfflineCore private constructor(dir: String, baseUrl: String, private val http: HttpClient) {
+    constructor(dir: String, baseUrl: String) : this(dir, baseUrl, createHttpClient())
+
+    /** Tests only: sync requests go through [protocolClasses] (URLProtocol stubs), so a test can answer them. */
+    constructor(dir: String, baseUrl: String, protocolClasses: List<Any>) : this(dir, baseUrl, createStubbedHttpClient(protocolClasses))
+
     var accessToken: String = ""
 
     private val mirrorDriver = NativeSqliteDriver(MirrorDatabase.Schema, MIRROR_DB, onConfiguration = { it.copy(extendedConfig = it.extendedConfig.copy(basePath = dir)) })
     private val outboxDriver = NativeSqliteDriver(OutboxDatabase.Schema, OUTBOX_DB, onConfiguration = { it.copy(extendedConfig = it.extendedConfig.copy(basePath = dir)) })
-    private val http = createHttpClient()
 
     val mirror = MirrorStore(mirrorDriver)
     private val outbox = OutboxDatabase(outboxDriver)
@@ -352,6 +359,18 @@ class OfflineCore(dir: String, baseUrl: String) {
     fun legacyManifestUser(manifestJson: String): String? = LegacyManifest.fromJson(manifestJson)?.userId
 
     fun legacyLog(text: String) = legacy.log(text)
+
+    /**
+     * Whose work the previous version left (05 §29.3 step 2): "same", "other" or "unknown". `sessionsJson` is an array of
+     * the stored session texts Swift read from the old app's Keychain items (LegacySession.isSessionKey accounts).
+     */
+    fun legacyOwnership(sessionsJson: String, signedInUserId: String): String {
+        val sessions = runCatching { Json.parseToJsonElement(sessionsJson).jsonArray.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } }.getOrDefault(emptyList())
+        return LegacySession.ownership(sessions, signedInUserId).name.lowercase()
+    }
+
+    /** The old app's Keychain account names that hold its Supabase session (LegacySession.isSessionKey). */
+    fun legacyIsSessionKey(key: String): Boolean = LegacySession.isSessionKey(key)
 
     fun close() {
         http.close()

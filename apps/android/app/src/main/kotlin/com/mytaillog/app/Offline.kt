@@ -114,18 +114,61 @@ class OfflineStore(
     val thumbsDir = File(dir, "cache/thumbs").apply { mkdirs() }
 
     /**
-     * What Settings may clear (06 M-SYS-02 › On this phone): thumbnails of pages already on the server and the
-     * page-image cache. A thumbnail whose page is still held stays: it uploads with the page. Status snapshots, the
-     * aircraft list and Logbooks maps (cache/snapshots, cache/books) are what offline Hangar and Status read, so they
-     * are never cleared or trimmed.
+     * What Settings counts as cached pages (06 M-SYS-02 › On this phone): thumbnails and page images under cache/thumbs
+     * and cache/pages. A thumbnail whose page is still held is not counted: it uploads with the page. Status snapshots,
+     * the aircraft list, the Hangar summary and Logbooks maps (cache/snapshots, cache/books) are what offline Hangar and
+     * Status read, so they are never counted, cleared or trimmed.
      */
     val cache = DiskCache(listOf(thumbsDir, File(dir, "cache/pages"))) {
         val held = pageJobs().filter { !it.uploaded }.map { it.pageId }.toSet()
         return@DiskCache { f: File -> f.parentFile == thumbsDir && f.nameWithoutExtension in held }
     }
 
-    /** The page cache limit from Settings, applied after every sync; null is "No limit". */
-    @Volatile var cacheCeiling: Long? = null
+    /**
+     * The pin-aware page image cache (NAT-09, MyTailLogApp.pageCache) over the same folders: every trim and "Clear cached
+     * pages" goes through it, so a page cited by what is due (or of an aircraft kept as a full copy) is never evicted.
+     * Null in tests that don't model it; then nothing is trimmed or cleared.
+     */
+    @Volatile var pageImages: PageImageCache? = null
+
+    /**
+     * After a sync and when the limit changes: least recently viewed unpinned page images go, down to the Settings limit.
+     * A capture thumbnail of an uploaded page goes once the server's thumbnail for that page is on this phone.
+     */
+    fun trimCache() {
+        runCatching {
+            val images = pageImages ?: return@runCatching
+            images.trim()
+            spentCaptureThumbs().filter { images.has(it.nameWithoutExtension, thumb = true, version = null) }.forEach { it.delete() }
+        }
+    }
+
+    /**
+     * "Clear cached pages" (M-SYS-02): unpinned page images go through the page image cache, and so do the capture's
+     * own thumbnails of pages already uploaded (the server has the page). Server thumbnails (light, and what Logbooks
+     * lists offline), pinned pages and a held page's thumbnail stay. Returns the bytes freed.
+     */
+    fun clearCachedPages(): Long {
+        val before = cache.bytes()
+        runCatching {
+            val images = pageImages ?: return@runCatching
+            images.clearUnpinned()
+            spentCaptureThumbs().forEach { it.delete() }
+        }
+        return (before - cache.bytes()).coerceAtLeast(0)
+    }
+
+    /**
+     * The capture's own thumbnails (`cache/thumbs/{pageId}.jpg`, no version in the name) of pages that are no longer
+     * held: the page is on the server, so its thumbnail can be fetched again. The page image cache's files carry a
+     * version (`{pageId}@{version}.jpg`) and are its own.
+     */
+    private fun spentCaptureThumbs(): List<File> {
+        val held = pageJobs().filter { !it.uploaded }.map { it.pageId }.toSet()
+        return thumbsDir.listFiles().orEmpty().filter {
+            it.isFile && it.extension == "jpg" && '@' !in it.name && it.nameWithoutExtension !in held
+        }
+    }
 
     init {
         // A scan the app was killed during (or cancelled with "Keep them"): its pages still upload.
@@ -218,7 +261,7 @@ class OfflineStore(
             retry = true // no connection
         } finally {
             state.update { it.copy(syncing = false, uploading = null) }
-            cacheCeiling?.let { runCatching { cache.trimTo(it) } }
+            trimCache()
             refresh()
         }
         retry

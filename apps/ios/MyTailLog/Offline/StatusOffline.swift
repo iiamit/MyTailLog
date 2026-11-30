@@ -29,6 +29,12 @@ extension OfflineStore {
         }
     }
 
+    private var hangarSummaryURL: URL { dir.appending(path: "Cache/hangar-summary.json") }
+
+    /// The Hangar's last status summary from the server (owner decision 8), as it was sent.
+    func saveHangarSummary(_ data: Data) { try? data.write(to: hangarSummaryURL) }
+    func cachedHangarSummaryData() -> Data? { try? Data(contentsOf: hangarSummaryURL) }
+
     func saveStatus(_ data: Data, aircraftId: String) { try? data.write(to: statusURL(aircraftId)) }
 
     func cachedStatus(_ aircraftId: String) -> StatusSnapshot? {

@@ -245,7 +245,10 @@ private fun AppRoot(
             var keepOffline by androidx.compose.runtime.saveable.rememberSaveable(user.id) { mutableStateOf(false) }
             if (sync.updateRequired != null && !keepOffline) UpdateGate(onUpdate = { openStoreListing(context) }, onKeepOffline = { keepOffline = true })
             // M-HANGAR-01/02/03: the hangar while the account has no aircraft of its own, Add an aircraft, first setup.
-            HangarGate(ui, app.hangarApi, sync.online, statusApi::status, model::select, model::refresh) { openHangar ->
+            HangarGate(
+                ui, app.hangarApi, sync.online, statusApi::status, model::select, model::refresh,
+                loadSummary = { keptHangarSummary(java.io.File(cache, "hangar-summary.json")) { app.hangarApi.summary() } },
+            ) { openHangar ->
                 Shell(email = user.email, status = StatusHost(ui, model::refresh, model::select, onPhoneTach, openHangar), books = books, capture = capture,
                     records = app.recordsApi, notify = app.notifyApi, link = link, onLinkHandled = onLinkHandled, keys = keys, searchAsk = searchAsk,
                     online = online, onSignOut = signOut, settings = settings)

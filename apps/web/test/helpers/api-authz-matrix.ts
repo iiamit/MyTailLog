@@ -79,6 +79,7 @@ export const MATRIX: Record<string, MatrixRow> = {
   "POST /api/me/notifications/[id]": { gate: "owner-row", body: () => json({ read: true }) },
   "POST /api/me/notifications/[id]/action": { gate: "owner-row", body: () => json({ actionId: "later" }) },
   "GET /api/me/fleet": { gate: "signed-in", why: "verdicts of the aircraft the caller can already see (RLS)" },
+  "GET /api/hangar/summary": { gate: "signed-in", why: "the Hangar status of the aircraft the caller can already see (RLS, Bearer session)" },
   "GET /api/me/preferences": { gate: "signed-in" },
   "PATCH /api/me/preferences": { gate: "signed-in", body: () => json({ notify_due: true }) },
   "POST /api/me/reminders/test": { gate: "signed-in", why: "sends to the caller's own devices" },

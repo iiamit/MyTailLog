@@ -19,7 +19,13 @@ struct LegacyImportTests {
 
     /// The old app's container copied from the fixture: by default the database in Documents/ (where the plugin kept it
     /// without `iosDatabaseLocation`) and the held documents in Documents/uploads; and a store.
-    private func rig(dbIn folder: String = "Documents") throws -> (root: URL, old: LegacyCapacitorFiles, store: OfflineStore) {
+    /// The old app's stored Supabase session for `userId`, as supabase-js wrote it (05 §29.3 step 2).
+    private static func session(_ userId: String) -> String {
+        #"{"access_token":"x.y.z","refresh_token":"r","user":{"id":"\#(userId)"}}"#
+    }
+
+    /// `oldUser` is the account whose session the old app kept (nil: none could be read).
+    private func rig(dbIn folder: String = "Documents", oldUser: String? = "u1") throws -> (root: URL, old: LegacyCapacitorFiles, store: OfflineStore) {
         let root = FileManager.default.temporaryDirectory.appending(path: "legacy-\(UUID().uuidString)", directoryHint: .isDirectory)
         let fm = FileManager.default
         let candidates = [root.appending(path: "Documents/mytaillogSQLite.db"), root.appending(path: "Library/CapacitorDatabase/mytaillogSQLite.db")]
@@ -34,6 +40,8 @@ struct LegacyImportTests {
         let store = OfflineStore(userId: "u1", apiURL: URL(string: "https://example.invalid")!, root: root.appending(path: "Store"))
         store.forcedOffline = true
         store.legacy = old
+        let sessions = oldUser.map { [Self.session($0)] } ?? []
+        store.legacySessions = { sessions }
         return (root, old, store)
     }
 
@@ -80,6 +88,48 @@ struct LegacyImportTests {
         #expect(try store.importLegacy() == nil, "the import itself refuses before the first pull")
         #expect(store.items.isEmpty)
         #expect(old.readManifest() == nil)
+    }
+
+    @Test func anotherAccountsUnsentWorkIsNeverUploadedUnderThisOne() throws {
+        let (root, old, store) = try rig(oldUser: "dana")
+        defer { cleanUp(root, store) }
+        pull(store)
+        store.checkLegacy()
+        #expect(store.legacyOwner == .other)
+        // Still shown, so the owner can decide, but never offered for upload.
+        #expect(store.legacyNotice == "6 changes, 3 pages and 1 document from the previous version are on this phone.")
+        #expect(!store.canImportLegacy)
+        #expect(try store.importLegacy() == nil)
+        #expect(store.items.isEmpty)
+        #expect(store.heldPages.isEmpty)
+        #expect(old.readManifest() == nil)
+        #expect(WaitingScreen.legacyReason(.other).contains("a different account"))
+        // "Keep them for now": the notice goes, the files stay.
+        store.keepLegacyForNow()
+        #expect(store.legacyNotice == nil)
+        #expect(exists(old.db))
+        #expect(exists(old.uploads.appending(path: "\(doc).b64")))
+    }
+
+    @Test func withoutAReadableOldSessionNothingIsUploaded() throws {
+        let (root, old, store) = try rig(oldUser: nil)
+        defer { cleanUp(root, store) }
+        pull(store)
+        store.checkLegacy()
+        #expect(store.legacyOwner == .unknown)
+        #expect(!store.canImportLegacy)
+        #expect(try store.importLegacy() == nil)
+        #expect(store.items.isEmpty)
+        #expect(exists(old.db))
+    }
+
+    @Test func onlyTheOldSessionItemIsRead() {
+        let items: [(account: String, data: Data)] = [
+            ("capacitor-storage_sb-abcdefghijklmnop-auth-token", Data(Self.session("dana").utf8)),
+            ("capacitor-storage_sb-abcdefghijklmnop-auth-token-code-verifier", Data("verifier".utf8)),
+            ("mytaillog.session", Data("the native app's own".utf8)),
+        ]
+        #expect(LegacyCapacitorSession.sessions(items) == [Self.session("dana")])
     }
 
     @Test func aDatabaseInLibraryCapacitorDatabaseIsFoundAndRemovedToo() throws {
