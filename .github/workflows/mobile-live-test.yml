@@ -71,8 +71,8 @@ jobs:
       - name: Sync and reopen offline, and send the time zone, on iOS simulator
         working-directory: apps/ios
         env:
-          MTL_QA_USER_JSON: ${{ secrets.MTL_QA_USER_JSON }}
-          MTL_QA_REQUIRED: "1"
+          TEST_RUNNER_MTL_QA_USER_JSON: ${{ secrets.MTL_QA_USER_JSON }}
+          TEST_RUNNER_MTL_QA_REQUIRED: "1"
         run: |
           brew install xcodegen
           xcodegen generate --spec project-ci.yml

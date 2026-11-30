@@ -183,6 +183,8 @@ class MobileLiveSchedule(unittest.TestCase):
         for name in ("android-live", "ios-live"):
             self.assertIn("needs: account", all_jobs[name])
             self.assertIn("if: needs.account.outputs.ready == 'true'", all_jobs[name])
+        self.assertIn("TEST_RUNNER_MTL_QA_USER_JSON: ${{ secrets.MTL_QA_USER_JSON }}", all_jobs["ios-live"])
+        self.assertIn('TEST_RUNNER_MTL_QA_REQUIRED: "1"', all_jobs["ios-live"])
 
     def test_scheduled_run_without_the_secret_skips_with_a_notice(self):
         code, out, stdout, summary = self.run_account("", "0")
