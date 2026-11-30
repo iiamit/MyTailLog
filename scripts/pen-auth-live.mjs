@@ -23,8 +23,8 @@ const URL_ = env("TEST_SUPABASE_URL").replace(/\/$/, "");
 const ANON = env("TEST_SUPABASE_ANON_KEY");
 const SECRET = env("TEST_SUPABASE_SECRET_KEY");
 // Hard stop: this script only ever talks to a Supabase project URL, never a MyTailLog production host.
-if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(URL_)) {
-  console.error("::error::TEST_SUPABASE_URL must be https://<ref>.supabase.co");
+if (URL_ !== "https://arpirbajxbrjbkldteaz.supabase.co") {
+  console.error("::error::TEST_SUPABASE_URL must name the TEST project");
   process.exit(2);
 }
 
