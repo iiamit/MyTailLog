@@ -70,15 +70,26 @@ jobs:
 
   swift:
     name: Analyze (swift)
-    runs-on: xcode-27
+    # CodeQL cannot trace Xcode 27 / Swift 6.4; release and simulator CI keep their newer SDK.
+    runs-on: macos-26
     timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     permissions:
       contents: read
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Select the release Xcode
-        run: bash apps/ios/scripts/xcode-version.sh --select
+      - name: Verify the CodeQL-compatible toolchain
+        run: |
+          test "$(xcodebuild -version | sed -n 's/^Xcode //p')" = 26.6
+          python3 - <<'PY'
+          import re, subprocess
+          compiler = subprocess.check_output(["xcrun", "swift", "--version"], text=True)
+          print(compiler)
+          version = tuple(map(int, re.search(r"Swift version (\d+)\.(\d+)", compiler).groups()))
+          assert version <= (6, 3), "CodeQL requires Swift 6.3 or earlier"
+          PY
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -96,7 +107,7 @@ jobs:
       - name: Support CodeQL's Intel extractor on Apple Silicon
         run: |
           if [[ "$(uname -m)" == arm64 ]] && ! /usr/bin/arch -x86_64 /usr/bin/true; then
-            softwareupdate --install-rosetta --agree-to-license
+            sudo softwareupdate --install-rosetta --agree-to-license
           fi
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:

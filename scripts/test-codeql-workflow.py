@@ -29,8 +29,13 @@ class CodeQLWorkflowTests(unittest.TestCase):
 
     def test_swift_prepares_generated_project_then_traces_fresh_unsigned_build(self):
         job = self.job("swift")
-        self.assertIn("runs-on: xcode-27", job)
-        self.assertIn("xcode-version.sh --select", job)
+        self.assertIn("runs-on: macos-26", job)
+        self.assertIn("DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer", job)
+        self.assertIn('test "$(xcodebuild -version | sed', job)
+        self.assertIn("version <= (6, 3)", job)
+        self.assertNotIn("xcode-version.sh", job)
+        self.assertNotIn("xcode-select", job)
+        self.assertNotIn("Xcode_27", job)
         self.assertIn("languages: swift\n          build-mode: manual", job)
         init = job.index("codeql-action/init@")
         self.assertLess(job.index(":framework:linkDebugFrameworkIosSimulatorArm64"), init)
