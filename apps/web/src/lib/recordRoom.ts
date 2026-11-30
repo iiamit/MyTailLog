@@ -4,7 +4,8 @@ import type { Database, RecordRoom } from "@/lib/database.types";
 import { createServiceClient } from "@/lib/supabase/service";
 import { createClient } from "@/lib/supabase/server";
 import { encryptLinkToken, ipHashSalt } from "@/lib/crypto";
-import { hit } from "@/lib/rateLimit";
+import { hitShared, type RateRpc } from "@/lib/rateLimit";
+import { clientIp } from "@/lib/clientIp";
 
 type Db = SupabaseClient<Database>;
 
@@ -169,9 +170,9 @@ export async function roomDocument(room: Room, docId: string) {
 
 type Visitor = { ip: string | null; userAgent: string | null };
 
-/** The visitor of a request: first X-Forwarded-For hop (Cloud Run's front end sets it) and the user agent. */
+/** The visitor of a request: the right-most trusted X-Forwarded-For hop (lib/clientIp.ts) and the user agent. */
 export function visitorOf(h: { get(name: string): string | null }): Visitor {
-  return { ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() || null, userAgent: h.get("user-agent") };
+  return { ip: clientIp(h), userAgent: h.get("user-agent") };
 }
 
 /** IP hashed with a per-day salt and the server secret: a day's views group together, the IP is never stored. */
@@ -187,9 +188,10 @@ export function sessionKeyOf(ipHash: string | null, userAgent: string | null, no
   return createHash("sha256").update(`${ipHash ?? ""}|${userAgent ?? ""}|${bucket}`).digest("hex").slice(0, 32);
 }
 
-/** Seconds to wait when this visitor has made too many /r/* requests this minute, else null. */
-export function roomRateLimited(v: Visitor): number | null {
-  return hit(`room:${ipHashOf(v.ip) ?? "unknown"}`, ROOM_VIEW_RATE, 60_000);
+/** Seconds to wait when this visitor has made too many /r/* requests this minute, else null. One counter for every
+ * instance (lib/rateLimit.ts hitShared), keyed on the hashed IP. */
+export function roomRateLimited(v: Visitor, db: () => RateRpc = () => createServiceClient() as unknown as RateRpc): Promise<number | null> {
+  return hitShared(`room:${ipHashOf(v.ip) ?? "unknown"}`, ROOM_VIEW_RATE, 60_000, db);
 }
 
 /** Record a view, unless it is the owner previewing their own link (W-SHARE-01). The IP is stored only as a hash salted per day; the token never is. */
@@ -201,10 +203,27 @@ export async function logRoomView(room: Room, path: string, v: Visitor, section:
   }
   const ipHash = ipHashOf(v.ip);
   const userAgent = v.userAgent?.slice(0, 200) ?? null;
-  await createServiceClient().from("record_room_view").insert({
+  await insertRoomViewOnce(createServiceClient(), {
     room_id: room.id, path: path.slice(0, 300), ip_hash: ipHash, user_agent: userAgent,
     session_key: sessionKeyOf(ipHash, userAgent), section,
   });
+}
+
+type RoomViewRow = { room_id: string; path: string; ip_hash: string | null; user_agent: string | null; session_key: string; section: string | null };
+
+/**
+ * One view row per (room, session, section) (security review F6): a browser reloading or hammering one section adds
+ * nothing after its first row, so the owner's opens list (roomOpens groups by session and lists sections) is unchanged
+ * and the table can't be flooded within the rate limit. Two requests racing can both insert; that only duplicates a
+ * row roomOpens already folds together.
+ */
+export async function insertRoomViewOnce(db: SupabaseClient<Database>, row: RoomViewRow): Promise<boolean> {
+  let q = db.from("record_room_view").select("id").eq("room_id", row.room_id).eq("session_key", row.session_key);
+  q = row.section === null ? q.is("section", null) : q.eq("section", row.section);
+  const { data: seen } = await q.limit(1);
+  if (seen?.length) return false;
+  await db.from("record_room_view").insert(row);
+  return true;
 }
 
 export function roomUrl(token: string): string {

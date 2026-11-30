@@ -1,3 +1,4 @@
+import { clientIp } from "@/lib/clientIp";
 import { toReqRes, toFetchResponse } from "fetch-to-node";
 
 // Web Request ↔ Node req/res bridge for oidc-provider (a Koa/Node-http
@@ -12,7 +13,7 @@ export function toNode(request: Request) {
     configurable: true,
     value: {
       encrypted: false,
-      remoteAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "127.0.0.1",
+      remoteAddress: clientIp(request.headers) ?? "127.0.0.1",
     },
   });
   return { req, res };

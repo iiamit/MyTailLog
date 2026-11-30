@@ -1098,6 +1098,22 @@ CREATE FUNCTION public.finish_backup_run(p_run_id uuid, p_status text, p_bytes b
 $$;
 
 --
+-- Name: forbid_aircraft_move(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.forbid_aircraft_move() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+begin
+  if old.aircraft_id is not null and new.aircraft_id is not null and new.aircraft_id is distinct from old.aircraft_id then
+    raise exception '%.aircraft_id cannot change: a row stays with its aircraft', tg_table_name
+      using errcode = '42501';
+  end if;
+  return new;
+end $$;
+
+--
 -- Name: guard_aircraft_links(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1862,6 +1878,39 @@ begin
   update sync_retention set last_pruned_at = now();
   return jsonb_build_object('changeLog', feed, 'receipts', receipts, 'views', room_views + link_views,
     'minSeqRetained', (select min_seq_retained from sync_retention));
+end $$;
+
+--
+-- Name: public_rate_hit(text, integer, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_window_seconds integer) RETURNS integer
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  ts timestamptz := clock_timestamp();
+  span interval;
+  r public_rate_counter;
+begin
+  if p_key is null or p_limit is null or p_limit < 1 or p_window_seconds is null
+     or p_window_seconds < 1 or p_window_seconds > 86400 then
+    raise exception 'public_rate_hit: bad arguments' using errcode = '22023';
+  end if;
+  span := make_interval(secs => p_window_seconds);
+  insert into public_rate_counter as c (key, window_start, hits) values (p_key, ts, 1)
+  on conflict (key) do update
+    set window_start = case when c.window_start + span <= ts then ts else c.window_start end,
+        hits = case when c.window_start + span <= ts then 1 else least(c.hits + 1, 1000000) end
+  returning * into r;
+  -- Keep the table small without a scheduled job: about one call in a hundred sweeps stale windows.
+  if random() < 0.01 then
+    delete from public_rate_counter where window_start < ts - interval '1 day';
+  end if;
+  if r.hits <= p_limit then
+    return 0;
+  end if;
+  return greatest(1, ceil(extract(epoch from (r.window_start + span - ts)))::integer);
 end $$;
 
 --
@@ -4559,6 +4608,18 @@ CREATE TABLE public.planned_visit_item (
 );
 
 --
+-- Name: public_rate_counter; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.public_rate_counter (
+    key text NOT NULL,
+    window_start timestamp with time zone NOT NULL,
+    hits integer NOT NULL,
+    CONSTRAINT public_rate_counter_hits_check CHECK ((hits > 0)),
+    CONSTRAINT public_rate_counter_key_check CHECK (((length(key) >= 1) AND (length(key) <= 200)))
+);
+
+--
 -- Name: record_room_opens; Type: VIEW; Schema: public; Owner: -
 --
 
@@ -5362,6 +5423,13 @@ ALTER TABLE ONLY public.profile
 
 ALTER TABLE ONLY public.public_page_count
     ADD CONSTRAINT public_page_count_pkey PRIMARY KEY (day, metric);
+
+--
+-- Name: public_rate_counter public_rate_counter_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.public_rate_counter
+    ADD CONSTRAINT public_rate_counter_pkey PRIMARY KEY (key);
 
 --
 -- Name: record_room record_room_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -6361,6 +6429,270 @@ CREATE TRIGGER aircraft_enrollment_stamps_status_ready BEFORE UPDATE OF enrollme
 --
 
 CREATE TRIGGER aircraft_expense_updated BEFORE UPDATE ON public.aircraft_expense FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+--
+-- Name: ad_compliance aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.ad_compliance FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: adsb_flight aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.adsb_flight FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: aircraft_expense aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.aircraft_expense FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: aircraft_inbox aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.aircraft_inbox FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: aircraft_share aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.aircraft_share FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: aircraft_status_snapshot aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.aircraft_status_snapshot FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: backup_run aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.backup_run FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: backup_schedule aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.backup_schedule FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: calendar_feed aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.calendar_feed FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: change_log aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.change_log FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: component aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.component FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: document aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.document FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: engine_observation aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.engine_observation FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: equipment_proposal aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.equipment_proposal FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: hours_reading aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.hours_reading FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: item_completion aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.item_completion FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: log_entry aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.log_entry FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: logbook aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.logbook FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: logbook_gap aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.logbook_gap FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: maintenance_item aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.maintenance_item FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: mechanic_link aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.mechanic_link FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: meter_reset aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.meter_reset FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: notification aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.notification FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: oauth_access_log aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.oauth_access_log FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: oauth_aircraft_grant aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.oauth_aircraft_grant FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: oil_addition aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.oil_addition FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: oil_analysis_sample aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.oil_analysis_sample FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: page aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.page FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: pending_transfer aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.pending_transfer FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: planned_visit aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.planned_visit FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: planned_visit_item aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.planned_visit_item FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: record_room aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.record_room FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: reminder_log aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.reminder_log FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: reminder_snooze aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.reminder_snooze FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: scan_batch aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.scan_batch FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: scanned_document aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.scanned_document FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: service_provider aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.service_provider FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: signed_entry_scan aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.signed_entry_scan FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: squawk aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.squawk FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: squawk_photo aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.squawk_photo FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: sync_mutation aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.sync_mutation FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: time_check_dismissal aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.time_check_dismissal FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: visit_suggestion_dismissal aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.visit_suggestion_dismissal FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: weight_balance aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.weight_balance FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
 
 --
 -- Name: aircraft_inbox aircraft_inbox_updated; Type: TRIGGER; Schema: public; Owner: -
@@ -9118,6 +9450,12 @@ CREATE POLICY profile_self_update ON public.profile FOR UPDATE USING ((id = auth
 ALTER TABLE public.public_page_count ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: public_rate_counter; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.public_rate_counter ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: record_room; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -9776,6 +10114,13 @@ REVOKE ALL ON FUNCTION public.finish_backup_run(p_run_id uuid, p_status text, p_
 GRANT ALL ON FUNCTION public.finish_backup_run(p_run_id uuid, p_status text, p_bytes bigint, p_remote_path text, p_error text) TO service_role;
 
 --
+-- Name: FUNCTION forbid_aircraft_move(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.forbid_aircraft_move() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.forbid_aircraft_move() TO service_role;
+
+--
 -- Name: FUNCTION guard_aircraft_links(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -9990,6 +10335,13 @@ GRANT ALL ON FUNCTION public.protect_signed_log_entry() TO service_role;
 
 REVOKE ALL ON FUNCTION public.prune_retention(p_now timestamp with time zone, p_batch integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.prune_retention(p_now timestamp with time zone, p_batch integer) TO service_role;
+
+--
+-- Name: FUNCTION public_rate_hit(p_key text, p_limit integer, p_window_seconds integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_window_seconds integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_window_seconds integer) TO service_role;
 
 --
 -- Name: FUNCTION record_ad_compliance(p_aircraft uuid, p_ad uuid, p_base timestamp with time zone, p_date date, p_hours numeric, p_entry uuid, p_method text); Type: ACL; Schema: public; Owner: -
@@ -11145,6 +11497,12 @@ GRANT ALL ON TABLE public.planned_visit TO service_role;
 GRANT ALL ON TABLE public.planned_visit_item TO anon;
 GRANT ALL ON TABLE public.planned_visit_item TO authenticated;
 GRANT ALL ON TABLE public.planned_visit_item TO service_role;
+
+--
+-- Name: TABLE public_rate_counter; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.public_rate_counter TO service_role;
 
 --
 -- Name: TABLE record_room_opens; Type: ACL; Schema: public; Owner: -

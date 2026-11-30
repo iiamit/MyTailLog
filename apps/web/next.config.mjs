@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { buildCsp } from "./csp.config.mjs";
+import { buildCsp, supabaseHostOf, STATIC_CSP_SOURCES } from "./csp.config.mjs";
 
 // CHANGELOG.md lives at the repo root, OUTSIDE apps/web, so Next's output file
 // tracing never ships it — reading it at request time would work in dev and 500
@@ -52,18 +52,18 @@ const nextConfig = {
   // public/manifest.webmanifest and src/app/capture). Headers below let the
   // manifest and service worker be served with the right scope.
   async headers() {
-    // Global security headers. The non-CSP ones can't break the app and are pure
-    // hardening; the CSP itself lives in csp.config.mjs (tested — see test/).
-    const supabaseHost = process.env.NEXT_PUBLIC_SUPABASE_URL
-      ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).host
-      : "*.supabase.co";
-    // CSP lives in csp.config.mjs (single source of truth, covered by tests).
-    // form-action stays 'self' everywhere EXCEPT the OAuth consent flow, which
-    // must POST out to a client's registered redirect URI (see buildCsp docs).
+    // Global security headers. The non-CSP ones can't break the app and are pure hardening and go on every path.
+    // The CSP has two homes (csp.config.mjs, tested in test/csp.test.mjs):
+    //  - pages: src/proxy.ts sets a per-request nonce CSP (strict-dynamic) on every path the proxy runs on, with the
+    //    broad form-action on /oauth/consent only;
+    //  - here: the static, nonce-free CSP for the paths the proxy skips (API JSON, /_next assets, static files).
+    // The two never overlap (a duplicate CSP header would intersect), and neither covers the routes that serve user
+    // files: those send their own sandboxed CSP, which a header set here would replace.
+    const supabaseHost = supabaseHostOf(process.env.NEXT_PUBLIC_SUPABASE_URL);
     // Hot reload compiles through eval(), and these headers apply in dev too.
     const dev = process.env.NODE_ENV !== "production";
-    const securityHeaders = (csp) => [
-      { key: "Content-Security-Policy", value: csp },
+    const staticCsp = buildCsp(supabaseHost, { dev });
+    const securityHeaders = [
       { key: "X-Frame-Options", value: "DENY" },
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -74,15 +74,20 @@ const nextConfig = {
       },
     ];
     return [
-      // Consent flow gets the broad form-action; matched first and excluded from
-      // the catch-all below so only ONE CSP header is ever emitted per path
-      // (duplicate CSP headers intersect → 'self' would win and break consent).
-      { source: "/oauth/consent/:path*", headers: securityHeaders(buildCsp(supabaseHost, { broadFormAction: true, dev })) },
-      { source: "/((?!oauth/consent).*)", headers: securityHeaders(buildCsp(supabaseHost, { dev })) },
+      { source: "/:path*", headers: securityHeaders },
+      ...STATIC_CSP_SOURCES.map((source) => ({ source, headers: [{ key: "Content-Security-Policy", value: staticCsp }] })),
       // Record rooms carry their token in the URL: never leak it in a Referer,
       // and keep the shared pages out of search engines.
       {
         source: "/r/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      // So does a mechanic link (/m): same treatment.
+      {
+        source: "/m/:path*",
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },

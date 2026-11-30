@@ -1,0 +1,79 @@
+# Project rule, run next to `--config auto` by .github/workflows/semgrep.yml.
+# Fixture: service-role.ts beside this file (`semgrep --test` checks every `ruleid:` line fires and every `ok:` line
+# does not).
+#
+# The service client (apps/web/src/lib/supabase/service.ts) bypasses row-level security. Every module that may import
+# it is listed below AND in SECURITY.md ("Paths that bypass row-level security"); test/service-role-allowlist.test.mjs
+# fails when the two lists, or the files that really import it, drift apart. In the paths below `?` stands for each
+# bracket or parenthesis in a Next route folder, which are glob syntax.
+rules:
+  - id: service-role-import-not-allowlisted
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      This module imports the RLS-bypassing service client (@/lib/supabase/service) but is not on the reviewed list.
+      Prefer the signed-in client (createClient / createSyncClient) so row-level security decides access. If the
+      service role is truly needed, check access yourself first (scope every query to the aircraft or token you
+      verified), then add the file to .semgrep/service-role.yml and to SECURITY.md with one line on why (PEN-08).
+    paths:
+      include:
+        - "/apps/web/src/"
+        - "/apps/web/scripts/"
+        - "/.semgrep/"
+      exclude:
+        - "/apps/web/src/lib/supabase/service.ts"
+        - "/apps/web/scripts/reencode-page-images.ts"
+        - "/apps/web/src/app/?v1?/admin/actions.ts"
+        - "/apps/web/src/app/?v1?/admin/page.tsx"
+        - "/apps/web/src/app/?v1?/m/?token?/page.tsx"
+        - "/apps/web/src/app/?v1?/m/?token?/photo/?photoId?/route.ts"
+        - "/apps/web/src/app/?v1?/oauth/consent/?uid?/page.tsx"
+        - "/apps/web/src/app/?v1?/page.tsx"
+        - "/apps/web/src/app/?v1?/print/entry/?entryId?/page.tsx"
+        - "/apps/web/src/app/?v1?/r/?token?/page.tsx"
+        - "/apps/web/src/app/?v1?/sample-room/route.ts"
+        - "/apps/web/src/app/?v1?/transfer/?token?/page.tsx"
+        - "/apps/web/src/app/?v2?/v2/aircraft/?id?/details/actions.ts"
+        - "/apps/web/src/app/api/account/delete/route.ts"
+        - "/apps/web/src/app/api/aircraft/?id?/backup/run/route.ts"
+        - "/apps/web/src/app/api/aircraft/?id?/transfer/route.ts"
+        - "/apps/web/src/app/api/backup/?provider?/callback/route.ts"
+        - "/apps/web/src/app/api/calendar/?token?/route.ts"
+        - "/apps/web/src/app/api/cron/ad-catalog/route.ts"
+        - "/apps/web/src/app/api/cron/adsb/route.ts"
+        - "/apps/web/src/app/api/cron/backup/route.ts"
+        - "/apps/web/src/app/api/cron/daily/route.ts"
+        - "/apps/web/src/app/api/cron/gaps/route.ts"
+        - "/apps/web/src/app/api/cron/onboarding/route.ts"
+        - "/apps/web/src/app/api/cta/create-account/route.ts"
+        - "/apps/web/src/app/api/growth/summary/route.ts"
+        - "/apps/web/src/app/api/me/reminders/test/route.ts"
+        - "/apps/web/src/app/api/myflightbook/callback/route.ts"
+        - "/apps/web/src/app/api/onboarding/unsubscribe/route.ts"
+        - "/apps/web/src/app/api/push/test/route.ts"
+        - "/apps/web/src/app/api/sync/v2/pull/route.ts"
+        - "/apps/web/src/app/api/v1/aircraft/?id?/airworthiness/route.ts"
+        - "/apps/web/src/app/api/v1/aircraft/?id?/equipment/route.ts"
+        - "/apps/web/src/app/api/v1/aircraft/?id?/hours/route.ts"
+        - "/apps/web/src/app/api/v1/aircraft/?id?/oil/route.ts"
+        - "/apps/web/src/app/api/v1/aircraft/?id?/weightbalance/route.ts"
+        - "/apps/web/src/app/api/v1/aircraft/route.ts"
+        - "/apps/web/src/lib/actions/profile.ts"
+        - "/apps/web/src/lib/entry-signing-challenge.ts"
+        - "/apps/web/src/lib/extraction/aiContext.ts"
+        - "/apps/web/src/lib/extraction/queue.ts"
+        - "/apps/web/src/lib/myflightbook.ts"
+        - "/apps/web/src/lib/oauth/adapter.ts"
+        - "/apps/web/src/lib/oauth/resource.ts"
+        - "/apps/web/src/lib/publicLinkGate.ts"
+        - "/apps/web/src/lib/recordRoom.ts"
+        - "/apps/web/src/lib/settings/loadSettings.ts"
+        - "/apps/web/src/lib/share/room.ts"
+        - "/apps/web/src/lib/storage.ts"
+        - "/apps/web/src/lib/supabase/middleware.ts"
+        - "/apps/web/src/lib/writes/compliance.ts"
+    pattern-either:
+      - pattern-regex: (?m)^\s*import\s+(?!type\s)[^;]*?from\s+["'][^"']*supabase/service["']
+      - pattern-regex: (?:require|import)\(\s*["'][^"']*supabase/service["']\s*\)
+      # A re-export hands the client to every importer of this module, which would get around the list.
+      - pattern-regex: (?m)^\s*export\s+(?!type\s)[^;]*?from\s+["'][^"']*supabase/service["']

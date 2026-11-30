@@ -1,0 +1,76 @@
+name: ZAP baseline (test stack)
+
+# PEN-10 / W16: a weekly OWASP ZAP baseline scan of the TEST deployment only (https://mfb-test.mytaillog.com, never the
+# production site). The baseline spiders and scans passively: no attack payloads, unauthenticated, a few minutes of
+# crawling. apps/web/pentest/zap/context.xml keeps it off every endpoint that writes or counts (account deletion,
+# cron, unsubscribe, sync, OAuth, auth callbacks and the counters). The job fails on any High-risk alert
+# (apps/web/pentest/zap-gate.mjs). The repository's logs are public, so the job summary shows counts per risk level only;
+# ZAP's own output and reports leave the runner only encrypted to the owner's age key. The spider submits no forms and
+# pentest/zap/hooks.py applies the context's exclusions to the crawl itself.
+on:
+  schedule:
+    - cron: "17 8 * * 3" # Wednesdays ~08:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TARGET: https://mfb-test.mytaillog.com
+
+jobs:
+  zap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Refuse any target but the test stack
+        run: test "$TARGET" = "https://mfb-test.mytaillog.com"
+      - name: Baseline scan
+        run: |
+          mkdir -p zap-out && chmod 777 zap-out
+          cp apps/web/pentest/zap/context.xml apps/web/pentest/zap/hooks.py zap-out/
+          # -I: don't fail on ZAP's own warn/fail rule mapping; the gate below decides on risk.
+          # -z: the spider never fills in or posts forms (sign-in, sign-up and server actions would send mail or write).
+          # ZAP prints alert names and URLs, so its output goes to a file that is encrypted below, not to the public log.
+          status=0
+          docker run --rm -v "$PWD/zap-out:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af \
+            zap-baseline.py -t "$TARGET" -n context.xml --hook=/zap/wrk/hooks.py -m 5 -I \
+              -z "-config spider.processform=false -config spider.postform=false" \
+              -J report.json -r report.html > zap-out/zap.log 2>&1 || status=$?
+          # 0 clean, 1 a rule set to FAIL, 2 warnings (ignored by -I); 3 or more means ZAP itself failed.
+          if [ "$status" -ge 3 ]; then echo "ZAP exited with $status"; exit 1; fi
+          grep -m1 '^hooks: ' zap-out/zap.log || { echo "The exclusion hook did not run"; exit 1; }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Fail on High alerts
+        run: node apps/web/pentest/zap-gate.mjs zap-out/report.json
+      # This repository and its Actions logs and artifacts are public: per-test results leave the runner only encrypted
+      # to the owner's age public key (repository variable PENTEST_AGE_RECIPIENT; the private key never touches
+      # GitHub). Without a valid key nothing detailed is uploaded. Decrypt with: age -d -i key.txt FILE.age | tar -xz
+      - name: Encrypt the detailed results for the owner
+        if: ${{ always() }}
+        env:
+          RECIPIENT: ${{ vars.PENTEST_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          present=()
+          for f in zap-out/report.json zap-out/report.html zap-out/zap.log; do if [ -f "$f" ]; then present+=("$f"); fi; done
+          if [ ${#present[@]} -eq 0 ]; then exit 0; fi
+          if [[ ! "$RECIPIENT" =~ ^age1[02-9ac-hj-np-z]{58}$ ]]; then
+            echo "PENTEST_AGE_RECIPIENT is not set to an age public key: detailed results are deleted, not uploaded."
+            rm -f "${present[@]}"
+            exit 0
+          fi
+          sudo apt-get install -y -qq age > /dev/null
+          tar -czf - "${present[@]}" | age -r "$RECIPIENT" -o zap-baseline.tar.gz.age
+          rm -f "${present[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: zap-baseline-encrypted
+          path: zap-baseline.tar.gz.age
+          retention-days: 30
+          if-no-files-found: ignore

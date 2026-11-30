@@ -34,4 +34,6 @@ jobs:
       - run: python -m pip install semgrep
       # Project rules (.semgrep/*.yml) must fire on their seeded fixtures before they gate the tree.
       - run: semgrep --test --disable-version-check --config .semgrep/sharp.yml .semgrep/sharp.ts
+      # PEN-08: the service-client import allowlist fires on a seeded unlisted import.
+      - run: semgrep --test --disable-version-check --config .semgrep/service-role.yml .semgrep/service-role.ts
       - run: semgrep scan --config auto --config .semgrep --error --disable-version-check
