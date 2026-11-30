@@ -2,6 +2,7 @@ package com.mytaillog.app
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -72,6 +73,18 @@ class PushInstallationTest {
             val block = rules.substringAfter("<$section>").substringBefore("</$section>")
             assertTrue("$section excludes shared preferences", block.contains("<exclude domain=\"sharedpref\" path=\".\" />"))
         }
+    }
+
+    @Test fun aFailedSaveNeverBindsTheTokenToAnIdThePhoneCannotKeep() {
+        val prefs = app.getSharedPreferences(InstallationId.PREFS, Context.MODE_PRIVATE)
+        val failing = object : SharedPreferences by prefs {
+            override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor by prefs.edit() {
+                override fun putString(key: String?, value: String?): SharedPreferences.Editor = this
+                override fun commit(): Boolean = false
+            }
+        }
+        assertNull(InstallationId.get(failing))
+        assertNull(prefs.getString("id", null))
     }
 
     @Test fun everyRegistrationSendsTheSameId() = runTest {

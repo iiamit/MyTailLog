@@ -138,18 +138,10 @@ env:
     secret: OIDC_JWKS
     availability:
       - RUNTIME
-  # Server-only, REQUIRED for OAuth: signs oidc-provider's interaction and
-  # session cookies. It no longer falls back to ENCRYPTION_KEY; without it
-  # /api/oidc/* answers 503. Must differ from ENCRYPTION_KEY, at least 32 chars.
-  # Create the secret first, then uncomment (a mapping to a missing secret fails
-  # the deploy). See docs/deploy-prerequisites.md "OAuth cookie secret".
-  # RELEASE GATE (PEN-07): uncomment before the merge that ships the required
-  # secret, and delete this line; test/apphosting-oidc-secret.test.mjs checks it.
-  #   firebase apphosting:secrets:set OIDC_COOKIE_SECRET   (paste `openssl rand -base64 32`)
-  # - variable: OIDC_COOKIE_SECRET
-  #   secret: OIDC_COOKIE_SECRET
-  #   availability:
-  #     - RUNTIME
+  # Dedicated OAuth cookie-signing key; distinct from the encryption master.
+  - variable: OIDC_COOKIE_SECRET
+    secret: OIDC_COOKIE_SECRET
+    availability: [RUNTIME]
   # Apple Push Notification service, for the iOS app's due/overdue reminders
   # (migration 0059 + src/app/api/push). The .p8 key can only be downloaded once,
   # so the user provisions these; until all five exist the sender logs "APNs is

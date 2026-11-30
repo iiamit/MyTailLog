@@ -140,8 +140,9 @@ class LegacyCapacitorSession(
             val parts = value.split(LegacySession.ANDROID_IV_SEPARATOR)
             if (parts.size != 2) return null
             return runCatching {
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, android.util.Base64.decode(parts[1], BASE64_FLAGS)))
+                // Decrypt legacy bytes with their stored IV; this path never encrypts or generates a nonce.
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding") // nosemgrep: kotlin.lang.security.gcm-detection.gcm-detection
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, android.util.Base64.decode(parts[1], BASE64_FLAGS))) // nosemgrep: kotlin.lang.security.gcm-detection.gcm-detection
                 String(cipher.doFinal(android.util.Base64.decode(parts[0], BASE64_FLAGS)), Charsets.UTF_8)
             }.getOrNull()
         }

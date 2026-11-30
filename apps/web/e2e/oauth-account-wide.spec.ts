@@ -58,7 +58,7 @@ test("account-wide grant: an aircraft added after consent appears without re-aut
           code_challenge_method: "S256",
         }).toString(),
     );
-    await expect(page.getByText(/All my aircraft/)).toBeVisible();
+    await expect(page.getByText("All my aircraft", { exact: true })).toBeVisible();
     await page.getByRole("radio", { name: /all my aircraft/i }).check();
     await page.getByRole("button", { name: /allow access/i }).click();
     await page.waitForURL(/\/oauth-e2e-callback\?.*code=/, { timeout: 15_000 });

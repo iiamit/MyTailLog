@@ -70,6 +70,7 @@ export default defineConfig({
         reuseExistingServer: !process.env.CI,
         timeout: 240_000,
         env: {
+          UI_V2_DEFAULT: process.env.UI_V2_DEFAULT ?? "off",
           NEXT_PUBLIC_SUPABASE_URL: process.env.TEST_SUPABASE_URL ?? "",
           NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.TEST_SUPABASE_ANON_KEY ?? "",
           SUPABASE_SECRET_KEY: process.env.TEST_SUPABASE_SECRET_KEY ?? "",

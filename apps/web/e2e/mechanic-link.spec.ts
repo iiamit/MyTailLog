@@ -143,5 +143,5 @@ test("mechanic link: a v2 page loads with the nonce CSP and no CSP violations", 
   // nonce on a signed-in v2 route (PEN-05 acceptance: no inline-script CSP violations on v2 routes).
   const res = await chooseDesign(page, "v2", "/hangar");
   expect(res?.headers()["content-security-policy"] ?? "").toMatch(/'nonce-[^']+' 'strict-dynamic'/);
-  await expect(page.locator("body")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Hangar", exact: true })).toBeVisible();
 });

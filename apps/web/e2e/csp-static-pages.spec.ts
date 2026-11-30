@@ -20,7 +20,7 @@ test("statically generated pages carry this request's nonce on every script", as
     expect(csp).toContain("'strict-dynamic'");
     const html = await res.text();
     // Every executable script element: JSON-LD and other data blocks never run, so CSP doesn't apply to them.
-    const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]).filter((a) => !/type="application\/(ld\+)?json"/.test(a));
+    const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)].map((m) => m[1]).filter((a) => !/type="application\/(ld\+)?json"/i.test(a));
     expect(scripts.length, path).toBeGreaterThan(0);
     for (const attrs of scripts) expect(attrs, `${path} script without this request's nonce`).toContain(`nonce="${nonce}"`);
     // A second request gets a fresh nonce: the page is not served from a prerendered copy.

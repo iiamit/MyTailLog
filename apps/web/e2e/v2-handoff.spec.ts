@@ -40,7 +40,7 @@ const card = (page: Page, audience: string) => page.locator(`[data-handoff="${au
 
 async function makeLink(page: Page, audience: string, label: string) {
   await card(page, audience).getByRole("link", { name: /^Make a link/ }).click();
-  await expect(page).toHaveURL(new RegExp(`audience=${audience}`));
+  await expect(page).toHaveURL((url) => url.searchParams.get("audience") === audience);
   await page.getByLabel("For", { exact: true }).fill(label);
 }
 
@@ -78,7 +78,7 @@ test("hand-off: For my IA links the annual packet and makes a line-ahead link wi
   await pdfOk(page, await ia.getByRole("link", { name: /Annual packet PDF/ }).getAttribute("href"));
 
   await ia.getByRole("link", { name: /Annual packet with evidence/ }).click();
-  await expect(page).toHaveURL(new RegExp(`${scratch.path}/maintenance/annual/packet$`));
+  await expect(page).toHaveURL((url) => url.pathname.endsWith(`${scratch.path}/maintenance/annual/packet`));
 
   await page.goto(`${scratch.path}/share`);
   const label = `E2E IA ${scratch.tail}`;
@@ -115,8 +115,8 @@ test("hand-off: For a buyer gives the dossier PDF, a ZIP with every document but
     await makeLink(page, "buyer", label);
     await expect(page.getByRole("radio", { name: "The whole-life map" })).toBeChecked();
     await expect(page.getByRole("checkbox", { name: /^Pre-buy dossier/ })).toBeChecked();
-    for (const d of [registration, form337]) await expect(page.getByRole("checkbox", { name: new RegExp(d.title) })).toBeChecked();
-    await expect(page.getByRole("checkbox", { name: new RegExp(insurance.title) })).not.toBeChecked();
+    for (const d of [registration, form337]) await expect(page.getByRole("checkbox", { name: d.title })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: insurance.title })).not.toBeChecked();
     await page.getByRole("button", { name: "Make the link" }).click();
     await expect(page.getByText("Link made. Copy it and send it yourself.")).toBeVisible();
 
@@ -153,8 +153,8 @@ test("hand-off: For my insurer gives the summary PDF, a ZIP with the insurer's d
     const label = `E2E insurer ${scratch.tail}`;
     await makeLink(page, "insurer", label);
     await expect(page.getByRole("radio", { name: "The last five years" })).toBeChecked();
-    await expect(page.getByRole("checkbox", { name: new RegExp(registration.title) })).toBeChecked();
-    await expect(page.getByRole("checkbox", { name: new RegExp(form337.title) })).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: registration.title })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: form337.title })).not.toBeChecked();
     await page.getByRole("button", { name: "Make the link" }).click();
     await expect(page.getByText("Link made. Copy it and send it yourself.")).toBeVisible();
 

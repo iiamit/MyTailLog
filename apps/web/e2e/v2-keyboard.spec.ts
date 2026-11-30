@@ -44,8 +44,11 @@ test("new design: j/k rows on the list and Maintenance, Esc, and the switcher", 
 
   await chooseDesign(page, "v2", `${scratch.path}/logbooks/list`);
   await expect(page.getByText("Entry number 3.")).toBeVisible();
-  await page.keyboard.press("j");
-  await expect(page).toHaveURL(/[?&]stop=/);
+  // The server-rendered row may precede hydration and its keyboard listener.
+  await expect(async () => {
+    await page.keyboard.press("j");
+    await expect(page).toHaveURL(/[?&]stop=/, { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
   const first = new URL(page.url()).searchParams.get("stop");
   await page.keyboard.press("j");
   await expect.poll(() => new URL(page.url()).searchParams.get("stop")).not.toBe(first);

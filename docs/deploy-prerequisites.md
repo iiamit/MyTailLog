@@ -53,16 +53,16 @@ To rotate: create the new secret, set it as `ENCRYPTION_KEY` with a new `ENCRYPT
 
 `OIDC_COOKIE_SECRET` is **required** for the OAuth provider (`/api/oidc/*`). It signs the provider's interaction and session cookies. It no longer falls back to `ENCRYPTION_KEY`: when it is missing, shorter than 32 characters or equal to `ENCRYPTION_KEY`, the OAuth routes answer 503 and log why, and the rest of the app is unaffected. To rotate it, put the new value first and keep the old one after a comma until existing sessions expire.
 
-Owner step, once per project, before the release that requires it is deployed:
+Provision once per project before deploying the release that requires it:
 
 ```sh
 firebase apphosting:secrets:set OIDC_COOKIE_SECRET --project <project-id>        # production
 firebase apphosting:secrets:set MFB_TEST_OIDC_COOKIE_SECRET --project <project-id> # test backend
 ```
 
-Paste `openssl rand -base64 32`, then uncomment the `OIDC_COOKIE_SECRET` entry in `apps/web/apphosting.yaml` (or `apphosting.mfb_test.yaml`). App Hosting fails a deploy that names a secret that doesn't exist, so create the secret before uncommenting. For local development, add a value to `.env.local`.
+Use a separate `openssl rand -base64 32` value in each environment. Both App Hosting configurations map this secret; create it before deployment because App Hosting rejects a missing secret. For local development, add a value to `.env.local`.
 
-This is a release gate: the merge that ships the required secret must also uncomment both mappings (and delete the `RELEASE GATE (PEN-07)` note above each), or OAuth, including the MyFlightBook integration, is down from that deploy until it is done. `apps/web/test/apphosting-oidc-secret.test.mjs` fails if a config loses both the mapping and the note.
+The secret mappings are a release gate, enforced by `apps/web/test/apphosting-oidc-secret.test.mjs`. Do not remove or comment them out: OAuth, including MyFlightBook, requires them.
 
 ## Public sample record room
 
