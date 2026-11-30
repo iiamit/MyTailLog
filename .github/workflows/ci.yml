@@ -336,8 +336,13 @@ jobs:
           limits=(-test-timeouts-enabled YES -default-test-execution-time-allowance 300 -retry-tests-on-failure -test-iterations 2)
           xcodebuild build-for-testing -scheme MyTailLog -destination "id=$IPHONE" -destination "id=$IPAD"
           # The iPad runs even when the iPhone fails, so one CI round reports both; either failing fails the step.
+          # Each simulator is booted to the end (bootstatus) before its first launch, and the iPhone is shut down
+          # before the iPad boots: a first launch on a half-booted iPad beside a running iPhone timed out in Xcode.
           phone=0 pad=0
+          xcrun simctl bootstatus "$IPHONE" -b
           xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPHONE" "${limits[@]}" || phone=$?
+          xcrun simctl shutdown "$IPHONE" || true
+          xcrun simctl bootstatus "$IPAD" -b
           xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPAD" "${limits[@]}" \
             -only-testing:MyTailLogUITests/RootFlowUITests -only-testing:MyTailLogUITests/AccessibilityAuditUITests || pad=$?
           echo "iPhone exit $phone, iPad exit $pad"
