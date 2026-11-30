@@ -17,11 +17,10 @@
     "db:push": "supabase db push",
     "lint:fix": "eslint src --fix"
   },
-  "comment:overrides": "Force patched sharp/libvips (CVE-2026-33327/33328/35590/35591, GHSA-wq5f-xc86-pv6w via librsvg, fixed in 0.35.5) so Next's own sharp never resolves to an older, vulnerable copy; user-uploaded logbook images reach sharp via image optimization and orientation recovery. zod is transitive (@anthropic-ai/sdk, eslint-plugin-react-hooks): floor it at the patched 4.6.6+ (GHSA-mrhx-c7xc-m3w5, memory exhaustion on oversized constrained collections). uuid stays on patched CommonJS-compatible 11.1.1+ for the Google clients (GHSA-w5hq-g745-h8pq); they use v4 without caller-provided buffers.",
+  "comment:overrides": "Force patched sharp/libvips (CVE-2026-33327/33328/35590/35591, GHSA-wq5f-xc86-pv6w via librsvg, fixed in 0.35.5) so Next's own sharp never resolves to an older, vulnerable copy; user-uploaded logbook images reach sharp via image optimization and orientation recovery. zod is transitive (@anthropic-ai/sdk, eslint-plugin-react-hooks): floor it at the patched 4.6.6+ (GHSA-mrhx-c7xc-m3w5, memory exhaustion on oversized constrained collections).",
   "overrides": {
     "sharp": "$sharp",
-    "zod": "^4.6.6",
-    "uuid": "^11.1.1"
+    "zod": "^4.6.6"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.111.0",
@@ -31,8 +30,8 @@
     "@supabase/supabase-js": "^2.119.2",
     "fetch-to-node": "^2.1.0",
     "fflate": "^0.8.3",
-    "google-auth-library": "^9.15.1",
-    "lucide-react": "0.469.0",
+    "google-auth-library": "^11.3.4",
+    "lucide-react": "1.78.0",
     "next": "^16.4.6",
     "oidc-provider": "^9.15.1",
     "pdfjs-dist": "^6.5.438",
