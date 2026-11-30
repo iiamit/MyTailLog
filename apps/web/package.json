@@ -2,7 +2,7 @@
   "name": "mytaillog",
   "version": "0.1.0",
   "private": true,
-  "description": "Aircraft logbook digitization & maintenance tracker \u2014 an index and decision-support layer for GA maintenance records, not the legal record.",
+  "description": "Aircraft logbook digitization & maintenance tracker — an index and decision-support layer for GA maintenance records, not the legal record.",
   "license": "MIT",
   "scripts": {
     "dev": "next dev",
