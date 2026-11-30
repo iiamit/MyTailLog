@@ -3,7 +3,7 @@
 Each gate here is easy to lose in a workflow edit without any test failing, so this
 checks the wiring itself: the required `e2e` check keeps its name, the nightly
 UI_V2_DEFAULT=on leg and its failure report exist, the copy lint runs in CI, Android
-Lint and the release gate tests run in the android job, and the nightly mobile live
+Lint and the release gate tests run in the android job, and the REL-02/03/04 emulator, release bundle and archive jobs keep their wiring, and the nightly mobile live
 run skips cleanly without its secret while a manual dispatch still fails.
 Plain text parsing on purpose: the runner's system Python has no YAML module.
 """
@@ -92,7 +92,7 @@ class CopyAndAccessibilityGates(unittest.TestCase):
     def test_ios_ui_tests_run_the_accessibility_audit(self):
         audit = (ROOT / "apps/ios/MyTailLogUITests/AccessibilityAuditUITests.swift").read_text(encoding="utf-8")
         self.assertIn("performAccessibilityAudit(for: .all)", audit)
-        self.assertIn("xcodebuild test -scheme MyTailLog", jobs("ci.yml")["apple"])
+        self.assertIn("xcodebuild test-without-building -scheme MyTailLog", jobs("ci.yml")["apple"])
 
 
 class AndroidGates(unittest.TestCase):
@@ -103,6 +103,64 @@ class AndroidGates(unittest.TestCase):
         gradle = (ROOT / "apps/android/app/build.gradle.kts").read_text(encoding="utf-8")
         self.assertRegex(gradle, r'lint \{[^}]*baseline = file\("lint-baseline.xml"\)')
         self.assertRegex(gradle, r"lint \{[^}]*abortOnError = true")
+
+
+class ReleaseBuildGates(unittest.TestCase):
+    """REL-02, REL-03, REL-04: the emulator, release bundle and Release archive jobs keep their wiring."""
+
+    def test_emulator_job_runs_the_device_smoke_tests_on_the_min_and_current_api(self):
+        job = jobs("ci.yml")["android-emulator"]
+        self.assertIn("needs.changes.outputs.emulator == 'true'", job)
+        self.assertIn("api-level: [29, 35]", job)
+        self.assertIn(":app:connectedDebugAndroidTest", job)
+        self.assertIn("reactivecircus/android-emulator-runner@", job)
+        self.assertIn("if: steps.device.outcome == 'failure'", job, "a hung emulator boot gets one more attempt")
+        self.assertIn("Device test counts", job, "the count step decides pass or fail")
+        self.assertIn('- cron: "23 5 * * *"', triggers("ci.yml"))
+        native = (ROOT / "scripts/ci-native-changes.py").read_text(encoding="utf-8")
+        self.assertIn('NIGHTLY = "23 5 * * *"', native, "the nightly cron and the plan must agree")
+        tests = ROOT / "apps/android/app/src/androidTest/kotlin/com/mytaillog/app"
+        for name in ("LinksSmokeTest", "WorkManagerSmokeTest", "WidgetsSmokeTest", "AccessibilitySmokeTest"):
+            self.assertTrue((tests / f"{name}.kt").is_file(), name)
+        self.assertIn("enableAccessibilityChecks()", (tests / "AccessibilitySmokeTest.kt").read_text(encoding="utf-8"))
+
+    def test_release_bundle_uses_a_throwaway_key_and_the_verify_gate(self):
+        job = jobs("ci.yml")["android-release"]
+        self.assertIn("needs.changes.outputs.release_android == 'true'", job)
+        self.assertIn("keytool -genkeypair", job)
+        self.assertIn("MYTAILLOG_ANDROID_SIGNING_PROPERTIES", job)
+        self.assertNotIn("secrets.", job, "never the real upload key")
+        self.assertIn(":app:bundleRelease", job)
+        self.assertIn("scripts/verify-release.py app/build/outputs/bundle/release/app-release.aab", job)
+        self.assertIn("CN=MyTailLog CI throwaway", job)
+
+    def test_ios_root_flows_run_the_real_app_against_a_debug_only_stub(self):
+        flows = (ROOT / "apps/ios/MyTailLogUITests/RootFlowUITests.swift").read_text(encoding="utf-8")
+        self.assertIn('launchEnvironment["MTL_UI_TEST_ROOT"]', flows)
+        backend = (ROOT / "apps/ios/MyTailLog/App/HermeticBackend.swift").read_text(encoding="utf-8")
+        self.assertTrue(backend.startswith("#if DEBUG") and backend.rstrip().endswith("#endif"), "Release never compiles the stub")
+        app = (ROOT / "apps/ios/MyTailLog/App/MyTailLogApp.swift").read_text(encoding="utf-8")
+        self.assertLess(app.index("HermeticRoot.install"), app.index("_store = State(initialValue: SessionStore.shared)"), "install before the Keychain is read")
+        core = (ROOT / "apps/core/framework/src/iosMain/kotlin/com/mytaillog/core/OfflineCore.kt").read_text(encoding="utf-8")
+        self.assertIn("createStubbedHttpClient(protocolClasses)", core, "the core's sync session uses the same stub")
+
+    def test_apple_job_uses_the_release_xcode_an_ipad_and_archives_unsigned(self):
+        job = jobs("ci.yml")["apple"]
+        self.assertIn("apps/ios/scripts/xcode-version.sh --select", job)
+        self.assertIn('build-for-testing -scheme MyTailLog -destination "id=$IPHONE" -destination "id=$IPAD"', job)
+        self.assertIn('test-without-building -scheme MyTailLog -destination "id=$IPAD"', job)
+        self.assertIn("-only-testing:MyTailLogUITests/RootFlowUITests", job)
+        self.assertIn("timeout-minutes:", job)
+        self.assertIn("needs.changes.outputs.release_apple == 'true'", job)
+        self.assertIn("xcodebuild archive", job)
+        self.assertIn("CODE_SIGNING_ALLOWED=NO", job)
+        self.assertNotIn("secrets.", job)
+        release = (ROOT / "apps/ios/scripts/release.sh").read_text(encoding="utf-8")
+        self.assertIn('"$ios/scripts/xcode-version.sh"', release, "release.sh checks the same Xcode as CI")
+        self.assertLess(release.index("xcode-version.sh"), release.index("testflight.sh"))
+        version = (ROOT / "apps/ios/scripts/xcode-version.sh").read_text(encoding="utf-8")
+        self.assertIn("xcodeVersion", version)
+        self.assertRegex((ROOT / "apps/ios/project.yml").read_text(encoding="utf-8"), r'(?m)^  xcodeVersion: "\d+\.\d+"$')
 
 
 class MobileLiveSchedule(unittest.TestCase):

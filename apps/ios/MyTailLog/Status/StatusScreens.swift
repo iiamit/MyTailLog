@@ -343,7 +343,7 @@ private struct DueMeta: View {
         FlowLayout {
             let parts = metaParts
             ForEach(parts.indices, id: \.self) { i in
-                if i > 0 { Text("·").dFont(.small).foregroundStyle(Tokens.Colors.ink3) }
+                if i > 0 { SeparatorDot().foregroundStyle(Tokens.Colors.ink3) }
                 parts[i]
             }
         }

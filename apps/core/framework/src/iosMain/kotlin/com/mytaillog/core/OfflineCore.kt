@@ -5,7 +5,6 @@ import app.cash.sqldelight.driver.native.NativeSqliteDriver
 import com.mytaillog.core.api.HttpSyncApi
 import com.mytaillog.core.api.createHttpClient
 import com.mytaillog.core.api.createStubbedHttpClient
-import io.ktor.client.HttpClient
 import com.mytaillog.core.db.MIRROR_DB
 import com.mytaillog.core.db.MirrorStore
 import com.mytaillog.core.db.MirrorTables
@@ -47,16 +46,15 @@ import kotlinx.serialization.json.put
  * Payloads, rows and lists cross as JSON text, so Swift decodes them with Codable and never sees kotlinx JSON trees
  * or the outbox's generated row classes.
  */
-class OfflineCore private constructor(dir: String, baseUrl: String, private val http: HttpClient) {
-    constructor(dir: String, baseUrl: String) : this(dir, baseUrl, createHttpClient())
-
-    /** Tests only: sync requests go through [protocolClasses] (URLProtocol stubs), so a test can answer them. */
-    constructor(dir: String, baseUrl: String, protocolClasses: List<Any>) : this(dir, baseUrl, createStubbedHttpClient(protocolClasses))
+class OfflineCore(dir: String, baseUrl: String, protocolClasses: List<*>?) {
+    constructor(dir: String, baseUrl: String) : this(dir, baseUrl, null)
 
     var accessToken: String = ""
 
     private val mirrorDriver = NativeSqliteDriver(MirrorDatabase.Schema, MIRROR_DB, onConfiguration = { it.copy(extendedConfig = it.extendedConfig.copy(basePath = dir)) })
     private val outboxDriver = NativeSqliteDriver(OutboxDatabase.Schema, OUTBOX_DB, onConfiguration = { it.copy(extendedConfig = it.extendedConfig.copy(basePath = dir)) })
+    // protocolClasses: the Debug app's hermetic UI-test stub (REL-01); null everywhere else.
+    private val http = if (protocolClasses == null) createHttpClient() else createStubbedHttpClient(protocolClasses)
 
     val mirror = MirrorStore(mirrorDriver)
     private val outbox = OutboxDatabase(outboxDriver)

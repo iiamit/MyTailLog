@@ -4,8 +4,9 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.darwin.Darwin
 
 /**
- * Tests only: a client whose URLSession asks [protocolClasses] (URLProtocol subclasses from Swift) first, so a stub
- * answers the sync routes and nothing reaches the network.
+ * The Darwin engine with [classes] (NSURLProtocol subclasses) in front of the network. Only tests use it: iOS unit
+ * tests that stub the sync routes, and the app's hermetic UI-test launch (REL-01, 05 §28 "URLProtocol stub"), so a
+ * simulator flow never reaches a server. Release builds never pass protocol classes.
  */
-fun createStubbedHttpClient(protocolClasses: List<Any>): HttpClient =
-    createHttpClient(Darwin.create { configureSession { this.protocolClasses = protocolClasses } })
+fun createStubbedHttpClient(classes: List<*>): HttpClient =
+    createHttpClient(Darwin.create { configureSession { protocolClasses = classes } })

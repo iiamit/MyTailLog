@@ -55,6 +55,29 @@ final class AccessibilityAuditUITests: XCTestCase {
         try audit(app, screen: "identity-review")
     }
 
+    /// REL-01: the real shell after sign-in (RootView against the in-app stub backend, RootFlowUITests), on the CI
+    /// iPhone and iPad: Status with the tail line, the tab bar or binder Rail, and an item row.
+    @MainActor func testSignedInStatusPassesTheAudit() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["MTL_UI_TEST_ROOT"] = "ok"
+        app.launchEnvironment["MTL_UI_TEST_ROOT_RESET"] = "1"
+        app.launch()
+        defer { app.terminate() }
+        let email = app.textFields["Email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 30))
+        email.tap()
+        email.typeText("pilot@example.test")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "sign-in link")).firstMatch.tap()
+        let code = app.textFields["6-digit code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 15))
+        code.tap()
+        code.typeText("123456")
+        app.buttons["Sign in"].firstMatch.tap()
+        let synced = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "N734DM, synced")).firstMatch
+        XCTAssertTrue(synced.waitForExistence(timeout: 30))
+        try audit(app, screen: "status-home")
+    }
+
     /// The gate's own rule, checked without a simulator screen: an issue the baseline does not name is never
     /// ignored, and every baseline entry carries a reason.
     func testTheBaselineNeverHidesANewIssue() {
@@ -129,6 +152,8 @@ enum AccessibilityAuditBaseline {
         KnownAuditIssue(screen: "owner-expenses", type: "sufficientElementDescription", label: "$75.00", reason: "Predates the gate: amount label read as raw text; needs a spoken amount."),
         KnownAuditIssue(screen: "login", type: "contrast", label: "Email me a sign-in link", reason: "Predates the gate: colour contrast below the audit threshold on this control; needs a native contrast pass."),
         KnownAuditIssue(screen: "login", type: "textClipped", label: "Email", reason: "Predates the gate: text truncates at the default size; NAT-15 (font scale) fixes layout."),
+        KnownAuditIssue(screen: "status-home", type: "textClipped", label: "N734DM", reason: "Predates the gate (first audited by REL-01): the account Menu's tail line reports clipped with room to spare; fixedSize did not change it, so it needs a look at the Menu label on a device."),
+        KnownAuditIssue(screen: "status-home", type: "textClipped", label: "synced *", reason: "Predates the gate (first audited by REL-01): same account Menu label as the tail number; the time varies per run, hence the prefix."),
     ]
 
     static let typeNames: Set<String> = [

@@ -1582,6 +1582,34 @@ CREATE FUNCTION public.my_mfb_status() RETURNS TABLE(client_id text, mfb_usernam
 $$;
 
 --
+-- Name: note_sync_protocol(text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.note_sync_protocol(p_protocol text) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare
+  added integer;
+begin
+  if auth.uid() is null then
+    raise exception 'Not signed in.' using errcode = '42501';
+  end if;
+  if p_protocol is null or p_protocol not in ('v1', 'v2') then
+    raise exception 'Unknown sync protocol.' using errcode = '22023';
+  end if;
+  insert into sync_protocol_user_day (day, protocol, user_id)
+  values ((now() at time zone 'utc')::date, p_protocol, auth.uid())
+  on conflict do nothing;
+  get diagnostics added = row_count;
+  -- Once per user and day at most: keep 400 days, enough to compare a year either side of the sunset.
+  if added > 0 then
+    delete from sync_protocol_user_day where day < (now() at time zone 'utc')::date - 400;
+  end if;
+end;
+$$;
+
+--
 -- Name: oauth_client_name_ok(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -3760,6 +3788,28 @@ CREATE VIEW public.admin_signups_by_source AS
   GROUP BY COALESCE(NULLIF((signup_source ->> 'ref'::text), ''::text), NULLIF((signup_source ->> 'utm_source'::text), ''::text), NULLIF((signup_source ->> 'referrer_host'::text), ''::text), ('heard:'::text || heard_about), 'unknown'::text);
 
 --
+-- Name: sync_protocol_user_day; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.sync_protocol_user_day (
+    day date NOT NULL,
+    protocol text NOT NULL,
+    user_id uuid NOT NULL,
+    CONSTRAINT sync_protocol_user_day_protocol_check CHECK ((protocol = ANY (ARRAY['v1'::text, 'v2'::text])))
+);
+
+--
+-- Name: admin_sync_protocol_daily; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.admin_sync_protocol_daily AS
+ SELECT day,
+    count(*) FILTER (WHERE (protocol = 'v1'::text)) AS v1_users,
+    count(*) FILTER (WHERE (protocol = 'v2'::text)) AS v2_users
+   FROM public.sync_protocol_user_day
+  GROUP BY day;
+
+--
 -- Name: logbook; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5537,6 +5587,13 @@ ALTER TABLE ONLY public.sync_mutation
     ADD CONSTRAINT sync_mutation_pkey PRIMARY KEY (user_id, id);
 
 --
+-- Name: sync_protocol_user_day sync_protocol_user_day_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sync_protocol_user_day
+    ADD CONSTRAINT sync_protocol_user_day_pkey PRIMARY KEY (day, protocol, user_id);
+
+--
 -- Name: sync_retention sync_retention_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -6375,6 +6432,12 @@ CREATE INDEX sync_mutation_ok_age_idx ON public.sync_mutation USING btree (updat
 --
 
 CREATE INDEX sync_mutation_open_idx ON public.sync_mutation USING btree (user_id, created_at) WHERE ((status = 'conflict'::text) AND (resolved_at IS NULL));
+
+--
+-- Name: sync_protocol_user_day_user; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX sync_protocol_user_day_user ON public.sync_protocol_user_day USING btree (user_id);
 
 --
 -- Name: time_check_dismissal_entry_idx; Type: INDEX; Schema: public; Owner: -
@@ -8349,6 +8412,13 @@ ALTER TABLE ONLY public.sync_mutation
     ADD CONSTRAINT sync_mutation_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 --
+-- Name: sync_protocol_user_day sync_protocol_user_day_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.sync_protocol_user_day
+    ADD CONSTRAINT sync_protocol_user_day_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+--
 -- Name: time_check_dismissal time_check_dismissal_aircraft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9745,6 +9815,12 @@ ALTER TABLE public.sync_mutation ENABLE ROW LEVEL SECURITY;
 CREATE POLICY sync_mutation_self ON public.sync_mutation USING ((user_id = auth.uid())) WITH CHECK ((user_id = auth.uid()));
 
 --
+-- Name: sync_protocol_user_day; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.sync_protocol_user_day ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: sync_retention; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -10274,6 +10350,14 @@ GRANT ALL ON FUNCTION public.my_backup_destinations() TO service_role;
 REVOKE ALL ON FUNCTION public.my_mfb_status() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_mfb_status() TO authenticated;
 GRANT ALL ON FUNCTION public.my_mfb_status() TO service_role;
+
+--
+-- Name: FUNCTION note_sync_protocol(p_protocol text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.note_sync_protocol(p_protocol text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.note_sync_protocol(p_protocol text) TO authenticated;
+GRANT ALL ON FUNCTION public.note_sync_protocol(p_protocol text) TO service_role;
 
 --
 -- Name: FUNCTION oauth_client_name_ok(name text); Type: ACL; Schema: public; Owner: -
@@ -10947,6 +11031,18 @@ GRANT ALL ON TABLE public.admin_signups_by_landing TO service_role;
 --
 
 GRANT ALL ON TABLE public.admin_signups_by_source TO service_role;
+
+--
+-- Name: TABLE sync_protocol_user_day; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.sync_protocol_user_day TO service_role;
+
+--
+-- Name: TABLE admin_sync_protocol_daily; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.admin_sync_protocol_daily TO service_role;
 
 --
 -- Name: TABLE logbook; Type: ACL; Schema: public; Owner: -

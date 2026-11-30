@@ -26,6 +26,8 @@ final class OfflineStore {
     private(set) var updateRequired: String?
 
     #if DEBUG
+    /// The hermetic UI-test launch's URLProtocol stub, handed to the core's HTTP session (REL-01). Nil otherwise.
+    nonisolated(unsafe) static var stubProtocols: [AnyClass]?
     /// UI fixtures only: the store as a gated pull leaves it.
     func setUpdateRequiredForUITest(_ version: String?) { updateRequired = version }
     #endif
@@ -78,8 +80,14 @@ final class OfflineStore {
         let base = root ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         dir = base.appending(path: "users/\(userId)", directoryHint: .isDirectory)
         Self.prepare(dir)
-        if let protocolClasses {
-            core = OfflineCore(dir: dir.path(percentEncoded: false), baseUrl: apiURL.absoluteString, protocolClasses: protocolClasses.map { $0 as Any })
+        // Explicit stubs (unit tests), else the hermetic UI-test launch's stub (HermeticBackend.swift, REL-01, Debug only).
+        var stubs: [AnyClass]? = protocolClasses
+        #if DEBUG
+        if stubs == nil { stubs = Self.stubProtocols }
+        #endif
+        if let stubs {
+            core = OfflineCore(dir: dir.path(percentEncoded: false), baseUrl: apiURL.absoluteString,
+                               protocolClasses: stubs.map { $0 as AnyObject })
         } else {
             core = OfflineCore(dir: dir.path(percentEncoded: false), baseUrl: apiURL.absoluteString)
         }
