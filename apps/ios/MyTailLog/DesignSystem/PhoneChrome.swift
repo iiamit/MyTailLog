@@ -63,7 +63,7 @@ struct PhoneHeader: View {
                         HStack(spacing: Tokens.Space.s1) {
                             Text(line.tailText).dFont(.small).fontWeight(.semibold).lineLimit(1).layoutPriority(1)
                             Icon("chevron-down", size: 16)
-                            Text("·").dFont(.small)
+                            Text("·").dFont(.small).accessibilityHidden(true) // decorative separator
                             if line.syncing { ProgressView().controlSize(.mini).tint(section.onBoard2) }
                             if line.offline && !line.alarm && line.waiting == 0 { Icon("wifi-off", size: 14) }
                             if line.waiting > 0 && !line.alarm { Icon("cloud-upload", size: 14) }
