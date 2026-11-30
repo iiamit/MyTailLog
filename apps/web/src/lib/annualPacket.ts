@@ -8,6 +8,7 @@ import { computeStatus } from "./due/engine";
 import { counts } from "./mapModel";
 
 import { PACKET_MAX_FILES } from "./annualPacketLimits";
+import type { DocumentType } from "./database.types";
 export { PACKET_MAX_FILES, PACKET_MAX_BYTES } from "./annualPacketLimits";
 export type PacketEvidence = {
   id: string;
@@ -16,6 +17,8 @@ export type PacketEvidence = {
   available: boolean;
   href: string;
   fileName: string;
+  /** A document's category (documents only), so a hand-off preset can pick its documents (lib/handoff.ts). */
+  docType?: DocumentType | null;
 };
 export type AnnualPacket = {
   tail: string;

@@ -8,7 +8,7 @@
 
 export type Row = Record<string, unknown>;
 export type Role = "owner" | "editor" | "viewer";
-export type FakeUser = { id: string; email: string; token: string; isAdmin?: boolean; /** Defaults to now: a fresh sign-in. */ lastSignInAt?: string };
+export type FakeUser = { id: string; email: string; token: string; isAdmin?: boolean; /** Defaults to now: a fresh sign-in. */ lastSignInAt?: string; /** auth.users.created_at (default 2025-01-01). */ createdAt?: string };
 type Who = { kind: "service" } | { kind: "anon" } | { kind: "user"; user: FakeUser };
 export type WriteLog = { who: string; table: string; op: string; rows: Row[] };
 type RpcResult = { data?: unknown; error?: { code: string; message: string }; status?: number };
@@ -349,7 +349,7 @@ export class FakeSupabase {
     if (path === "/auth/v1/user") {
       if (who.kind !== "user") return json({ code: 401, error_code: "bad_jwt", msg: "invalid JWT" }, 401);
       const u = who.user;
-      return json({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: {}, user_metadata: {}, created_at: "2025-01-01T00:00:00Z", last_sign_in_at: u.lastSignInAt ?? new Date().toISOString() });
+      return json({ id: u.id, aud: "authenticated", role: "authenticated", email: u.email, app_metadata: {}, user_metadata: {}, created_at: u.createdAt ?? "2025-01-01T00:00:00Z", last_sign_in_at: u.lastSignInAt ?? new Date().toISOString() });
     }
     if (path.startsWith("/auth/v1/admin/users/")) {
       if (who.kind !== "service") return json({ msg: "forbidden" }, 403);
@@ -460,7 +460,17 @@ export class FakeSupabase {
       if (gone.length) this.writes.push({ who: this.whoName(who), table: "storage.objects", op: "delete", rows: gone.map((path) => ({ path })) });
       return json(gone.map((name) => ({ name })));
     }
-    if (parts[1] === "list") return json([]);
+    if (parts[1] === "list") {
+      // POST /object/list/{bucket} { prefix, search }: the stored files directly under prefix, with their size
+      // (lib/storage blobSize reads it), filtered by the caller's access like a read.
+      const body = (await req.json().catch(() => ({}))) as { prefix?: string; search?: string };
+      const dir = (body.prefix ?? "").replace(/\/$/, "");
+      const files = [...this.blobs.entries()]
+        .filter(([p]) => p.slice(0, p.lastIndexOf("/")) === dir && allowed(p, false))
+        .map(([p, b]) => ({ name: p.slice(p.lastIndexOf("/") + 1), metadata: { size: b.length } }))
+        .filter((f) => !body.search || f.name.startsWith(body.search));
+      return json(files);
+    }
     const p = parts.slice(2).join("/");
     if (req.method === "GET" || req.method === "HEAD") {
       const b = allowed(p, false) ? this.blobs.get(p) : undefined;

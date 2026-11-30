@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileArchive, FileText } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftShellContext } from "@/lib/aircraftContext";
 import { tryDecryptLinkToken } from "@/lib/crypto";
@@ -23,6 +23,7 @@ import { CopyLink, CreateRoomForm, type Audience, type Choice } from "./ShareFor
 import { CalendarFeed } from "./CalendarFeed";
 import { shareTabs } from "./tabs";
 import { pendingTransferFor } from "@/lib/pendingTransfer";
+import { HANDOFF_AUDIENCES, documentInPreset, handoffs } from "@/lib/handoff";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -109,20 +110,15 @@ export default async function ShareHub({
         : [monD(x.r.expires_at.slice(0, 10)), `${Math.max(0, daysBetween(today, x.r.expires_at.slice(0, 10)))} days left`];
 
   const nBooks = (books ?? []).length;
-  const presets: { key: Audience | "people"; title: string; line: string }[] = [
-    { key: "ia", title: AUDIENCE.ia, line: `Annual checklist, summary, all ${nBooks} logbooks with scans · opens on the line ahead to the annual · open until the annual` },
-    { key: "buyer", title: AUDIENCE.buyer, line: "Pre-buy dossier, confirmed entries, documents · opens on the whole-life map · 30 days" },
-    { key: "insurer", title: AUDIENCE.insurer, line: "Maintenance summary, registration, airworthiness and W&B · opens on the last five years · 14 days" },
-    { key: "people", title: "A co-owner or your mechanic", line: "An invitation to an account that can view or edit, instead of a link" },
-  ];
-
+  // GRO-14: the hub starts from the audience. Each hand-off has a link (a record room with that preset), a PDF and an
+  // evidence ZIP from the existing generators; the annual packet is the IA's. Old rooms keep working as they are.
+  const cards = handoffs(id, nBooks);
   const bookChoices: Choice[] = (books ?? []).map((b) => ({ id: b.id, label: bookName.get(b.id)!, detail: `${confirmedBy.get(b.id) ?? 0} confirmed`, preset: [] }));
-  const INSURER_DOCS = new Set(["registration", "airworthiness_cert", "weight_balance"]);
   const docChoices: Choice[] = (docs ?? []).map((d) => ({
     id: d.id,
     label: d.title || d.file_name || documentTypeLabel(d.type),
     detail: d.document_date ? fmtDate(d.document_date) : undefined,
-    preset: INSURER_DOCS.has(d.type) ? ["buyer", "insurer"] : ["buyer"],
+    preset: HANDOFF_AUDIENCES.filter((x) => documentInPreset(x, d.type)),
   }));
 
   const right = audience ? (
@@ -169,24 +165,60 @@ export default async function ShareHub({
         <Leaf label="Links and people">
           <h2 className="mb-3 text-heading">Who is it for?</h2>
           <ul className="grid gap-2">
-            {presets.map((p) => {
-              const on = audience === p.key;
+            {cards.map((h) => {
+              const on = audience === h.audience;
               return (
-                <li key={p.key}>
-                  <Link
-                    href={p.key === "people" ? `${a}/share#invite-email` : `${a}/share?audience=${p.key}`}
-                    aria-current={on ? "true" : undefined}
-                    className={`state-layer flex items-center gap-3 rounded-control border px-4 py-3 ${on ? "border-ink bg-leaf-2" : "border-rule"}`}
+                <li key={h.audience}>
+                  <section
+                    aria-labelledby={`handoff-${h.audience}`}
+                    data-handoff={h.audience}
+                    className={`rounded-control border px-4 py-3 ${on ? "border-ink bg-leaf-2" : "border-rule"}`}
                   >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-body-strong">{p.title}</span>
-                      <span className="block text-small text-ink-3">{p.line}</span>
-                    </span>
-                    <ChevronRight aria-hidden size={18} className="shrink-0 text-ink-3" />
-                  </Link>
+                    <h3 id={`handoff-${h.audience}`} className="text-body-strong">{h.title}</h3>
+                    <p className="text-small text-ink-3">{h.line}</p>
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`${a}/share?audience=${h.audience}`}
+                        aria-current={on ? "true" : undefined}
+                        aria-label={`Make a link ${h.title.toLowerCase().replace(/ ia/, " IA")}`}
+                        className={buttonClass(on ? "primary" : "secondary")}
+                      >
+                        Make a link
+                      </Link>
+                      <a href={h.pdf.href} download aria-describedby={`handoff-${h.audience}-pdf`} className={buttonClass("secondary")}>
+                        <FileText aria-hidden size={16} /> {h.pdf.label}
+                      </a>
+                      {h.zip.direct ? (
+                        <a href={h.zip.href} download aria-describedby={`handoff-${h.audience}-zip`} className={buttonClass("secondary")}>
+                          <FileArchive aria-hidden size={16} /> {h.zip.label}
+                        </a>
+                      ) : (
+                        <Link href={h.zip.href} aria-describedby={`handoff-${h.audience}-zip`} className={buttonClass("secondary")}>
+                          <FileArchive aria-hidden size={16} /> {h.zip.label}
+                        </Link>
+                      )}
+                    </div>
+                    {/* What each download holds, visible to everyone and tied to its link for screen readers. */}
+                    <ul className="mt-2 space-y-0.5 text-small text-ink-3">
+                      <li id={`handoff-${h.audience}-pdf`}>{h.pdf.label}: {h.pdf.detail}.</li>
+                      <li id={`handoff-${h.audience}-zip`}>{h.zip.label}: {h.zip.detail}.</li>
+                    </ul>
+                  </section>
                 </li>
               );
             })}
+            <li>
+              <Link
+                href={`${a}/share#invite-email`}
+                className="state-layer flex items-center gap-3 rounded-control border border-rule px-4 py-3"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-body-strong">A co-owner or your mechanic</span>
+                  <span className="block text-small text-ink-3">An invitation to an account that can view or edit, instead of a link</span>
+                </span>
+                <ChevronRight aria-hidden size={18} className="shrink-0 text-ink-3" />
+              </Link>
+            </li>
           </ul>
 
           <div className="mt-6">

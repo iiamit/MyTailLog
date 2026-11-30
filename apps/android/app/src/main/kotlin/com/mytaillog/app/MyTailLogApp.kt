@@ -55,6 +55,11 @@ class MyTailLogApp : Application() {
     val cacheSettings by lazy { PrefsCacheSettings(this) }
     /** profile.time_zone follows this phone's zone (14-decisions.md K4). */
     val timeZone by lazy { TimeZoneSync(ProfileApi(http, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token)::saveTimeZone) }
+    /** GRO-12: the Play campaign this install came from, sent once after the first sign-in (InstallSource.kt). */
+    val installSource by lazy {
+        val api = com.mytaillog.core.api.InstallSourceApi(http, BuildConfig.API_URL, token)
+        InstallSourceSync(PrefsInstallSourceMarker(getSharedPreferences("install_source", MODE_PRIVATE)), { readPlayReferrer(this) }) { api.send("play", it) }
+    }
 
     /** Work that outlives a screen: push registration from the FCM service, widget refreshes. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
