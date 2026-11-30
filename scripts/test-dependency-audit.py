@@ -1,7 +1,7 @@
 """Guards the dependency gates (SEC-02).
 
-Dependabot must watch every lockfile and Gradle build, and CI must block on high or
-critical advisories in production npm dependencies. The functional tests run the
+Dependabot must watch every lockfile and Gradle build, and CI must block on moderate
+or higher advisories in production npm dependencies. The functional tests run the
 real gate against a seeded vulnerable lockfile (it must fail) and a clean one (it
 must pass). They query the npm advisory API, so they need network access.
 """
@@ -63,13 +63,22 @@ class CiWiringTests(unittest.TestCase):
         self.assertRegex(ci, r"scripts/npm-audit-gate\.sh\s+apps/web\s+apps/mobile")
         self.assertIn("python3 scripts/test-dependency-audit.py", ci)
 
-    def test_gate_audits_production_dependencies_at_high(self):
+    def test_gate_audits_production_dependencies_at_moderate(self):
         gate = GATE.read_text(encoding="utf-8")
         self.assertIn("--omit=dev", gate)
-        self.assertIn("--audit-level=high", gate)
+        self.assertIn("--audit-level=moderate", gate)
 
 
 class GateBehaviourTests(unittest.TestCase):
+    def test_seeded_moderate_dependency_fails(self):
+        # uuid 9.0.1: moderate missing buffer bounds check (GHSA-w5hq-g745-h8pq).
+        with tempfile.TemporaryDirectory() as tmp:
+            write_project(Path(tmp), {"uuid": "9.0.1"}, {"node_modules/uuid": {
+                "version": "9.0.1", "resolved": "https://registry.npmjs.org/uuid/-/uuid-9.0.1.tgz"}})
+            result = run_gate(tmp)
+        self.assertRegex(result.stdout, r"\b1 moderate severity vulnerability\b")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_seeded_vulnerable_dependency_fails(self):
         # minimist 1.2.5: critical prototype pollution (GHSA-xvch-5gv4-984h).
         with tempfile.TemporaryDirectory() as tmp:

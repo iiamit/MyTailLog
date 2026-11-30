@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fails when any given npm project ships a production dependency with a high or
-# critical advisory. npm audit reads only the lockfile, so no install is needed.
+# Fails when any given npm project ships a production dependency with a moderate
+# or higher advisory. npm audit reads only the lockfile, so no install is needed.
 # Usage: scripts/npm-audit-gate.sh apps/web apps/mobile
 # Tested by scripts/test-dependency-audit.py (including a seeded vulnerable lockfile).
 set -uo pipefail
@@ -17,12 +17,12 @@ for dir in "$@"; do
     status=1
     continue
   fi
-  echo "::group::npm audit (production, high and critical) in $dir"
-  npm audit --prefix "$dir" --omit=dev --audit-level=high
+  echo "::group::npm audit (production, moderate and higher) in $dir"
+  npm audit --prefix "$dir" --omit=dev --audit-level=moderate
   result=$?
   echo "::endgroup::"
   if [ "$result" -ne 0 ]; then
-    echo "::error::$dir has production dependencies with high or critical advisories (npm audit exit $result)"
+    echo "::error::$dir has production dependencies with moderate or higher advisories (npm audit exit $result)"
     status=1
   fi
 done
