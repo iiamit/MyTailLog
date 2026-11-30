@@ -657,11 +657,12 @@ enum DeviceCopy {
     /// Only the shared cache is cleared: neither the app nor the KMP Darwin engine sets its own
     /// `URLSessionConfiguration.urlCache` today. Any session given its own cache must be emptied here too.
     /// This also runs on a launch that starts signed out, which is harmless.
-    @MainActor static func forgetShared(httpCache: URLCache = .shared) async {
+    @MainActor static func forgetShared(httpCache: URLCache = .shared,
+                                       clearSearch: @MainActor () async -> Void = { await Spotlight.clear() }) async {
         SharedSnapshots.clear()
         WidgetCenter.shared.reloadAllTimelines()
         ReadingLive.shared.endAll()
         httpCache.removeAllCachedResponses()
-        await Spotlight.clear()
+        await clearSearch()
     }
 }

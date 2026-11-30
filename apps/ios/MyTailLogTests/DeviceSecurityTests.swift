@@ -58,7 +58,13 @@ struct DeviceSecurityTests {
                                        headerFields: ["Cache-Control": "private, max-age=604800, immutable"])!
         cache.storeCachedResponse(CachedURLResponse(response: response, data: Data([1, 2, 3])), for: request)
         #expect(cache.cachedResponse(for: request) != nil)
-        await DeviceCopy.forgetShared(httpCache: cache)
+        var searchCleared = false
+        // The HTTP cache test must not wait for the simulator's Spotlight service.
+        await DeviceCopy.forgetShared(httpCache: cache, clearSearch: {
+            #expect(cache.cachedResponse(for: request) == nil)
+            searchCleared = true
+        })
+        #expect(searchCleared)
         #expect(cache.cachedResponse(for: request) == nil)
     }
 }
