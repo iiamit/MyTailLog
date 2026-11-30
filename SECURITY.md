@@ -128,6 +128,7 @@ checks access before the service client is used.
 | `apps/web/src/lib/oauth/adapter.ts` | oidc-provider's storage (grants, codes, sessions); no user input reaches a query unhashed |
 | `apps/web/src/lib/oauth/resource.ts` | `/api/v1`: access token verified, then the caller's per-aircraft or account-wide grant |
 | `apps/web/src/app/(v1)/oauth/consent/[uid]/page.tsx` | Consent page: reads the client's display name (owned by the developer, not the user) |
+| `apps/web/src/app/(v1)/oauth/consent/[uid]/decide/route.ts` | Consent decision: after the signed-in owner approves, reads the client's display name for the grant notice email |
 | `apps/web/src/app/api/v1/aircraft/route.ts` | `/api/v1/aircraft`: OAuth grant check via `lib/oauth/resource.ts` |
 | `apps/web/src/app/api/v1/aircraft/[id]/airworthiness/route.ts` | Same grant check, scoped to the granted aircraft |
 | `apps/web/src/app/api/v1/aircraft/[id]/equipment/route.ts` | Same grant check, scoped to the granted aircraft |
@@ -152,6 +153,7 @@ checks access before the service client is used.
 | `apps/web/src/app/api/me/reminders/test/route.ts` | Reads the caller's own device tokens |
 | `apps/web/src/app/api/push/test/route.ts` | Reads the caller's own device tokens |
 | `apps/web/src/app/api/growth/summary/route.ts` | Records a growth event for the caller only |
+| `apps/web/src/app/api/growth/install-source/route.ts` | Sets the caller's own `signup_source` (not user-writable), only while empty and on an account under a day old |
 | `apps/web/src/app/api/myflightbook/callback/route.ts` | Stores the caller's MyFlightBook tokens in the private schema |
 | `apps/web/src/lib/myflightbook.ts` | Reads and refreshes the caller's MyFlightBook tokens (private schema) |
 | `apps/web/src/app/api/backup/[provider]/callback/route.ts` | Stores the caller's backup destination tokens (state bound to the session) |
