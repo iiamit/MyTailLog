@@ -93,3 +93,6 @@ e2e/.auth/
 /apps/web/pentest-results.*
 /zap-out/
 /zap-baseline.tar.gz.age
+
+# Local CodeGraph index
+/.codegraph/
