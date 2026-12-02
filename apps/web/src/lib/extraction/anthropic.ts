@@ -140,6 +140,9 @@ function e2eStubClient(): Anthropic {
           confidence: 0.9, field_confidence: [], field_boxes: [], continues_next: false, is_continuation: false,
         }],
       });
+    } else if ("forms" in props && "page_count" in props) {
+      // Blank PDF fixtures have no Form 337; source page counts still come from the real PDF parser.
+      text = JSON.stringify({ page_count: 1, forms: [], warnings: [] });
     } else if ("samples" in props) {
       // oil analysis report
       text = JSON.stringify({

@@ -35,10 +35,13 @@ const nextConfig = {
   // node_modules unminified at runtime.
   // @react-pdf/renderer (server-side summary and dossier PDFs) loads its layout engine as WebAssembly; keep it a
   // plain runtime import rather than bundling it.
-  serverExternalPackages: ["oidc-provider", "@react-pdf/renderer"],
+  // PDF.js resolves its Node worker relative to pdf.mjs; bundling moves that import away from the worker.
+  serverExternalPackages: ["oidc-provider", "@react-pdf/renderer", "pdfjs-dist"],
   // The PDF fonts are read from disk at request time (src/lib/pdf/render.tsx), and pdfkit requires its standard
   // font metrics dynamically (Helvetica.cjs), so tracing must ship both.
   outputFileTracingIncludes: {
+    // PDF.js dynamically loads its worker and native DOM polyfills from both server actions and cron.
+    "/*": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", "./node_modules/@napi-rs/canvas*/**"],
     "/api/aircraft/[id]/summary": ["./src/lib/pdf/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**"],
     "/api/aircraft/[id]/dossier": ["./src/lib/pdf/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**"],
     "/r/[token]/summary": ["./src/lib/pdf/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**"],
