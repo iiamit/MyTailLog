@@ -3,8 +3,6 @@ package com.mytaillog.app
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Rect
-import android.view.InputDevice
-import android.view.MotionEvent
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.os.SystemClock
@@ -30,27 +28,21 @@ class Form337SmokeTest {
 
     private fun find(text: String, editable: Boolean = false): AccessibilityNodeInfo? {
         fun search(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-            if ((node.text?.toString() == text || node.contentDescription?.toString() == text) && (!editable || node.isEditable)) return node
+            if (node.isVisibleToUser && !Rect().also(node::getBoundsInScreen).isEmpty && (node.text?.toString() == text || node.contentDescription?.toString() == text) && (!editable || node.isEditable)) return node
             for (i in 0 until node.childCount) node.getChild(i)?.let { search(it)?.let { found -> return found } }
             return null
         }
         return instrumentation.uiAutomation.rootInActiveWindow?.let(::search)
     }
 
-    private var scrollX: Float? = null
     private fun scroll(forward: Boolean): Boolean {
+        fun search(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            if (node.isVisibleToUser && node.isScrollable) return node
+            for (i in 0 until node.childCount) node.getChild(i)?.let { search(it)?.let { found -> return found } }
+            return null
+        }
         val root = instrumentation.uiAutomation.rootInActiveWindow ?: return false
-        val bounds = Rect().also(root::getBoundsInScreen)
-        find("Read Form 337")?.let { title -> scrollX = Rect().also(title::getBoundsInScreen).left.toFloat().plus(8) }
-        val x = scrollX ?: bounds.exactCenterX()
-        val startY = bounds.top + bounds.height() * if (forward) .8f else .3f
-        val endY = bounds.top + bounds.height() * if (forward) .3f else .8f
-        val down = SystemClock.uptimeMillis()
-        fun touch(action: Int, y: Float) { MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0).also { it.source = InputDevice.SOURCE_TOUCHSCREEN; instrumentation.uiAutomation.injectInputEvent(it, true); it.recycle() } }
-        touch(MotionEvent.ACTION_DOWN, startY)
-        for (i in 1..10) { SystemClock.sleep(18); touch(MotionEvent.ACTION_MOVE, startY + (endY - startY) * i / 10) }
-        touch(MotionEvent.ACTION_UP, endY)
-        return true
+        return search(root)?.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) == true
     }
 
     private fun await(text: String, editable: Boolean = false): AccessibilityNodeInfo {
@@ -90,7 +82,7 @@ class Form337SmokeTest {
         open().use { scenario ->
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
             click("Read or review Form 337")
-            await("Read Form 337").let { title -> scrollX = Rect().also(title::getBoundsInScreen).left.toFloat().plus(8) }
+            await("Read Form 337")
             for ((orientation, name) in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT to "portrait", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE to "landscape", ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE to "landscape-reverse")) {
                 scenario.onActivity { it.requestedOrientation = orientation }
                 SystemClock.sleep(600)
