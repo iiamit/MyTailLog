@@ -5,6 +5,14 @@ import { test, expect } from "./fixtures";
 import { chooseDesign } from "./design";
 
 test("Form 337 PDF reading reaches the real worker in the production build", async ({ page, scratch }) => {
+  // A full checkout can hide missing deployment dependencies, so check the production reader's trace too.
+  const trace = JSON.parse(await readFile(".next/server/app/api/cron/reader/route.js.nft.json", "utf8"));
+  expect(trace.files).toEqual(expect.arrayContaining([
+    expect.stringMatching(/pdfjs-dist\/legacy\/build\/pdf\.mjs$/),
+    expect.stringMatching(/pdfjs-dist\/legacy\/build\/pdf\.worker\.mjs$/),
+    expect.stringMatching(/@napi-rs\/canvas\/index\.js$/),
+    expect.stringMatching(/@napi-rs\/canvas[^/]*\/.*\.node$/),
+  ]));
   const bytes = await readFile("e2e/fixtures/blank.pdf");
   const ids: string[] = [];
   for (const title of ["Blank front", "Blank continuation"]) {

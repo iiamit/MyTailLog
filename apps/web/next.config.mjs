@@ -40,8 +40,8 @@ const nextConfig = {
   // The PDF fonts are read from disk at request time (src/lib/pdf/render.tsx), and pdfkit requires its standard
   // font metrics dynamically (Helvetica.cjs), so tracing must ship both.
   outputFileTracingIncludes: {
-    // The reader runs from both server actions and cron; PDF.js loads this worker through a dynamic import.
-    "/*": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],
+    // PDF.js dynamically loads its worker and native DOM polyfills from both server actions and cron.
+    "/*": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", "./node_modules/@napi-rs/canvas*/**"],
     "/api/aircraft/[id]/summary": ["./src/lib/pdf/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**"],
     "/api/aircraft/[id]/dossier": ["./src/lib/pdf/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**"],
     "/r/[token]/summary": ["./src/lib/pdf/fonts/*.ttf", "./node_modules/pdfkit/js/standard-fonts/**"],
