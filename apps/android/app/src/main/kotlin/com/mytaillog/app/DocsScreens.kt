@@ -105,6 +105,10 @@ fun DocumentsScreen(recs: Recs, back: Pair<String, () -> Unit>?) {
     var q by rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf<String?>(null) } // the type to start with, "" for none
     var deleting by remember { mutableStateOf<Rec?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    var readError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
     // The carry-aboard four open offline once added (C-DOCS-02): fetch their files while there is signal.
     LaunchedEffect(sync.online, docs.size) {
         if (!sync.online) return@LaunchedEffect
@@ -119,6 +123,20 @@ fun DocumentsScreen(recs: Recs, back: Pair<String, () -> Unit>?) {
             Empty(stringResource(R.string.docs_empty))
         }
         DButton(stringResource(R.string.owner_inbox_title), { nav.open(Routes.DOCUMENT_INBOX) }, kind = ButtonKind.Secondary)
+        if (recs.canEdit && docs.any { it.s("type") in listOf("form_337", "other") }) {
+            DButton(stringResource(if (reading) R.string.document_analysis_queuing else R.string.document_analysis_existing), {
+                reading = true; readError = null
+                scope.launch {
+                    try {
+                        val answer = recs.api.ownerMutation(recs.id, "documents/analyze", json())
+                        recs.toast = Toast(resources.getString(R.string.document_analysis_queued, answer.d("queued")?.toInt() ?: 0, answer.d("remaining")?.toInt() ?: 0))
+                    } catch (e: CancellationException) { throw e } catch (e: Exception) { readError = e.message }
+                    finally { reading = false }
+                }
+            }, kind = ButtonKind.Secondary, enabled = sync.online && !reading)
+            Note(stringResource(R.string.document_analysis_bulk_allowance))
+            readError?.let { Note(it, alarm = true) }
+        }
         Field(stringResource(R.string.rec_search), q, { q = it })
         if (held.isNotEmpty()) Well {
             Lede(pluralStringResource(R.plurals.docs_held, held.size, held.size))
@@ -195,6 +213,7 @@ fun DocViewer(recs: Recs, id: String) {
     val sync by recs.store.sync.collectAsStateWithLifecycleCompat()
     val d = recs.watch(id) { recs.store.records("document", recs.id).firstOrNull { it.id == id } }
     var details by remember { mutableStateOf(false) }
+    var analysis by rememberSaveable { mutableStateOf(false) }
     var fetchFailed by remember { mutableStateOf<String?>(null) }
     var version by remember { mutableStateOf(0) }
     val back = stringResource(R.string.section_docs) to nav.back
@@ -208,11 +227,14 @@ fun DocViewer(recs: Recs, id: String) {
         } catch (e: CancellationException) { throw e } catch (e: Exception) { fetchFailed = e.message }
     }
     Board(d.s("title") ?: docTypeName(d.s("type")), Section.Docs, back = back, scroll = false, toast = recs.toast, onToastDone = { recs.toast = null }, footer = {
+        Column(verticalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
+        DButton(stringResource(R.string.document_analysis_action), { analysis = true }, kind = ButtonKind.Secondary, enabled = !d.pending)
         Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
             DButton(stringResource(R.string.rec_share), { file?.let { shareFile(context, it, d.s("mime_type"), d.s("file_name")) } }, kind = ButtonKind.Secondary, enabled = file != null, modifier = Modifier.weight(1f))
             DButton(stringResource(R.string.docs_print), { file?.let { printPdf(context, it, d.s("title") ?: "Document") } }, kind = ButtonKind.Secondary, icon = LucideIcons.Printer,
                 enabled = file != null && d.s("mime_type")?.contains("pdf") == true, modifier = Modifier.weight(1f))
             DButton(stringResource(R.string.docs_details), { details = true }, kind = ButtonKind.Secondary, enabled = recs.canEdit, modifier = Modifier.weight(1f))
+        }
         }
     }) {
         when {
@@ -223,10 +245,11 @@ fun DocViewer(recs: Recs, id: String) {
         }
     }
     if (details) DocDetailsSheet(recs, d) { details = false }
+    if (analysis) DocumentAnalysisSheet(recs, d) { analysis = false }
 }
 
 @Composable
-private fun PdfPages(file: File) {
+internal fun PdfPages(file: File, initialPage: Int = 1) {
     val resources = LocalResources.current
     val pages by produceState<List<Bitmap>?>(null, file) {
         value = withContext(Dispatchers.IO) {
@@ -248,7 +271,7 @@ private fun PdfPages(file: File) {
     }
     val list = pages ?: return
     if (list.isEmpty()) { Empty(resources.getString(R.string.docs_cant_open)); return }
-    val pager = rememberPagerState { list.size }
+    val pager = rememberPagerState(initialPage = (initialPage - 1).coerceIn(0, list.lastIndex)) { list.size }
     Column(Modifier.fillMaxSize()) {
         Note("${pager.currentPage + 1} / ${list.size}")
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i -> Zoomable { Image(list[i].asImageBitmap(), "Page ${i + 1} of ${list.size}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
@@ -256,7 +279,7 @@ private fun PdfPages(file: File) {
 }
 
 @Composable
-private fun ZoomImage(file: File) {
+internal fun ZoomImage(file: File) {
     val bmp = remember(file) { BitmapFactory.decodeFile(file.path)?.asImageBitmap() }
     if (bmp == null) { Empty(stringResource(R.string.docs_cant_open)); return }
     Zoomable { Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }

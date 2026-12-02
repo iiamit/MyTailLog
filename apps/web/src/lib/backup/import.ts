@@ -411,6 +411,45 @@ export async function importBackup(
   }
   await insertRows(supabase, "document", docRows);
 
+  // Remap nested source references as well as row foreign keys; old archives omit these sets.
+  const analysisMap = new Map((data.document_analyses ?? []).map((r) => [String(r.id), crypto.randomUUID()]));
+  const eventMap = new Map((data.aircraft_events ?? []).map((r) => [String(r.id), crypto.randomUUID()]));
+  const historyValue = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(historyValue);
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([key, val]) => {
+      if (key === "document_id") return [key, documentMap.get(String(val)) ?? val];
+      if (key === "source_document_id") return [key, documentMap.get(String(val)) ?? null];
+      if (key === "event_id") return [key, eventMap.get(String(val)) ?? null];
+      if (key === "storage_path") return [key, null]; // restored originals have new private paths
+      if (key === "id" && documentMap.has(String(val))) return [key, documentMap.get(String(val))];
+      return [key, historyValue(val)];
+    }));
+  };
+  const historyRow = (r: Row): Row => ({
+    ...clean(r), aircraft_id: aircraftId,
+    source_document_id: documentMap.get(String(r.source_document_id)) ?? null,
+    source_document_ids: ((r.source_document_ids ?? []) as string[]).flatMap((id) => documentMap.has(id) ? [documentMap.get(id)!] : []),
+    source_snapshot: historyValue(r.source_snapshot),
+  });
+  const analyses = (data.document_analyses ?? []).filter((r) => ((r.source_document_ids ?? []) as string[]).some((id) => documentMap.has(id))).map((r) => ({
+    ...historyRow(r), id: analysisMap.get(String(r.id)),
+    result: historyValue(r.result), reviewed_findings: historyValue(r.reviewed_findings),
+  }));
+  const events = (data.aircraft_events ?? []).map((r) => ({
+    ...historyRow(r), id: eventMap.get(String(r.id)),
+    source_document_ids: ((r.source_document_ids ?? []) as string[]).map((id) => documentMap.get(id) ?? id),
+    analysis_id: analyses.some((a) => a.id === analysisMap.get(String(r.analysis_id))) ? analysisMap.get(String(r.analysis_id)) : null,
+    linked_entry_id: entryMap.get(String(r.linked_entry_id)) ?? null,
+    component_id: componentMap.get(String(r.component_id)) ?? null,
+    citations: historyValue(r.citations),
+  }));
+  if (analyses.length || events.length) {
+    const { error } = await supabase.rpc("restore_document_history", { p_aircraft: aircraftId, p_analyses: analyses, p_events: events });
+    if (error) throw new Error(`Could not restore document history: ${error.message}`);
+  }
+
+
   // Owner-private originals restore through the same authenticated upload validation as new intake.
   const inboxMap = new Map<string, string>();
   for (const item of data.inbox_items ?? []) {

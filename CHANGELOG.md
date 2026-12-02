@@ -6,6 +6,13 @@ the git log.
 
 ## 2026.11
 
+### Added — source-backed Form 337 reading
+
+- Read Form 337s already in [Documents](https://mytaillog.com/help#records-vault), including forms spread across PDFs and separately uploaded continuation files. New uploads categorized Form 337 are queued automatically; originals stay intact.
+- Review dated installations, removals, repairs and alterations beside their cited source pages. Completion and return-to-service dates stay distinct; STC references do not become installation or AD-compliance claims.
+- Accepted facts enter aircraft equipment history and the pre-buy dossier. Link work already recorded in a logbook, and explicitly choose whether a reviewed action should also change the equipment list. Historical findings alone never overwrite current equipment.
+- Reading, corrections and review are available in the new web design and native iOS/Android test builds. Background reads use existing AI allowances; retries, cancellation, backups and rereads retain original files and reviewed history.
+
 ### Added — document inbox, annual packets, engine history and costs
 
 - **Upload once, review before filing:** the [Document inbox](https://mytaillog.com/help#document-inbox) retains PDFs and images, then lets you review suggestions for logbook pages, invoices, oil reports or Documents. Logbook entries still need confirmation. Invoices become private owner expenses only after approval; repeated uploads are deduplicated.

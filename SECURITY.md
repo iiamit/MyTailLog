@@ -142,7 +142,8 @@ checks access before the service client is used.
 | `apps/web/src/app/api/cron/backup/route.ts` | Cron secret |
 | `apps/web/src/app/api/cron/gaps/route.ts` | Cron secret |
 | `apps/web/src/app/api/cron/onboarding/route.ts` | Cron secret |
-| `apps/web/src/lib/extraction/queue.ts` | The background reader, run from cron routes only |
+| `apps/web/src/lib/extraction/queue.ts` | The background page reader, run from authenticated cron routes |
+| `apps/web/src/lib/extraction/documentQueue.ts` | Leased document reader; editor-only enqueue, current requester access rechecked before model calls and publication, same-aircraft sources, and version-fenced results |
 | **Admin (`profile.is_admin`, checked with the signed-in client first)** | |
 | `apps/web/src/app/(v1)/admin/page.tsx` | Admin flag |
 | `apps/web/src/app/(v1)/admin/actions.ts` | Admin flag, re-checked in every action |

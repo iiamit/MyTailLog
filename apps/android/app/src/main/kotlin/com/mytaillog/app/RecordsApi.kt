@@ -150,6 +150,24 @@ class RecordsApi(
     }
 
     /** The stored file (GET /api/document/{id}, RLS-checked). */
+    suspend fun documentAnalysis(id: String): JsonObject =
+        http.get("$root/api/document/$id/analysis") { bearerAuth(accessToken()) }.json()
+
+    suspend fun readDocument(id: String, action: String, revision: Int?, documents: List<String>): JsonObject =
+        http.post("$root/api/document/$id/analysis") {
+            bearerAuth(accessToken()); contentType(ContentType.Application.Json)
+            setBody(buildJsonObject {
+                put("action", action); revision?.let { put("revision", it) }
+                if (action in listOf("start", "reread")) put("documents", kotlinx.serialization.json.JsonArray(documents.map { kotlinx.serialization.json.JsonPrimitive(it) }))
+            }.toString())
+        }.json()
+
+    suspend fun reviewDocument(id: String, revision: Int, review: JsonObject): JsonObject =
+        http.post("$root/api/document/$id/analysis/review") {
+            bearerAuth(accessToken()); contentType(ContentType.Application.Json)
+            setBody(json("revision" to revision, "reviews" to kotlinx.serialization.json.JsonArray(listOf(review))).toString())
+        }.json()
+
     suspend fun documentFile(id: String): ByteArray {
         val r = http.get("$root/api/document/$id") { bearerAuth(accessToken()) }
         if (!r.status.isSuccess()) throw UploadHttpException(r.status.value, "This file couldn't be downloaded (${r.status.value}).")

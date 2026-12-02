@@ -17,6 +17,7 @@ import { ConfirmSubmit, Notice, fieldClass } from "@/ui/Form";
 import { StatusMark } from "@/ui/Marks";
 import { ScanViewer } from "@/ui/ScanViewer";
 import { DocForm, type EntryOption } from "./DocForm";
+import { DocumentAnalysis, ReadExistingForms } from "./DocumentAnalysis";
 import { PrintButton } from "./PrintButton";
 import { deleteDocument, unlinkDocument } from "./actions";
 
@@ -132,9 +133,9 @@ export default async function DocumentsPage({
   const sel = (docId: string) => `${self}?doc=${docId}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
 
   const actions = canEdit ? (
-    <Button variant="on-board" href={`${self}?panel=new`}>
+    <div className="flex flex-wrap items-center gap-3"><Button variant="on-board" href={`${self}?panel=new`}>
       Add a document
-    </Button>
+    </Button><ReadExistingForms aircraftId={id} /></div>
   ) : null;
 
   let right: React.ReactNode;
@@ -172,6 +173,7 @@ export default async function DocumentsPage({
           )}
           {selected.reference ? ` · ${selected.reference}` : ""}
         </p>
+        <DocumentAnalysis key={selected.id} documentId={selected.id} canEdit={canEdit} documents={docs.map((d) => ({ id: d.id, title: docTitle(d) }))} />
         {selected.notes && <p className="text-[13px] leading-[1.45] text-on-cover">{selected.notes}</p>}
         {canEdit && (
           <div className="flex flex-wrap gap-2">

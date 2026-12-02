@@ -13,6 +13,7 @@ import { BOOK_NAME, buildMapModel, counts, isAnnual, majorLabel, type MapEntryRo
 
 export type ShareExtras = {
   aircraft: { tail_number: string; make: string | null; model: string | null; year: number | null; serial_number: string | null; engine_serials: string[]; prop_serials: string[] };
+  documentEvents?: { id: string; event_kind: string; event_date: string | null; title: string; description: string | null; source_document_ids: string[]; citations: { document_id: string; page: number; quote: string }[]; linked_entry_id: string | null }[];
   ownerName: string | null;
   ads: Pick<AdCompliance, "id" | "kind" | "reference" | "title" | "status" | "recurring" | "complied_date" | "complied_hours" | "reference_entry_id">[];
   squawks: { description: string; severity: string | null; reported_at: string | null; reporter_name: string | null; status: string }[];
@@ -282,6 +283,14 @@ export function buildDossier(s: ShareInput, opts: { preparedFor?: string | null 
   const alterations = confirmed.filter((e) => { const l = majorName(e); return !!l && !/overhaul/i.test(l); })
     .sort((x, y) => ((x.entry_date ?? "") < (y.entry_date ?? "") ? -1 : 1))
     .map((e) => ({ date: e.entry_date ? fmtDate(e.entry_date) : "undated", text: clip(`${majorName(e)}: ${e.description ?? ""}`, 140), page: pageCode(cite(e)) }));
+  for (const event of extras.documentEvents ?? []) {
+    if (event.event_kind === "reference") continue;
+    if (event.linked_entry_id && confirmed.some((entry) => entry.id === event.linked_entry_id && majorName(entry))) continue;
+    const note = footnotes.length + 1;
+    const source = event.citations.map((c) => `Document ${c.document_id}, PDF page ${c.page}`).join("; ");
+    footnotes.push({ n: note, kind: "major", text: `${event.title} (${event.event_date ? fmtDate(event.event_date) : "date not established"}). ${source || "Original source deleted"}.`, quote: event.citations.map((c) => c.quote).join(" · ") || null });
+    alterations.push({ date: event.event_date ? fmtDate(event.event_date) : "undated", text: `${event.title}${event.description ? `: ${clip(event.description, 140)}` : ""}`, page: `Docs [${note}]` });
+  }
   const summary = buildSummary(s);
 
   return {
@@ -302,7 +311,7 @@ export function buildDossier(s: ShareInput, opts: { preparedFor?: string | null 
       "Compression readings and oil analysis results, unless they appear in a confirmed entry.",
     ],
     footer: `${a.tail_number} pre-buy dossier · ${fmtDate(today)} · prepared with MyTailLog, mytaillog.com`,
-    empty: confirmed.length === 0,
+    empty: confirmed.length === 0 && !(extras.documentEvents?.some((event) => event.event_kind !== "reference")),
   };
 }
 
@@ -349,18 +358,19 @@ export async function loadShareInput(
 ): Promise<ShareInput | null> {
   const loaded = preloaded ?? (await loadDueInput(supabase, aircraftId, userId));
   if (!loaded) return null;
-  const [ac, ads, squawks, components, wb] = await Promise.all([
+  const [ac, ads, squawks, components, wb, documentEvents] = await Promise.all([
     supabase.from("aircraft").select("tail_number, make, model, year, serial_number, engine_serials, prop_serials, owner_id").eq("id", aircraftId).single(),
     supabase.from("ad_compliance").select("id, kind, reference, title, status, recurring, complied_date, complied_hours, reference_entry_id").eq("aircraft_id", aircraftId),
     supabase.from("squawk").select("description, severity, reported_at, reporter_name, status").eq("aircraft_id", aircraftId).eq("status", "open").order("reported_at", { ascending: false }),
     supabase.from("component").select("name, make, part_number, serial_number, install_date, is_installed").eq("aircraft_id", aircraftId).order("name"),
     supabase.from("weight_balance").select("revision_date, empty_weight, empty_weight_arm, max_gross_weight").eq("aircraft_id", aircraftId).order("revision_date", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("aircraft_event").select("id,event_kind,event_date,title,description,source_document_ids,citations,linked_entry_id").eq("aircraft_id", aircraftId).order("event_date", { ascending: true }),
   ]);
-  for (const r of [ac, ads, squawks, components, wb]) if (r.error) throw new Error(r.error.message);
+  for (const r of [ac, ads, squawks, components, wb, documentEvents]) if (r.error) throw new Error(r.error.message);
   const { data: owner } = await supabase.from("profile").select("full_name").eq("id", ac.data!.owner_id).maybeSingle();
   return {
     input: loaded.input, today: loaded.today,
-    extras: { aircraft: ac.data!, ownerName: owner?.full_name ?? null, ads: ads.data ?? [], squawks: squawks.data ?? [], components: components.data ?? [], wb: wb.data ?? null },
+    extras: { documentEvents: (documentEvents.data ?? []) as NonNullable<ShareExtras["documentEvents"]>, aircraft: ac.data!, ownerName: owner?.full_name ?? null, ads: ads.data ?? [], squawks: squawks.data ?? [], components: components.data ?? [], wb: wb.data ?? null },
   };
 }
 

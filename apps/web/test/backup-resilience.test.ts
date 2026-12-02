@@ -301,3 +301,31 @@ test("owner workspace restore remaps private invoice, engine observations and oi
     globalThis.fetch = oldFetch;
   }
 });
+
+test("Vault history restore remaps source citations and uses the paused-history RPC", async () => {
+  const data: BackupData = {
+    ...core, documents: [{ id: "doc" }],
+    document_analyses: [{ id: "analysis", source_document_id: "doc", source_document_ids: ["doc"], revision: 2,
+      source_snapshot: [{ id: "doc", storage_path: "old/private.pdf" }],
+      result: { findings: [{ id: "finding", citations: [{ document_id: "doc", page: 2, quote: "Original" }] }] },
+      reviewed_findings: { finding: { event_id: "event", decision: "accept" } } }],
+    aircraft_events: [{ id: "event", analysis_id: "analysis", source_document_id: "doc", source_document_ids: ["doc", "02290000-0000-4000-c000-000000000099"],
+      source_snapshot: [{ id: "doc" }, { id: "02290000-0000-4000-c000-000000000099", title: "Deleted original" }], citations: [{ document_id: "doc", page: 2, quote: "Original" }, { document_id: "02290000-0000-4000-c000-000000000099", page: 1, quote: "Retained evidence" }] }],
+  };
+  const { inserted, client } = destination();
+  let restored: Record<string, unknown> | undefined;
+  (client as unknown as { rpc: unknown }).rpc = async (name: string, args: Record<string, unknown>) => {
+    assert.equal(name, "restore_document_history"); restored = args; return { error: null };
+  };
+  await importBackup(client, "owner", archive(data));
+  assert.ok(restored);
+  const analysis = (restored.p_analyses as Record<string, unknown>[])[0];
+  const event = (restored.p_events as Record<string, unknown>[])[0];
+  assert.notEqual(analysis.id, "analysis");
+  assert.equal(event.analysis_id, analysis.id);
+  assert.deepEqual(analysis.source_document_ids, [inserted.document[0].id]);
+  assert.deepEqual(event.citations, [{ document_id: inserted.document[0].id, page: 2, quote: "Original" }, { document_id: "02290000-0000-4000-c000-000000000099", page: 1, quote: "Retained evidence" }]);
+  assert.deepEqual(event.source_document_ids, [inserted.document[0].id, "02290000-0000-4000-c000-000000000099"]);
+  assert.equal((analysis.source_snapshot as Record<string, unknown>[])[0].storage_path, null);
+  assert.equal((analysis.reviewed_findings as Record<string, Record<string, unknown>>).finding.event_id, event.id);
+});

@@ -1089,6 +1089,19 @@ const SECTIONS: Section[] = [
           Editors can add, attach, detach, and remove documents; viewers can view and download them
           but cannot change any of it. Attachments travel in the .zip backup and survive a re-import.
         </p>
+        <p>
+          <strong>Read Form 337s:</strong> new documents categorized Form 337 are queued for reading.
+          For existing files, choose Read existing Form 337s to check supported PDF and image files categorized Form 337 or Other, or open one document and choose Read document. Files keep their original category; a read without a Form 337 adds no history.
+          Include continuation files when a form spans uploads. Reading uses your AI allowance and preserves every original.
+          Each read supports up to 20 files, 50 pages and 25 MB combined.
+        </p>
+        <p>
+          Check the grouped pages, completion date, return-to-service finding and each cited change.
+          Correct the title, date or action, then add the finding to history or dismiss it.
+          An older installation is historical evidence; it does not automatically change today&apos;s equipment,
+          establish AD compliance or sign maintenance off. Accepted findings appear in document history,
+          Equipment and the pre-buy dossier. Rereading keeps accepted history; retry or cancel a pending read without losing the files.
+        </p>
       </>
     ),
   },

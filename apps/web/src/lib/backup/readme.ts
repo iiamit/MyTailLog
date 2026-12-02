@@ -47,6 +47,8 @@ const WHAT: Record<keyof BackupData, string> = {
   squawks: "Reported discrepancies, open and resolved.",
   squawk_photos: "Squawk photo metadata and originals under squawk-photos/.",
   weight_balances: "Weight and balance revisions with links to source pages.",
+  document_analyses: "Vault document readings and source evidence; restored paused for manual re-reading.",
+  aircraft_events: "Reviewed dated aircraft history with original-document citations.",
   scanned_documents:
     "Document readings and reviewed application status, linked to source pages.",
   oil_additions: "Oil top-offs between changes.",
@@ -106,6 +108,8 @@ export function buildReadme(
     ["squawks", data.squawks ?? []],
     ["squawk_photos", data.squawk_photos ?? []],
     ["weight_balances", data.weight_balances ?? []],
+    ["document_analyses", data.document_analyses ?? []],
+    ["aircraft_events", data.aircraft_events ?? []],
     ["scanned_documents", data.scanned_documents ?? []],
     ["oil_additions", data.oil_additions ?? []],
     ["oil_analysis_samples", data.oil_analysis_samples ?? []],

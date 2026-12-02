@@ -51,12 +51,13 @@ export default async function EquipmentPage({ params, searchParams }: { params: 
   const self = `${a}/equipment`;
   const edit = context.canEdit;
 
-  const [{ data: components, error }, { data: ads }, { data: proposals }, { data: entries }, due] = await Promise.all([
+  const [{ data: components, error }, { data: ads }, { data: proposals }, { data: entries }, due, history] = await Promise.all([
     supabase.from("component").select("*").eq("aircraft_id", id).order("category", { nullsFirst: false }).order("name"),
     supabase.from("ad_compliance").select("component_id, reference, kind, status, recurring, interval_hours, interval_months").eq("aircraft_id", id).not("component_id", "is", null),
     supabase.from("equipment_proposal").select("*").eq("aircraft_id", id).order("created_at", { ascending: false }),
     supabase.from("log_entry").select("id, entry_date, entry_kind, description, work_performed, page_id").eq("aircraft_id", id).eq("owner_confirmed", true).order("entry_date", { ascending: false }).limit(400),
     dueSnapshot(id, auth.user.id).catch(() => null),
+    supabase.from("aircraft_event").select("id,event_date,title,description,source_document_id").eq("aircraft_id", id).order("event_date", { ascending: false }).limit(100),
   ]);
   const all = components ?? [];
   const installed = all.filter((c) => c.is_installed);
@@ -324,6 +325,13 @@ export default async function EquipmentPage({ params, searchParams }: { params: 
               </ul>
             </HungSection>
           )}
+          <HungSection title="Reviewed document history" count={`${history.data?.length ?? 0}`}>
+            {history.error ? <p className="text-body">Document history could not be loaded. Reload to try again.</p> : history.data?.length ? <ul className="divide-y divide-rule">{history.data.map((event) => <li key={event.id} className="py-3">
+              <p className="text-body-strong">{event.event_date ? fmtDay(event.event_date) : "Date not established"} · {event.title}</p>
+              {event.description && <p className="text-small text-ink-2 whitespace-pre-wrap">{event.description}</p>}
+              {event.source_document_id ? <Link href={`${a}/documents?doc=${event.source_document_id}`} className="text-small underline">Open source document and review</Link> : <p className="text-small text-ink-3">Original document deleted; the reviewed source citation is retained in history.</p>}
+            </li>)}</ul> : <p className="text-body text-ink-2">Read Form 337s in Documents, then review the findings to add repairs, alterations and equipment changes here. Historical findings do not change today’s installed list.</p>}
+          </HungSection>
         </Leaf>
         {right}
       </Leaves>

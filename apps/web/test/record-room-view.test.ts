@@ -151,3 +151,10 @@ test("the room page and its summary and dossier routes build through roomView, n
   // The page's own roomMap call is only for the year range of the whole-life map, over the room's books.
   for (const m of files.page.matchAll(/\broomMap\(([^)]*)\)/g)) assert.match(m[1], /^share, \{ \.\.\.room, map_window: "whole_life" \}$/);
 });
+
+test("document-derived history is shared only when every source document is selected", () => {
+  const withHistory: ShareInput = { ...share, extras: { ...share.extras, documentEvents: [{ id: "event", event_kind: "alteration", event_date: "1990-01-02", title: "Private alteration", description: "From two source files", source_document_ids: ["front", "back"], citations: [{ document_id: "back", page: 1, quote: "Private work" }], linked_entry_id: null }] } };
+  assert.deepEqual(scopeShareToRoom(withHistory, room()).extras.documentEvents, []);
+  assert.deepEqual(scopeShareToRoom(withHistory, { ...room(), document_ids: ["front"] }).extras.documentEvents, []);
+  assert.equal(scopeShareToRoom(withHistory, { ...room(), document_ids: ["front", "back"] }).extras.documentEvents?.length, 1);
+});
