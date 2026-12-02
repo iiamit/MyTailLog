@@ -30,6 +30,7 @@ export default function DeveloperDocsPage() {
         { id: "register", title: "Register" },
         { id: "authorize", title: "Authorize" },
         { id: "token", title: "Exchange the code" },
+        { id: "refresh", title: "Refresh and reconnect" },
         { id: "call", title: "Call the API" },
         { id: "airworthiness", title: "Maintenance status" },
         { id: "confidential", title: "Server-to-server apps" },
@@ -73,6 +74,27 @@ ${issuer}/.well-known/openid-configuration`}</CodeWell>
   -d redirect_uri=YOUR_REGISTERED_URI \\
   -d client_id=YOUR_CLIENT_ID \\
   -d code_verifier=THE_VERIFIER`}</CodeWell>
+      </ReadSection>
+
+      <ReadSection id="refresh" title="Refresh and reconnect">
+        <p>
+          Request <code>offline_access</code> during authorization to receive a refresh token for background sync.
+          Access tokens last one hour; use the response&apos;s <code>expires_in</code> to schedule a refresh.
+          POST to the token endpoint with <code>grant_type=refresh_token</code> and your <code>refresh_token</code>,
+          using the same client authentication as the original exchange.
+        </p>
+        <p>
+          Authorization lasts 365 days from consent. Each refresh token lasts up to 14 days and never beyond that
+          authorization&apos;s expiry. Rotation can return a replacement token: save the returned refresh token together
+          with the new access token before using either, and serialize refreshes for each account and client.
+          Reusing a replaced token invalidates the token family.
+        </p>
+        <p>
+          On <code>invalid_grant</code>, ask the owner to reconnect: the refresh token or authorization may have expired,
+          been revoked, or already been replaced. Retrying the same rejected token will not restore access.
+          For temporary network or server errors, retain the saved credentials and retry later.
+          Owners can revoke access at any time under <Link href="/profile">Connected apps</Link>.
+        </p>
       </ReadSection>
 
       <ReadSection id="call" title="Call the API">
