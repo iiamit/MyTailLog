@@ -100,7 +100,7 @@ class Form337SmokeTest {
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
             SystemClock.sleep(600)
             click("Review finding")
-            await("Review historical finding")
+            reach("Review historical finding")
             val title = await("Vacuum pump installation", editable = true)
             assertTrue(title.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "Reviewed vacuum pump installation") }))
             scenario.onActivity { it.getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(it.window.decorView.windowToken, 0) }
