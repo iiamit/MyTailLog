@@ -273,9 +273,16 @@ extension RecordsAPI {
 
     // People with access: aircraft_share through PostgREST; the owner-only RLS policy is the guard, as on the web.
 
-    private func rest(_ query: String, method: String = "GET", _ b: [String: Any]? = nil, prefer: String? = nil) throws -> URLRequest {
+    private func rest(_ query: [URLQueryItem], method: String = "GET", _ b: [String: Any]? = nil, prefer: String? = nil) throws -> URLRequest {
         guard let supabase else { throw Failure(status: 0, message: "People can't be reached from this phone.") }
-        var r = URLRequest(url: URL(string: supabase.url.appending(path: "rest/v1/aircraft_share").absoluteString + "?" + query)!, timeoutInterval: 30)
+        guard supabase.url.scheme == "https",
+              var components = URLComponents(url: supabase.url.appending(path: "rest/v1/aircraft_share"), resolvingAgainstBaseURL: false) else {
+            throw Failure(status: 0, message: "People need a secure connection.")
+        }
+        components.queryItems = query
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let endpoint = components.url else { throw Failure(status: 0, message: "People can't be reached from this phone.") }
+        var r = URLRequest(url: endpoint, timeoutInterval: 30)
         r.httpMethod = method
         r.setValue(supabase.key, forHTTPHeaderField: "apikey")
         if let prefer { r.setValue(prefer, forHTTPHeaderField: "Prefer") }
@@ -287,7 +294,8 @@ extension RecordsAPI {
     }
 
     func people(aircraftId: String) async throws -> [Person] {
-        let (data, status) = try await send(rest("aircraft_id=eq.\(aircraftId)&select=invited_email,role&order=created_at"))
+        let (data, status) = try await send(rest([URLQueryItem(name: "aircraft_id", value: "eq.\(aircraftId)"),
+                                                URLQueryItem(name: "select", value: "invited_email,role"), URLQueryItem(name: "order", value: "created_at")]))
         guard (200..<300).contains(status) else { throw Failure(status: status, message: "People couldn't be loaded (\(status)).") }
         return ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []).map {
             Person(email: $0["invited_email"] as? String ?? "", role: $0["role"] as? String ?? "viewer")
@@ -298,13 +306,13 @@ extension RecordsAPI {
     func setPerson(aircraftId: String, ownerId: String, email: String, role: String) async throws {
         let b: [String: Any] = ["aircraft_id": aircraftId, "invited_email": email.trimmingCharacters(in: .whitespaces).lowercased(),
                                 "role": role, "invited_by": ownerId]
-        let (_, status) = try await send(rest("on_conflict=aircraft_id,invited_email", method: "POST", b, prefer: "resolution=merge-duplicates,return=minimal"))
+        let (_, status) = try await send(rest([URLQueryItem(name: "on_conflict", value: "aircraft_id,invited_email")], method: "POST", b, prefer: "resolution=merge-duplicates,return=minimal"))
         guard (200..<300).contains(status) else { throw Failure(status: status, message: "Only the aircraft owner can share it.") }
     }
 
     func removePerson(aircraftId: String, email: String) async throws {
-        let e = email.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? email
-        let (_, status) = try await send(rest("aircraft_id=eq.\(aircraftId)&invited_email=eq.\(e)", method: "DELETE"))
+        let (_, status) = try await send(rest([URLQueryItem(name: "aircraft_id", value: "eq.\(aircraftId)"),
+                                               URLQueryItem(name: "invited_email", value: "eq.\(email)")], method: "DELETE"))
         guard (200..<300).contains(status) else { throw Failure(status: status, message: "Not removed (\(status)).") }
     }
 }
