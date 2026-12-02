@@ -153,14 +153,17 @@ export default async function DocumentsPage({
         title={docTitle(selected)}
         meta={[`Added ${fmtDate(selected.created_at.slice(0, 10))}`, DOC_LABEL[selected.type], fmtSize(selected.size_bytes)].filter(Boolean).join(" · ")}
       >
-        {isPdf ? (
-          <iframe src={src} title={docTitle(selected)} className="min-h-[420px] w-full flex-1 rounded-[var(--radius-s)] bg-leaf" />
-        ) : (
-          <ScanViewer src={src} alt={docTitle(selected)} />
-        )}
-        <div className="flex flex-wrap gap-2">
-          <a href={`${src}?download`} className={buttonClass("on-mat", "s")}>Download</a>
-          <a href={src} target="_blank" rel="noreferrer" className={buttonClass("on-mat", "s")}>Open in a new tab</a>
+        <div role="group" aria-label="Document actions" className="flex shrink-0 flex-wrap gap-2 bg-mat">
+          <a href={`${src}?download`} className={`${buttonClass("secondary", "m")} min-h-11`}>Download</a>
+          <a href={src} target="_blank" rel="noreferrer" className={`${buttonClass("secondary", "m")} min-h-11`}>Open in a new tab</a>
+        </div>
+        {/* Keep the preview's minimum scroll height from overflowing into the document actions and findings. */}
+        <div className="grid shrink-0 [&_[data-zoom]]:max-h-[60dvh]">
+          {isPdf ? (
+            <iframe src={src} title={docTitle(selected)} className="min-h-[420px] w-full rounded-[var(--radius-s)] bg-leaf" />
+          ) : (
+            <ScanViewer src={src} alt={docTitle(selected)} />
+          )}
         </div>
         <p className="text-[13px] leading-[1.45] text-on-cover-2">
           Category: {DOC_LABEL[selected.type]} · {expiry} ·{" "}
