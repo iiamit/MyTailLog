@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { FakeSupabase } from "./helpers/fake-supabase";
 import { createServiceClient } from "../src/lib/supabase/service";
 import { decryptLinkToken } from "../src/lib/crypto";
-import { ensureSampleRoom, isSampleRoom, sampleRoomPath, RENEW_BEFORE_DAYS, SAMPLE_LABEL, SAMPLE_SETTING } from "../src/lib/sampleRoom";
+import { assignSampleOwner, ensureSampleRoom, isSampleRoom, sampleRoomPath, RENEW_BEFORE_DAYS, SAMPLE_LABEL, SAMPLE_SETTING } from "../src/lib/sampleRoom";
 import { GET as sampleRoute } from "../src/app/(v1)/sample-room/route";
 
 // GRO-06: the public sample record room for N734DM. The daily cron keeps one live buyer's room on the configured
@@ -37,6 +37,45 @@ beforeEach(() => {
 });
 
 const rooms = () => (fake.tables.record_room ?? []).filter((r) => r.label === SAMPLE_LABEL);
+
+test("assigning the sample to the system keeps its previous owner as a viewer before ownership changes", async () => {
+  fake.tables.aircraft[0].owner_id = "previous-owner";
+  fake.tables.profile = [{ id: "previous-owner", email: "Owner@Example.com" }];
+  fake.writes = [];
+  await assignSampleOwner(createServiceClient(), { id: AC, owner_id: "previous-owner" }, SYSTEM);
+  assert.equal(fake.tables.aircraft[0].owner_id, SYSTEM);
+  assert.deepEqual(fake.tables.aircraft_share.map(({ id: _id, ...share }) => share), [{
+    aircraft_id: AC, invited_email: "owner@example.com", role: "viewer", invited_by: SYSTEM,
+  }]);
+  assert.deepEqual(fake.writes.map((w) => w.table), ["aircraft_share", "aircraft"]);
+});
+
+test("assigning the sample preserves an existing editor grant and leaves other people's grants alone", async () => {
+  fake.tables.aircraft[0].owner_id = "previous-owner";
+  fake.tables.profile = [{ id: "previous-owner", email: "owner@example.com" }];
+  const grants = [{ aircraft_id: AC, invited_email: "owner@example.com", role: "editor", invited_by: "previous-owner" },
+    { aircraft_id: AC, invited_email: "other@example.com", role: "viewer", invited_by: "previous-owner" }];
+  fake.tables.aircraft_share = structuredClone(grants);
+  await assignSampleOwner(createServiceClient(), { id: AC, owner_id: "previous-owner" }, SYSTEM);
+  assert.deepEqual(fake.tables.aircraft_share, grants);
+});
+
+test("assigning the sample fails closed if its previous owner's email or viewer grant cannot be saved", async () => {
+  fake.tables.aircraft[0].owner_id = "previous-owner";
+  await assert.rejects(assignSampleOwner(createServiceClient(), { id: AC, owner_id: "previous-owner" }, SYSTEM), /owner's email/);
+  assert.equal(fake.tables.aircraft[0].owner_id, "previous-owner");
+  fake.tables.profile = [{ id: "previous-owner", email: "owner@example.com" }];
+  const fetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async (input, init) => String(input).includes("/rest/v1/aircraft_share")
+      ? new Response('{"message":"grant unavailable"}', { status: 403, headers: { "Content-Type": "application/json" } })
+      : fetch(input, init);
+    await assert.rejects(assignSampleOwner(createServiceClient(), { id: AC, owner_id: "previous-owner" }, SYSTEM), /grant unavailable/);
+    assert.equal(fake.tables.aircraft[0].owner_id, "previous-owner");
+  } finally {
+    globalThis.fetch = fetch;
+  }
+});
 
 test("no setting: nothing is made and the link falls back to the tour", async () => {
   fake.tables.app_setting = [];

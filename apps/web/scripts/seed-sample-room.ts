@@ -11,7 +11,7 @@
 //   2. Picks the sample aircraft: --aircraft, else the one is_demo N734DM (seed-demo.sql).
 //   3. With --assign-owner, makes the system account that aircraft's owner, so the room is "Shared by MyTailLog
 //      sample" and no person's account owns a public link. The owner change revokes the aircraft's existing
-//      record rooms and mechanic links (0068, 0076); the demo's read-only shares stay. Without the flag the aircraft
+//      record rooms and mechanic links (0068, 0076); existing shares stay and the former owner keeps viewer access. Without the flag the aircraft
 //      keeps its owner and the script says so.
 //   4. Sets app_setting sample_room_aircraft, then makes the first room (lib/sampleRoom.ts ensureSampleRoom). From
 //      then on the daily cron (/api/cron/daily) renews it before its 180-day limit, and /sample-room redirects to it.
@@ -23,7 +23,7 @@
 import { randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../src/lib/database.types";
-import { ensureSampleRoom, sampleRoomPath, SAMPLE_SETTING } from "../src/lib/sampleRoom";
+import { assignSampleOwner, ensureSampleRoom, sampleRoomPath, SAMPLE_SETTING } from "../src/lib/sampleRoom";
 
 function fail(message: string): never {
   console.error(`seed-sample-room: ${message}`);
@@ -81,8 +81,7 @@ async function main() {
     } else if (dry) {
       console.log("would make the system account its owner");
     } else {
-      const { error } = await db.from("aircraft").update({ owner_id: systemId }).eq("id", ac.id);
-      if (error) fail(`could not change the owner: ${error.message}`);
+      await assignSampleOwner(db, ac, systemId);
       console.log("the system account now owns the aircraft");
     }
   }
