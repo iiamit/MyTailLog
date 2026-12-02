@@ -6,6 +6,10 @@ the git log.
 
 ## 2026.11
 
+### Fixed — background OAuth connections
+
+- Background integrations no longer lose their authorization after two weeks despite having a valid replacement refresh token. Authorization now lasts 365 days, and refresh tokens cannot outlive it. Expired or revoked connections still require the owner to reconnect. See [refresh and reconnection guidance](https://mytaillog.com/developers/docs#refresh).
+
 ### Added — source-backed Form 337 reading
 
 - Read Form 337s already in [Documents](https://mytaillog.com/help#records-vault), including forms spread across PDFs and separately uploaded continuation files. New uploads categorized Form 337 are queued automatically; originals stay intact.

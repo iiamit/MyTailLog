@@ -24,6 +24,7 @@ test("MyFlightBook full OAuth exchange: authorize → consent → token → API 
   const admin = createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!);
   const appName = "MFB E2E " + randomUUID().slice(0, 8);
   let clientId: string | null = null;
+  let providerGrantId: string | null = null;
 
   try {
     // 1) Register the confidential client via the /developers portal, exactly as
@@ -109,6 +110,19 @@ test("MyFlightBook full OAuth exchange: authorize → consent → token → API 
     expect(tok.token_type).toBe("Bearer");
     expect(tok.refresh_token, "offline_access must yield a refresh token").toBeTruthy();
 
+    // The persisted authorization must outlive a rotating offline token.
+    const { data: original, error: originalError } = await admin.from("oidc_payloads")
+      .select("payload, grant_id").eq("type", "RefreshToken").eq("id", tok.refresh_token).single();
+    expect(originalError).toBeNull();
+    providerGrantId = original!.grant_id;
+    const { data: grant, error: grantError } = await admin.from("oidc_payloads")
+      .select("payload, expires_at").eq("type", "Grant").eq("id", providerGrantId).single();
+    expect(grantError).toBeNull();
+    expect(grant!.payload.exp - grant!.payload.iat).toBe(365 * 24 * 3600);
+    expect(original!.payload.exp - original!.payload.iat).toBe(14 * 24 * 3600);
+    expect(original!.payload.exp).toBeLessThanOrEqual(grant!.payload.exp);
+    expect(Math.floor(Date.parse(grant!.expires_at) / 1000)).toBe(grant!.payload.exp);
+
     // 6) Use the access token against the real Resource Server.
     const list = await page.request.get(`/api/v1/aircraft`, { headers: { authorization: `Bearer ${tok.access_token}` } });
     expect(list.status(), await list.text()).toBe(200);
@@ -121,6 +135,15 @@ test("MyFlightBook full OAuth exchange: authorize → consent → token → API 
     expect(aw.status(), await aw.text()).toBe(200);
     expect((await aw.json()).aircraft_id).toBe(scratch.id);
 
+    // Confidential clients rotate at 70% of token lifetime. Age only this
+    // synthetic token so the real adapter/HTTP path exercises replacement.
+    const now = Math.floor(Date.now() / 1000);
+    const { error: ageError } = await admin.from("oidc_payloads").update({
+      payload: { ...original!.payload, iat: now - 10 * 24 * 3600, exp: now + 4 * 24 * 3600 },
+      expires_at: new Date((now + 4 * 24 * 3600) * 1000).toISOString(),
+    }).eq("type", "RefreshToken").eq("id", tok.refresh_token);
+    expect(ageError).toBeNull();
+
     // 7) Refresh grant → a fresh access token that still reaches the API.
     const refreshRes = await page.request.post(`/api/oidc/token`, {
       headers: { authorization: basic(clientId!, secret) },
@@ -129,12 +152,32 @@ test("MyFlightBook full OAuth exchange: authorize → consent → token → API 
     expect(refreshRes.status(), await refreshRes.text()).toBe(200);
     const refreshed = await refreshRes.json();
     expect(refreshed.access_token).toBeTruthy();
+    expect(refreshed.refresh_token).toBeTruthy();
+    expect(refreshed.refresh_token).not.toBe(tok.refresh_token);
+    const { data: replacement, error: replacementError } = await admin.from("oidc_payloads")
+      .select("payload").eq("type", "RefreshToken").eq("id", refreshed.refresh_token).single();
+    expect(replacementError).toBeNull();
+    expect(replacement!.payload.exp - replacement!.payload.iat).toBe(14 * 24 * 3600);
+    expect(replacement!.payload.exp).toBeLessThanOrEqual(grant!.payload.exp);
 
     const list2 = await page.request.get(`/api/v1/aircraft`, {
       headers: { authorization: `Bearer ${refreshed.access_token}` },
     });
     expect(list2.status()).toBe(200);
+    // Replaying a consumed token revokes the token family, including its replacement.
+    for (const refreshToken of [tok.refresh_token, refreshed.refresh_token]) {
+      const denied = await page.request.post("/api/oidc/token", {
+        headers: { authorization: basic(clientId!, secret) },
+        form: { grant_type: "refresh_token", refresh_token: refreshToken },
+      });
+      expect(denied.status()).toBe(400);
+      expect((await denied.json()).error).toBe("invalid_grant");
+    }
   } finally {
+    if (providerGrantId) {
+      await admin.from("oidc_payloads").delete().eq("grant_id", providerGrantId);
+      await admin.from("oidc_payloads").delete().eq("type", "Grant").eq("id", providerGrantId);
+    }
     if (clientId) {
       await admin.from("oauth_aircraft_grant").delete().eq("client_id", clientId);
       await admin.from("oauth_client").delete().eq("client_id", clientId);

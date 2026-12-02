@@ -14,6 +14,21 @@ export function oauthIssuer(): string {
 
 let provider: Provider | null = null;
 
+// Offline integrations renew tokens within a one-year consent period. A rotated
+// token must never outlive the grant that authorizes it.
+export const oauthTokenTTL: NonNullable<Configuration["ttl"]> = {
+  AccessToken: 3600,
+  AuthorizationCode: 600,
+  RefreshToken(ctx) {
+    const grant = ctx.oidc.entities.Grant;
+    if (!grant) throw new Error("A grant is required to issue a refresh token");
+    return Math.min(14 * 24 * 3600, grant.remainingTTL);
+  },
+  Grant: 365 * 24 * 3600,
+  Session: 14 * 24 * 3600,
+  Interaction: 3600,
+};
+
 /**
  * Signing keys for oidc-provider's interaction and session cookies. A dedicated
  * OIDC_COOKIE_SECRET is required: it fails closed (the OAuth routes answer 503)
@@ -61,14 +76,7 @@ export function getOAuthProvider(): Provider {
     responseTypes: ["code"], // OAuth 2.1: authorization code only (no implicit)
     pkce: { required: () => true },
     cookies: { keys: cookieKeys },
-    ttl: {
-      AccessToken: 3600, // 1h
-      AuthorizationCode: 600, // 10m
-      RefreshToken: 14 * 24 * 3600, // 14d
-      Grant: 14 * 24 * 3600,
-      Session: 14 * 24 * 3600,
-      Interaction: 3600,
-    },
+    ttl: oauthTokenTTL,
     features: {
       devInteractions: { enabled: false }, // never the built-in dev login UI
       revocation: { enabled: true },
