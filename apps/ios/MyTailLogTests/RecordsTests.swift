@@ -237,6 +237,53 @@ struct DocumentAnalysisTests {
         return RecordsAPI(apiURL: URL(string: "https://document.test/")!, token: { "test-token" }, http: URLSession(configuration: config))
     }
 
+    @Test func peopleRequestsUseHTTPSAndPreserveEmailQueryCharacters() async throws {
+        DocumentAnalysisStub.status = 200; DocumentAnalysisStub.requests = []
+        var api = api()
+        api.supabase = (URL(string: "https://document.test/")!, "test-key")
+        let email = "pilot+club&role=owner%25@example.test"
+        _ = try await api.people(aircraftId: "a1")
+        try await api.setPerson(aircraftId: "a1", ownerId: "owner", email: email, role: "viewer")
+        try await api.removePerson(aircraftId: "a1", email: email)
+        let requests = DocumentAnalysisStub.requests
+        #expect(requests.map { $0.0.httpMethod } == ["GET", "POST", "DELETE"])
+        #expect(requests.allSatisfy { $0.0.url?.scheme == "https" && $0.0.url?.path == "/rest/v1/aircraft_share" })
+        #expect(requests.allSatisfy { $0.0.value(forHTTPHeaderField: "Authorization") == "Bearer test-token" && $0.0.value(forHTTPHeaderField: "apikey") == "test-key" })
+        let queries = try requests.map { request, _ in
+            let url = try #require(request.url)
+            return try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        }
+        #expect(queries[0] == [URLQueryItem(name: "aircraft_id", value: "eq.a1"), URLQueryItem(name: "select", value: "invited_email,role"), URLQueryItem(name: "order", value: "created_at")])
+        #expect(queries[1] == [URLQueryItem(name: "on_conflict", value: "aircraft_id,invited_email")])
+        #expect(queries[2] == [URLQueryItem(name: "aircraft_id", value: "eq.a1"), URLQueryItem(name: "invited_email", value: "eq.\(email)")])
+        let deleteURL = try #require(requests[2].0.url)
+        let encoded = try #require(URLComponents(url: deleteURL, resolvingAgainstBaseURL: false)?.percentEncodedQuery)
+        #expect(encoded.contains("%2B") && !encoded.contains("+"))
+        let person = try #require(JSONSerialization.jsonObject(with: requests[1].1) as? [String: Any])
+        #expect(person["invited_email"] as? String == email)
+        #expect(person["role"] as? String == "viewer")
+    }
+
+    @Test func peopleRejectHTTPBeforeReadingCredentialsOrSendingRequests() async throws {
+        DocumentAnalysisStub.requests = []
+        var api = api()
+        api.supabase = (URL(string: "http://document.test/")!, "test-key")
+        api = RecordsAPI(apiURL: api.apiURL, token: { Issue.record("HTTP must be rejected before reading the token"); return "test-token" }, supabase: api.supabase, http: api.http)
+        for operation in 0..<3 {
+            do {
+                switch operation {
+                case 0: _ = try await api.people(aircraftId: "a1")
+                case 1: try await api.setPerson(aircraftId: "a1", ownerId: "owner", email: "pilot@example.test", role: "viewer")
+                default: try await api.removePerson(aircraftId: "a1", email: "pilot@example.test")
+                }
+                Issue.record("HTTP must be rejected")
+            } catch let error as RecordsAPI.Failure {
+                #expect(error.status == 0 && error.message == "People need a secure connection.")
+            }
+        }
+        #expect(DocumentAnalysisStub.requests.isEmpty)
+    }
+
     @Test func groupedEvidencePointsToOriginalDocumentAndLocalPage() throws {
         let finding = try JSONDecoder().decode(Row.self, from: Data(#"{"id":"f1","kind":"installation","name":"Vacuum pump","date":"2008-11-28","evidence":[{"page":3,"quote":"Installed pump"}]}"#.utf8))
         let result = try JSONDecoder().decode(Row.self, from: Data(#"{"source_pages":[{"document_id":"front","page":1},{"document_id":"front","page":2},{"document_id":"continuation","page":1}]}"#.utf8))
