@@ -4,6 +4,36 @@ import { join } from "node:path";
 import { test, expect } from "./fixtures";
 import { chooseDesign } from "./design";
 
+test("Form 337 PDF reading reaches the real worker in the production build", async ({ page, scratch }) => {
+  const bytes = await readFile("e2e/fixtures/blank.pdf");
+  const ids: string[] = [];
+  for (const title of ["Blank front", "Blank continuation"]) {
+    const uploaded = await page.request.post(`/api/aircraft/${scratch.id}/documents`, { multipart: {
+      file: { name: `${title}.pdf`, mimeType: "application/pdf", buffer: bytes }, type: "other", title,
+    } });
+    expect(uploaded.ok(), await uploaded.text()).toBeTruthy();
+    ids.push((await uploaded.json()).document.id);
+  }
+  const endpoint = `/api/document/${ids[0]}/analysis`;
+  const queued = await page.request.post(endpoint, { data: { action: "start", documents: ids } });
+  expect(queued.status(), await queued.text()).toBe(202);
+  await expect.poll(async () => {
+    const response = await page.request.get(endpoint);
+    expect(response.ok(), await response.text()).toBeTruthy();
+    const { analysis } = await response.json();
+    return { state: analysis?.state, error: analysis?.error };
+  }, { timeout: 20_000 }).toEqual({ state: "ready", error: null });
+  const { analysis } = await (await page.request.get(endpoint)).json();
+  expect(analysis.result.page_count).toBe(2);
+  expect(analysis.result.source_pages).toEqual(ids.map(document_id => ({ document_id, page: 1 })));
+  expect(analysis.result.forms).toEqual([]);
+  for (const id of ids) {
+    const original = await page.request.get(`/api/document/${id}`);
+    expect(original.ok()).toBeTruthy();
+    expect(await original.body()).toEqual(bytes);
+  }
+});
+
 // Browser review is deterministic; the worker/provider and database fences are tested separately.
 // The original is a real upload and download through the application's storage path.
 test("Form 337 review keeps edits on conflict, cites source pages, and preserves the original", async ({ page, scratch }) => {

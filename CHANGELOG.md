@@ -6,6 +6,10 @@ the git log.
 
 ## 2026.11
 
+### Fixed — reading PDF documents
+
+- Form 337 reading can open valid uploaded PDFs in the deployed app again. A missing server-side PDF worker caused readable files to be reported as unreadable; original documents were unaffected.
+
 ### Fixed — background OAuth connections
 
 - Background integrations no longer lose their authorization after two weeks despite having a valid replacement refresh token. Authorization now lasts 365 days, and refresh tokens cannot outlive it. Expired or revoked connections still require the owner to reconnect. See [refresh and reconnection guidance](https://mytaillog.com/developers/docs#refresh).
