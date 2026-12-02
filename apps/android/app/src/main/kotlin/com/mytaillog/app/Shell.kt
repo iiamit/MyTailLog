@@ -1,5 +1,7 @@
 package com.mytaillog.app
 
+import kotlinx.coroutines.flow.first
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -235,6 +237,7 @@ fun PhoneShell(
         val l = go ?: return@LaunchedEffect
         if (recs == null && l.route != null) return@LaunchedEffect // its screens exist once the aircraft is open
         val (tab, pushed) = if (l.section == Destination.Documents) Destination.Aircraft to (l.route ?: DOCUMENTS_ON_PHONE) else l.section to l.route
+        if (nav.currentDestination == null) nav.currentBackStackEntryFlow.first()
         nav.selectTab(tab, reselect = false)
         nav.popBackStack(tab.root, inclusive = false)
         when (pushed) {

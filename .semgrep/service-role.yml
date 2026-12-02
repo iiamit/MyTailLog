@@ -64,6 +64,7 @@ rules:
         - "/apps/web/src/lib/entry-signing-challenge.ts"
         - "/apps/web/src/lib/extraction/aiContext.ts"
         - "/apps/web/src/lib/extraction/queue.ts"
+        - "/apps/web/src/lib/extraction/documentQueue.ts"
         - "/apps/web/src/lib/myflightbook.ts"
         - "/apps/web/src/lib/oauth/adapter.ts"
         - "/apps/web/src/lib/oauth/resource.ts"

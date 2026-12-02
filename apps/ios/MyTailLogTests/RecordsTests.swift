@@ -202,3 +202,108 @@ struct MeterFaceTests {
         for status in [403, 413, 422] { #expect(Uploader.permanentRefusal(status)) }
     }
 }
+
+private final class DocumentAnalysisStub: URLProtocol {
+    nonisolated(unsafe) static var status = 200
+    nonisolated(unsafe) static var requests: [(URLRequest, Data)] = []
+    override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "document.test" }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        var body = request.httpBody ?? Data()
+        if body.isEmpty, let stream = request.httpBodyStream {
+            stream.open(); defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 1024)
+            while stream.hasBytesAvailable { let n = stream.read(&buffer, maxLength: buffer.count); if n <= 0 { break }; body.append(buffer, count: n) }
+        }
+        Self.requests.append((request, body))
+        let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        let answer = Self.status == 409 ? #"{"error":"Review changed; reload it"}"# : #"{"analysis":null,"canEdit":true,"events":[]}"#
+        client?.urlProtocol(self, didLoad: Data(answer.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+@Suite(.serialized)
+struct DocumentAnalysisTests {
+    @Test func rereadExcludesDeletedContinuationAndAlwaysRetainsPrimary() {
+        #expect(documentAnalysisSources(primary: "front", selected: ["deleted", "alive", "front", "alive"], available: ["alive"]) == ["front", "alive"])
+    }
+
+    private func api() -> RecordsAPI {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [DocumentAnalysisStub.self]
+        return RecordsAPI(apiURL: URL(string: "https://document.test/")!, token: { "test-token" }, http: URLSession(configuration: config))
+    }
+
+    @Test func groupedEvidencePointsToOriginalDocumentAndLocalPage() throws {
+        let finding = try JSONDecoder().decode(Row.self, from: Data(#"{"id":"f1","kind":"installation","name":"Vacuum pump","date":"2008-11-28","evidence":[{"page":3,"quote":"Installed pump"}]}"#.utf8))
+        let result = try JSONDecoder().decode(Row.self, from: Data(#"{"source_pages":[{"document_id":"front","page":1},{"document_id":"front","page":2},{"document_id":"continuation","page":1}]}"#.utf8))
+        let event = documentFindingEvent(finding, result: result, documentId: "front")
+        #expect(event["kind"]?.text == "equipment_install")
+        #expect(event["title"]?.text == "Vacuum pump")
+        #expect(event["event_date"]?.text == "2008-11-28")
+        let citation = try #require(event.ownerRows("citations").first)
+        #expect(citation["document_id"]?.text == "continuation")
+        #expect(citation["page"]?.number == 1)
+        #expect(citation["quote"]?.text == "Installed pump")
+        #expect(event["is_installed"] == nil && event["component_id"] == nil)
+    }
+
+    @Test func canonicalFindingRetainsServerFieldsAndUnknownDates() {
+        let canonical: Row = ["id": .string("f1"), "kind": .string("reference"), "title": .string("STC reference"), "event_date": .null]
+        let result: Row = ["findings": .array([.object(canonical)])]
+        #expect(documentFindingEvent(["id": .string("f1"), "kind": .string("major_alteration")], result: result, documentId: "front") == canonical)
+        #expect(documentFindingEvent(["id": .string("f2"), "kind": .string("reference")], result: [:], documentId: "front")["event_date"] == .null)
+    }
+
+    @Test func authenticatedReadAndReviewRetainSourceOrderAndRevision() async throws {
+        DocumentAnalysisStub.status = 200; DocumentAnalysisStub.requests = []
+        let api = api()
+        let answer = try await api.documentAnalysis("front")
+        #expect(answer.analysis == nil && answer.canEdit)
+        try await api.readDocument("front", action: "start", revision: nil, documents: ["front", "continuation"])
+        try await api.reviewDocument("front", revision: 7, review: ["finding_id": .string("f1"), "decision": .string("accept"), "event": .object(["kind": .string("repair"), "title": .string("Historical repair")])])
+        try await api.readDocument("front", action: "cancel", revision: 7, documents: ["front", "continuation"])
+        let requests = DocumentAnalysisStub.requests
+        #expect(requests.map { $0.0.url?.path } == ["/api/document/front/analysis", "/api/document/front/analysis", "/api/document/front/analysis/review", "/api/document/front/analysis"])
+        #expect(requests.allSatisfy { $0.0.value(forHTTPHeaderField: "Authorization") == "Bearer test-token" })
+        let start = try #require(JSONSerialization.jsonObject(with: requests[1].1) as? [String: Any])
+        #expect(start["action"] as? String == "start")
+        #expect(start["documents"] as? [String] == ["front", "continuation"])
+        #expect(start["revision"] == nil)
+        let review = try #require(JSONSerialization.jsonObject(with: requests[2].1) as? [String: Any])
+        #expect(review["revision"] as? Int == 7)
+        #expect((review["reviews"] as? [[String: Any]])?.first?["finding_id"] as? String == "f1")
+        let cancel = try #require(JSONSerialization.jsonObject(with: requests[3].1) as? [String: Any])
+        #expect(cancel["action"] as? String == "cancel" && cancel["documents"] == nil)
+        #expect(cancel["revision"] as? Int == 7)
+    }
+
+    @Test func explicitEquipmentEffectsPreserveVersionAndAccessoryIdentity() throws {
+        let fields: Row = ["name": .string("Vacuum pump"), "part_number": .string("00123"), "category": .string("engine")]
+        #expect(documentComponentLabel(fields.merging(["serial_number": .string("0007")]) { _, value in value }) == "Vacuum pump · P/N 00123 · S/N 0007")
+        #expect(documentComponentEffect(componentId: "new", action: "install", fields: fields, components: []) == nil)
+        let accessory = fields.merging(["component_kind": .string("accessory")]) { _, value in value }
+        let effect = try #require(documentComponentEffect(componentId: "new", action: "install", fields: accessory, components: []))
+        #expect(effect["component_kind"]?.text == "accessory" && effect["part_number"]?.text == "00123")
+        #expect(documentComponentEffect(componentId: "new", action: "remove", fields: accessory, components: []) == nil)
+        let existing: Row = ["id": .string("pump"), "updated_at": .string("2026-12-01T12:00:00Z")]
+        #expect(documentComponentEffect(componentId: "pump", action: "remove", fields: [:], components: [existing])?["expected_updated_at"]?.text == "2026-12-01T12:00:00Z")
+        #expect(documentComponentEffect(componentId: "pump", action: "remove", fields: [:], components: [["id": .string("pump")]]) == nil)
+        #expect(documentEventSource(["source_document_id": .null, "citations": .array([.object(["document_id": .string("surviving"), "page": .number(2)])])]) == "surviving")
+        #expect(documentEventSource(["source_document_id": .null, "citations": .array([])]) == nil)
+    }
+
+    @Test func staleReviewDoesNotReturnSuccess() async throws {
+        DocumentAnalysisStub.status = 409; DocumentAnalysisStub.requests = []
+        defer { DocumentAnalysisStub.status = 200 }
+        do {
+            try await api().reviewDocument("front", revision: 3, review: ["finding_id": .string("f1"), "decision": .string("dismiss")])
+            Issue.record("Expected stale review refusal")
+        } catch let error as RecordsAPI.Failure {
+            #expect(error.status == 409 && error.message == "Review changed; reload it")
+        }
+    }
+}

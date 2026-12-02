@@ -19,6 +19,8 @@ export const SYNCED_TABLES = [
   "ad_compliance",
   "maintenance_item",
   "document",
+  "document_analysis",
+  "aircraft_event",
   "squawk",
   "adsb_flight",
   "oil_addition",

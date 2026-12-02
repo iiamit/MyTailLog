@@ -271,6 +271,28 @@ export type DocumentRecord = {
   updated_at: string;
 }
 
+export type DocumentAnalysis = {
+  id: string; aircraft_id: string; source_document_id: string | null;
+  source_document_ids: string[]; revision: number;
+  state: "queued" | "processing" | "ready" | "failed" | "cancelled";
+  lease_token: string | null; processing_until: string | null;
+  attempts: number; next_try_at: string; source_hash: string | null;
+  source_snapshot: unknown; result: unknown | null; reviewed_findings: unknown;
+  error: string | null; created_by: string | null;
+  ai_model: string | null; ai_prompt_version: string | null;
+  created_at: string; updated_at: string;
+};
+export type AircraftEvent = {
+  id: string; aircraft_id: string; analysis_id: string | null;
+  analysis_revision: number; finding_id: string; source_document_id: string | null;
+  source_document_ids: string[]; source_snapshot: unknown;
+  event_kind: "alteration" | "repair" | "equipment_install" | "equipment_remove" | "reference";
+  event_date: string | null; title: string; description: string | null; citations: unknown;
+  linked_entry_id: string | null; component_id: string | null;
+  ai_model: string | null; ai_prompt_version: string | null;
+  reviewed_by: string | null; reviewed_at: string; created_at: string; updated_at: string;
+};
+
 /** A free-text external reference on a log entry (STC/AC/AD page, etc). */
 export type ReferenceLink = { label: string; url: string };
 
@@ -1173,6 +1195,8 @@ export type Database = {
       aircraft_inbox: { Row: InboxItem; Insert: Partial<InboxItem>; Update: Partial<InboxItem>; Relationships: [] };
       aircraft_expense: { Row: Expense; Insert: Partial<Expense>; Update: Partial<Expense>; Relationships: [] };
       engine_observation: { Row: EngineEvent; Insert: Partial<EngineEvent>; Update: Partial<EngineEvent>; Relationships: [] };
+      document_analysis: { Row: DocumentAnalysis; Insert: Partial<DocumentAnalysis>; Update: Partial<DocumentAnalysis>; Relationships: [] };
+      aircraft_event: { Row: AircraftEvent; Insert: Partial<AircraftEvent>; Update: Partial<AircraftEvent>; Relationships: [] };
       document: { Row: DocumentRecord; Insert: Partial<DocumentRecord>; Update: Partial<DocumentRecord>; Relationships: [] };
       record_room: { Row: RecordRoom; Insert: Partial<RecordRoom> & Pick<RecordRoom, "aircraft_id" | "created_by" | "label" | "token_hash" | "token_enc" | "expires_at">; Update: Partial<RecordRoom>; Relationships: [] };
       record_room_view: { Row: RecordRoomView; Insert: Partial<RecordRoomView> & Pick<RecordRoomView, "room_id" | "path">; Update: never; Relationships: [] };
@@ -1246,6 +1270,12 @@ export type Database = {
       record_room_opens: { Row: RecordRoomOpen; Relationships: [] };
     };
     Functions: {
+      queue_document_analysis: { Args: { p_document: string; p_documents?: string[] | null; p_action?: string; p_base_revision?: number | null }; Returns: unknown };
+      claim_document_analysis: { Args: { p_id: string; p_revision: number }; Returns: unknown };
+      complete_document_analysis: { Args: { p_id: string; p_revision: number; p_lease: string; p_result?: unknown; p_source_hash?: string | null; p_error?: string | null; p_ai_model?: string | null; p_ai_prompt_version?: string | null }; Returns: unknown };
+      review_document_analysis: { Args: { p_id: string; p_revision: number; p_reviews: unknown }; Returns: unknown };
+      restore_document_history: { Args: { p_aircraft: string; p_analyses: unknown; p_events: unknown }; Returns: undefined };
+
       record_ad_compliance: { Args: { p_aircraft: string; p_ad: string; p_base: string; p_date: string; p_hours: number | null; p_entry: string | null; p_method: string | null }; Returns: unknown };
       confirm_review_entries: { Args: { p_aircraft: string; p_page: string | null; p_book: string | null; p_page_base: string | null; p_writes: Record<string, unknown>[]; p_whole: boolean }; Returns: unknown };
       undo_review_confirmation: { Args: { p_aircraft: string; p_entries: Record<string, string>; p_pages: Record<string, string> }; Returns: unknown };

@@ -1,0 +1,60 @@
+{
+  "canEdit": true,
+  "analysis": {
+    "id": "analysis-1",
+    "revision": 4,
+    "state": "ready",
+    "source_document_ids": [
+      "form337-source"
+    ],
+    "reviewed_findings": {},
+    "result": {
+      "schema_version": 1,
+      "page_count": 2,
+      "forms": [
+        {
+          "id": "form-1",
+          "pages": [
+            1,
+            2
+          ],
+          "tail_number": "N734QA",
+          "aircraft_serial": "1234",
+          "unit": "Airframe",
+          "work_type": "alteration",
+          "completion_date": "2008-11-28",
+          "approval_date": "2008-11-29",
+          "approval_status": "approved",
+          "summary": "Vacuum system alteration with replacement pump.",
+          "findings": [
+            {
+              "id": "finding-1",
+              "kind": "installation",
+              "name": "Vacuum pump installation",
+              "make": "Rapco",
+              "model": "211CC",
+              "part_number": "211CC",
+              "serial_number": "26142",
+              "date": "2008-11-28",
+              "evidence": [
+                {
+                  "page": 2,
+                  "quote": "Installed vacuum pump."
+                }
+              ],
+              "references": [
+                "STC reference \u2014 verify against original"
+              ],
+              "confidence": 0.9
+            }
+          ],
+          "warnings": [
+            "Historical installation does not establish current equipment."
+          ]
+        }
+      ],
+      "warnings": []
+    }
+  },
+  "events": []
+}

@@ -433,6 +433,20 @@ CREATE FUNCTION public.can_read_inbox_blob(p_path text) RETURNS boolean
 $$;
 
 --
+-- Name: cancel_deleted_document_analysis(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.cancel_deleted_document_analysis() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+begin
+ update document_analysis set state='cancelled',lease_token=null,processing_until=null,error='A source document was deleted'
+ where old.id=any(source_document_ids) and state in ('queued','processing','failed');
+ return old;
+end $$;
+
+--
 -- Name: cancel_pending_transfer(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -538,6 +552,24 @@ begin
   return found;
 end;
 $$;
+
+--
+-- Name: claim_document_analysis(uuid, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.claim_document_analysis(p_id uuid, p_revision integer) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+declare a document_analysis;
+begin
+ update document_analysis set state='failed',lease_token=null,processing_until=null,error='Reader exhausted retries' where id=p_id and revision=p_revision and state='processing' and processing_until<now() and attempts>=3;
+ update document_analysis set state='processing',lease_token=gen_random_uuid(),processing_until=now()+interval '10 minutes',attempts=attempts+1,error=null
+ where id=p_id and revision=p_revision and attempts<3 and source_document_id is not null
+ and ((state in ('queued','failed') and next_try_at<=now()) or (state='processing' and processing_until<now()))
+ returning * into a;
+ return case when a.id is null then null else to_jsonb(a) end;
+end $$;
 
 --
 -- Name: claim_pending_transfer(text); Type: FUNCTION; Schema: public; Owner: -
@@ -699,6 +731,24 @@ begin
   return coalesce(n, 0);
 end;
 $$;
+
+--
+-- Name: complete_document_analysis(uuid, integer, uuid, jsonb, text, text, text, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.complete_document_analysis(p_id uuid, p_revision integer, p_lease uuid, p_result jsonb DEFAULT NULL::jsonb, p_source_hash text DEFAULT NULL::text, p_error text DEFAULT NULL::text, p_ai_model text DEFAULT NULL::text, p_ai_prompt_version text DEFAULT NULL::text) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $_$
+declare a document_analysis;
+begin
+ if p_error is null and (p_result is null or jsonb_typeof(p_result->'findings') is distinct from 'array' or octet_length(p_result::text)>2000000 or coalesce(p_source_hash,'') !~ '^[a-f0-9]{64}$') then raise exception 'Invalid analysis result' using errcode='22023'; end if;
+ update document_analysis set state=case when p_error is null then 'ready' else 'failed' end,result=case when p_error is null then p_result else result end,
+ source_hash=coalesce(p_source_hash,source_hash),error=left(p_error,2000),ai_model=coalesce(p_ai_model,ai_model),ai_prompt_version=coalesce(p_ai_prompt_version,ai_prompt_version),
+ lease_token=null,processing_until=null,next_try_at=now()+interval '5 minutes'
+ where id=p_id and revision=p_revision and state='processing' and lease_token=p_lease and processing_until>now() returning * into a;
+ return case when a.id is null then null else to_jsonb(a) end;
+end $_$;
 
 --
 -- Name: complete_inbox_analysis(uuid, uuid, timestamp with time zone, text, jsonb, text, text, text); Type: FUNCTION; Schema: public; Owner: -
@@ -1148,6 +1198,25 @@ begin
   end loop;
   return new;
 end $_$;
+
+--
+-- Name: guard_document_history_refs(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.guard_document_history_refs() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+begin
+ if new.source_document_id is not null and not exists(select 1 from document where id=new.source_document_id and aircraft_id=new.aircraft_id) then raise exception 'Source belongs to another aircraft' using errcode='42501'; end if;
+ if exists(select 1 from document where id=any(new.source_document_ids) and aircraft_id<>new.aircraft_id) then raise exception 'Source group belongs to another aircraft' using errcode='42501'; end if;
+ if tg_table_name='aircraft_event' then
+  if (new.analysis_id is not null and not exists(select 1 from document_analysis where id=new.analysis_id and aircraft_id=new.aircraft_id)) or
+   (new.component_id is not null and not exists(select 1 from component where id=new.component_id and aircraft_id=new.aircraft_id)) or
+   (new.linked_entry_id is not null and not exists(select 1 from log_entry where id=new.linked_entry_id and aircraft_id=new.aircraft_id)) then raise exception 'History reference belongs to another aircraft' using errcode='42501'; end if;
+ end if;
+ return new;
+end $$;
 
 --
 -- Name: handle_new_user(); Type: FUNCTION; Schema: public; Owner: -
@@ -1942,6 +2011,54 @@ begin
 end $$;
 
 --
+-- Name: queue_document_analysis(uuid, uuid[], text, integer); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.queue_document_analysis(p_document uuid, p_documents uuid[] DEFAULT NULL::uuid[], p_action text DEFAULT 'start'::text, p_base_revision integer DEFAULT NULL::integer) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+declare d document; a document_analysis; ids uuid[]; snapshot jsonb;
+begin
+ select * into d from document where id=p_document for update;
+ if not found or not can_edit_aircraft(d.aircraft_id) then raise exception 'Document not editable' using errcode='42501'; end if;
+ perform 1 from aircraft where id=d.aircraft_id for update;
+ ids:=coalesce(case when p_action in ('start','reread') then p_documents end,array[p_document]);
+ if cardinality(ids) not between 1 and 20 or not p_document=any(ids) or
+ (select count(distinct x) from unnest(ids)x)<>cardinality(ids) or
+ (select count(*) from document where id=any(ids) and aircraft_id=d.aircraft_id)<>cardinality(ids)
+ then raise exception 'Invalid document group' using errcode='22023'; end if;
+ select * into a from document_analysis where source_document_id is not null and p_document=any(source_document_ids) order by (source_document_id=p_document) desc limit 1 for update;
+ if a.id is not null and (p_documents is null or p_action not in ('start','reread')) then ids:=a.source_document_ids; end if;
+ if exists(select 1 from document_analysis x join aircraft_event e on e.analysis_id=x.id where x.source_document_id is not null and x.id is distinct from a.id and x.source_document_ids && ids) then raise exception 'An overlapping group already has reviewed history; keep its existing grouping' using errcode='22023'; end if;
+ update document_analysis set state='cancelled',source_document_id=null,lease_token=null,processing_until=null,error='Sources regrouped for review'
+ where source_document_id is not null and id is distinct from a.id and source_document_ids && ids;
+ if a.id is not null and ids is distinct from a.source_document_ids and p_documents is not null and p_action in ('start','reread') then
+  if p_base_revision is distinct from a.revision then raise exception 'Analysis changed; reload before regrouping' using errcode='40001'; end if;
+  p_action:='reread';
+ end if;
+ select jsonb_agg(jsonb_build_object('id',x.id,'title',x.title,'file_name',x.file_name,'mime_type',x.mime_type,'size_bytes',x.size_bytes,'storage_path',x.storage_path,'document_date',x.document_date,'updated_at',x.updated_at) order by array_position(ids,x.id)) into snapshot from document x where id=any(ids);
+
+ if coalesce(p_action,'') not in ('start','reread','retry','cancel') then raise exception 'Invalid analysis action' using errcode='22023'; end if;
+ if a.id is null then
+  if coalesce(p_action,'') not in ('start','reread') then raise exception 'Analysis missing' using errcode='22023'; end if;
+  insert into document_analysis(aircraft_id,source_document_id,source_document_ids,source_snapshot,created_by)
+   values(d.aircraft_id,p_document,ids,snapshot,auth.uid()) returning * into a;
+ elsif p_action<>'start' or a.state='cancelled' then
+  if p_base_revision is distinct from a.revision then raise exception 'Analysis changed; reload before retrying' using errcode='40001'; end if;
+  if p_action='retry' and a.state<>'failed' then raise exception 'Only failed analysis can retry' using errcode='22023'; end if;
+  update document_analysis set revision=revision+1,state=case when p_action='cancel' then 'cancelled' else 'queued' end,created_by=auth.uid(),
+    lease_token=null,processing_until=null,attempts=0,next_try_at=now(),error=null,
+    source_document_ids=case when p_action='reread' then ids else source_document_ids end,
+    source_snapshot=case when p_action='reread' then snapshot else source_snapshot end,
+    result=case when p_action='reread' then null else result end,source_hash=case when p_action='reread' then null else source_hash end,
+    reviewed_findings=case when p_action='reread' then '{}'::jsonb else reviewed_findings end
+   where id=a.id returning * into a;
+ end if;
+ return to_jsonb(a);
+end $$;
+
+--
 -- Name: record_ad_compliance(uuid, uuid, timestamp with time zone, date, numeric, uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2242,6 +2359,37 @@ begin
 end $$;
 
 --
+-- Name: restore_document_history(uuid, jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.restore_document_history(p_aircraft uuid, p_analyses jsonb, p_events jsonb) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+declare r jsonb; a document_analysis; e aircraft_event;
+begin
+ if not exists(select 1 from aircraft where id=p_aircraft and owner_id=auth.uid()) then raise exception 'Owner required' using errcode='42501'; end if;
+ if jsonb_typeof(p_analyses) is distinct from 'array' or jsonb_typeof(p_events) is distinct from 'array' or jsonb_array_length(p_analyses)>10000 or jsonb_array_length(p_events)>10000 then raise exception 'Invalid history backup' using errcode='22023'; end if;
+ for r in select value from jsonb_array_elements(p_analyses) loop
+  a:=jsonb_populate_record(null::document_analysis,r);
+  if a.aircraft_id is distinct from p_aircraft or a.id is null or (a.source_document_id is not null and not a.source_document_id=any(a.source_document_ids)) or cardinality(a.source_document_ids) not between 1 and 20 or
+   exists(select 1 from unnest(a.source_document_ids) x where not exists(select 1 from document d where d.id=x and d.aircraft_id=p_aircraft)) then raise exception 'Invalid backup source' using errcode='42501'; end if;
+  insert into document_analysis(id,aircraft_id,source_document_id,source_document_ids,revision,state,source_hash,source_snapshot,result,reviewed_findings,created_by,ai_model,ai_prompt_version)
+   values(a.id,p_aircraft,a.source_document_id,a.source_document_ids,coalesce(a.revision,1),'cancelled',a.source_hash,a.source_snapshot,a.result,coalesce(a.reviewed_findings,'{}'),auth.uid(),a.ai_model,a.ai_prompt_version);
+ end loop;
+ for r in select value from jsonb_array_elements(p_events) loop
+  e:=jsonb_populate_record(null::aircraft_event,r);
+  if e.aircraft_id is distinct from p_aircraft or
+   (e.analysis_id is not null and not exists(select 1 from document_analysis where id=e.analysis_id and aircraft_id=p_aircraft)) or
+   (e.linked_entry_id is not null and not exists(select 1 from log_entry where id=e.linked_entry_id and aircraft_id=p_aircraft)) or
+   (e.component_id is not null and not exists(select 1 from component where id=e.component_id and aircraft_id=p_aircraft)) or
+   (e.source_document_id is not null and not exists(select 1 from document where id=e.source_document_id and aircraft_id=p_aircraft)) then raise exception 'Invalid backup history reference' using errcode='42501'; end if;
+  insert into aircraft_event(id,aircraft_id,analysis_id,analysis_revision,finding_id,source_document_id,source_document_ids,source_snapshot,event_kind,event_date,title,description,citations,linked_entry_id,component_id,ai_model,ai_prompt_version,reviewed_by)
+   values(e.id,p_aircraft,e.analysis_id,e.analysis_revision,e.finding_id,e.source_document_id,e.source_document_ids,e.source_snapshot,e.event_kind,e.event_date,e.title,e.description,e.citations,e.linked_entry_id,e.component_id,e.ai_model,e.ai_prompt_version,auth.uid());
+ end loop;
+end $$;
+
+--
 -- Name: restore_inbox_destination(uuid, uuid, text, jsonb, boolean, uuid, uuid[]); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2277,6 +2425,80 @@ begin
     where component_id=p_id and aircraft_id=p_aircraft and status in('open','complied','previously_complied');
   get diagnostics n=row_count;
   return jsonb_build_object('status','ok','row',(result->'row')||jsonb_build_object('ads_updated',n));
+end $$;
+
+--
+-- Name: review_document_analysis(uuid, integer, jsonb); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.review_document_analysis(p_id uuid, p_revision integer, p_reviews jsonb) RETURNS jsonb
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+declare a document_analysis; r jsonb; f jsonb; ev jsonb; effect jsonb; evidence jsonb; citation jsonb; citations jsonb; kind text; event_id uuid; component_id uuid; c component; event_day date; mapped jsonb;
+begin
+ select * into a from document_analysis where id=p_id for update;
+ if not found or not can_edit_aircraft(a.aircraft_id) then raise exception 'Analysis not editable' using errcode='42501'; end if;
+ if p_revision is distinct from a.revision or a.state<>'ready' then raise exception 'Analysis changed; reload before reviewing' using errcode='40001'; end if;
+ if exists(select 1 from jsonb_array_elements(a.source_snapshot) snap left join document d on d.id=(snap->>'id')::uuid and d.aircraft_id=a.aircraft_id where d.id is null or d.storage_path is distinct from snap->>'storage_path' or d.mime_type is distinct from snap->>'mime_type' or d.size_bytes is distinct from (snap->>'size_bytes')::bigint) then raise exception 'Source changed; re-read before review' using errcode='40001'; end if;
+ if jsonb_typeof(p_reviews) is distinct from 'array' or jsonb_array_length(p_reviews) not between 1 and 200 then raise exception 'Invalid reviews' using errcode='22023'; end if;
+ for r in select value from jsonb_array_elements(p_reviews) loop
+  select value into f from jsonb_array_elements(a.result->'findings') where value->>'id'=r->>'finding_id';
+  if f is null or coalesce(r->>'decision','') not in ('accept','dismiss') then raise exception 'Unknown finding or decision' using errcode='22023'; end if;
+  if a.reviewed_findings ? (r->>'finding_id') then continue; end if;
+  event_id:=null;
+  if r->>'decision'='accept' then
+   select id into event_id from aircraft_event where analysis_id=a.id and finding_id=f->>'id';
+   if event_id is not null then
+    a.reviewed_findings:=a.reviewed_findings||jsonb_build_object(f->>'id',jsonb_build_object('decision','accept','event_id',event_id));
+    continue;
+   end if;
+   ev:=r->'event'; effect:=r->'component_effect';
+   kind:=case f->>'kind' when 'installation' then 'equipment_install' when 'removal' then 'equipment_remove' when 'replacement' then 'alteration' when 'major_repair' then 'repair' when 'major_alteration' then 'alteration' else f->>'kind' end;
+   kind:=coalesce(ev->>'kind',kind);
+   if coalesce(kind,'') not in ('alteration','repair','equipment_install','equipment_remove','reference') then raise exception 'Finding kind mismatch' using errcode='22023'; end if;
+   event_day:=(case when ev ? 'event_date' then nullif(ev->>'event_date','') else coalesce(f->>'event_date',f->>'date') end)::date;
+
+   citations:='[]';
+   for evidence in select value from jsonb_array_elements(coalesce(f->'citations',f->'evidence','[]')) loop
+    if coalesce((evidence->>'page')::integer,0)<1 or length(coalesce(evidence->>'quote',''))=0 then raise exception 'Invalid evidence' using errcode='22023'; end if;
+    if evidence ? 'document_id' then
+     citation:=evidence;
+    elsif a.result ? 'source_pages' then
+     mapped:=a.result->'source_pages'->((evidence->>'page')::integer-1);
+     citation:=jsonb_build_object('document_id',mapped->>'document_id','page',mapped->'page','quote',evidence->>'quote');
+    else citation:=jsonb_build_object('document_id',a.source_document_id,'page',evidence->'page','quote',evidence->>'quote'); end if;
+    if (citation->>'document_id')::uuid is null or not (citation->>'document_id')::uuid=any(a.source_document_ids) or coalesce((citation->>'page')::integer,0)<1 then raise exception 'Invalid source citation' using errcode='22023'; end if;
+    citations:=citations||jsonb_build_array(citation);
+   end loop;
+   if jsonb_array_length(citations)=0 then raise exception 'Evidence required' using errcode='22023'; end if;
+   if ev->>'log_entry_id' is not null and not exists(select 1 from log_entry where id=(ev->>'log_entry_id')::uuid and aircraft_id=a.aircraft_id) then raise exception 'Entry belongs to another aircraft' using errcode='42501'; end if;
+   component_id:=null;
+   if effect is not null and effect<>'null'::jsonb then
+    if event_day is null then raise exception 'Component changes require a reviewed date' using errcode='22023'; end if;
+    if kind='reference' or coalesce(effect->>'action','') not in ('install','remove') then raise exception 'Invalid component effect' using errcode='22023'; end if;
+    component_id:=(effect->>'component_id')::uuid;
+    if component_id is not null then
+     select * into c from component where id=component_id and aircraft_id=a.aircraft_id for update;
+     if not found then raise exception 'Component belongs to another aircraft' using errcode='42501'; end if;
+     if c.updated_at is distinct from (effect->>'expected_updated_at')::timestamptz or event_day<greatest(c.install_date,c.removal_date) then raise exception 'Component has newer history; record this event without changing installed equipment' using errcode='40001'; end if;
+     update component set is_installed=(effect->>'action'='install'),install_date=case when effect->>'action'='install' then event_day else install_date end,removal_date=case when effect->>'action'='remove' then event_day else null end where id=component_id;
+     if effect->>'action'='remove' then
+      update ad_compliance set status='not_applicable',reason='Equipment removed: '||c.name,status_changed_on=event_day,next_due_date=null,next_due_hours=null where ad_compliance.component_id=c.id and aircraft_id=a.aircraft_id and status in ('open','complied','previously_complied');
+     end if;
+    else
+     if effect->>'action' is distinct from 'install' or length(coalesce(effect->>'name',''))=0 or coalesce(effect->>'component_kind','') not in ('engine','propeller','accessory','equipment') then raise exception 'New component requires name and explicit kind' using errcode='22023'; end if;
+     insert into component(aircraft_id,name,make,model,part_number,serial_number,component_kind,category,install_date,is_installed) values(a.aircraft_id,effect->>'name',effect->>'make',effect->>'model',effect->>'part_number',effect->>'serial_number',effect->>'component_kind',effect->>'category',event_day,true) returning id into component_id;
+    end if;
+   end if;
+   insert into aircraft_event(aircraft_id,analysis_id,analysis_revision,finding_id,source_document_id,source_document_ids,source_snapshot,event_kind,event_date,title,description,citations,linked_entry_id,component_id,ai_model,ai_prompt_version,reviewed_by)
+    values(a.aircraft_id,a.id,a.revision,f->>'id',a.source_document_id,a.source_document_ids,(select jsonb_agg(snap||jsonb_build_object('analysis_source_hash',a.source_hash,'analysis_revision',a.revision,'original_document_id',snap->>'id')) from jsonb_array_elements(a.source_snapshot) snap),kind,event_day,coalesce(nullif(ev->>'title',''),f->>'title',f->>'name'),left(ev->>'description',20000),citations,(ev->>'log_entry_id')::uuid,component_id,a.ai_model,a.ai_prompt_version,auth.uid())
+    on conflict(analysis_id,finding_id) do update set finding_id=excluded.finding_id returning id into event_id;
+  end if;
+  a.reviewed_findings:=a.reviewed_findings||jsonb_build_object(r->>'finding_id',jsonb_build_object('decision',r->>'decision','event_id',event_id,'reviewed_by',auth.uid(),'reviewed_at',now()));
+ end loop;
+ update document_analysis set reviewed_findings=a.reviewed_findings where id=a.id returning * into a;
+ return to_jsonb(a);
 end $$;
 
 --
@@ -3912,6 +4134,37 @@ CREATE TABLE public.ai_usage (
 );
 
 --
+-- Name: aircraft_event; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.aircraft_event (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    aircraft_id uuid NOT NULL,
+    analysis_id uuid,
+    analysis_revision integer NOT NULL,
+    finding_id text NOT NULL,
+    source_document_id uuid,
+    source_document_ids uuid[] NOT NULL,
+    source_snapshot jsonb NOT NULL,
+    event_kind text NOT NULL,
+    event_date date,
+    title text NOT NULL,
+    description text,
+    citations jsonb NOT NULL,
+    linked_entry_id uuid,
+    component_id uuid,
+    ai_model text,
+    ai_prompt_version text,
+    reviewed_by uuid,
+    reviewed_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT aircraft_event_citations_check CHECK (((jsonb_typeof(citations) = 'array'::text) AND (jsonb_array_length(citations) > 0))),
+    CONSTRAINT aircraft_event_event_kind_check CHECK ((event_kind = ANY (ARRAY['alteration'::text, 'repair'::text, 'equipment_install'::text, 'equipment_remove'::text, 'reference'::text]))),
+    CONSTRAINT aircraft_event_title_check CHECK (((length(title) >= 1) AND (length(title) <= 500)))
+);
+
+--
 -- Name: aircraft_expense; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -4183,6 +4436,37 @@ CREATE TABLE public.document (
     CONSTRAINT document_remind_lead_days_check CHECK (((remind_lead_days >= 0) AND (remind_lead_days <= 365))),
     CONSTRAINT document_renews_every_months_check CHECK (((renews_every_months >= 1) AND (renews_every_months <= 120))),
     CONSTRAINT document_storage_path_aircraft_scope CHECK (((storage_path IS NULL) OR public.aircraft_storage_path(storage_path, aircraft_id)))
+);
+
+--
+-- Name: document_analysis; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.document_analysis (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    aircraft_id uuid NOT NULL,
+    source_document_id uuid,
+    source_document_ids uuid[] NOT NULL,
+    revision integer DEFAULT 1 NOT NULL,
+    state text DEFAULT 'queued'::text NOT NULL,
+    lease_token uuid,
+    processing_until timestamp with time zone,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_try_at timestamp with time zone DEFAULT now() NOT NULL,
+    source_hash text,
+    source_snapshot jsonb DEFAULT '[]'::jsonb NOT NULL,
+    result jsonb,
+    reviewed_findings jsonb DEFAULT '{}'::jsonb NOT NULL,
+    error text,
+    created_by uuid,
+    ai_model text,
+    ai_prompt_version text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT document_analysis_attempts_check CHECK ((attempts >= 0)),
+    CONSTRAINT document_analysis_revision_check CHECK ((revision > 0)),
+    CONSTRAINT document_analysis_source_document_ids_check CHECK (((cardinality(source_document_ids) >= 1) AND (cardinality(source_document_ids) <= 20))),
+    CONSTRAINT document_analysis_state_check CHECK ((state = ANY (ARRAY['queued'::text, 'processing'::text, 'ready'::text, 'failed'::text, 'cancelled'::text])))
 );
 
 --
@@ -5055,6 +5339,20 @@ ALTER TABLE ONLY public.ai_usage
     ADD CONSTRAINT ai_usage_pkey PRIMARY KEY (id);
 
 --
+-- Name: aircraft_event aircraft_event_analysis_id_finding_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft_event
+    ADD CONSTRAINT aircraft_event_analysis_id_finding_id_key UNIQUE (analysis_id, finding_id);
+
+--
+-- Name: aircraft_event aircraft_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft_event
+    ADD CONSTRAINT aircraft_event_pkey PRIMARY KEY (id);
+
+--
 -- Name: aircraft_expense aircraft_expense_inbox_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5200,6 +5498,20 @@ ALTER TABLE ONLY public.component
 
 ALTER TABLE ONLY public.device_token
     ADD CONSTRAINT device_token_pkey PRIMARY KEY (token);
+
+--
+-- Name: document_analysis document_analysis_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.document_analysis
+    ADD CONSTRAINT document_analysis_pkey PRIMARY KEY (id);
+
+--
+-- Name: document_analysis document_analysis_source_document_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.document_analysis
+    ADD CONSTRAINT document_analysis_source_document_id_key UNIQUE (source_document_id);
 
 --
 -- Name: document document_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -5726,6 +6038,12 @@ CREATE UNIQUE INDEX adsb_flight_uidx ON public.adsb_flight USING btree (aircraft
 CREATE INDEX ai_usage_user_time_idx ON public.ai_usage USING btree (user_id, created_at DESC);
 
 --
+-- Name: aircraft_event_history; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX aircraft_event_history ON public.aircraft_event USING btree (aircraft_id, event_date);
+
+--
 -- Name: aircraft_expense_document_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5868,6 +6186,18 @@ CREATE INDEX device_token_user_idx ON public.device_token USING btree (user_id);
 --
 
 CREATE INDEX document_aircraft_idx ON public.document USING btree (aircraft_id);
+
+--
+-- Name: document_analysis_aircraft; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX document_analysis_aircraft ON public.document_analysis USING btree (aircraft_id);
+
+--
+-- Name: document_analysis_work; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX document_analysis_work ON public.document_analysis USING btree (next_try_at) WHERE (state = ANY (ARRAY['queued'::text, 'failed'::text, 'processing'::text]));
 
 --
 -- Name: document_entry_idx; Type: INDEX; Schema: public; Owner: -
@@ -6506,6 +6836,12 @@ CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.ad_compl
 CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.adsb_flight FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
 
 --
+-- Name: aircraft_event aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE ON public.aircraft_event FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
 -- Name: aircraft_expense aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6564,6 +6900,12 @@ CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.componen
 --
 
 CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE OF aircraft_id ON public.document FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
+
+--
+-- Name: document_analysis aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER aircraft_id_fixed BEFORE UPDATE ON public.document_analysis FOR EACH ROW EXECUTE FUNCTION public.forbid_aircraft_move();
 
 --
 -- Name: engine_observation aircraft_id_fixed; Type: TRIGGER; Schema: public; Owner: -
@@ -6800,6 +7142,24 @@ CREATE TRIGGER aircraft_updated_at BEFORE UPDATE ON public.aircraft FOR EACH ROW
 CREATE TRIGGER aircraft_zz_status_stamp_keeps_updated_at BEFORE UPDATE OF status_ready_at ON public.aircraft FOR EACH ROW EXECUTE FUNCTION public.keep_updated_at_on_status_stamp();
 
 --
+-- Name: document cancel_document_analysis; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER cancel_document_analysis AFTER DELETE ON public.document FOR EACH ROW EXECUTE FUNCTION public.cancel_deleted_document_analysis();
+
+--
+-- Name: aircraft_event change_log; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER change_log AFTER INSERT OR DELETE OR UPDATE ON public.aircraft_event FOR EACH ROW EXECUTE FUNCTION public.log_change();
+
+--
+-- Name: document_analysis change_log; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER change_log AFTER INSERT OR DELETE OR UPDATE ON public.document_analysis FOR EACH ROW EXECUTE FUNCTION public.log_change();
+
+--
 -- Name: change_log change_log_publication; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -6984,6 +7344,18 @@ CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, log_
 --
 
 CREATE TRIGGER guard_aircraft_links BEFORE INSERT OR UPDATE OF aircraft_id, source_page_id ON public.weight_balance FOR EACH ROW EXECUTE FUNCTION public.guard_aircraft_links('source_page_id', 'page');
+
+--
+-- Name: aircraft_event history_refs; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER history_refs BEFORE INSERT OR UPDATE ON public.aircraft_event FOR EACH ROW EXECUTE FUNCTION public.guard_document_history_refs();
+
+--
+-- Name: document_analysis history_refs; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER history_refs BEFORE INSERT OR UPDATE ON public.document_analysis FOR EACH ROW EXECUTE FUNCTION public.guard_document_history_refs();
 
 --
 -- Name: hours_reading hours_reading_stamps_status_ready; Type: TRIGGER; Schema: public; Owner: -
@@ -7490,6 +7862,18 @@ CREATE TRIGGER sync_mutation_updated_at BEFORE UPDATE ON public.sync_mutation FO
 CREATE TRIGGER time_check_dismissal_updated_at BEFORE UPDATE ON public.time_check_dismissal FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 --
+-- Name: aircraft_event updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER updated_at BEFORE UPDATE ON public.aircraft_event FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+--
+-- Name: document_analysis updated_at; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER updated_at BEFORE UPDATE ON public.document_analysis FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+--
 -- Name: visit_suggestion_dismissal visit_suggestion_dismissal_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -7577,6 +7961,48 @@ ALTER TABLE ONLY public.adsb_flight
 
 ALTER TABLE ONLY public.ai_usage
     ADD CONSTRAINT ai_usage_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+--
+-- Name: aircraft_event aircraft_event_aircraft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft_event
+    ADD CONSTRAINT aircraft_event_aircraft_id_fkey FOREIGN KEY (aircraft_id) REFERENCES public.aircraft(id) ON DELETE CASCADE;
+
+--
+-- Name: aircraft_event aircraft_event_analysis_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft_event
+    ADD CONSTRAINT aircraft_event_analysis_id_fkey FOREIGN KEY (analysis_id) REFERENCES public.document_analysis(id) ON DELETE SET NULL;
+
+--
+-- Name: aircraft_event aircraft_event_component_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft_event
+    ADD CONSTRAINT aircraft_event_component_id_fkey FOREIGN KEY (component_id) REFERENCES public.component(id) ON DELETE SET NULL;
+
+--
+-- Name: aircraft_event aircraft_event_linked_entry_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft_event
+    ADD CONSTRAINT aircraft_event_linked_entry_id_fkey FOREIGN KEY (linked_entry_id) REFERENCES public.log_entry(id) ON DELETE SET NULL;
+
+--
+-- Name: aircraft_event aircraft_event_reviewed_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft_event
+    ADD CONSTRAINT aircraft_event_reviewed_by_fkey FOREIGN KEY (reviewed_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+--
+-- Name: aircraft_event aircraft_event_source_document_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.aircraft_event
+    ADD CONSTRAINT aircraft_event_source_document_id_fkey FOREIGN KEY (source_document_id) REFERENCES public.document(id) ON DELETE SET NULL;
 
 --
 -- Name: aircraft_expense aircraft_expense_aircraft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -7759,6 +8185,27 @@ ALTER TABLE ONLY public.device_token
 
 ALTER TABLE ONLY public.document
     ADD CONSTRAINT document_aircraft_id_fkey FOREIGN KEY (aircraft_id) REFERENCES public.aircraft(id) ON DELETE CASCADE;
+
+--
+-- Name: document_analysis document_analysis_aircraft_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.document_analysis
+    ADD CONSTRAINT document_analysis_aircraft_id_fkey FOREIGN KEY (aircraft_id) REFERENCES public.aircraft(id) ON DELETE CASCADE;
+
+--
+-- Name: document_analysis document_analysis_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.document_analysis
+    ADD CONSTRAINT document_analysis_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL;
+
+--
+-- Name: document_analysis document_analysis_source_document_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.document_analysis
+    ADD CONSTRAINT document_analysis_source_document_id_fkey FOREIGN KEY (source_document_id) REFERENCES public.document(id) ON DELETE SET NULL;
 
 --
 -- Name: document document_log_entry_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -8648,6 +9095,18 @@ ALTER TABLE public.aircraft ENABLE ROW LEVEL SECURITY;
 CREATE POLICY aircraft_access_select ON public.aircraft FOR SELECT USING (public.has_aircraft_access(id));
 
 --
+-- Name: aircraft_event; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.aircraft_event ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: aircraft_event aircraft_event_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY aircraft_event_read ON public.aircraft_event FOR SELECT TO authenticated USING (public.has_aircraft_access(aircraft_id));
+
+--
 -- Name: aircraft_expense; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -8834,6 +9293,18 @@ CREATE POLICY device_token_select ON public.device_token FOR SELECT TO authentic
 --
 
 ALTER TABLE public.document ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: document_analysis; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.document_analysis ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: document_analysis document_analysis_read; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY document_analysis_read ON public.document_analysis FOR SELECT TO authenticated USING (public.has_aircraft_access(aircraft_id));
 
 --
 -- Name: document document_delete; Type: POLICY; Schema: public; Owner: -
@@ -10016,6 +10487,14 @@ GRANT ALL ON FUNCTION public.can_read_inbox_blob(p_path text) TO authenticated;
 GRANT ALL ON FUNCTION public.can_read_inbox_blob(p_path text) TO service_role;
 
 --
+-- Name: FUNCTION cancel_deleted_document_analysis(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.cancel_deleted_document_analysis() TO anon;
+GRANT ALL ON FUNCTION public.cancel_deleted_document_analysis() TO authenticated;
+GRANT ALL ON FUNCTION public.cancel_deleted_document_analysis() TO service_role;
+
+--
 -- Name: FUNCTION cancel_pending_transfer(p_aircraft uuid); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10054,6 +10533,13 @@ REVOKE ALL ON FUNCTION public.claim_backup_schedule(p_schedule_id uuid, p_lease_
 GRANT ALL ON FUNCTION public.claim_backup_schedule(p_schedule_id uuid, p_lease_minutes integer) TO service_role;
 
 --
+-- Name: FUNCTION claim_document_analysis(p_id uuid, p_revision integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.claim_document_analysis(p_id uuid, p_revision integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.claim_document_analysis(p_id uuid, p_revision integer) TO service_role;
+
+--
 -- Name: FUNCTION claim_pending_transfer(p_token_hash text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10089,6 +10575,13 @@ GRANT ALL ON FUNCTION public.commit_reminder_inbox(p_notifications jsonb, p_rece
 
 REVOKE ALL ON FUNCTION public.complete_backup_schedule(p_schedule_id uuid, p_next_run_at timestamp with time zone, p_failed boolean) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.complete_backup_schedule(p_schedule_id uuid, p_next_run_at timestamp with time zone, p_failed boolean) TO service_role;
+
+--
+-- Name: FUNCTION complete_document_analysis(p_id uuid, p_revision integer, p_lease uuid, p_result jsonb, p_source_hash text, p_error text, p_ai_model text, p_ai_prompt_version text); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.complete_document_analysis(p_id uuid, p_revision integer, p_lease uuid, p_result jsonb, p_source_hash text, p_error text, p_ai_model text, p_ai_prompt_version text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.complete_document_analysis(p_id uuid, p_revision integer, p_lease uuid, p_result jsonb, p_source_hash text, p_error text, p_ai_model text, p_ai_prompt_version text) TO service_role;
 
 --
 -- Name: FUNCTION complete_inbox_analysis(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_kind text, p_proposal jsonb, p_error text, p_ai_model text, p_ai_prompt_version text); Type: ACL; Schema: public; Owner: -
@@ -10202,6 +10695,14 @@ GRANT ALL ON FUNCTION public.forbid_aircraft_move() TO service_role;
 
 REVOKE ALL ON FUNCTION public.guard_aircraft_links() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.guard_aircraft_links() TO service_role;
+
+--
+-- Name: FUNCTION guard_document_history_refs(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.guard_document_history_refs() TO anon;
+GRANT ALL ON FUNCTION public.guard_document_history_refs() TO authenticated;
+GRANT ALL ON FUNCTION public.guard_document_history_refs() TO service_role;
 
 --
 -- Name: FUNCTION handle_new_user(); Type: ACL; Schema: public; Owner: -
@@ -10428,6 +10929,14 @@ REVOKE ALL ON FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_win
 GRANT ALL ON FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_window_seconds integer) TO service_role;
 
 --
+-- Name: FUNCTION queue_document_analysis(p_document uuid, p_documents uuid[], p_action text, p_base_revision integer); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.queue_document_analysis(p_document uuid, p_documents uuid[], p_action text, p_base_revision integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.queue_document_analysis(p_document uuid, p_documents uuid[], p_action text, p_base_revision integer) TO authenticated;
+GRANT ALL ON FUNCTION public.queue_document_analysis(p_document uuid, p_documents uuid[], p_action text, p_base_revision integer) TO service_role;
+
+--
 -- Name: FUNCTION record_ad_compliance(p_aircraft uuid, p_ad uuid, p_base timestamp with time zone, p_date date, p_hours numeric, p_entry uuid, p_method text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10496,6 +11005,14 @@ GRANT ALL ON FUNCTION public.resolve_sync_conflict(p_id text, p_resolution text)
 GRANT ALL ON FUNCTION public.resolve_sync_conflict(p_id text, p_resolution text) TO service_role;
 
 --
+-- Name: FUNCTION restore_document_history(p_aircraft uuid, p_analyses jsonb, p_events jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.restore_document_history(p_aircraft uuid, p_analyses jsonb, p_events jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.restore_document_history(p_aircraft uuid, p_analyses jsonb, p_events jsonb) TO authenticated;
+GRANT ALL ON FUNCTION public.restore_document_history(p_aircraft uuid, p_analyses jsonb, p_events jsonb) TO service_role;
+
+--
 -- Name: FUNCTION restore_inbox_destination(p_aircraft uuid, p_id uuid, p_kind text, p_proposal jsonb, p_approved boolean, p_document uuid, p_pages uuid[]); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10510,6 +11027,14 @@ GRANT ALL ON FUNCTION public.restore_inbox_destination(p_aircraft uuid, p_id uui
 REVOKE ALL ON FUNCTION public.retire_component(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_date date, p_entry uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.retire_component(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_date date, p_entry uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.retire_component(p_aircraft uuid, p_id uuid, p_base timestamp with time zone, p_date date, p_entry uuid) TO service_role;
+
+--
+-- Name: FUNCTION review_document_analysis(p_id uuid, p_revision integer, p_reviews jsonb); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.review_document_analysis(p_id uuid, p_revision integer, p_reviews jsonb) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.review_document_analysis(p_id uuid, p_revision integer, p_reviews jsonb) TO authenticated;
+GRANT ALL ON FUNCTION public.review_document_analysis(p_id uuid, p_revision integer, p_reviews jsonb) TO service_role;
 
 --
 -- Name: FUNCTION review_page_details(p_aircraft uuid, p_page uuid, p_base timestamp with time zone, p_decision jsonb); Type: ACL; Schema: public; Owner: -
@@ -11081,6 +11606,13 @@ GRANT SELECT,REFERENCES,DELETE,TRIGGER,TRUNCATE,UPDATE ON TABLE public.ai_usage 
 GRANT ALL ON TABLE public.ai_usage TO service_role;
 
 --
+-- Name: TABLE aircraft_event; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.aircraft_event TO service_role;
+GRANT SELECT ON TABLE public.aircraft_event TO authenticated;
+
+--
 -- Name: TABLE aircraft_expense; Type: ACL; Schema: public; Owner: -
 --
 
@@ -11358,6 +11890,13 @@ GRANT UPDATE(track_expiry) ON TABLE public.document TO authenticated;
 --
 
 GRANT UPDATE(remind_lead_days) ON TABLE public.document TO authenticated;
+
+--
+-- Name: TABLE document_analysis; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.document_analysis TO service_role;
+GRANT SELECT ON TABLE public.document_analysis TO authenticated;
 
 --
 -- Name: TABLE engine_observation; Type: ACL; Schema: public; Owner: -

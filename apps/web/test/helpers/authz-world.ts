@@ -121,6 +121,19 @@ export function buildWorld(): FakeSupabase {
   db.stubs["https://api.resend.com"] = () => new Response(JSON.stringify({ id: "email-1" }), { status: 200, headers: { "content-type": "application/json" } });
 
   for (const p of [`${A}/pages/p1.jpg`, `${A}/docs/d1.pdf`, `${A}/squawks/sp1.jpg`, `${A}/squawks/sp1-t.jpg`, `${A}/inbox/i1.pdf`]) db.blobs.set(p, BLOB);
+  // Document reads use editor-checked RPCs; SQL lease/transaction semantics are tested against Postgres.
+  db.insert("document_analysis", onA({ id: aid(33), source_document_id: IDS.document, source_document_ids: [IDS.document], revision: 1, state: "ready", result: { findings: [] }, reviewed_findings: {} }));
+  const analysisAccess = (uid: string, aircraft: unknown) => ["owner", "editor"].includes(db.role(uid, String(aircraft)) ?? "");
+  db.rpc.queue_document_analysis = (args, { who }) => {
+    const doc = db.tables.document.find(d => d.id === args.p_document);
+    if (!doc || who.kind !== "user" || !analysisAccess(who.user.id, doc.aircraft_id)) return { error: { code: "42501", message: "Not an aircraft editor" }, status: 403 };
+    return { data: { id: aid(33), aircraft_id: doc.aircraft_id, state: "cancelled", revision: 1 } };
+  };
+  db.rpc.review_document_analysis = (args, { who }) => {
+    const read = db.tables.document_analysis.find(a => a.id === args.p_id);
+    if (!read || who.kind !== "user" || !analysisAccess(who.user.id, read.aircraft_id)) return { error: { code: "42501", message: "Not an aircraft editor" }, status: 403 };
+    return { data: read };
+  };
   return db;
 }
 

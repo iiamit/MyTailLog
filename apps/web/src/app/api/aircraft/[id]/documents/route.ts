@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { readQueuedDocuments } from "@/lib/extraction/documentQueue";
 import { randomUUID } from "node:crypto";
 import { createSyncClient } from "@/lib/supabase/sync";
 import { getBlob, putBlob, removeBlobs, type PutBody } from "@/lib/storage";
@@ -172,5 +173,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: error?.message ?? "Couldn't save the document." }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, document: row });
+  let readingQueued = false;
+  if (type === "form_337") {
+    // Failure to queue must never turn a successfully saved original into an upload error.
+    try {
+      const queued = await supabase.rpc("queue_document_analysis", { p_document: documentId });
+      const analysis = queued.data as { id?: string } | null;
+      readingQueued = !queued.error && !!analysis?.id;
+      if (analysis?.id && !queued.error) after(async () => {
+        try { await readQueuedDocuments(90_000, analysis.id); }
+        catch { console.error("Uploaded Form 337 remains in the document reading queue."); }
+      });
+    } catch { console.error("Form 337 saved; automatic reading could not be queued."); }
+  }
+  return NextResponse.json({ ok: true, document: row, readingQueued });
 }

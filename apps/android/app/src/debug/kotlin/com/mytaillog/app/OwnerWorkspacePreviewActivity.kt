@@ -16,6 +16,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.*
 import kotlinx.coroutines.*
 import java.io.File
+import kotlinx.serialization.json.*
 
 /** Deterministic native visual QA. All HTTP uses fixtures; no account, token or live backend is used. */
 class OwnerWorkspacePreviewActivity : ComponentActivity() {
@@ -28,8 +29,14 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (intent.getStringExtra("screen") == "identity") { identityPreview(); return }
         val aircraftId = "11111111-1111-4111-a111-111111111111"
+        val accepted337 = java.util.concurrent.atomic.AtomicBoolean(false)
         val http = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath.endsWith("analysis/review")) {
+                accepted337.set(true)
+                return@MockEngine respond("{}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            }
             val file = when {
+                request.url.encodedPath.endsWith("analysis") -> "form337"
                 request.url.encodedPath.endsWith("engine-history") -> "engine-history"
                 request.url.encodedPath.endsWith("annual-packet") -> "annual-packet"
                 request.url.encodedPath.endsWith("inbox") -> "inbox"
@@ -37,7 +44,14 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
                 else -> null
             }
             val failure = intent.getBooleanExtra("error", false)
-            respond(if (failure) "{\"error\":\"Preview: connection interrupted. Retry when connected.\"}" else file?.let { assets.open("$it.json").bufferedReader().use { it.readText() } } ?: "{}",
+            var answer = file?.let { assets.open("$it.json").bufferedReader().use { it.readText() } } ?: "{}"
+            if (file == "form337" && accepted337.get()) {
+                val row = Json.parseToJsonElement(answer).jsonObject
+                val analysis = row["analysis"]!!.jsonObject
+                answer = JsonObject(row + mapOf("analysis" to JsonObject(analysis + ("reviewed_findings" to json("finding-1" to json("decision" to "accept")))),
+                    "events" to JsonArray(listOf(json("id" to "event-1", "kind" to "equipment_install", "title" to "Vacuum pump installation", "event_date" to "2008-11-28"))))).toString()
+            }
+            respond(if (failure) "{\"error\":\"Preview: connection interrupted. Retry when connected.\"}" else answer,
                 if (failure) HttpStatusCode.ServiceUnavailable else HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         }).also { client = it }
         val api = RecordsApi(http, "https://fixture.invalid", "https://fixture.invalid", "fixture") { "fixture" }
@@ -55,6 +69,20 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
         val component = json("id" to "22222222-2222-4222-a222-222222222222", "aircraft_id" to aircraftId, "category" to "engine", "name" to "Lycoming", "serial_number" to "SN123", "is_installed" to true, "updated_at" to "2026-11-25T00:00:00Z")
         offline.mirror.upsertRow("component", component)
         offline.mirror.upsertRow("aircraft", json("id" to aircraftId, "tail_number" to "N734QA", "owner_id" to "fixture", "is_demo" to false))
+        if (intent.getStringExtra("screen") == "form337") {
+            val document = json("id" to "form337-source", "aircraft_id" to aircraftId, "type" to "form_337", "title" to "Vacuum system alteration", "file_name" to "sample-337.pdf", "mime_type" to "application/pdf")
+            offline.mirror.upsertRow("document", document)
+            val pdf = android.graphics.pdf.PdfDocument()
+            for (number in 1..2) {
+                val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(612, 792, number).create())
+                page.canvas.drawColor(android.graphics.Color.WHITE)
+                val paint = android.graphics.Paint().apply { color = android.graphics.Color.BLACK; textSize = 20f; isAntiAlias = true }
+                listOf("SAMPLE FAA FORM 337 — Page $number", "N734QA · Airframe", "Installed vacuum pump, 2008-11-28", "Demonstration document only.").forEachIndexed { i, line -> page.canvas.drawText(line, 40f, 70f + i * 35f, paint) }
+                pdf.finishPage(page)
+            }
+            offline.docFile("form337-source", "sample-337.pdf").also { it.parentFile?.mkdirs(); it.outputStream().use(pdf::writeTo) }
+            pdf.close()
+        }
         val isOffline = intent.getBooleanExtra("offline", false)
         if (isOffline) {
             File(dir, "engine-history/$aircraftId.json").apply { parentFile?.mkdirs(); writeText(assets.open("engine-history.json").bufferedReader().use { it.readText() }) }
@@ -64,12 +92,13 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
         val status = StatusHost(StatusUi(listOf(access), aircraftId, loading = false), {}, {})
         val capture = CaptureHost(offline, CaptureApi(http, "https://fixture.invalid") { "fixture" }, this) { scope.launch { offline.syncNow() } }
         val route = when (intent.getStringExtra("screen")) {
+            "form337" -> Routes.of(Routes.DOC, "form337-source")
             "inbox" -> Routes.DOCUMENT_INBOX
             "expenses" -> Routes.EXPENSES
             "annual" -> Routes.ANNUAL_PACKET
             else -> Routes.ENGINE_HISTORY
         }
-        setContent { MyTailLogTheme { Shell(status = status, capture = capture, records = api, initialLanding = Landing(Destination.Aircraft, route)) } }
+        setContent { MyTailLogTheme { Shell(status = status, capture = capture, records = api, initialLanding = Landing(Destination.Aircraft, route).takeIf { savedInstanceState == null }) } }
     }
 
 

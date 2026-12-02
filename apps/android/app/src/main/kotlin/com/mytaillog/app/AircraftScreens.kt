@@ -314,6 +314,20 @@ fun EquipmentScreen(recs: Recs) {
                 })
             }
         }
+        val history = recs.watch { recs.store.records("aircraft_event", recs.id) }.sortedByDescending { it.s("event_date") ?: "" }
+        if (history.isNotEmpty()) {
+            GroupHeader(stringResource(R.string.document_history_title), count = history.size.toString())
+            Note(stringResource(R.string.document_history_scope))
+            history.forEach { event ->
+                RecRow(event.s("title") ?: stringResource(R.string.document_analysis_finding), listOf(event.s("event_date")?.let(::longDate) ?: stringResource(R.string.document_analysis_unknown), (event.s("kind") ?: "reference").replace('_', ' ')), below = {
+                    event.s("description")?.let { Note(it) }
+                    val source = documentEventSource(event.row)
+                    if (source != null && recs.store.records("document", recs.id).any { it.id == source }) {
+                        DButton(stringResource(R.string.document_history_source), { nav.open(Routes.of(Routes.DOC, source)) }, kind = ButtonKind.Quiet)
+                    } else Note(stringResource(R.string.document_history_source_gone))
+                })
+            }
+        }
         if (recs.canEdit) {
             DButton(stringResource(R.string.ac_record_installation), { nav.open(Routes.of(Routes.COMPONENT, "new")) }, kind = ButtonKind.Secondary, modifier = Modifier.padding(top = Tokens.Space.s4))
             DButton(stringResource(R.string.ac_find_equipment), {

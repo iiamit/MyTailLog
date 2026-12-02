@@ -97,3 +97,15 @@ test("GRO-02: the summary and dossier footers carry the mytaillog.com address", 
   assert.match(buildSummary(share(base)).footer, /\(mytaillog\.com\)/);
   assert.match(buildDossier(share(base)).footer, /^N734DM pre-buy dossier · .+ · prepared with MyTailLog, mytaillog\.com$/);
 });
+
+test("reviewed document events enter the dossier without changing due status or installed equipment", () => {
+  const source = share(base);
+  const enriched: ShareInput = { ...source, extras: { ...source.extras, documentEvents: [{ id: "event-337", event_kind: "equipment_install", event_date: "1990-04-03", title: "Historical radio installation", description: "Recorded in Form 337", source_document_ids: ["doc-337"], citations: [{ document_id: "doc-337", page: 2, quote: "Installed radio" }], linked_entry_id: null }] } };
+  const dossier = buildDossier(enriched);
+  assert.ok(dossier.alterations.some((event) => event.text.includes("Historical radio installation") && event.page?.startsWith("Docs [")));
+  assert.ok(dossier.footnotes.some((note) => note.text.includes("PDF page 2") && note.quote?.includes("Installed radio")));
+  assert.deepEqual(buildSummary(enriched), buildSummary(source));
+  assert.deepEqual(dossier.equipment, buildDossier(source).equipment);
+  const documentsOnly: ShareInput = { ...enriched, input: { ...enriched.input, log_entry: [] } };
+  assert.equal(buildDossier(documentsOnly).empty, false);
+});

@@ -98,6 +98,21 @@ struct RecordsAPI: Sendable {
         return id
     }
 
+    func documentAnalysis(_ id: String) async throws -> DocumentAnalysisAnswer {
+        try JSONDecoder().decode(DocumentAnalysisAnswer.self, from: await body(get("api/document/\(id)/analysis")))
+    }
+
+    func readDocument(_ id: String, action: String, revision: Int?, documents: [String]) async throws {
+        var fields: [String: Any] = ["action": action]
+        if ["start", "reread"].contains(action) { fields["documents"] = documents }
+        if let revision { fields["revision"] = revision }
+        _ = try await json(post("api/document/\(id)/analysis", fields))
+    }
+
+    func reviewDocument(_ id: String, revision: Int, review: Row) async throws {
+        _ = try await json(post("api/document/\(id)/analysis/review", ["revision": revision, "reviews": [review.mapValues(\.foundationValue)]]))
+    }
+
     /// The stored file (GET /api/document/{id}, RLS-checked).
     func documentFile(_ id: String) async throws -> Data {
         let (data, status) = try await send(URLRequest(url: url("api/document/\(id)"), timeoutInterval: 120))

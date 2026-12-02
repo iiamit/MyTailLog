@@ -302,6 +302,21 @@ struct EquipmentScreen: View {
                     }
                 }
             }
+            let history = recs.records("aircraft_event").sorted { ($0.s("event_date") ?? "") > ($1.s("event_date") ?? "") }
+            if !history.isEmpty {
+                GroupHeader(title: "Reviewed document history", count: "\(history.count)")
+                Note("Historical evidence from your documents. Current installation and maintenance compliance are separate.")
+                ForEach(history) { event in
+                    RecRow(title: event.s("title") ?? "Historical finding", lines: [event.s("event_date").map(longDate) ?? "Date unknown", (event.s("kind") ?? "reference").replacingOccurrences(of: "_", with: " ")]) {
+                        EmptyView()
+                    } below: {
+                        if let description = event.s("description") { Note(description) }
+                        if let source = documentEventSource(event.row), recs.rec("document", source) != nil {
+                            Button("Open source document") { nav.open(.doc(source)) }.buttonStyle(.quiet)
+                        } else { Note("Original unavailable. Retained evidence is shown above.") }
+                    }
+                }
+            }
             if recs.canEdit {
                 Button("Record an installation") { nav.open(.component("new")) }.buttonStyle(.secondary).padding(.top, Tokens.Space.s4)
                 Button(scanning ? "Reading your logbooks" : "Find equipment in the logbooks") { scan() }.buttonStyle(.quiet).disabled(!recs.online || scanning)

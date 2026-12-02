@@ -141,3 +141,20 @@ The public [expense import guide](https://mytaillog.com/help#expense-csv) explai
 Backup format 3 includes engine observations and, in owner exports, the private inbox originals and ownership ledger. Restoring creates a new aircraft, remaps references and reconnects existing destinations without reapplying extracted entries or charging invoices twice. Pending raster pages can be regenerated from the retained originals. Older backup formats remain readable.
 
 Archive restores may pass `restoreSourceId` (the original inbox UUID) on the upload request. This aircraft-owner-only mode preserves separate source records even when their original files have identical bytes. Repeating the same restore source is idempotent; ordinary uploads continue to deduplicate by content.
+
+## Form 337 document reading
+
+Vault originals remain at `GET /api/document/{id}`. These first-party endpoints accept the same signed-in cookie or Supabase bearer token as the other owner-record APIs:
+
+- `GET /api/document/{id}/analysis`: `{ analysis, events, entries, components, canEdit }`; aircraft viewers can read results and reviewed history.
+- `POST /api/document/{id}/analysis`: editor-only `{ action: "start" | "reread" | "retry" | "cancel", revision?, documents?: ["ordered document UUIDs"] }`. Supply the returned revision for changes to an existing read. Groups must belong to one aircraft. A new job returns 202; results are read asynchronously by the existing reader worker.
+- `POST /api/document/{id}/analysis/review`: editor-only `{ revision, reviews: [{ finding_id, decision: "accept" | "dismiss", event: { kind, event_date, title, description } }] }`. Set optional `event.log_entry_id` to attach evidence to existing reviewed work. An explicit optional `component_effect` can update equipment atomically: `{ action: "install" | "remove", component_id, expected_updated_at }`; creating an installed record instead requires `name`, `component_kind` (`engine`, `propeller`, `accessory`, `equipment`) and the reviewed identity fields. Equipment changes require a known date and refuse to overwrite newer equipment history. Accepted citations come from stored extraction, not caller-provided quotations. A stale read returns 409; reload before retrying and retain the user's edits.
+- `POST /api/aircraft/{id}/documents/analyze`: queues a bounded group of existing PDF/JPEG/PNG/WebP documents categorized `form_337` or `other` for Form 337 discovery; returns `{ queued, remaining }`. Repeat explicitly to continue. Existing ready/queued reads are retained.
+
+New uploads categorized `form_337` are queued automatically. The explicit bulk action also checks supported files categorized `other`, so older miscategorized forms can be found; it does not change their categories. A read that finds no Form 337 creates no aircraft events. Other categories can be opened and read individually. Reading uses the existing AI allowance. One read supports up to 20 files, 50 physical pages and 25 MB combined; split larger groups without deleting originals. Password-protected or unreadable PDFs produce a recoverable error.
+
+`analysis.state` is `queued`, `processing`, `ready`, `failed` or `cancelled`. Its `result.forms` retains page grouping, aircraft identity, completion and return-to-service dates, approval status, amendments and warnings. `result.findings` contains canonical proposed events with source-document/page citations. `reviewed_findings` records decisions by finding ID. No AI output affects aircraft records until accepted.
+
+Event kinds are `alteration`, `repair`, `equipment_install`, `equipment_remove` and `reference`. A reviewed event may remain undated. Historical equipment actions do not establish current installation or AD compliance. Rereading preserves accepted events. Deleting a source cancels pending work but retains reviewed facts and their evidence snapshots. These facts enter the dossier only after review; record-room dossiers include them only when all contributing source documents were explicitly shared.
+
+These endpoints do not add third-party OAuth scopes or fabricate signed maintenance log entries.

@@ -16,7 +16,7 @@ export type RoomFlags = Pick<
   Room,
   "logbook_ids" | "map_window" | "include_summary" | "include_scans" | "include_dossier" | "include_squawks"
   | "include_reporters" | "include_gaps_note" | "label"
->;
+> & { document_ids?: string[] };
 
 /** Gap statuses that carry the owner's explanation; without the gaps note they read as a plain open gap. */
 const EXPLAINED = new Set(["asked_previous_owner", "no_pages_exist"]);
@@ -30,7 +30,7 @@ const EXPLAINED = new Set(["asked_previous_owner", "no_pages_exist"]);
  * entry are kept as bare readings (no text, page or signer), so the dossier's header and "hours since overhaul"
  * read the same current hours as the aircraft-wide Summary instead of the last reading in a shared book.
  */
-export function scopeShareToRoom(s: ShareInput, room: Pick<RoomFlags, "logbook_ids" | "include_gaps_note">): ShareInput {
+export function scopeShareToRoom(s: ShareInput, room: Pick<RoomFlags, "logbook_ids" | "include_gaps_note" | "document_ids">): ShareInput {
   const books = new Set(room.logbook_ids);
   const entries = s.input.log_entry ?? [];
   const kept = new Set(entries.filter((e) => books.has(e.logbook_id)).map((e) => e.id));
@@ -55,6 +55,7 @@ export function scopeShareToRoom(s: ShareInput, room: Pick<RoomFlags, "logbook_i
     },
     extras: {
       ...s.extras,
+      documentEvents: (s.extras.documentEvents ?? []).filter((event) => event.source_document_ids.length > 0 && event.source_document_ids.every((id) => room.document_ids?.includes(id))),
       ads: s.extras.ads.map((a) => (a.reference_entry_id && hiddenProof.has(a.reference_entry_id) ? { ...a, reference_entry_id: null } : a)),
     },
   };

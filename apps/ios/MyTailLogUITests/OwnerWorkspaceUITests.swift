@@ -108,3 +108,77 @@ final class OwnerWorkspaceUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Export selected period as CSV"].exists)
     }
 }
+
+extension OwnerWorkspaceUITests {
+    @MainActor func testForm337ReviewAndSourceAcrossOrientations() {
+        let app = launch("form337")
+        defer { app.terminate(); XCUIDevice.shared.orientation = .portrait }
+        let finding = app.buttons["Review finding"]
+        XCTAssertTrue(finding.waitForExistence(timeout: 10))
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
+            rotate(orientation, in: app)
+            for _ in 0..<6 where !finding.isHittable { app.scrollViews.firstMatch.swipeUp() }
+            XCTAssertTrue(finding.isHittable, "Form 337 review action must remain reachable")
+            recordScreen("form337-findings-\(orientation.rawValue)")
+        }
+        rotate(.portrait, in: app)
+        if !finding.isHittable { app.swipeUp() }
+        finding.tap()
+        let title = app.textFields["Title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        let equipment = app.switches["Also update equipment"]
+        for _ in 0..<5 where !equipment.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(equipment.isHittable)
+        equipment.tap()
+        let kind = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "What happened?")).firstMatch
+        for _ in 0..<5 where !kind.isHittable { app.scrollViews.firstMatch.swipeDown() }
+        kind.tap()
+        app.buttons["Reference"].tap()
+        XCTAssertFalse(equipment.exists)
+        kind.tap()
+        app.buttons["Equipment installation / replacement"].tap()
+        XCTAssertEqual(equipment.value as? String, "0", "Changing kind must clear equipment opt-in")
+        recordScreen("form337-review-editor")
+        let source = app.buttons["Open source · page 2"].firstMatch
+        for _ in 0..<4 where !source.isHittable { app.swipeUp() }
+        XCTAssertTrue(source.isHittable)
+        source.tap()
+        XCTAssertTrue(app.navigationBars["Source · page 2"].waitForExistence(timeout: 10))
+        recordScreen("form337-source-page2")
+        app.navigationBars["Source · page 2"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Source · page 2"].waitForNonExistence(timeout: 5))
+        let accept = app.buttons["Accept historical finding"]
+        for _ in 0..<6 where !accept.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(accept.isHittable)
+        accept.tap()
+        XCTAssertTrue(app.staticTexts["Accepted history"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Review finding"].exists)
+        recordScreen("form337-accepted-history")
+    }
+
+    @MainActor func testForm337RefreshKeepsDraftRevision() {
+        let app = launch("form337-stale")
+        defer { app.terminate() }
+        let finding = app.buttons["Review finding"]
+        XCTAssertTrue(finding.waitForExistence(timeout: 10))
+        for _ in 0..<6 where !finding.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        finding.tap()
+        let refresh = app.buttons["Refresh reading status"]
+        for _ in 0..<6 where !refresh.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        refresh.tap()
+        let accept = app.buttons["Accept historical finding"]
+        for _ in 0..<4 where !accept.isHittable { app.scrollViews.firstMatch.swipeDown() }
+        accept.tap()
+        XCTAssertTrue(app.staticTexts["Review changed; reload it (revision 4)"].waitForExistence(timeout: 10), "Refreshing may not rebase old evidence onto the new revision")
+        XCTAssertTrue(app.textFields["Title"].exists, "A refused draft remains available")
+    }
+
+    @MainActor func testForm337ViewerCannotReadOrAccept() {
+        let app = launch("form337-viewer")
+        defer { app.terminate() }
+        XCTAssertTrue(app.staticTexts["Vacuum pump installation"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Review finding"].exists)
+        XCTAssertFalse(app.buttons["Read again"].exists)
+        XCTAssertTrue(app.buttons["Open source · page 2"].exists)
+    }
+}
