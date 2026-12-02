@@ -260,7 +260,7 @@ struct DocumentAnalysisTests {
         let answer = try await api.documentAnalysis("front")
         #expect(answer.analysis == nil && answer.canEdit)
         try await api.readDocument("front", action: "start", revision: nil, documents: ["front", "continuation"])
-        try await api.reviewDocument("front", revision: 7, review: ["finding_id": "f1", "decision": "accept", "event": ["kind": "repair", "title": "Historical repair"]])
+        try await api.reviewDocument("front", revision: 7, review: ["finding_id": .string("f1"), "decision": .string("accept"), "event": .object(["kind": .string("repair"), "title": .string("Historical repair")])])
         try await api.readDocument("front", action: "cancel", revision: 7, documents: ["front", "continuation"])
         let requests = DocumentAnalysisStub.requests
         #expect(requests.map { $0.0.url?.path } == ["/api/document/front/analysis", "/api/document/front/analysis", "/api/document/front/analysis/review", "/api/document/front/analysis"])
@@ -296,7 +296,7 @@ struct DocumentAnalysisTests {
         DocumentAnalysisStub.status = 409; DocumentAnalysisStub.requests = []
         defer { DocumentAnalysisStub.status = 200 }
         do {
-            try await api().reviewDocument("front", revision: 3, review: ["finding_id": "f1", "decision": "dismiss"])
+            try await api().reviewDocument("front", revision: 3, review: ["finding_id": .string("f1"), "decision": .string("dismiss")])
             Issue.record("Expected stale review refusal")
         } catch let error as RecordsAPI.Failure {
             #expect(error.status == 409 && error.message == "Review changed; reload it")

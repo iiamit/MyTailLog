@@ -661,8 +661,8 @@ struct DocumentAnalysisSheet: View {
         guard !busy, let revision = draftRevision else { return }; busy = true; error = nil
         defer { busy = false }
         do {
-            var review: [String: Any] = ["finding_id": finding["id"]?.text ?? "", "decision": decision, "event": event.filter { ["kind", "event_date", "title", "description", "citations", "log_entry_id"].contains($0.key) }.mapValues(\.foundationValue)]
-            if decision == "accept", updateEquipment, let effect = componentEffect { review["component_effect"] = effect.mapValues(\.foundationValue) }
+            var review: Row = ["finding_id": finding["id"] ?? .string(""), "decision": .string(decision), "event": .object(event.filter { ["kind", "event_date", "title", "description", "citations", "log_entry_id"].contains($0.key) })]
+            if decision == "accept", updateEquipment, let effect = componentEffect { review["component_effect"] = .object(effect) }
             try await recs.api.reviewDocument(document.id, revision: revision, review: review)
             selected = nil
             await load()

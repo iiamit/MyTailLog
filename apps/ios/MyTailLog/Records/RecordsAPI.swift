@@ -109,8 +109,8 @@ struct RecordsAPI: Sendable {
         _ = try await json(post("api/document/\(id)/analysis", fields))
     }
 
-    func reviewDocument(_ id: String, revision: Int, review: [String: Any]) async throws {
-        _ = try await json(post("api/document/\(id)/analysis/review", ["revision": revision, "reviews": [review]]))
+    func reviewDocument(_ id: String, revision: Int, review: Row) async throws {
+        _ = try await json(post("api/document/\(id)/analysis/review", ["revision": revision, "reviews": [review.mapValues(\.foundationValue)]]))
     }
 
     /// The stored file (GET /api/document/{id}, RLS-checked).
