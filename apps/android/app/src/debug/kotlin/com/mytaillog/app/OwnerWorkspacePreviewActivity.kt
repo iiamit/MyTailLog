@@ -98,7 +98,7 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
             "annual" -> Routes.ANNUAL_PACKET
             else -> Routes.ENGINE_HISTORY
         }
-        setContent { MyTailLogTheme { Shell(status = status, capture = capture, records = api, initialLanding = Landing(Destination.Aircraft, route)) } }
+        setContent { MyTailLogTheme { Shell(status = status, capture = capture, records = api, initialLanding = Landing(Destination.Aircraft, route).takeIf { savedInstanceState == null }) } }
     }
 
 

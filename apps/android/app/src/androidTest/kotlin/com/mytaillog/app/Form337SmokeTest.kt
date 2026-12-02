@@ -59,6 +59,7 @@ class Form337SmokeTest {
             compose.waitUntil(10000) { compose.onAllNodesWithText("2 / 2").fetchSemanticsNodes().isNotEmpty() }
             capture("source-page2")
             InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            capture("after-source-back")
             awaitText("Accept historical finding")
             compose.onNodeWithText("Accept historical finding").performScrollTo().performClick()
             awaitText("Accepted history")
