@@ -50,6 +50,9 @@ internal fun documentFindingEvent(finding: JsonObject, result: JsonObject, docum
         "description" to (finding.s("name") ?: "Document finding"), "citations" to JsonArray(citations))
 }
 
+internal fun documentAnalysisSources(primary: String, selected: List<String>, available: Set<String>): List<String> =
+    listOf(primary) + selected.filter { it != primary && it in available }.distinct()
+
 internal fun documentEventSource(event: JsonObject): String? =
     event.s("source_document_id") ?: event.rows("citations").firstNotNullOfOrNull { it.s("document_id") }
 
@@ -101,11 +104,12 @@ internal fun DocumentAnalysisSheet(recs: Recs, document: Rec, onDone: () -> Unit
     val effectEligible = event?.s("kind") != "reference"
     val effect = if (effectEligible && !event?.s("event_date").isNullOrBlank()) documentComponentEffect(componentId, componentAction, componentFields ?: json(), draftContext?.rows("components").orEmpty()) else null
 
+    fun availableSources() = recs.store.records("document", recs.id).filter { !it.pending }.map { it.id }.toSet()
     suspend fun load() {
         val loaded = recs.api.documentAnalysis(document.id)
         if (!sourcesLoaded) {
             val row = loaded["analysis"] as? JsonObject
-            extra = (row?.get("source_document_ids") as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull }.filter { it != document.id }
+            extra = (row?.get("source_document_ids") as? JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull }.filter { it != document.id && it in availableSources() }
             sourcesLoaded = true
         }
         answer = loaded
@@ -120,7 +124,7 @@ internal fun DocumentAnalysisSheet(recs: Recs, document: Rec, onDone: () -> Unit
             finally { busy = false }
         }
     }
-    fun read(action: String) = request { recs.api.readDocument(document.id, action, revision, listOf(document.id) + extra); load() }
+    fun read(action: String) = request { recs.api.readDocument(document.id, action, revision, documentAnalysisSources(document.id, extra, availableSources())); load() }
     fun review(decision: String) = request {
         val id = selected ?: return@request
         val rev = draftContext?.d("revision")?.toInt() ?: return@request

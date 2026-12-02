@@ -227,6 +227,10 @@ private final class DocumentAnalysisStub: URLProtocol {
 
 @Suite(.serialized)
 struct DocumentAnalysisTests {
+    @Test func rereadExcludesDeletedContinuationAndAlwaysRetainsPrimary() {
+        #expect(documentAnalysisSources(primary: "front", selected: ["deleted", "alive", "front", "alive"], available: ["alive"]) == ["front", "alive"])
+    }
+
     private func api() -> RecordsAPI {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [DocumentAnalysisStub.self]

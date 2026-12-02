@@ -18,6 +18,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentAnalysisTest {
+    @Test fun rereadExcludesDeletedContinuationAndAlwaysRetainsPrimary() {
+        assertEquals(listOf("front", "alive"), documentAnalysisSources("front", listOf("deleted", "alive", "front", "alive"), setOf("alive")))
+    }
+
     @Test fun groupedFormEvidenceResolvesToOriginalFileAndLocalPageWithoutChangingHistoricalKind() {
         val finding = Json.parseToJsonElement("""{"id":"f1","kind":"installation","name":"Vacuum pump","date":"2008-11-28","evidence":[{"page":3,"quote":"Installed pump"}]}""").jsonObject
         val result = Json.parseToJsonElement("""{"source_pages":[{"document_id":"front","page":1},{"document_id":"front","page":2},{"document_id":"continuation","page":1}]}""").jsonObject

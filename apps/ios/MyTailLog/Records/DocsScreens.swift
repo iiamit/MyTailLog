@@ -5,6 +5,10 @@ import UniformTypeIdentifiers
 // 06 §8 Documents (M-DOCS-01..03): the vault with the carry-aboard four first. Adding works offline (a file job of kind
 // document, uploaded by the sync run); metadata edits go through the outbox. Port of Android's DocsScreens.kt.
 
+func documentAnalysisSources(primary: String, selected: [String], available: Set<String>) -> [String] {
+    [primary] + selected.filter { $0 != primary && available.contains($0) }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+}
+
 let maxDocBytes = 25 * 1024 * 1024
 
 /// A document waiting on this phone (not uploaded yet).
@@ -639,11 +643,12 @@ struct DocumentAnalysisSheet: View {
             event[key] = value.isEmpty ? .null : .string(value)
         })
     }
+    private var availableSources: Set<String> { Set(recs.records("document").filter { !$0.pending }.map(\.id)) }
     private func load() async {
         do {
             let loaded = try await recs.api.documentAnalysis(document.id)
             if !sourcesLoaded {
-                if case .array(let ids)? = loaded.analysis?["source_document_ids"] { extra = Set(ids.compactMap(\.text).filter { $0 != document.id }) }
+                if case .array(let ids)? = loaded.analysis?["source_document_ids"] { extra = Set(ids.compactMap(\.text).filter { $0 != document.id && availableSources.contains($0) }) }
                 sourcesLoaded = true
             }
             answer = loaded
@@ -654,7 +659,7 @@ struct DocumentAnalysisSheet: View {
     private func start(_ action: String) async {
         guard !busy else { return }; busy = true; error = nil
         defer { busy = false }
-        do { try await recs.api.readDocument(document.id, action: action, revision: revision, documents: [document.id] + extra.sorted()); await load() }
+        do { try await recs.api.readDocument(document.id, action: action, revision: revision, documents: documentAnalysisSources(primary: document.id, selected: extra.sorted(), available: availableSources)); await load() }
         catch { self.error = error.localizedDescription }
     }
     private func review(_ finding: Row, decision: String) async {

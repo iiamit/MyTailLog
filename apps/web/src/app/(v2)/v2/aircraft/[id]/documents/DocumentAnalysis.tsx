@@ -14,6 +14,12 @@ type Analysis = { id: string; revision: number; state: string; error: string | n
   result: (Form337Analysis & { findings: Finding[]; source_pages: { document_id: string; page: number }[] }) | null };
 type HistoryEvent = { id: string; title: string; description: string | null; event_date: string | null; citations: Citation[] };
 
+// Deleted continuation files remain in historical evidence, never in a new reading request.
+function currentSources(ids: string[], primary: string, documents: { id: string }[]) {
+  const available = new Set(documents.map((document) => document.id));
+  return [...new Set([primary, ...ids.filter((id) => available.has(id))])];
+}
+
 /** Original files stay in the source mat; findings are explicitly reviewed as historical evidence. */
 export function DocumentAnalysis({ documentId, canEdit, documents }: {
   documentId: string; canEdit: boolean; documents: { id: string; title: string }[];
@@ -31,17 +37,17 @@ export function DocumentAnalysis({ documentId, canEdit, documents }: {
     const response = await fetch(base, { cache: "no-store" });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error || "Could not load the document read. Try again.");
-    setAnalysis(body.analysis); setEvents(body.events ?? []); setEntries(body.entries ?? []); setComponents(body.components ?? []); if (body.analysis?.source_document_ids) setIncluded(body.analysis.source_document_ids); setLoaded(true);
+    setAnalysis(body.analysis); setEvents(body.events ?? []); setEntries(body.entries ?? []); setComponents(body.components ?? []); setIncluded(currentSources(body.analysis?.source_document_ids ?? [], documentId, documents)); setLoaded(true);
   };
   useEffect(() => {
     let cancelled = false;
     fetch(base, { cache: "no-store" }).then(async (r) => {
       const b = await r.json();
       if (!r.ok) throw new Error(b.error);
-      if (!cancelled) { setAnalysis(b.analysis); setEvents(b.events ?? []); setEntries(b.entries ?? []); setComponents(b.components ?? []); if (b.analysis?.source_document_ids) setIncluded(b.analysis.source_document_ids); setLoaded(true); }
+      if (!cancelled) { setAnalysis(b.analysis); setEvents(b.events ?? []); setEntries(b.entries ?? []); setComponents(b.components ?? []); setIncluded(currentSources(b.analysis?.source_document_ids ?? [], documentId, documents)); setLoaded(true); }
     }).catch((e) => { if (!cancelled) setError(e.message || "Could not load the document read."); });
     return () => { cancelled = true; };
-  }, [base]);
+  }, [base, documentId, documents]);
   useEffect(() => {
     if (!analysis || !["queued", "processing"].includes(analysis.state)) return;
     let count = 0;
@@ -54,7 +60,7 @@ export function DocumentAnalysis({ documentId, canEdit, documents }: {
     setBusy(true); setError("");
     try {
       const response = await fetch(base, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, revision: analysis?.revision, ...(["start", "reread"].includes(action) ? { documents: included } : {}) }) });
+        body: JSON.stringify({ action, revision: analysis?.revision, ...(["start", "reread"].includes(action) ? { documents: currentSources(included, documentId, documents) } : {}) }) });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error);
       setAnalysis(body.analysis);

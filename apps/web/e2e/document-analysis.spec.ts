@@ -137,3 +137,37 @@ test("Form 337 grouped cancellation preserves sources and actual review is idemp
     expect(original.ok()).toBeTruthy(); expect(await original.body()).toEqual(bytes);
   }
 });
+
+test("Form 337 reread omits deleted continuation files and retains reviewed evidence", async ({ page, scratch }) => {
+  const bytes = await readFile("e2e/fixtures/blank.pdf");
+  const upload = await page.request.post(`/api/aircraft/${scratch.id}/documents`, { multipart: {
+    file: { name: "remaining-form.pdf", mimeType: "application/pdf", buffer: bytes }, type: "other", title: "Remaining form",
+  } });
+  expect(upload.ok()).toBeTruthy();
+  const document = (await upload.json()).document;
+  const deleted = randomUUID();
+  const base = `/api/document/${document.id}/analysis`;
+  let analysis = { id: randomUUID(), revision: 1, state: "ready", error: null, source_document_ids: [deleted, document.id, deleted, document.id], reviewed_findings: {}, result: null };
+  const events = [{ id: randomUUID(), title: "Previously reviewed alteration", event_date: "2020-04-10", description: "Evidence retained after deletion.",
+    citations: [{ document_id: deleted, page: 2, quote: "Installed instrument." }] }];
+  let reread = false;
+  await page.route(`**${base}`, async route => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({ action: "reread", revision: 1, documents: [document.id] });
+      reread = true;
+      analysis = { ...analysis, revision: 2, state: "queued", source_document_ids: [document.id] };
+      await route.fulfill({ json: { analysis } });
+    } else await route.fulfill({ json: { analysis, events, entries: [], components: [], canEdit: true } });
+  });
+  await chooseDesign(page, "v2", `${scratch.path}/documents?doc=${document.id}`);
+  await expect(page.getByRole("heading", { name: "Reviewed document history" })).toBeVisible();
+  await expect(page.getByText("Source document deleted · PDF page 2")).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await page.getByRole("button", { name: "Read again", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Queued for reading" })).toBeVisible();
+  expect(reread).toBeTruthy();
+  await expect(page.getByText("Previously reviewed alteration", { exact: false })).toBeVisible();
+  await expect(page.getByText("Source document deleted · PDF page 2")).toBeVisible();
+  const original = await page.request.get(`/api/document/${document.id}`);
+  expect(await original.body()).toEqual(bytes);
+});
