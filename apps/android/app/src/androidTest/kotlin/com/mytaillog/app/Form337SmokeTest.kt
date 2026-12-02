@@ -3,34 +3,72 @@ package com.mytaillog.app
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
-import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Rule
+import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** Real-device rendering and interaction over the debug-only fixture; no account or hosted traffic. */
+/** Real app clock and accessibility actions, including Activity recreation; no account or hosted traffic. */
 @RunWith(AndroidJUnit4::class)
 class Form337SmokeTest {
-    @get:Rule val compose = createEmptyComposeRule()
-
+    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private fun open(viewer: Boolean = false): ActivityScenario<OwnerWorkspacePreviewActivity> {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val context = instrumentation.targetContext
         return ActivityScenario.launch(Intent(context, OwnerWorkspacePreviewActivity::class.java)
             .putExtra("screen", "form337").putExtra("viewer", viewer).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    private fun awaitText(text: String) {
-        compose.waitUntil(10000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun find(text: String): AccessibilityNodeInfo? {
+        fun search(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            if (node.text?.toString() == text || node.contentDescription?.toString() == text) return node
+            for (i in 0 until node.childCount) node.getChild(i)?.let { search(it)?.let { found -> return found } }
+            return null
+        }
+        return instrumentation.uiAutomation.rootInActiveWindow?.let(::search)
+    }
+
+    private fun scroll(forward: Boolean): Boolean {
+        fun search(node: AccessibilityNodeInfo): Boolean {
+            if (node.isScrollable && node.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) return true
+            for (i in 0 until node.childCount) node.getChild(i)?.let { if (search(it)) return true }
+            return false
+        }
+        return instrumentation.uiAutomation.rootInActiveWindow?.let(::search) ?: false
+    }
+
+    private fun await(text: String): AccessibilityNodeInfo {
+        val end = SystemClock.uptimeMillis() + 10000
+        while (SystemClock.uptimeMillis() < end) {
+            find(text)?.let { return it }
+            SystemClock.sleep(100)
+        }
+        error("Did not find $text")
+    }
+
+    private fun reach(text: String): AccessibilityNodeInfo {
+        repeat(16) { find(text)?.let { return it }; scroll(true); SystemClock.sleep(160) }
+        repeat(16) { find(text)?.let { return it }; scroll(false); SystemClock.sleep(160) }
+        return await(text)
+    }
+
+    private fun click(text: String) {
+        var node: AccessibilityNodeInfo? = reach(text)
+        while (node != null) {
+            if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) { SystemClock.sleep(250); return }
+            node = node.parent
+        }
+        error("$text is not clickable")
     }
 
     private fun capture(name: String) {
-        compose.waitForIdle()
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        SystemClock.sleep(300)
         val context = instrumentation.targetContext
         val kind = if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
         val file = File(context.getExternalFilesDir("qa"), "form337-$kind-$name.png")
@@ -40,43 +78,44 @@ class Form337SmokeTest {
 
     @Test fun groupedFormCanBeReviewedAndSourceOpenedAcrossOrientations() {
         open().use { scenario ->
-            awaitText("Read or review Form 337")
-            compose.onNodeWithText("Read or review Form 337").performClick()
-            awaitText("Review finding")
+            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            click("Read or review Form 337")
+            await("Read Form 337")
             for ((orientation, name) in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT to "portrait", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE to "landscape", ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE to "landscape-reverse")) {
                 scenario.onActivity { it.requestedOrientation = orientation }
-                awaitText("Review finding")
-                compose.onNodeWithText("Review finding").performScrollTo().assertIsDisplayed()
+                SystemClock.sleep(600)
+                reach("Review finding")
                 capture(name)
             }
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
-            awaitText("Review finding")
-            compose.onNodeWithText("Review finding").performScrollTo().performClick()
-            compose.onNodeWithText("Title").performScrollTo().performTextReplacement("Vacuum pump installation")
+            SystemClock.sleep(600)
+            click("Review finding")
+            val title = reach("Vacuum pump installation")
+            assertTrue(title.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "Reviewed vacuum pump installation") }))
             capture("review")
-            compose.onNodeWithText("Open source · page 2").performScrollTo().performClick()
-            awaitText("Source · page 2")
-            compose.waitUntil(10000) { compose.onAllNodesWithText("2 / 2").fetchSemanticsNodes().isNotEmpty() }
+            click("Open source · page 2")
+            await("Source · page 2")
+            await("2 / 2")
             capture("source-page2")
-            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            await("Read Form 337")
+            assertNotNull("Source Back must retain the review draft", reach("Reviewed vacuum pump installation"))
+            reach("Accept historical finding")
             capture("after-source-back")
-            awaitText("Accept historical finding")
-            compose.onNodeWithText("Accept historical finding").performScrollTo().performClick()
-            awaitText("Accepted history")
-            compose.onNodeWithText("Review finding").assertDoesNotExist()
-            compose.onNodeWithText("Accepted history").performScrollTo().assertIsDisplayed()
+            click("Accept historical finding")
+            reach("Accepted history  1")
+            assertNull(find("Review finding"))
             capture("accepted")
         }
     }
 
     @Test fun viewerSeesEvidenceWithoutEditingActions() {
         open(viewer = true).use {
-            awaitText("Read or review Form 337")
-            compose.onNodeWithText("Read or review Form 337").performClick()
-            awaitText("Open source · page 2")
-            compose.onNodeWithText("Review finding").assertDoesNotExist()
-            compose.onNodeWithText("Read again").assertDoesNotExist()
-            compose.onNodeWithText("Open source · page 2").performScrollTo().assertIsDisplayed()
+            click("Read or review Form 337")
+            await("Read Form 337")
+            reach("Open source · page 2")
+            assertNull(find("Review finding"))
+            assertNull(find("Read again"))
         }
     }
 }
