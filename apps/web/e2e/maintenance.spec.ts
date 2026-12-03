@@ -1,5 +1,11 @@
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 // Maintenance write journey: seeding the standard Part 91 items through the UI
 // creates the forecast rows (exercises the seedStandardItems server action).

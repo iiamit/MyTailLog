@@ -42,7 +42,11 @@ export function SpineStrip({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)));
+    const ro = new ResizeObserver(([e]) => {
+      const next = Math.round(e.contentRect.width);
+      // CSS-hidden views report zero; keep the last usable layout until they reappear.
+      if (next > 0) setWidth(next);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);

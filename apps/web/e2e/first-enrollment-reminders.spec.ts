@@ -28,7 +28,7 @@ test("a new account has reminders on after enrolling its first aircraft", async 
     await page.locator("#email").fill(email);
     await page.locator("#password").fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.waitForURL("**/dashboard");
+    await page.waitForURL(process.env.UI_V2_DEFAULT === "on" ? "**/hangar" : "**/dashboard");
     expect(await notifyDue(), "a new account has made no reminders choice").toBeUndefined();
 
     // Enroll the first aircraft through the add form; it goes straight on to setup.

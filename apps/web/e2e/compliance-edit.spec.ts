@@ -1,5 +1,11 @@
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 for (const width of [390, 1440]) {
   test(`AD Edit brings the populated editor into view and saves the selected record at ${width}px`, async ({ page, scratch }) => {

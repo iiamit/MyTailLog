@@ -1,5 +1,11 @@
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 // Scheduled cloud backups (migrations 0049 + 0050), end to end against STUBBED
 // providers — E2E_STUB_DROPBOX / E2E_STUB_GDRIVE are set only in

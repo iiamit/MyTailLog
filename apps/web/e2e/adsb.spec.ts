@@ -1,5 +1,11 @@
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 // ADS-B passive hours (WP5, migration 0048), end to end.
 //

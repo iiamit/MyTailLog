@@ -80,8 +80,8 @@ jobs:
 
   # The cut-over safety net (TST-01): the same suite with the new design as the default.
   # Nightly and on demand only, never on PRs, and not a required check until the owner
-  # makes it one before the M4 flip. Failures are expected while v1-era specs remain;
-  # the job summary lists them.
+  # makes it one before the M4 flip. Original-design UI specs choose v1 explicitly;
+  # new-account flows, v2 journeys, and design-independent checks exercise the v2 default.
   e2e-v2:
     name: e2e-v2 (UI_V2_DEFAULT=on, nightly)
     # Keep the v1/v2 reports ordered; each leg has its own isolated database.
@@ -115,7 +115,7 @@ jobs:
           CI: "true"
           # New accounts and cookie-less visitors get the new design (the M4 cut-over state).
           UI_V2_DEFAULT: "on"
-      - name: Failure report (specs that break under the new design)
+      - name: Failure report (new-design default)
         if: ${{ !cancelled() }}
         run: node ../../scripts/e2e-failure-report.mjs e2e-results/results.json "E2E with UI_V2_DEFAULT=on" >> "$GITHUB_STEP_SUMMARY"
       - name: Accessibility baseline report (entries that no longer match)

@@ -6,9 +6,14 @@ the git log.
 
 ## 2026.11
 
+### Fixed — hidden map layouts
+
+- Logbook maps and the aircraft history strip retain usable marker dimensions when hidden or resized, including compact phone layouts.
+
 ### Fixed — reading PDF documents
 
 - Form 337 reading can open valid uploaded PDFs in the deployed app again. A missing server-side PDF worker caused readable files to be reported as unreadable; original documents were unaffected.
+- Newly requested document reads no longer miss their initial processing attempt when the database clock is slightly ahead of the app server.
 
 ### Fixed — background OAuth connections
 

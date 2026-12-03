@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 
 type Row = Record<string, unknown>;
 const job = { id: "job", revision: 3, aircraft_id: "aircraft", source_document_ids: ["document"], created_by: "owner" };
-let state: { backgroundLease: string | null; documentClaims: number; backgroundReleases: Row[]; docs: Row[]; owner: string; bytes: Buffer; gate: Row; claim: unknown; reserve: string | null; reads: number; reservations: number; released: (string | null)[]; completed: Row[]; updates: Row[]; revokeDuringRead: boolean; failure: string | null };
+let state: { nextTryAt: number; backgroundLease: string | null; documentClaims: number; backgroundReleases: Row[]; docs: Row[]; owner: string; bytes: Buffer; gate: Row; claim: unknown; reserve: string | null; reads: number; reservations: number; released: (string | null)[]; completed: Row[]; updates: Row[]; revokeDuringRead: boolean; failure: string | null };
 function query(table: string) {
   let patch: Row | null = null;
-  const result = () => ({ data: table === "document_analysis" ? [job] : table === "document" ? state.docs : [], error: null });
+  let cutoff: number | undefined;
+  const result = () => ({ data: table === "document_analysis" ? (cutoff == null || state.nextTryAt <= cutoff ? [job] : []) : table === "document" ? state.docs : [], error: null });
   const q = {
-    select: () => q, in: () => q, or: () => q, lte: () => q, order: () => q, limit: () => q, eq: () => q,
+    select: () => q, in: () => q, or: () => q, lte: (column: string, value: string) => { if (table === "document_analysis" && column === "next_try_at") cutoff = Date.parse(value); return q; }, order: () => q, limit: () => q, eq: () => q,
     update: (value: Row) => { patch = value; return q; },
     maybeSingle: async () => ({ data: table === "aircraft" ? { owner_id: state.owner } : null, error: null }),
     then: (resolve: (value: { data: unknown; error: null }) => unknown) => {
@@ -51,7 +52,7 @@ registerHooks({
 let readQueuedDocuments: typeof import("../src/lib/extraction/documentQueue").readQueuedDocuments;
 before(async () => { ({ readQueuedDocuments } = await import("../src/lib/extraction/documentQueue")); });
 beforeEach(() => {
-  state = { backgroundLease: "background-lease", documentClaims: 0, backgroundReleases: [], docs: [{ id: "document", aircraft_id: "aircraft", storage_path: "aircraft/docs/document.pdf", size_bytes: 100 }], owner: "owner", bytes: Buffer.from("%PDF-1.4"), gate: { provider: "anthropic", apiKey: "fixture", ownKey: true }, claim: { lease_token: "lease" }, reserve: "reservation", reads: 0, reservations: 0, released: [], completed: [], updates: [], revokeDuringRead: false, failure: null };
+  state = { nextTryAt: Date.now(), backgroundLease: "background-lease", documentClaims: 0, backgroundReleases: [], docs: [{ id: "document", aircraft_id: "aircraft", storage_path: "aircraft/docs/document.pdf", size_bytes: 100 }], owner: "owner", bytes: Buffer.from("%PDF-1.4"), gate: { provider: "anthropic", apiKey: "fixture", ownKey: true }, claim: { lease_token: "lease" }, reserve: "reservation", reads: 0, reservations: 0, released: [], completed: [], updates: [], revokeDuringRead: false, failure: null };
 });
 
 test("document worker publishes a leased result with source hash, page map and model provenance", async () => {
@@ -116,4 +117,17 @@ test("document worker preserves actionable unlock and split-file guidance", asyn
     assert.equal((await readQueuedDocuments()).failed, 1);
     assert.equal(state.completed[0].p_error, message);
   }
+});
+
+
+test("a targeted document read uses the database claim clock and still respects its retry fence", async () => {
+  state.nextTryAt = Date.now() + 1_000;
+  assert.deepEqual(await readQueuedDocuments(90_000, "job"), { read: 1, failed: 0, waiting: 0 });
+  assert.equal(state.documentClaims, 1);
+  assert.equal(state.reads, 1);
+  state.claim = null;
+  assert.deepEqual(await readQueuedDocuments(90_000, "job"), { read: 0, failed: 0, waiting: 0 });
+  assert.equal(state.documentClaims, 2);
+  assert.equal(state.reads, 1);
+  assert.equal(state.reservations, 1);
 });

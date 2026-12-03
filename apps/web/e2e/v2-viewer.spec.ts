@@ -21,7 +21,7 @@ test("new design: a viewer can report a squawk but cannot open owner write panes
     await page.locator("#email").fill(email);
     await page.locator("#password").fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.waitForURL("**/dashboard");
+    await page.waitForURL(process.env.UI_V2_DEFAULT === "on" ? "**/hangar" : "**/dashboard");
     await chooseDesign(page, "v2", `${scratch.path}/maintenance/squawks?panel=new`);
     await expect(page.getByRole("heading", { name: "Report a squawk" })).toBeVisible();
     await expect(page.locator("aside.rail").getByRole("button", { name: /Add/ })).toHaveCount(0);

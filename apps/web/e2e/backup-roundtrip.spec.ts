@@ -3,6 +3,12 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { unzipSync, strFromU8 } from "fflate";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 // Backup export → re-import round trip. This is the executable guard for the
 // bug that shipped in #98: `exportBackup` destructured its parallel queries in
