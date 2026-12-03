@@ -15,7 +15,7 @@ select label,'Grant',jsonb_build_object('iat',floor(extract(epoch from now()))::
 from repair_cases;
 insert into oauth_account_grant select account_id,'22076a1a073344f19d0281e84bb8a657',null,now()-interval '31 days' from repair_cases;
 insert into oidc_payloads(id,type,payload,grant_id,expires_at)
-select id||'-token','RefreshToken',payload||jsonb_build_object('scope','offline_access aircraft:read','grantId',id),id,expires_at from oidc_payloads;
+select id||'-token','RefreshToken',payload||jsonb_build_object('scope','offline_access aircraft:read','grantId',id,'rotations',0,'iiat',payload->'iat'),id,expires_at from oidc_payloads;
 update oauth_account_grant set revoked_at=now() where account_id=(select account_id from repair_cases where label='revoked');
 update oauth_account_grant set created_at=now() where account_id=(select account_id from repair_cases where label='recreated-consent');
 update oidc_payloads set consumed_at=now() where id='consumed-token';

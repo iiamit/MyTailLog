@@ -21,9 +21,12 @@ with parsed as materialized (
     and c.client_id='22076a1a073344f19d0281e84bb8a657' and c.is_confidential
     and 'https://myflightbook.com/logbook/mvc/oAuth/MyTailLogRedir'=any(c.redirect_uris)
   join auth.users u on u.id::text=r.payload->>'accountId'
+    and to_jsonb(u)->>'deleted_at' is null
+    and (to_jsonb(u)->>'banned_until' is null or (to_jsonb(u)->>'banned_until')::timestamptz<=now())
   where r.type='RefreshToken'
     and r.consumed_at is null and g.consumed_at is null
     and r.payload->>'consumed' is null and g.payload->>'consumed' is null
+    and r.payload->>'rotations'='0' and r.payload->>'iiat'=r.payload->>'iat'
     and r.payload->>'scope' ~ '(^|\s)offline_access(\s|$)'
     and r.expires_at<=now() and g.expires_at<=now()
     and jsonb_typeof(g.payload->'iat')='number' and g.payload->>'iat' ~ '^[0-9]{1,10}$'
@@ -37,9 +40,9 @@ with parsed as materialized (
     and r.issued >= g.issued
     and g.issued+31536000 > extract(epoch from now())
     and (exists(select 1 from oauth_account_grant a
-      where a.account_id=u.id and a.client_id=c.client_id and a.revoked_at is null and a.created_at<=to_timestamp(g.issued+1))
+      where a.account_id=u.id and a.client_id=c.client_id and a.revoked_at is null and a.created_at<=to_timestamp(r.issued+1))
       or exists(select 1 from oauth_aircraft_grant a
-      where a.account_id=u.id and a.client_id=c.client_id and a.revoked_at is null and a.created_at<=to_timestamp(g.issued+1)))
+      where a.account_id=u.id and a.client_id=c.client_id and a.revoked_at is null and a.created_at<=to_timestamp(r.issued+1)))
     and not exists(select 1 from parsed newer
       where newer.type='Grant' and newer.id<>g.id
         and newer.payload->>'accountId'=g.payload->>'accountId'
