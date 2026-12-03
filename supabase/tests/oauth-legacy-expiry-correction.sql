@@ -1,4 +1,6 @@
 begin;
+alter table auth.users add column if not exists deleted_at timestamptz;
+alter table auth.users add column if not exists banned_until timestamptz;
 create temp table oidc_payloads (like public.oidc_payloads including all) on commit drop;
 create temp table oauth_client (client_id text,is_confidential boolean,redirect_uris text[]) on commit drop;
 create temp table oauth_account_grant (account_id uuid,client_id text,revoked_at timestamptz,created_at timestamptz) on commit drop;
@@ -6,7 +8,7 @@ create temp table oauth_aircraft_grant (like oauth_account_grant) on commit drop
 insert into oauth_client values('22076a1a073344f19d0281e84bb8a657',true,array['https://myflightbook.com/logbook/mvc/oAuth/MyTailLogRedir']);
 create temp table repair_cases as
 select label,gen_random_uuid() as account_id from unnest(array['valid','revoked','recreated-consent','consumed',
-  'expired-year','wrong-client','wrong-account','newer-grant','extra-token','bad-iat','bad-exp','wrong-ttl','missing-grant']) label;
+  'deleted-account','banned-account','rotated','consumed-payload','grant-consumed','expanded-scope','expired-year','wrong-client','wrong-account','newer-grant','extra-token','bad-iat','bad-exp','wrong-ttl','missing-grant']) label;
 insert into auth.users(id,email) select account_id,account_id::text||'@test.invalid' from repair_cases;
 insert into oidc_payloads(id,type,payload,expires_at)
 select label,'Grant',jsonb_build_object('iat',floor(extract(epoch from now()))::bigint-30*86400,
@@ -19,6 +21,12 @@ select id||'-token','RefreshToken',payload||jsonb_build_object('scope','offline_
 update oauth_account_grant set revoked_at=now() where account_id=(select account_id from repair_cases where label='revoked');
 update oauth_account_grant set created_at=now() where account_id=(select account_id from repair_cases where label='recreated-consent');
 update oidc_payloads set consumed_at=now() where id='consumed-token';
+update auth.users set deleted_at=now() where id=(select account_id from repair_cases where label='deleted-account');
+update auth.users set banned_until=now()+interval '1 day' where id=(select account_id from repair_cases where label='banned-account');
+update oidc_payloads set payload=payload||jsonb_build_object('rotations',1) where id='rotated-token';
+update oidc_payloads set payload=payload||jsonb_build_object('consumed',1) where id='consumed-payload-token';
+update oidc_payloads set consumed_at=now() where id='grant-consumed';
+update oidc_payloads set payload=jsonb_set(payload,'{scope}','"offline_access aircraft:read hours:write"') where id='expanded-scope-token';
 update oidc_payloads set payload=payload||jsonb_build_object('iat',floor(extract(epoch from now()))::bigint-400*86400,
   'exp',floor(extract(epoch from now()))::bigint-386*86400,'iiat',floor(extract(epoch from now()))::bigint-400*86400),expires_at=to_timestamp(floor(extract(epoch from now()))::bigint-386*86400)
   where id in ('expired-year','expired-year-token');
