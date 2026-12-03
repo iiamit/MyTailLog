@@ -1,4 +1,10 @@
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 // Phase 2: oil-analysis import end-to-end with stubbed extraction. Uploads a
 // file to a scratch aircraft (owned by the harness account); the E2E_STUB_AI hook

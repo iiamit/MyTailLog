@@ -2,6 +2,12 @@ import { test, expect } from "./fixtures";
 import { request as playwrightRequest } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 // Records Vault (0041) upload → list → serve. Beyond the feature itself, the
 // serving half is the real prize: /api/document/[id] reads through the storage

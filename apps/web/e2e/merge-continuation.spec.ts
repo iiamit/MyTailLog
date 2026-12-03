@@ -1,6 +1,12 @@
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 // "Merge with previous page" — consolidating an entry that runs across pages.
 //

@@ -42,7 +42,7 @@ test("OAuth consent completes for an account with no aircraft (empty API results
     await page.locator("#email").fill(email);
     await page.locator("#password").fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.waitForURL("**/dashboard", { timeout: 15_000 });
+    await page.waitForURL(process.env.UI_V2_DEFAULT === "on" ? "**/hangar" : "**/dashboard", { timeout: 15_000 });
 
     // Authorize (code + PKCE).
     const verifier = b64url(randomBytes(32));

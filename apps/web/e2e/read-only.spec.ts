@@ -1,4 +1,10 @@
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 // Phase 1: every documented read-only page renders on the demo aircraft (as a
 // viewer), with its correct h1 and — via the fixture guard — no CSP violation.

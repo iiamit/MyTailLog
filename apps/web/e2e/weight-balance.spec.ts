@@ -1,5 +1,11 @@
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 // Weight & balance write journey: the owner adds a revision through the UI and
 // it persists (exercises the upsertWeightBalance server action end to end).

@@ -1,4 +1,10 @@
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 test("guided start saves hours and the last annual for an owned aircraft", async ({ page, scratch }) => {
   await page.goto(`${scratch.path}/start`);

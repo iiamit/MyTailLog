@@ -1,3 +1,4 @@
+import { chooseDesign } from "./design";
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
@@ -16,7 +17,7 @@ const env = (k: string): string => {
 const CSV = "e2e/fixtures/maintenance.csv";
 
 test("csv import: map → preview → import → the entries appear for review", async ({ page, scratch }) => {
-  await page.goto(`${scratch.path}/import`);
+  await chooseDesign(page, "v1", `${scratch.path}/import`);
 
   await page.locator('input[type="file"]').setInputFiles(CSV);
   await page.getByRole("button", { name: "Read the columns" }).click();

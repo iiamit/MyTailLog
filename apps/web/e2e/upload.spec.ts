@@ -1,4 +1,10 @@
 import { test, expect } from "./fixtures";
+import { chooseDesign } from "./design";
+
+// Keep these original-design controls covered when the server default changes.
+test.beforeEach(async ({ page }) => {
+  await chooseDesign(page, "v1", "/dashboard");
+});
 
 // Phase 2 flagship — the direct guard for the incident that started the harness:
 // uploading a PDF drives the REAL pdf.js worker in the browser. A working worker
