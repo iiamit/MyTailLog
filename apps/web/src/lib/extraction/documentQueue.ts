@@ -34,8 +34,10 @@ export async function readQueuedDocuments(budgetMs = 90_000, onlyId?: string) {
 async function readDocuments(svc: ReturnType<typeof createServiceClient>, budgetMs: number, onlyId?: string) {
   const deadline = Date.now() + budgetMs;
   let query = svc.from("document_analysis").select("*").in("state", ["queued", "processing"])
-    .lte("next_try_at", new Date().toISOString()).or(`state.eq.queued,processing_until.lt.${new Date().toISOString()}`).order("created_at").limit(onlyId ? 1 : 3);
+    .order("created_at").limit(onlyId ? 1 : 3);
+  // A fresh job can be ahead of the app clock; the claim RPC checks due times and leases using database time.
   if (onlyId) query = query.eq("id", onlyId);
+  else query = query.lte("next_try_at", new Date().toISOString()).or(`state.eq.queued,processing_until.lt.${new Date().toISOString()}`);
   const { data: jobs, error } = await query;
   if (error) throw new Error("Document reading queue could not be loaded.");
   const tally = { read: 0, failed: 0, waiting: 0 };

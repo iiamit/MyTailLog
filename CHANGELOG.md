@@ -13,6 +13,7 @@ the git log.
 ### Fixed — reading PDF documents
 
 - Form 337 reading can open valid uploaded PDFs in the deployed app again. A missing server-side PDF worker caused readable files to be reported as unreadable; original documents were unaffected.
+- Newly requested document reads no longer miss their initial processing attempt when the database clock is slightly ahead of the app server.
 
 ### Fixed — background OAuth connections
 
