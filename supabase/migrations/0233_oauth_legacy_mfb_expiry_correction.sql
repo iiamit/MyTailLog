@@ -28,6 +28,8 @@ with parsed as materialized (
     and r.payload->>'consumed' is null and g.payload->>'consumed' is null
     and r.payload->>'rotations'='0' and r.payload->>'iiat'=r.payload->>'iat'
     and r.payload->>'scope' ~ '(^|\s)offline_access(\s|$)'
+    and regexp_split_to_array(trim(r.payload->>'scope'),'\s+')
+      <@ regexp_split_to_array(trim(g.payload#>>'{openid,scope}'),'\s+')
     and r.expires_at<=now() and g.expires_at<=now()
     and jsonb_typeof(g.payload->'iat')='number' and g.payload->>'iat' ~ '^[0-9]{1,10}$'
     and jsonb_typeof(g.payload->'exp')='number' and g.payload->>'exp' ~ '^[0-9]{1,10}$'

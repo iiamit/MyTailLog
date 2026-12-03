@@ -11,7 +11,7 @@ insert into auth.users(id,email) select account_id,account_id::text||'@test.inva
 insert into oidc_payloads(id,type,payload,expires_at)
 select label,'Grant',jsonb_build_object('iat',floor(extract(epoch from now()))::bigint-30*86400,
   'exp',floor(extract(epoch from now()))::bigint-16*86400,'accountId',account_id,
-  'clientId','22076a1a073344f19d0281e84bb8a657'),to_timestamp(floor(extract(epoch from now()))::bigint-16*86400)
+  'clientId','22076a1a073344f19d0281e84bb8a657','openid',jsonb_build_object('scope','offline_access aircraft:read')),to_timestamp(floor(extract(epoch from now()))::bigint-16*86400)
 from repair_cases;
 insert into oauth_account_grant select account_id,'22076a1a073344f19d0281e84bb8a657',null,now()-interval '31 days' from repair_cases;
 insert into oidc_payloads(id,type,payload,grant_id,expires_at)
