@@ -19,10 +19,13 @@ let provider: Provider | null = null;
 export const oauthTokenTTL: NonNullable<Configuration["ttl"]> = {
   AccessToken: 3600,
   AuthorizationCode: 600,
-  RefreshToken(ctx) {
+  RefreshToken(ctx, token, client) {
     const grant = ctx.oidc.entities.Grant;
     if (!grant) throw new Error("A grant is required to issue a refresh token");
-    return Math.min(14 * 24 * 3600, grant.remainingTTL);
+    // Confidential offline clients may have no updates for weeks; consent, not activity, bounds access.
+    return client.clientAuthMethod !== "none" && token.scope?.split(" ").includes("offline_access")
+      ? grant.remainingTTL
+      : Math.min(14 * 24 * 3600, grant.remainingTTL);
   },
   Grant: 365 * 24 * 3600,
   Session: 14 * 24 * 3600,

@@ -110,7 +110,7 @@ test("MyFlightBook full OAuth exchange: authorize → consent → token → API 
     expect(tok.token_type).toBe("Bearer");
     expect(tok.refresh_token, "offline_access must yield a refresh token").toBeTruthy();
 
-    // The persisted authorization must outlive a rotating offline token.
+    // Confidential offline tokens end with their original consent, including after rotation.
     const { data: original, error: originalError } = await admin.from("oidc_payloads")
       .select("payload, grant_id").eq("type", "RefreshToken").eq("id", tok.refresh_token).single();
     expect(originalError).toBeNull();
@@ -119,7 +119,7 @@ test("MyFlightBook full OAuth exchange: authorize → consent → token → API 
       .select("payload, expires_at").eq("type", "Grant").eq("id", providerGrantId).single();
     expect(grantError).toBeNull();
     expect(grant!.payload.exp - grant!.payload.iat).toBe(365 * 24 * 3600);
-    expect(original!.payload.exp - original!.payload.iat).toBe(14 * 24 * 3600);
+    expect(original!.payload.exp).toBe(grant!.payload.exp);
     expect(original!.payload.exp).toBeLessThanOrEqual(grant!.payload.exp);
     expect(Math.floor(Date.parse(grant!.expires_at) / 1000)).toBe(grant!.payload.exp);
 
@@ -157,7 +157,7 @@ test("MyFlightBook full OAuth exchange: authorize → consent → token → API 
     const { data: replacement, error: replacementError } = await admin.from("oidc_payloads")
       .select("payload").eq("type", "RefreshToken").eq("id", refreshed.refresh_token).single();
     expect(replacementError).toBeNull();
-    expect(replacement!.payload.exp - replacement!.payload.iat).toBe(14 * 24 * 3600);
+    expect(replacement!.payload.exp).toBe(grant!.payload.exp);
     expect(replacement!.payload.exp).toBeLessThanOrEqual(grant!.payload.exp);
 
     const list2 = await page.request.get(`/api/v1/aircraft`, {
