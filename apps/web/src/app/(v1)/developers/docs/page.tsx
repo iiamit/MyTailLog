@@ -84,8 +84,9 @@ ${issuer}/.well-known/openid-configuration`}</CodeWell>
           using the same client authentication as the original exchange.
         </p>
         <p>
-          Authorization lasts 365 days from consent. Each refresh token lasts up to 14 days and never beyond that
-          authorization&apos;s expiry. Rotation can return a replacement token: save the returned refresh token together
+          Authorization lasts 365 days from consent. For confidential clients requesting <code>offline_access</code>,
+          refresh tokens last until that authorization expires, including periods without updates. Public clients and
+          other refresh tokens last up to 14 days, capped by authorization expiry. Rotation can return a replacement token: save the returned refresh token together
           with the new access token before using either, and serialize refreshes for each account and client.
           Reusing a replaced token invalidates the token family.
         </p>

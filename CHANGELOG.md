@@ -17,6 +17,7 @@ the git log.
 
 ### Fixed — background OAuth connections
 
+- Confidential offline integrations no longer expire after two weeks without flight updates; refresh tokens are capped by the original one-year consent. A one-time migration corrects intact legacy MyFlightbook connections under continuing consent without restoring revoked or consumed credentials.
 - Background integrations no longer lose their authorization after two weeks despite having a valid replacement refresh token. Authorization now lasts 365 days, and refresh tokens cannot outlive it. Expired or revoked connections still require the owner to reconnect. See [refresh and reconnection guidance](https://mytaillog.com/developers/docs#refresh).
 
 ### Added — source-backed Form 337 reading

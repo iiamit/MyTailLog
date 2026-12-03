@@ -219,7 +219,10 @@ curl -X POST https://mytaillog.com/api/oidc/token \
   -d code_verifier=THE_VERIFIER
 ```
 Add `scope=offline_access` at authorize time to receive a **refresh token** for
-long-lived, unattended pulls. Access tokens are ~1h; rotate via the refresh token.
+long-lived, unattended pulls. Access tokens are ~1h; refresh tokens for this confidential
+offline integration remain valid until consent ends (365 days from authorization),
+including weeks without flight updates. Save any returned replacement refresh token
+atomically with the access token. Public clients retain a 14-day refresh lifetime.
 
 ### 5. Read the API
 ```
