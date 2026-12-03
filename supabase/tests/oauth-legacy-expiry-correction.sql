@@ -20,7 +20,7 @@ update oauth_account_grant set revoked_at=now() where account_id=(select account
 update oauth_account_grant set created_at=now() where account_id=(select account_id from repair_cases where label='recreated-consent');
 update oidc_payloads set consumed_at=now() where id='consumed-token';
 update oidc_payloads set payload=payload||jsonb_build_object('iat',floor(extract(epoch from now()))::bigint-400*86400,
-  'exp',floor(extract(epoch from now()))::bigint-386*86400),expires_at=to_timestamp(floor(extract(epoch from now()))::bigint-386*86400)
+  'exp',floor(extract(epoch from now()))::bigint-386*86400,'iiat',floor(extract(epoch from now()))::bigint-400*86400),expires_at=to_timestamp(floor(extract(epoch from now()))::bigint-386*86400)
   where id in ('expired-year','expired-year-token');
 update oidc_payloads set payload=jsonb_set(payload,'{clientId}','"other-client"') where id='wrong-client-token';
 update oidc_payloads set payload=jsonb_set(payload,'{accountId}','"other-account"') where id='wrong-account-token';
