@@ -74,7 +74,7 @@ test("OAuth lifetime: confidential offline access survives idle periods without 
     assert.ok(stored.exp! <= active.grant.exp!);
     current = result.body.refresh_token;
   }
-  assert.ok(rotations > 0, "confidential refresh tokens must rotate when due");
+  assert.equal(rotations, 0, "confidential refresh tokens need not rotate while far from consent expiry");
   await rejected(current, "other-client");
   assert.equal((await refresh(current)).status, 200, "wrong-client request must not revoke legitimate access");
 
@@ -107,12 +107,15 @@ test("OAuth lifetime: confidential offline access survives idle periods without 
   const boundary = await seed();
   // Keep refreshing through the year, then assert the final token cannot outlive consent.
   current = boundary.token;
+  let boundaryRotations = 0;
   for (let day = 1; day < 365; day++) {
     t.mock.timers.setTime(START + day * DAY * 1000);
     const result = await refresh(current);
     assert.equal(result.status, 200, `grant-boundary refresh day ${day}: ${result.body.error}`);
+    if (result.body.refresh_token !== current) boundaryRotations++;
     current = result.body.refresh_token!;
   }
+  assert.ok(boundaryRotations > 0, "confidential refresh tokens still rotate when due");
   const last = await provider.RefreshToken.find(current);
   assert.equal(last!.exp, boundary.grant.exp);
   t.mock.timers.setTime(START + 365 * DAY * 1000);
