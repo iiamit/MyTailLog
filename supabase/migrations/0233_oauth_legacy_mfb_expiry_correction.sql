@@ -3,6 +3,8 @@
 -- under continuing resource consent is corrected, within its original year.
 -- Preflight: run the CTEs through eligible followed by `select count(*) from eligible;`.
 -- Do not run simultaneously with consent revocation/token exchange.
+do $repair$
+begin
 lock table oidc_payloads, oauth_account_grant, oauth_aircraft_grant in share row exclusive mode;
 with parsed as materialized (
   select p.*,
@@ -56,3 +58,6 @@ with parsed as materialized (
 update oidc_payloads p
 set payload=jsonb_set(p.payload,'{exp}',to_jsonb(e.new_exp)),expires_at=to_timestamp(e.new_exp)
 from eligible e where (p.type='Grant' and p.id=e.grant_id) or (p.type='RefreshToken' and p.id=e.token_id);
+
+end;
+$repair$;
