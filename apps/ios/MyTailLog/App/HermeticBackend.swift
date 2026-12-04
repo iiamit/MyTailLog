@@ -109,6 +109,7 @@ final class HermeticBackend: URLProtocol {
         }
         switch (method, path) {
         case ("GET", "/api/settings/ai-consent"), ("PUT", "/api/settings/ai-consent"):
+            if method == "GET", let forcedStatus = ProcessInfo.processInfo.environment["MTL_UI_TEST_AI_STATUS"].flatMap(Int.init), forcedStatus != 200 { return json(["error": "Fixture permission check failed"], forcedStatus) }
             if method == "GET", scenario == "ai-consent", UserDefaults.standard.bool(forKey: "hermetic.ai.revoked") { return json(["error": "Fixture connection interrupted"], 503) }
             if method == "PUT", let fields = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
                 let granted = fields["granted"] as? Bool ?? false

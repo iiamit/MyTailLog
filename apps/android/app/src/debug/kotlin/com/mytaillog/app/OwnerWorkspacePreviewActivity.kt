@@ -40,7 +40,9 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
                 val value = Json.parseToJsonElement(body).jsonObject["granted"]!!.jsonPrimitive.boolean
                 granted.set(value); if (!value) withdrawn.set(true)
             }
-            if (request.method == HttpMethod.Get && withdrawn.get() && intent.getBooleanExtra("failureAfterWithdrawal", false)) {
+            if (request.method == HttpMethod.Get && intent.getIntExtra("permissionCheckStatus", 200) != 200) {
+                respond("{}", HttpStatusCode.fromValue(intent.getIntExtra("permissionCheckStatus", 200)), headersOf(HttpHeaders.ContentType, "application/json"))
+            } else if (request.method == HttpMethod.Get && withdrawn.get() && intent.getBooleanExtra("failureAfterWithdrawal", false)) {
                 respond("{}", HttpStatusCode.ServiceUnavailable, headersOf(HttpHeaders.ContentType, "application/json"))
             } else respond(json("userId" to "consent-preview", "version" to "2026-12-04", "providers" to JsonArray(listOf(
                 json("id" to "anthropic", "name" to "Anthropic", "privacyUrl" to "https://www.anthropic.com/legal/privacy"),

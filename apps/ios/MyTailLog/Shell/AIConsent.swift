@@ -137,7 +137,7 @@ struct AIConsentGate<Content: View>: View {
             UserDefaults.standard.set(current.allowsAccess, forKey: cacheKey)
             note = nil
         }
-        catch { guard started == generation else { return }; offlineAllowed = AIConsentClient.permitsOfflineFallback(error) && UserDefaults.standard.bool(forKey: cacheKey); if !AIConsentClient.permitsOfflineFallback(error) { status = nil }; note = "Connect to finish checking your account. Your saved records stay on this device." }
+        catch { guard started == generation else { return }; offlineAllowed = AIConsentClient.permitsOfflineFallback(error) && UserDefaults.standard.bool(forKey: cacheKey); if !AIConsentClient.permitsOfflineFallback(error) { status = nil; UserDefaults.standard.set(false, forKey: cacheKey) }; note = "Connect to finish checking your account. Your saved records stay on this device." }
     }
 }
 

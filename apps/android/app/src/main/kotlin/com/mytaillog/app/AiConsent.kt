@@ -117,7 +117,7 @@ fun AiConsentAccess(api: AiConsentApi, userId: String, email: String?, sessions:
             error = null
         }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { offlineAllowed = permitsAiOfflineFallback(e) && prefs.getBoolean(cacheKey, false); if (!permitsAiOfflineFallback(e)) status = null; error = resources.getString(R.string.ai_permission_check_error) }
+        catch (e: Exception) { offlineAllowed = permitsAiOfflineFallback(e) && prefs.getBoolean(cacheKey, false); if (!permitsAiOfflineFallback(e)) { status = null; prefs.edit().putBoolean(cacheKey, false).apply() }; error = resources.getString(R.string.ai_permission_check_error) }
     }
     if (status?.permitsAccess(userId) == true || offlineAllowed) return true
     Box(Modifier.fillMaxSize().background(MyTailLogTheme.colors.leaf).windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {

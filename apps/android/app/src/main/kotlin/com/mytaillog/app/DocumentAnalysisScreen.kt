@@ -143,7 +143,7 @@ internal fun DocumentAnalysisSheet(recs: Recs, document: Rec, onDone: () -> Unit
             try { load() } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message; return@LaunchedEffect }
         }
     }
-    if (sourceId == null) Sheet(stringResource(R.string.document_analysis_title), onDone, dirty = selected != null, discardWhat = stringResource(R.string.document_analysis_review), full = true) {
+    if (sourceId == null) Sheet(stringResource(R.string.document_analysis_title), onDone, dirty = selected != null, discardWhat = stringResource(R.string.document_analysis_review), full = true, scrollResetKey = selected) {
         GroupHeader(document.s("title") ?: stringResource(R.string.docs_document))
         Note(stringResource(R.string.document_analysis_retained))
         if (!sync.online) Note(stringResource(R.string.document_analysis_offline))

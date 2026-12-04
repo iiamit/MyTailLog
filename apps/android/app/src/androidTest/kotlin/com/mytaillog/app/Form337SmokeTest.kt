@@ -37,9 +37,10 @@ class Form337SmokeTest {
 
     private fun scroll(forward: Boolean): Boolean {
         fun search(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-            if (node.isVisibleToUser && node.isScrollable) return node
+            // Scroll the content before its enclosing modal sheet. Scrolling the sheet
+            // itself invokes its expand/dismiss accessibility action on tablets.
             for (i in 0 until node.childCount) node.getChild(i)?.let { search(it)?.let { found -> return found } }
-            return null
+            return node.takeIf { it.isVisibleToUser && it.isScrollable }
         }
         val root = instrumentation.uiAutomation.rootInActiveWindow ?: return false
         return search(root)?.performAction(if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) == true
@@ -109,6 +110,24 @@ class Form337SmokeTest {
         }
     }
 
+    @Test fun authoritativeDenialClearsApprovalBeforeALaterOfflineRetry() {
+        open(screen = "ai-consent", exempt = true).use { scenario ->
+            reach("Platform open")
+            scenario.onActivity { it.intent.putExtra("permissionCheckStatus", 403) }
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            reach("Opening your account")
+            reach("Try again")
+            assertNull(find("Platform open"))
+            scenario.onActivity { it.intent.putExtra("permissionCheckStatus", 503) }
+            click("Try again")
+            reach("Opening your account")
+            reach("Request account deletion")
+            assertNull(find("Platform open"))
+            capture("ai-denied-then-offline")
+        }
+    }
+
     @Test fun existingExemptAccountOpensWithoutBeingAskedToAgree() {
         open(screen = "ai-consent", exempt = true).use {
             reach("Platform open")
@@ -130,7 +149,7 @@ class Form337SmokeTest {
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
             SystemClock.sleep(600)
             click("Review finding")
-            reach("Review historical finding")
+            await("Review historical finding")
             val title = await("Vacuum pump installation", editable = true)
             assertTrue(title.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "Reviewed vacuum pump installation") }))
             scenario.onActivity { it.getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(it.window.decorView.windowToken, 0) }

@@ -112,6 +112,23 @@ final class RootFlowUITests: XCTestCase {
         XCTAssertFalse(element(app, containing: "One item is due soon.").exists, "A failed check after withdrawal must not reuse an old cached approval")
     }
 
+    @MainActor
+    func testAuthoritativeDenialClearsApprovalBeforeALaterOfflineRetry() {
+        let app = launch(reset: true)
+        signIn(app)
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "MTL_UI_TEST_ROOT_RESET")
+        app.launchEnvironment["MTL_UI_TEST_AI_STATUS"] = "403"
+        app.launch()
+        XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 30))
+        XCTAssertFalse(element(app, containing: "One item is due soon.").exists)
+        app.terminate()
+        app.launchEnvironment["MTL_UI_TEST_AI_STATUS"] = "503"
+        app.launch()
+        XCTAssertTrue(app.buttons["Try again"].waitForExistence(timeout: 30))
+        XCTAssertFalse(element(app, containing: "One item is due soon.").exists, "A later offline check must not restore approval invalidated by the server")
+    }
+
     /// Item detail for the annual: a row on the phone pushes it; the binder shows the first item beside the list.
     @MainActor
     private func openAnnual(_ app: XCUIApplication) -> XCUIElement {
