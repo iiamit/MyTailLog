@@ -54,6 +54,7 @@ struct PhoneHeader: View {
     @Environment(\.section) private var section
     @Environment(\.aircraftLine) private var line
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.duoCoverTrailingInset) private var trailingInset
     @Environment(TabModel.self) private var tabs: TabModel?
 
     var body: some View {
@@ -103,6 +104,8 @@ struct PhoneHeader: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, Tokens.Space.s2)
         .padding(.horizontal, Tokens.Space.s4)
+        // Content uses the full cover display; header controls stay outside its system-status corner.
+        .padding(.trailing, trailingInset)
         .padding(.bottom, back == nil ? Tokens.Space.s4 : Tokens.Space.s3)
     }
 }
