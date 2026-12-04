@@ -36,29 +36,22 @@ insert into logbook(id,aircraft_id,type) values ('b0000000-0000-4000-8000-000000
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000234',true);
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000234","email":"ai-consent@test.invalid","role":"authenticated"}',true);
-do $$ begin
- begin
-  insert into page(aircraft_id,logbook_id,storage_path,extraction_status,queued_by)
-  values ('a0000000-0000-4000-8000-000000000234','b0000000-0000-4000-8000-000000000234','a0000000-0000-4000-8000-000000000234/pages/forged.jpg','queued','00000000-0000-4000-8000-000000000233');
-  raise exception 'An editor forged the exempt owner as reader';
- exception when insufficient_privilege then null; end;
- begin
-  insert into page(aircraft_id,logbook_id,storage_path,extraction_status)
-  values ('a0000000-0000-4000-8000-000000000234','b0000000-0000-4000-8000-000000000234','a0000000-0000-4000-8000-000000000234/pages/unattributed.jpg','queued');
-  raise exception 'An editor queued an unattributed owner-fallback read';
- exception when insufficient_privilege then null; end;
-end $$;
+insert into page(id,aircraft_id,logbook_id,storage_path,extraction_status,queued_by)
+values ('c0000000-0000-4000-8000-000000000235','a0000000-0000-4000-8000-000000000234','b0000000-0000-4000-8000-000000000234','a0000000-0000-4000-8000-000000000234/pages/forged.jpg','queued','00000000-0000-4000-8000-000000000233');
+insert into page(id,aircraft_id,logbook_id,storage_path,extraction_status)
+values ('c0000000-0000-4000-8000-000000000236','a0000000-0000-4000-8000-000000000234','b0000000-0000-4000-8000-000000000234','a0000000-0000-4000-8000-000000000234/pages/unattributed.jpg','queued');
 insert into page(id,aircraft_id,logbook_id,storage_path,extraction_status,queued_by)
 values ('c0000000-0000-4000-8000-000000000234','a0000000-0000-4000-8000-000000000234','b0000000-0000-4000-8000-000000000234','a0000000-0000-4000-8000-000000000234/pages/real.jpg','queued','00000000-0000-4000-8000-000000000234');
 do $$ begin
- begin
-  update page set queued_by='00000000-0000-4000-8000-000000000233' where id='c0000000-0000-4000-8000-000000000234';
-  raise exception 'An editor retargeted a queued read to the exempt owner';
- exception when insufficient_privilege then null; end;
- begin
-  update page set queued_by=null where id='c0000000-0000-4000-8000-000000000234';
-  raise exception 'An editor cleared the reader to invoke owner fallback';
- exception when insufficient_privilege then null; end;
+ if (select count(*) from page where aircraft_id='a0000000-0000-4000-8000-000000000234' and queued_by='00000000-0000-4000-8000-000000000234')<>3 then raise exception 'Server did not derive the requesting editor'; end if;
+ update page set queued_by='00000000-0000-4000-8000-000000000233' where id='c0000000-0000-4000-8000-000000000234';
+ if exists(select 1 from page where id='c0000000-0000-4000-8000-000000000234' and queued_by is distinct from auth.uid()) then raise exception 'An editor retargeted a queued read'; end if;
+ update page set queued_by=null where id='c0000000-0000-4000-8000-000000000234';
+ if exists(select 1 from page where id='c0000000-0000-4000-8000-000000000234' and queued_by is distinct from auth.uid()) then raise exception 'An editor cleared the reader'; end if;
+ -- The already-deployed synchronous reader transitions a pending page without actor metadata.
+ update page set extraction_status='pending',queued_by=null where id='c0000000-0000-4000-8000-000000000234';
+ update page set extraction_status='processing' where id='c0000000-0000-4000-8000-000000000234';
+ if exists(select 1 from page where id='c0000000-0000-4000-8000-000000000234' and queued_by is distinct from auth.uid()) then raise exception 'Legacy synchronous reader was not attributed'; end if;
 end $$;
 reset role;
 set local role service_role;

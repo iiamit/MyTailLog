@@ -509,10 +509,10 @@ CREATE FUNCTION public.check_page_reader_actor() RETURNS trigger
     AS $$
 begin
  if auth.uid() is null then return new; end if;
- if new.extraction_status in ('queued','waiting_allowance','processing') and
-    (tg_op='INSERT' or new.queued_by is distinct from old.queued_by or old.extraction_status not in ('queued','waiting_allowance','processing')) and
-    new.queued_by is distinct from auth.uid()
- then raise exception 'The reading requester must be the signed-in account' using errcode='42501'; end if;
+ -- Derive attribution for old clients too; never trust a caller-supplied owner or NULL.
+ if new.extraction_status in ('queued','waiting_allowance','processing') then
+  new.queued_by := auth.uid();
+ end if;
  return new;
 end $$;
 

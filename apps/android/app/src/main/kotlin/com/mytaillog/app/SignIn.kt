@@ -398,13 +398,13 @@ private fun PasswordStep(model: SignInModel) {
         if (signUp && model.canSignUp) model.signUp() else if (!signUp && model.canPassword) model.signInWithPassword()
     }
     if (signUp) {
-        Text(stringResource(R.string.ai_permission_signup_disclosure))
+        Text(stringResource(R.string.ai_permission_signup_disclosure), color = MyTailLogTheme.colors.ink)
         val uri = androidx.compose.ui.platform.LocalUriHandler.current
         DButton(stringResource(R.string.ai_permission_privacy, "Anthropic"), { uri.openUri("https://www.anthropic.com/legal/privacy") }, kind = ButtonKind.Quiet)
         DButton(stringResource(R.string.ai_permission_privacy, "OpenAI"), { uri.openUri("https://openai.com/policies/privacy-policy/") }, kind = ButtonKind.Quiet)
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = model.aiAgreed, role = Role.Checkbox, onValueChange = { model.aiAgreed = it }), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Checkbox(model.aiAgreed, null)
-            Text(stringResource(R.string.ai_permission_signup_agree))
+            Text(stringResource(R.string.ai_permission_signup_agree), color = MyTailLogTheme.colors.ink)
         }
         DButton(
             stringResource(R.string.auth_create_account),

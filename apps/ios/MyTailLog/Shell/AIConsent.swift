@@ -149,6 +149,7 @@ struct AIConsentSettings: View {
     @State private var confirmWithdrawal = false
     var body: some View {
         GroupHeader(title: "AI data sharing")
+            .task { status = try? await client.status() }
         Note(status.map { $0.exempt ? "AI reading is available for your existing account." : $0.consented ? "Allowed for \($0.providers.map(\.name).joined(separator: " and "))." : "AI reading is off." } ?? "Review who processes your pages, documents and questions.")
         if let status {
             Note(status.disclosure)
@@ -166,7 +167,6 @@ struct AIConsentSettings: View {
             Text("Platform access stops until you agree again. Your account and original files are kept. You can request account deletion instead.")
         }
         if let note { Note(note, alarm: true) }
-        EmptyView().task { status = try? await client.status() }
     }
     private func update(granted: Bool) {
         guard let status else { return }

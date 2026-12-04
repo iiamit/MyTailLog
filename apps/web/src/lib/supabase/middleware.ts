@@ -57,7 +57,6 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/hangar") ||
     pathname === "/developers" ||
     pathname.startsWith("/oauth/consent/") ||
-    pathname.startsWith("/transfer/") ||
     pathname === "/account" ||
     pathname.startsWith("/account/") || // not /account-deletion, which is public
     pathname.startsWith("/v2");
@@ -71,7 +70,7 @@ export async function updateSession(request: NextRequest) {
 
   // New accounts must finish signup after password, magic-link or social authentication.
   // Existing accounts have a server-owned exemption; no client cookie or metadata can bypass this check.
-  if (user && isProtected && !await hasPlatformAiConsent(user.id)) {
+  if (user && (isProtected || pathname.startsWith("/transfer/")) && !await hasPlatformAiConsent(user.id)) {
     const url = request.nextUrl.clone();
     url.pathname = "/ai-permission";
     url.search = "";

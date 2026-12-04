@@ -37,7 +37,7 @@ test("new accounts cannot bypass signup completion; existing exempt accounts are
     await page.locator("#email").fill(email); await page.locator("#password").fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Complete your signup" })).toBeVisible();
-    for (const path of ["/developers", "/account/settings", "/hangar"]) {
+    for (const path of ["/developers", "/account/settings", "/transfer/invalid-test-token", "/hangar"]) {
       await page.goto(path);
       await expect(page).toHaveURL(/\/ai-permission\?/);
     }

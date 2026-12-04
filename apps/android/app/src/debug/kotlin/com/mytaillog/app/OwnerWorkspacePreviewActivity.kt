@@ -55,7 +55,7 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
             MyTailLogTheme(dark = androidx.compose.foundation.isSystemInDarkTheme()) {
                 if (AiConsentAccess(api, "consent-preview", null, SessionStore(this)) {}) {
                     androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(MyTailLogTheme.colors.leaf).verticalScroll(rememberScrollState()).padding(Tokens.Space.s5)) {
-                        androidx.compose.material3.Text("Platform open")
+                        androidx.compose.material3.Text("Platform open", color = MyTailLogTheme.colors.ink)
                         AiConsentSettings(api)
                     }
                 }

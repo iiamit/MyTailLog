@@ -3,7 +3,8 @@ import type { AiProvider } from "./aiContext";
 
 import { AI_CONSENT_VERSION, AI_PROVIDERS } from "@/lib/aiDisclosure";
 export { AI_CONSENT_VERSION, AI_PROVIDERS };
-export const AI_CONSENT_MESSAGE = "AI data-sharing permission is required. Open Settings > AI permission to review or change permission. Your original files are unchanged.";
+const permissionUrl = `${(process.env.NEXT_PUBLIC_SITE_URL || "https://mytaillog.com").replace(/\/$/, "")}/ai-permission`;
+export const AI_CONSENT_MESSAGE = `AI data-sharing permission is required. Open ${permissionUrl} in a browser, sign in to this same account and agree, then retry. Your original files are unchanged.`;
 
 export async function isAiConsentExempt(userId: string): Promise<boolean> {
   const { data, error } = await createServiceClient().from("ai_consent_exemption").select("user_id").eq("user_id", userId).maybeSingle();

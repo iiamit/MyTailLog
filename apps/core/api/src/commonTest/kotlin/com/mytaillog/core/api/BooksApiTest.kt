@@ -7,6 +7,8 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
@@ -18,6 +20,7 @@ import kotlin.test.assertTrue
 
 class BooksApiTest {
     private val requests = mutableListOf<HttpRequestData>()
+    private val requestsMutex = Mutex()
 
     private val map = """{"today":"2026-11-19","range":{"from":"1978-06-02","to":"2027-11-19","scaleBreak":"2025-11-19"},
       "lines":[{"lineId":"L1","logbook":"airframe","logbookId":"L1","name":"Airframe","volumes":[{"id":"L1","label":"Airframe","from":"1978-06-02","to":"2026-07-18"}]}],
@@ -26,7 +29,7 @@ class BooksApiTest {
 
     private fun api(status: HttpStatusCode = HttpStatusCode.OK) = BooksApi(
         createHttpClient(MockEngine { req ->
-            requests += req
+            requestsMutex.withLock { requests += req }
             val p = req.url.encodedPath
             val body = when {
                 p.endsWith("/map") -> map
@@ -64,7 +67,7 @@ class BooksApiTest {
         val total = REST_PAGE + 5
         val paged = BooksApi(
             createHttpClient(MockEngine { req ->
-                requests += req
+                requestsMutex.withLock { requests += req }
                 val p = req.url.encodedPath
                 val body = when {
                     p.endsWith("/map") -> map

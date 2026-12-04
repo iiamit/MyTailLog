@@ -123,7 +123,7 @@ fun AiConsentAccess(api: AiConsentApi, userId: String, email: String?, sessions:
     Box(Modifier.fillMaxSize().background(MyTailLogTheme.colors.leaf).windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 680.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(Tokens.Space.s5), verticalArrangement = Arrangement.spacedBy(Tokens.Space.s3)) {
             GroupHeader(if (status == null) stringResource(R.string.ai_permission_opening) else stringResource(R.string.ai_permission_title))
-            if (status != null) Text(stringResource(R.string.ai_permission_setup))
+            if (status != null) Text(stringResource(R.string.ai_permission_setup), color = MyTailLogTheme.colors.ink)
             status?.let { current ->
                 AiConsentDisclosure(current)
                 DButton(stringResource(R.string.ai_permission_accept), {
@@ -140,7 +140,7 @@ fun AiConsentAccess(api: AiConsentApi, userId: String, email: String?, sessions:
                 }, enabled = !busy)
             }
             if (status == null && error == null) CircularProgressIndicator()
-            error?.let { Text(it); DButton(stringResource(R.string.ai_permission_retry), { attempt++ }) }
+            error?.let { Text(it, color = MyTailLogTheme.colors.ink); DButton(stringResource(R.string.ai_permission_retry), { attempt++ }) }
             val uri = LocalUriHandler.current
             DButton(stringResource(R.string.ai_permission_delete), { uri.openUri("https://mytaillog.com/account-deletion") }, kind = ButtonKind.Quiet)
             DButton(stringResource(R.string.ai_permission_sign_out), { confirmSignOut = true }, enabled = !busy, kind = ButtonKind.Quiet)
@@ -159,7 +159,7 @@ fun AiConsentAccess(api: AiConsentApi, userId: String, email: String?, sessions:
 @Composable
 private fun AiConsentDisclosure(status: AiConsentStatus) {
     val uri = LocalUriHandler.current
-    Text(stringResource(R.string.ai_permission_disclosure, status.providers.joinToString(" and ") { it.name }))
+    Text(stringResource(R.string.ai_permission_disclosure, status.providers.joinToString(" and ") { it.name }), color = MyTailLogTheme.colors.ink)
     status.providers.forEach { provider ->
         if (provider.privacyUrl.startsWith("https://")) DButton(stringResource(R.string.ai_permission_privacy, provider.name), { uri.openUri(provider.privacyUrl) }, kind = ButtonKind.Quiet)
     }
@@ -185,7 +185,7 @@ fun AiConsentSettings(api: AiConsentApi) {
     LaunchedEffect(api) { try { status = api.status() } catch (e: CancellationException) { throw e } catch (_: Exception) { error = resources.getString(R.string.ai_permission_review_error) } }
     GroupHeader(stringResource(R.string.ai_permission_settings))
     status?.let { current ->
-        Text(if (current.exempt) stringResource(R.string.ai_permission_existing) else if (current.consented) stringResource(R.string.ai_permission_allowed) else stringResource(R.string.ai_permission_off))
+        Text(if (current.exempt) stringResource(R.string.ai_permission_existing) else if (current.consented) stringResource(R.string.ai_permission_allowed) else stringResource(R.string.ai_permission_off), color = MyTailLogTheme.colors.ink)
         AiConsentDisclosure(current)
         DButton(if (current.allowsAccess) stringResource(R.string.ai_permission_withdraw) else stringResource(R.string.ai_permission_allow), {
             if (current.allowsAccess) confirmWithdrawal = true else update(current, true)
@@ -198,5 +198,5 @@ fun AiConsentSettings(api: AiConsentApi) {
             dismissButton = { DButton(stringResource(R.string.ai_permission_cancel), { confirmWithdrawal = false }) },
         )
     }
-    error?.let { Text(it) }
+    error?.let { Text(it, color = MyTailLogTheme.colors.ink) }
 }
