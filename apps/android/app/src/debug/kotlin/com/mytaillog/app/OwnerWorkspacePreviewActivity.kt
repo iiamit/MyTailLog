@@ -4,6 +4,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import com.mytaillog.design.Tokens
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.mytaillog.core.api.*
 import com.mytaillog.core.db.mirror.MirrorDatabase
@@ -24,9 +31,42 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
     private var store: OfflineStore? = null
     private var client: HttpClient? = null
 
+    private fun consentPreview() {
+        val granted = java.util.concurrent.atomic.AtomicBoolean(false)
+        val withdrawn = java.util.concurrent.atomic.AtomicBoolean(false)
+        val http = HttpClient(MockEngine { request ->
+            if (request.method == HttpMethod.Put) {
+                val body = (request.body as io.ktor.http.content.TextContent).text
+                val value = Json.parseToJsonElement(body).jsonObject["granted"]!!.jsonPrimitive.boolean
+                granted.set(value); if (!value) withdrawn.set(true)
+            }
+            if (request.method == HttpMethod.Get && intent.getIntExtra("permissionCheckStatus", 200) != 200) {
+                respond("{}", HttpStatusCode.fromValue(intent.getIntExtra("permissionCheckStatus", 200)), headersOf(HttpHeaders.ContentType, "application/json"))
+            } else if (request.method == HttpMethod.Get && withdrawn.get() && intent.getBooleanExtra("failureAfterWithdrawal", false)) {
+                respond("{}", HttpStatusCode.ServiceUnavailable, headersOf(HttpHeaders.ContentType, "application/json"))
+            } else respond(json("userId" to "consent-preview", "version" to "2026-12-04", "providers" to JsonArray(listOf(
+                json("id" to "anthropic", "name" to "Anthropic", "privacyUrl" to "https://www.anthropic.com/legal/privacy"),
+                json("id" to "openai", "name" to "OpenAI", "privacyUrl" to "https://openai.com/policies/privacy-policy/"))),
+                "consented" to granted.get(), "exempt" to (intent.getBooleanExtra("exempt", false) && !withdrawn.get())).toString(),
+                HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }).also { client = it }
+        val api = AiConsentApi(http, "https://fixture.invalid") { "fixture" }
+        setContent {
+            MyTailLogTheme(dark = androidx.compose.foundation.isSystemInDarkTheme()) {
+                if (AiConsentAccess(api, "consent-preview", null, SessionStore(this)) {}) {
+                    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().background(MyTailLogTheme.colors.leaf).verticalScroll(rememberScrollState()).padding(Tokens.Space.s5)) {
+                        androidx.compose.material3.Text("Platform open", color = MyTailLogTheme.colors.ink)
+                        AiConsentSettings(api)
+                    }
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (intent.getStringExtra("screen") == "ai-consent") { consentPreview(); return }
         if (intent.getStringExtra("screen") == "identity") { identityPreview(); return }
         val aircraftId = "11111111-1111-4111-a111-111111111111"
         val accepted337 = java.util.concurrent.atomic.AtomicBoolean(false)

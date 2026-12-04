@@ -48,7 +48,7 @@ export async function POST(
   }
 
   const gate = await prepareAi(supabase, user.id);
-  if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
+  if ("error" in gate) return NextResponse.json({ error: gate.error, code: gate.code }, { status: gate.status });
 
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
@@ -79,7 +79,7 @@ export async function POST(
   try {
     payload = await runWithAiContext(
       {
-        provider: gate.provider,
+        userId: user.id, provider: gate.provider,
         apiKey: gate.apiKey,
         onUsage: (u) => logAiUsage(user.id, "oil-analysis", u, gate.ownKey),
       },

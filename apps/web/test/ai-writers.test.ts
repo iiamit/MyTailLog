@@ -39,6 +39,7 @@ beforeEach(() => {
   process.env.OPENAI_API_KEY = "sk-test-not-real";
   process.env.AI_SHARED_PROVIDER = "openai";
   db = new FakeSupabase();
+  db.insert("ai_consent", { user_id: OWNER.id, provider: "openai", version: "2026-12-04", revoked_at: null });
   db.users = [OWNER, VIEWER];
   db.insert("aircraft",
     { id: A, owner_id: OWNER.id, tail_number: "N1AI" },

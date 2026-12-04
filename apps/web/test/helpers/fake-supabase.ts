@@ -26,7 +26,7 @@ const EDITOR_ONLY = new Set(["mechanic_link", "mechanic_link_view"]);
 const VIEWER_INSERT = new Set(["squawk", "squawk_photo", "reminder_snooze"]);
 /** Per-user tables: the row's user column must be the caller. */
 const USER_COLUMN: Record<string, string> = {
-  profile: "id", notification: "user_id", device_token: "user_id", sync_mutation: "user_id", ai_usage: "user_id",
+  profile: "id", ai_consent: "user_id", ai_consent_exemption: "user_id", notification: "user_id", device_token: "user_id", sync_mutation: "user_id", ai_usage: "user_id",
   reminder_log: "user_id", growth_event: "user_id", entry_signing_challenge: "user_id", signing_credential: "user_id",
   oauth_client: "owner_id", oauth_account_grant: "user_id", onboarding_email_log: "user_id",
 };
@@ -67,6 +67,21 @@ export class FakeSupabase {
         const n = (this.rateHits.get(key) ?? 0) + 1;
         this.rateHits.set(key, n);
         return { data: n > Number(args.p_limit) ? Number(args.p_window_seconds) : 0 };
+      },
+      set_ai_consent: (args, { who }) => {
+        if (who.kind !== "service") return denied("Permission API only");
+        const now = new Date().toISOString();
+        if (args.p_granted) {
+          for (const provider of ["anthropic", "openai"]) {
+            const row = (this.tables.ai_consent ?? []).find((r) => r.user_id === args.p_user_id && r.provider === provider);
+            if (row) Object.assign(row, { version: args.p_version, granted_at: now, revoked_at: null });
+            else this.insert("ai_consent", { user_id: args.p_user_id, provider, version: args.p_version, granted_at: now, revoked_at: null });
+          }
+        } else {
+          this.tables.ai_consent_exemption = (this.tables.ai_consent_exemption ?? []).filter((r) => r.user_id !== args.p_user_id);
+          for (const row of this.tables.ai_consent ?? []) if (row.user_id === args.p_user_id) row.revoked_at = now;
+        }
+        return { data: null };
       },
       my_ai_key_metadata: () => ({ data: [] }),
       my_mfb_status: () => ({ data: [] }),
@@ -311,6 +326,7 @@ export class FakeSupabase {
     if (who.kind === "service") return true;
     if (who.kind === "anon") return false;
     const uid = who.user.id;
+    if (table === "ai_consent" || table === "ai_consent_exemption") return false;
     if (USER_COLUMN[table]) return row[USER_COLUMN[table]] === uid;
     if (table === "aircraft") return op === "insert" ? row.owner_id === uid : this.role(uid, String(row.id)) === "owner";
     if (table === "aircraft_share") return this.role(uid, String(row.aircraft_id)) === "owner";

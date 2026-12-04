@@ -63,6 +63,8 @@ struct SettingsScreen: View {
             if !methods.isEmpty { Note("Sign in with: \(methods.map(Self.methodName).joined(separator: ", "))") }
             Note("To connect Apple or Google, sign in on mytaillog.com and open Settings.")
 
+            AIConsentSettings(client: AIConsentClient(apiURL: account.apiURL, token: account.token, http: account.http))
+
             GroupHeader(title: "Appearance")
             Segments(label: "Appearance", options: Appearance.allCases.map(\.label), selection: Binding(
                 get: { Appearance.allCases.firstIndex { $0.rawValue == appearance } ?? 0 },

@@ -1,3 +1,4 @@
+import { createConsentedUser } from "./consent";
 import { test, expect } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -18,7 +19,7 @@ test("account-wide grant: an aircraft added after consent appears without re-aut
   });
   const email = `allac-${randomUUID().slice(0, 8)}@e2e.invalid`;
   const password = randomUUID();
-  const { data: u } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  const { data: u } = await createConsentedUser(admin, { email, password, email_confirm: true });
   const userId = u.user!.id;
   const clientId = "e2e" + randomUUID().replace(/-/g, "");
   const redirectUri = `${baseURL}/oauth-e2e-callback`;

@@ -46,6 +46,7 @@ const NOW = "2026-11-01T00:00:00Z";
 export function buildWorld(): FakeSupabase {
   const db = new FakeSupabase();
   db.users = Object.values(USERS);
+  for (const user of db.users) db.insert("ai_consent", { user_id: user.id, provider: "openai", version: "2026-12-04", revoked_at: null });
   const { owner, editor, viewer, outsider, admin } = USERS;
   const c = (what: string) => `${CANARY}-A ${what}`;
   const onA = (row: Row): Row => ({ aircraft_id: A, created_at: NOW, updated_at: NOW, ...row });

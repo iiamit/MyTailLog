@@ -39,7 +39,7 @@ export async function POST(
 
   const gate = await prepareAi(supabase, user.id);
   if ("error" in gate) {
-    return NextResponse.json({ error: gate.error }, { status: gate.status });
+    return NextResponse.json({ error: gate.error, code: gate.code }, { status: gate.status });
   }
 
   // Only advance the forecast from OWNER-CONFIRMED entries — unreviewed OCR must
@@ -73,7 +73,7 @@ export async function POST(
   try {
     const { updated, detected, recorded, rejected } = await runWithAiContext(
       {
-        provider: gate.provider,
+        userId: user.id, provider: gate.provider,
         apiKey: gate.apiKey,
         onUsage: (u) => logAiUsage(user.id, "maintenance-scan", u, gate.ownKey),
       },

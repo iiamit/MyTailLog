@@ -500,6 +500,23 @@ begin
 end $$;
 
 --
+-- Name: check_page_reader_actor(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.check_page_reader_actor() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+begin
+ if auth.uid() is null then return new; end if;
+ -- Derive attribution for old clients too; never trust a caller-supplied owner or NULL.
+ if new.extraction_status in ('queued','waiting_allowance','processing') then
+  new.queued_by := auth.uid();
+ end if;
+ return new;
+end $$;
+
+--
 -- Name: check_signed_entry_scan(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2852,6 +2869,28 @@ begin
 end $$;
 
 --
+-- Name: set_ai_consent(uuid, text, boolean); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.set_ai_consent(p_user_id uuid, p_version text, p_granted boolean) RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public', 'pg_temp'
+    AS $$
+begin
+ if p_version<>'2026-12-04' or p_granted is null then raise exception 'AI disclosure changed' using errcode='22023'; end if;
+ perform 1 from auth.users where id=p_user_id for update;
+ if not found then raise exception 'Account not found' using errcode='22023'; end if;
+ if p_granted then
+  insert into public.ai_consent(user_id,provider,version,granted_at,revoked_at)
+  select p_user_id,provider,p_version,now(),null from unnest(array['anthropic','openai']) provider
+  on conflict(user_id,provider) do update set version=excluded.version,granted_at=excluded.granted_at,revoked_at=null;
+ else
+  delete from public.ai_consent_exemption where user_id=p_user_id;
+  update public.ai_consent set revoked_at=now() where user_id=p_user_id;
+ end if;
+end $$;
+
+--
 -- Name: set_backup_folder(uuid, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -4115,6 +4154,29 @@ CREATE TABLE public.ai_cap_event (
 );
 
 --
+-- Name: ai_consent; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ai_consent (
+    user_id uuid NOT NULL,
+    provider text NOT NULL,
+    version text NOT NULL,
+    granted_at timestamp with time zone DEFAULT now() NOT NULL,
+    revoked_at timestamp with time zone,
+    CONSTRAINT ai_consent_provider_check CHECK ((provider = ANY (ARRAY['anthropic'::text, 'openai'::text]))),
+    CONSTRAINT ai_consent_version_check CHECK (((length(version) >= 1) AND (length(version) <= 64)))
+);
+
+--
+-- Name: ai_consent_exemption; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.ai_consent_exemption (
+    user_id uuid NOT NULL,
+    exempted_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+--
 -- Name: ai_usage; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5330,6 +5392,20 @@ ALTER TABLE ONLY public.adsb_flight
 
 ALTER TABLE ONLY public.ai_cap_event
     ADD CONSTRAINT ai_cap_event_pkey PRIMARY KEY (day, kind);
+
+--
+-- Name: ai_consent_exemption ai_consent_exemption_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_consent_exemption
+    ADD CONSTRAINT ai_consent_exemption_pkey PRIMARY KEY (user_id);
+
+--
+-- Name: ai_consent ai_consent_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_consent
+    ADD CONSTRAINT ai_consent_pkey PRIMARY KEY (user_id, provider);
 
 --
 -- Name: ai_usage ai_usage_pkey; Type: CONSTRAINT; Schema: public; Owner: -
@@ -7790,6 +7866,12 @@ CREATE TRIGGER oil_sample_engine BEFORE INSERT OR UPDATE ON public.oil_analysis_
 CREATE TRIGGER page_inbox_source BEFORE INSERT OR UPDATE OF storage_path ON public.page FOR EACH ROW EXECUTE FUNCTION public.protect_inbox_projection();
 
 --
+-- Name: page page_reader_actor; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER page_reader_actor BEFORE INSERT OR UPDATE OF queued_by, extraction_status ON public.page FOR EACH ROW EXECUTE FUNCTION public.check_page_reader_actor();
+
+--
 -- Name: page page_updated_at; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -7954,6 +8036,20 @@ ALTER TABLE ONLY public.ad_compliance
 
 ALTER TABLE ONLY public.adsb_flight
     ADD CONSTRAINT adsb_flight_aircraft_id_fkey FOREIGN KEY (aircraft_id) REFERENCES public.aircraft(id) ON DELETE CASCADE;
+
+--
+-- Name: ai_consent_exemption ai_consent_exemption_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_consent_exemption
+    ADD CONSTRAINT ai_consent_exemption_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+--
+-- Name: ai_consent ai_consent_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.ai_consent
+    ADD CONSTRAINT ai_consent_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 --
 -- Name: ai_usage ai_usage_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
@@ -9069,6 +9165,30 @@ CREATE POLICY adsb_flight_update ON public.adsb_flight FOR UPDATE USING (public.
 --
 
 ALTER TABLE public.ai_cap_event ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ai_consent; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ai_consent ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ai_consent_exemption; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.ai_consent_exemption ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: ai_consent_exemption ai_consent_exemption_read_own; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ai_consent_exemption_read_own ON public.ai_consent_exemption FOR SELECT TO authenticated USING ((user_id = auth.uid()));
+
+--
+-- Name: ai_consent ai_consent_read_own; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY ai_consent_read_own ON public.ai_consent FOR SELECT TO authenticated USING ((user_id = auth.uid()));
 
 --
 -- Name: ai_usage; Type: ROW SECURITY; Schema: public; Owner: -
@@ -10511,6 +10631,14 @@ GRANT ALL ON FUNCTION public.change_pages(p_aircraft uuid, p_ids uuid[], p_actio
 GRANT ALL ON FUNCTION public.change_pages(p_aircraft uuid, p_ids uuid[], p_action text, p_book uuid) TO service_role;
 
 --
+-- Name: FUNCTION check_page_reader_actor(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.check_page_reader_actor() TO anon;
+GRANT ALL ON FUNCTION public.check_page_reader_actor() TO authenticated;
+GRANT ALL ON FUNCTION public.check_page_reader_actor() TO service_role;
+
+--
 -- Name: FUNCTION check_signed_entry_scan(); Type: ACL; Schema: public; Owner: -
 --
 
@@ -11138,6 +11266,13 @@ GRANT ALL ON FUNCTION public.seed_maintenance_items(p_aircraft uuid, p_items jso
 GRANT ALL ON FUNCTION public.seed_maintenance_items(p_aircraft uuid, p_items jsonb) TO service_role;
 
 --
+-- Name: FUNCTION set_ai_consent(p_user_id uuid, p_version text, p_granted boolean); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.set_ai_consent(p_user_id uuid, p_version text, p_granted boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.set_ai_consent(p_user_id uuid, p_version text, p_granted boolean) TO service_role;
+
+--
 -- Name: FUNCTION set_backup_folder(p_destination_id uuid, p_folder_path text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -11596,6 +11731,20 @@ GRANT ALL ON TABLE public.adsb_flight TO service_role;
 --
 
 GRANT ALL ON TABLE public.ai_cap_event TO service_role;
+
+--
+-- Name: TABLE ai_consent; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.ai_consent TO service_role;
+GRANT SELECT ON TABLE public.ai_consent TO authenticated;
+
+--
+-- Name: TABLE ai_consent_exemption; Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON TABLE public.ai_consent_exemption TO service_role;
+GRANT SELECT ON TABLE public.ai_consent_exemption TO authenticated;
 
 --
 -- Name: TABLE ai_usage; Type: ACL; Schema: public; Owner: -

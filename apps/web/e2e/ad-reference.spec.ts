@@ -1,3 +1,4 @@
+import { createConsentedUser } from "./consent";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { test as plainTest } from "@playwright/test";
@@ -17,7 +18,7 @@ test("a signed-in user cannot insert or update ad_reference", async () => {
   const admin = createClient(env("TEST_SUPABASE_URL"), env("TEST_SUPABASE_SECRET_KEY"), { auth: { persistSession: false } });
   const email = `adref-${randomUUID()}@e2e.invalid`;
   const password = randomUUID();
-  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  const created = await createConsentedUser(admin, { email, password, email_confirm: true });
   expect(created.error).toBeNull();
   const adNumber = `E2E-${randomUUID().slice(0, 8)}`;
   const seeded = await admin.from("ad_reference").insert({ ad_number: adNumber, title: "Official title" }).select("id").single();

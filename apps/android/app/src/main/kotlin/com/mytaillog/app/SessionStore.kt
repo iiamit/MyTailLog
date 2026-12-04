@@ -26,6 +26,10 @@ private val Context.sessionData by preferencesDataStore("session")
  * (Keystore reset, restored to another device) reads as signed out.
  */
 class SessionStore(private val context: Context, makeAead: () -> Aead = { keystoreAead(context) }) {
+    var pendingAiSignupEmail: String?
+        get() = context.getSharedPreferences("ai-permission", Context.MODE_PRIVATE).getString("signup.2026-12-04", null)
+        set(value) { context.getSharedPreferences("ai-permission", Context.MODE_PRIVATE).edit().putString("signup.2026-12-04", value).apply() }
+
     private val key = stringPreferencesKey("session")
     private val json = Json { ignoreUnknownKeys = true }
     private val aead: Aead by lazy(makeAead)

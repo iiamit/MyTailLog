@@ -45,6 +45,19 @@ class SignInLayoutTest {
     @Test @Config(qualifiers = "w390dp-h844dp-port")
     fun largerTextDoesNotTruncateTheIntroduction() = checkLayout(fontScale = 1.3f)
 
+    @Test fun emailSignupRequiresAnAffirmativePermissionChoice() {
+        val account = Account(authApi(HttpStatusCode.OK), SessionStore(RuntimeEnvironment.getApplication()))
+        val model = SignInModel(account)
+        model.email = "new@example.test"
+        model.name = "New pilot"
+        model.password = "long-enough-password"
+        org.junit.Assert.assertFalse(model.canSignUp)
+        model.aiAgreed = true
+        assertTrue(model.canSignUp)
+        model.aiAgreed = false
+        org.junit.Assert.assertFalse(model.canSignUp)
+    }
+
     private fun checkLayout(fontScale: Float = 1f, compact: Boolean = false) {
         val context = RuntimeEnvironment.getApplication()
         val account = Account(authApi(HttpStatusCode.OK), SessionStore(context))

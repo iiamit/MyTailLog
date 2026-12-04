@@ -1,3 +1,4 @@
+import { createConsentedUser } from "./consent";
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { test, expect } from "./fixtures";
@@ -59,7 +60,7 @@ test("a buyer who signs up with the invited email claims the transfer through it
   await expect(anonPage.getByRole("link", { name: "Make a free account" })).toHaveAttribute("href", /next=%2Ftransfer%2F/);
   await anon.close();
 
-  const { data: created, error: ce } = await db.auth.admin.createUser({ email: buyer, password, email_confirm: true });
+  const { data: created, error: ce } = await createConsentedUser(db, { email: buyer, password, email_confirm: true });
   expect(ce).toBeNull();
   try {
     const client = createClient(env("TEST_SUPABASE_URL"), env("TEST_SUPABASE_ANON_KEY"), { auth: { persistSession: false } });

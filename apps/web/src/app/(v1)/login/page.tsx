@@ -7,13 +7,16 @@ import { PublicRoot } from "@/components/public/PublicRoot";
 import { buttonClass } from "@/ui/Button";
 import { fieldClass } from "@/ui/Form";
 import { createClient } from "@/lib/supabase/client";
+import { AiDisclosure } from "@/components/AiDisclosure";
+import { AI_CONSENT_VERSION, AI_PROVIDERS } from "@/lib/aiDisclosure";
+import { safeNext } from "@/lib/uiV2";
 
 type Mode = "magic" | "password";
 type SocialProvider = "google" | "apple";
 
 function nextParam(): string {
   if (typeof window === "undefined") return "/hangar";
-  return new URLSearchParams(window.location.search).get("next") || "/hangar";
+  return safeNext(new URLSearchParams(window.location.search).get("next"), "/hangar");
 }
 
 export default function LoginPage() {
@@ -24,6 +27,7 @@ export default function LoginPage() {
   const [signUp, setSignUp] = useState(createMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [aiAgreed, setAiAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +36,7 @@ export default function LoginPage() {
     `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextParam())}`;
 
   async function socialSignIn(provider: SocialProvider) {
+    if (signUp && !aiAgreed) { setError("Review and agree to AI data sharing to create an account."); return; }
     setBusy(true);
     setError(null);
     try {
@@ -48,6 +53,7 @@ export default function LoginPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (signUp && !aiAgreed) { setError("Review and agree to AI data sharing to create an account."); return; }
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -57,7 +63,7 @@ export default function LoginPage() {
       if (mode === "magic") {
         const { error } = await supabase.auth.signInWithOtp({
           email,
-          options: { emailRedirectTo: redirectTo() },
+          options: { emailRedirectTo: redirectTo(), shouldCreateUser: signUp },
         });
         if (error) throw error;
         setNotice(`Check ${email} for your sign-in link.`);
@@ -69,6 +75,11 @@ export default function LoginPage() {
         });
         if (error) throw error;
         if (data.session) {
+          const response = await fetch("/api/settings/ai-consent", {
+            method: "PUT", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ userId: data.user!.id, version: AI_CONSENT_VERSION, providers: Object.keys(AI_PROVIDERS), granted: true }),
+          });
+          if (!response.ok) { router.push(`/ai-permission?next=${encodeURIComponent(nextParam())}`); router.refresh(); return; }
           router.push(nextParam());
           router.refresh();
         } else {
@@ -111,6 +122,7 @@ export default function LoginPage() {
   }, [creating]);
   const switchMode = () => {
     setSignUp((s) => !s);
+    setAiAgreed(false);
     setError(null);
     setNotice(null);
   };
@@ -140,14 +152,21 @@ export default function LoginPage() {
               : "Welcome back. Continue with Google or Apple, or use your email."}
           </p>
 
+          {creating && <section className="mt-5 space-y-3 border-y border-rule py-4" aria-label="AI data-sharing permission">
+            <AiDisclosure />
+            <label className="flex min-h-11 items-start gap-3 text-body font-semibold">
+              <input type="checkbox" checked={aiAgreed} disabled={busy} onChange={(event) => setAiAgreed(event.target.checked)} aria-describedby="ai-disclosure" className="mt-1 size-5 shrink-0" />
+              I agree to share this data with Anthropic and OpenAI for MyTailLog&apos;s AI features.
+            </label>
+          </section>}
           <div className="mt-5 grid gap-2">
-            <button type="button" disabled={busy} onClick={() => socialSignIn("google")}
+            <button type="button" disabled={busy || (creating && !aiAgreed)} onClick={() => socialSignIn("google")}
               className={`${providerBtn} border border-[#747775] bg-white px-4 text-[15px] font-semibold text-[#1f1f1f]`}>
               <img src="/brand/google-g.png" width="20" height="20" alt="" />
               <span>Continue with Google</span>
             </button>
             {/* Apple's white-with-outline button (HIG, Sign in with Apple): the black artwork inverted on white. */}
-            <button type="button" disabled={busy} onClick={() => socialSignIn("apple")}
+            <button type="button" disabled={busy || (creating && !aiAgreed)} onClick={() => socialSignIn("apple")}
               aria-label="Continue with Apple"
               className={`${providerBtn} border border-black bg-white`}>
               <img src="/brand/apple-continue.png" width="210" height="44" alt="" className="invert" />
@@ -220,7 +239,7 @@ export default function LoginPage() {
 
               {error && <p id="signin-error" role="alert" className="text-small font-semibold text-alarm-text">{error}</p>}
 
-              <button type="submit" disabled={busy} className={`${buttonClass("primary", "l")} w-full`}>
+              <button type="submit" disabled={busy || (creating && !aiAgreed)} className={`${buttonClass("primary", "l")} w-full`}>
                 {busy
                   ? "Working…"
                   : mode === "magic"

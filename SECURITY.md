@@ -164,6 +164,8 @@ checks access before the service client is used.
 | **Writes that must not be user-writable (access checked first with the user's client)** | |
 | `apps/web/src/lib/storage.ts` | Blob bytes: every caller checks the RLS row (read) or edit access (write) first |
 | `apps/web/src/lib/entry-signing-challenge.ts` | Signed-entry challenges, after the signer and aircraft checks |
+| `apps/web/src/lib/extraction/aiConsent.ts` | Reads account-bound AI grants and pre-existing-account exemptions; authenticated callers pass trusted user IDs, and AI dispatch rechecks permission |
+| `apps/web/src/app/api/settings/ai-consent/route.ts` | Authenticates the session or Bearer token, rejects foreign origins, validates the current disclosure and named providers, and writes grants only for that authenticated account through the atomic service-only RPC |
 | `apps/web/src/lib/extraction/aiContext.ts` | The AI usage ledger and budget (token counts come from the provider's response) |
 | `apps/web/src/lib/writes/compliance.ts` | Writes verified AD references (`ad_reference`, server-only), after the caller's edit check |
 | `apps/web/src/app/api/aircraft/[id]/transfer/route.ts` | Ownership transfer or leaving a shared aircraft, after the caller's own access check; revokes the aircraft's live links |

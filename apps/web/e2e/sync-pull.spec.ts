@@ -1,3 +1,4 @@
+import { createConsentedUser } from "./consent";
 import { test, expect } from "./fixtures";
 import { request as playwrightRequest, type APIRequestContext } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
@@ -182,7 +183,7 @@ test("sync/pull: the feed is RLS-scoped — another tenant's device pulls nothin
   // A brand-new user with no aircraft and no shares.
   const email = `sync-victim-${randomUUID().slice(0, 8)}@e2e.invalid`;
   const password = randomUUID();
-  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  const created = await createConsentedUser(admin, { email, password, email_confirm: true });
   const outsiderId = created.data.user!.id;
 
   try {

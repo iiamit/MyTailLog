@@ -9,7 +9,7 @@
 // review UI (step 5) confirms them before they ever drive a reminder.
 // ===========================================================================
 
-import { lastAiModel } from "./aiContext";
+import { currentAiContext, lastAiModel } from "./aiContext";
 import { promptVersion } from "./promptSafety";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
@@ -102,7 +102,7 @@ export async function extractPage(
   const startedAt = new Date().toISOString();
   const { error: startError } = await supabase
     .from("page")
-    .update({ extraction_status: "processing", extraction_error: null })
+    .update({ extraction_status: "processing", queued_by: currentAiContext().userId, extraction_error: null })
     .eq("id", page.id);
   if (startError) throw new Error(startError.message);
 

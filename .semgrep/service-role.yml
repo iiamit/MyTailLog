@@ -63,6 +63,8 @@ rules:
         - "/apps/web/src/lib/actions/profile.ts"
         - "/apps/web/src/lib/entry-signing-challenge.ts"
         - "/apps/web/src/lib/extraction/aiContext.ts"
+        - "/apps/web/src/lib/extraction/aiConsent.ts"
+        - "/apps/web/src/app/api/settings/ai-consent/route.ts"
         - "/apps/web/src/lib/extraction/queue.ts"
         - "/apps/web/src/lib/extraction/documentQueue.ts"
         - "/apps/web/src/lib/myflightbook.ts"

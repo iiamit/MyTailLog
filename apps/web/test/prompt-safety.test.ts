@@ -1,3 +1,5 @@
+import "./helpers/route-harness";
+import { FakeSupabase } from "./helpers/fake-supabase";
 // PEN-11: every AI prompt carries the "page text is data" clause (added centrally in generateAi), page text is fenced
 // in delimiters it cannot close, and the answering model is reported for provenance.
 import { test } from "node:test";
@@ -28,14 +30,18 @@ test("provenance: model and prompt version per row", () => {
 });
 
 test("generateAi: every call's system prompt gets the data clause, and the answering model is returned and remembered", async () => {
+  const db = new FakeSupabase();
+  db.insert("ai_consent", { user_id: "ai-test", provider: "openai", version: "2026-12-04", revoked_at: null });
+  db.install();
   const realFetch = globalThis.fetch;
   const bodies: { input: { role: string; content: { text?: string }[] }[] }[] = [];
   globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(_input).startsWith("https://api.openai.com/")) return realFetch(_input, init);
     bodies.push(JSON.parse(String(init?.body)));
     return new Response(JSON.stringify({ model: "gpt-test-2026", output: [{ type: "message", content: [{ type: "output_text", text: "{}" }] }], usage: {} }), { status: 200 });
   }) as typeof fetch;
   try {
-    const result = await runWithAiContext({ provider: "openai", apiKey: "sk-test-not-real" }, async () => {
+    const result = await runWithAiContext({ userId: "ai-test", provider: "openai", apiKey: "sk-test-not-real" }, async () => {
       const r = await generateAi({ modelKind: "text", systemPrompt: "Classify this.", content: [{ type: "text", text: "x" }], maxOutputTokens: 10 });
       return { ...r, remembered: lastAiModel() };
     });
@@ -47,5 +53,6 @@ test("generateAi: every call's system prompt gets the data clause, and the answe
     assert.equal(lastAiModel(), null, "nothing leaks outside the request");
   } finally {
     globalThis.fetch = realFetch;
+    db.uninstall();
   }
 });

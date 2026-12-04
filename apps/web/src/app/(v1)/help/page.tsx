@@ -896,6 +896,18 @@ const SECTIONS: Section[] = [
     body: (
       <>
         <p>
+          New accounts must agree to AI data sharing with Anthropic and OpenAI before using MyTailLog.
+          Relevant scans, documents, aircraft details, logbook text and questions may include personal information.
+          Existing accounts are exempt from the new signup agreement; no agreement is recorded on their behalf.
+          Review or withdraw permission under <L href="/account/settings#ai">Settings → AI permission</L>.
+          Withdrawing pauses AI processing and platform access until you agree again. Your original records remain stored.
+        </p>
+        <p>
+          <strong>Using an older mobile app?</strong>{" "}If it asks for AI permission, open{" "}
+          <L href="/ai-permission">the signup completion page</L>{" "}in a browser and sign in to the same account
+          you use in the app. Agree there, then return to the app and retry reading. Do not create a second account.
+        </p>
+        <p>
           Extraction and Q&amp;A run on the app&apos;s selected AI provider. By default they use the app&apos;s
           shared key, which has a <strong>daily allowance</strong>: about 50 pages in any 24 hours per
           person, within an overall cap on the shared key. When it is used up, reading waits until pages

@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -112,7 +114,8 @@ class SignInModel(private val account: Account) : ViewModel() {
     val canSend get() = busy == null && isValidEmail(email)
     val canVerify get() = busy == null && code.length == 6 && isValidEmail(email)
     val canPassword get() = canSend && password.isNotEmpty()
-    val canSignUp get() = canSend && isValidPassword(password) && name.isNotBlank()
+    var aiAgreed by mutableStateOf(false)
+    val canSignUp get() = canSend && isValidPassword(password) && name.isNotBlank() && aiAgreed
     val canReset get() = canVerify && isValidPassword(password)
 
     fun showSignedOutNotice() {
@@ -149,6 +152,8 @@ class SignInModel(private val account: Account) : ViewModel() {
     fun signInWithPassword() = launch(AuthAction.Password) { account.signIn(auth.signInWithPassword(email.trim(), password)) }
 
     fun signUp() = launch(AuthAction.SignUp) {
+        if (!aiAgreed) return@launch
+        account.store.pendingAiSignupEmail = email.trim().lowercase()
         val verifier = Crypto.randomToken()
         account.store.putVerifier(AuthFlow.Email, verifier)
         val session = auth.signUp(email.trim(), password, name.trim(), Crypto.pkce(verifier, AuthFlow.Email))
@@ -393,6 +398,14 @@ private fun PasswordStep(model: SignInModel) {
         if (signUp && model.canSignUp) model.signUp() else if (!signUp && model.canPassword) model.signInWithPassword()
     }
     if (signUp) {
+        Text(stringResource(R.string.ai_permission_signup_disclosure), color = MyTailLogTheme.colors.ink)
+        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+        DButton(stringResource(R.string.ai_permission_privacy, "Anthropic"), { uri.openUri("https://www.anthropic.com/legal/privacy") }, kind = ButtonKind.Quiet)
+        DButton(stringResource(R.string.ai_permission_privacy, "OpenAI"), { uri.openUri("https://openai.com/policies/privacy-policy/") }, kind = ButtonKind.Quiet)
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = model.aiAgreed, role = Role.Checkbox, onValueChange = { model.aiAgreed = it }), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(model.aiAgreed, null)
+            Text(stringResource(R.string.ai_permission_signup_agree), color = MyTailLogTheme.colors.ink)
+        }
         DButton(
             stringResource(R.string.auth_create_account),
             onClick = { model.signUp() },

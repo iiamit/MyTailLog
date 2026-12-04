@@ -99,7 +99,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // --- Step 1: propose a mapping (the only paid call) ----------------------
   if (step === "analyze") {
     const gate = await prepareAi(supabase, user.id);
-    if ("error" in gate) return NextResponse.json({ error: gate.error }, { status: gate.status });
+    if ("error" in gate) return NextResponse.json({ error: gate.error, code: gate.code }, { status: gate.status });
 
     const reservationId = await reserveAiCall(user.id, gate.ownKey, gate.provider);
     if (!reservationId) {
@@ -108,7 +108,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     let columns;
     try {
       columns = await runWithAiContext(
-        { provider: gate.provider, apiKey: gate.apiKey, onUsage: (u) => logAiUsage(user.id, "csv-import", u, gate.ownKey) },
+        { userId: user.id, provider: gate.provider, apiKey: gate.apiKey, onUsage: (u) => logAiUsage(user.id, "csv-import", u, gate.ownKey) },
         () => proposeMapping(parsed),
       );
     } catch (err) {

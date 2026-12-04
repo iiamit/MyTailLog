@@ -13,6 +13,7 @@ import {
 import { publicOrigin } from "@/lib/publicOrigin";
 import { DESIGN_COOKIE, THEME_COOKIE, UI_COOKIE, resolveDesign, v1ToV2, v2IndexRedirect, v2Rewrite, v2ToV1, type DesignPrefs } from "@/lib/uiV2";
 import type { User } from "@supabase/supabase-js";
+import { hasPlatformAiConsent } from "@/lib/extraction/aiConsent";
 
 /**
  * Refreshes the Supabase auth session on every request and redirects
@@ -54,6 +55,8 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/profile") ||
     pathname.startsWith("/admin") ||
     pathname.startsWith("/hangar") ||
+    pathname === "/developers" ||
+    pathname.startsWith("/oauth/consent/") ||
     pathname === "/account" ||
     pathname.startsWith("/account/") || // not /account-deletion, which is public
     pathname.startsWith("/v2");
@@ -63,6 +66,19 @@ export async function updateSession(request: NextRequest) {
     url.pathname = "/login";
     url.searchParams.set("next", pathname.startsWith("/v2/") ? pathname.slice(3) : pathname);
     return withSourceCookie(request, NextResponse.redirect(url));
+  }
+
+  // New accounts must finish signup after password, magic-link or social authentication.
+  // Existing accounts have a server-owned exemption; no client cookie or metadata can bypass this check.
+  if (user && (isProtected || pathname.startsWith("/transfer/")) && !await hasPlatformAiConsent(user.id)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/ai-permission";
+    url.search = "";
+    url.searchParams.set("next", pathname + request.nextUrl.search);
+    const redirected = NextResponse.redirect(url);
+    redirected.headers.set("Cache-Control", "private, no-store");
+    response.cookies.getAll().forEach((cookie) => redirected.cookies.set(cookie));
+    return redirected;
   }
 
   if (user && request.cookies.has(SOURCE_COOKIE)) {

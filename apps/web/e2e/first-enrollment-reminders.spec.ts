@@ -1,3 +1,4 @@
+import { createConsentedUser } from "./consent";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
@@ -14,7 +15,7 @@ test("a new account has reminders on after enrolling its first aircraft", async 
   const admin = createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
   const email = `reminders-${randomUUID().slice(0, 8)}@e2e.invalid`;
   const password = randomUUID() + "A1!";
-  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  const { data, error } = await createConsentedUser(admin, { email, password, email_confirm: true });
   expect(error).toBeNull();
   const userId = data.user!.id;
   const notifyDue = async () =>

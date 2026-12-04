@@ -58,6 +58,8 @@ enum HermeticRoot {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.removeItem(at: support.appending(path: "users", directoryHint: .isDirectory))
         defaults.removeObject(forKey: "lastSync.\(HermeticBackend.userId)")
+        defaults.removeObject(forKey: "hermetic.ai.consented")
+        defaults.removeObject(forKey: "hermetic.ai.revoked")
     }
 }
 
@@ -106,6 +108,15 @@ final class HermeticBackend: URLProtocol {
             (status, (try? JSONSerialization.data(withJSONObject: value)) ?? Data("{}".utf8))
         }
         switch (method, path) {
+        case ("GET", "/api/settings/ai-consent"), ("PUT", "/api/settings/ai-consent"):
+            if method == "GET", let forcedStatus = ProcessInfo.processInfo.environment["MTL_UI_TEST_AI_STATUS"].flatMap(Int.init), forcedStatus != 200 { return json(["error": "Fixture permission check failed"], forcedStatus) }
+            if method == "GET", scenario == "ai-consent", UserDefaults.standard.bool(forKey: "hermetic.ai.revoked") { return json(["error": "Fixture connection interrupted"], 503) }
+            if method == "PUT", let fields = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+                let granted = fields["granted"] as? Bool ?? false
+                UserDefaults.standard.set(granted, forKey: "hermetic.ai.consented")
+                UserDefaults.standard.set(!granted, forKey: "hermetic.ai.revoked")
+            }
+            return json(["userId": userId, "version": "2026-12-04", "providers": [["id": "anthropic", "name": "Anthropic", "privacyUrl": "https://www.anthropic.com/legal/privacy"], ["id": "openai", "name": "OpenAI", "privacyUrl": "https://openai.com/policies/privacy-policy/"]], "consented": UserDefaults.standard.bool(forKey: "hermetic.ai.consented"), "exempt": scenario != "ai-consent"])
         case ("POST", "/auth/v1/otp"), ("POST", "/auth/v1/recover"), ("POST", "/auth/v1/logout"):
             return json([String: Any]())
         case ("POST", "/auth/v1/verify"), ("POST", "/auth/v1/token"):

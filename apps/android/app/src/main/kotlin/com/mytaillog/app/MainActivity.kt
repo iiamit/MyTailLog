@@ -143,6 +143,7 @@ private fun AppRoot(
             LaunchedEffect(authReturn) { if (authReturn != null) onReturnHandled() } // already signed in: drop it
             // One Status model per signed-in user, so another account never sees the last one's aircraft.
             val user = session.user
+            if (!AiConsentAccess(app.aiConsentApi, user.id, user.email, account.store) { account.signOut() }) return
             // The user's offline store (05 §6): sync on open and hourly, uploads whenever there is a network.
             val opened by produceState<OfflineStore?>(initialValue = null, user.id) { value = app.offline(user.id) }
             val store = opened ?: return
@@ -224,6 +225,7 @@ private fun AppRoot(
             // M-SYS-02 (06): what Settings reads and does for this user.
             val settings = remember(store, user.id) {
                 SettingsHost(
+                    aiConsent = app.aiConsentApi,
                     email = user.email,
                     appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                     store = store,

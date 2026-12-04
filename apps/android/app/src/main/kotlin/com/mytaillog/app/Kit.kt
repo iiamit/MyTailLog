@@ -42,8 +42,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -400,12 +400,14 @@ fun Confirm(title: String, body: String?, confirm: String, onConfirm: () -> Unit
 /** A task sheet on the leaf with a title and a Close button (06 §1.2). [dirty] asks before it goes. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(title: String, onDismiss: () -> Unit, dirty: Boolean = false, discardWhat: String? = null, full: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(title: String, onDismiss: () -> Unit, dirty: Boolean = false, discardWhat: String? = null, full: Boolean = false, scrollResetKey: Any? = null, content: @Composable ColumnScope.() -> Unit) {
     val c = MyTailLogTheme.colors
     var asking by remember { mutableStateOf(false) }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = full, confirmValueChange = { v -> if (dirty && v == androidx.compose.material3.SheetValue.Hidden) { asking = true; false } else true })
+    val scroll = rememberScrollState()
+    LaunchedEffect(scrollResetKey) { scroll.scrollTo(0) }
     ModalBottomSheet(onDismissRequest = { if (dirty) asking = true else onDismiss() }, sheetState = state, containerColor = c.leaf) {
-        Column(Modifier.padding(horizontal = Tokens.Space.s4).padding(bottom = Tokens.Space.s6).verticalScroll(rememberScrollState())) {
+        Column(Modifier.padding(horizontal = Tokens.Space.s4).padding(bottom = Tokens.Space.s6).verticalScroll(scroll)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Title(title, Modifier.weight(1f))
                 TextButton({ if (dirty) asking = true else onDismiss() }, modifier = Modifier.size(48.dp)) { Icon(LucideIcons.X, stringResource(R.string.close), tint = c.ink) }

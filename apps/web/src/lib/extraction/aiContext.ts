@@ -13,6 +13,7 @@
 // whether AI is configured at all.
 // ===========================================================================
 
+import { AI_CONSENT_MESSAGE, hasAiConsent } from "./aiConsent";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
@@ -30,6 +31,7 @@ export { ASK_PENDING_MODEL };
 export type AiProvider = "anthropic" | "openai";
 export type AiUsage = { provider: AiProvider; model: string; inputTokens: number; outputTokens: number };
 type AiCtx = {
+  userId: string;
   provider: AiProvider;
   apiKey: string;
   onUsage?: (u: AiUsage) => void | Promise<void>;
@@ -121,9 +123,9 @@ export async function getUserAiKey(
   return apiKey && (provider === "anthropic" || provider === "openai") ? { provider, apiKey } : null;
 }
 
-export type AiGate = { provider: AiProvider; apiKey: string; ownKey: boolean } | { error: string; status: number };
+export type AiGate = { provider: AiProvider; apiKey: string; ownKey: boolean } | { error: string; status: number; code?: string };
 
-/** Resolve the key, check configuration, and enforce the daily cap. */
+/** Resolve the key, enforce permission, configuration, and the daily cap. */
 export async function prepareAi(supabase: Supabase, userId: string): Promise<AiGate> {
   const userKey = await getUserAiKey(userId);
   const ownKey = Boolean(userKey);
@@ -141,6 +143,7 @@ export async function prepareAi(supabase: Supabase, userId: string): Promise<AiG
   const apiKey = userKey?.apiKey ?? (provider === "openai" ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY);
   if (!apiKey) return { error: `AI isn't configured for ${provider}. Add your own API key in Settings.`, status: 501 };
 
+  if (!await hasAiConsent(userId, provider)) return { error: AI_CONSENT_MESSAGE, status: 403, code: "ai_consent_required" };
   const cap = ownKey ? OWN_KEY_DAILY_CAP : SHARED_DAILY_CAP;
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { count } = await supabase

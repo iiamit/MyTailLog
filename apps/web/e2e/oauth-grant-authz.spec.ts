@@ -1,3 +1,4 @@
+import { createConsentedUser } from "./consent";
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -20,7 +21,7 @@ test("RLS blocks granting OAuth access to an aircraft you don't own (O1/O3)", as
   const attackerId = attacker!.id;
 
   // A victim user + a real aircraft they own (NOT the attacker).
-  const { data: vu } = await admin.auth.admin.createUser({
+  const { data: vu } = await createConsentedUser(admin, {
     email: `victim-${randomUUID().slice(0, 8)}@e2e.invalid`,
     password: randomUUID(),
     email_confirm: true,
@@ -107,7 +108,7 @@ test("Resource Server drops a grant once the account no longer owns the aircraft
     expect((await page.request.get(`${baseURL}/api/v1/aircraft/${scratch.id}/airworthiness`, authz)).status()).toBe(200);
 
     // Simulate an ownership transfer AWAY from the token's account.
-    const { data: tu } = await admin.auth.admin.createUser({
+    const { data: tu } = await createConsentedUser(admin, {
       email: `newowner-${randomUUID().slice(0, 8)}@e2e.invalid`, password: randomUUID(), email_confirm: true,
     });
     newOwnerId = tu.user!.id;
