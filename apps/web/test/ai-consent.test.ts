@@ -55,7 +55,7 @@ test("revocation clears all provider grants and any exemption", async () => {
   await grant(); db.insert("ai_consent_exemption", { user_id: USER.id });
   assert.equal((await grant(false)).status, 200);
   assert.equal(await hasAiConsent(USER.id, "openai"), false); assert.equal(await hasAiConsent(USER.id, "anthropic"), false);
-  await assert.rejects(requireAiConsent(USER.id, "openai"), /Settings > AI permission/);
+  await assert.rejects(requireAiConsent(USER.id, "openai"), /Open https?:\/\/[^ ]+\/ai-permission in a browser, sign in to this same account and agree, then retry\. Your original files are unchanged\./);
 });
 test("stale or revoked grants fail closed and cannot authorize a different account", async () => {
   db.insert("ai_consent", { user_id: USER.id, provider: "openai", version: "old", revoked_at: null });
