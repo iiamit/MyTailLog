@@ -96,6 +96,13 @@ class RecordsApi(
         ) { bearerAuth(accessToken()) }.json()
     }
 
+    suspend fun squawkPhotoFile(aircraftId: String, photoId: String): ByteArray {
+        val r = http.get("$root/api/aircraft/${aircraftId.encodeURLParameter()}/squawk-photos/${photoId.encodeURLParameter()}") { bearerAuth(accessToken()) }
+        if (!r.status.isSuccess()) throw UploadHttpException(r.status.value, "This photo couldn't be downloaded (${r.status.value}).")
+        check(r.contentType()?.match(ContentType.Image.Any) == true) { "The photo could not be read. Please retry." }
+        return r.readRawBytes()
+    }
+
     override suspend fun document(aircraftId: String, meta: JsonObject, bytes: ByteArray): JsonObject {
         val body = buildJsonObject {
             meta.filterKeys { it != "uploadId" }.forEach { (k, v) -> put(k, v) }

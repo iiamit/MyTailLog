@@ -91,7 +91,7 @@ private struct AddPhotoTile: View {
     }
 }
 
-/// Photos in a strip; those on this phone show, the others as a tile; a dashed Add tile when allowed. Tap opens full screen.
+/// Load photos on demand and retain them on this phone; a dashed Add tile when allowed. Tap opens full screen.
 struct PhotoStrip: View {
     let recs: Recs
     let photoIds: [String]
@@ -104,10 +104,7 @@ struct PhotoStrip: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Tokens.Space.s2) {
                     ForEach(photoIds, id: \.self) { pid in
-                        let url = recs.offline.squawkPhotoURL("\(pid).jpg")
-                        Button { open = pid } label: { Thumb(image: thumbnail(url, height), height: height) }
-                            .buttonStyle(.plain)
-                            .disabled(!FileManager.default.fileExists(atPath: url.path()))
+                        SquawkPhotoTile(recs: recs, photoId: pid, height: height) { open = pid }
                     }
                     if let add { AddPhotoTile(height: height, action: add) }
                 }
@@ -120,6 +117,43 @@ struct PhotoStrip: View {
     }
 
     private struct PhotoID: Identifiable { let id: String }
+}
+
+private struct SquawkPhotoTile: View {
+    let recs: Recs
+    let photoId: String
+    let height: CGFloat
+    let open: () -> Void
+    @State private var image: UIImage?
+    @State private var loading = false
+    @State private var failed = false
+
+    var body: some View {
+        Button {
+            if image != nil { open() } else { Task { await load() } }
+        } label: {
+            ZStack {
+                Thumb(image: image, height: height)
+                if loading { ProgressView() }
+                else if failed { Text(recs.online ? "Tap to retry" : "Photo needs a connection").dFont(.caption).padding(Tokens.Space.s2) }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(loading)
+        .accessibilityLabel(image != nil ? "Open squawk photo" : "Download squawk photo")
+        .task(id: recs.online) { await load() }
+    }
+
+    @MainActor private func load() async {
+        guard image == nil, !loading else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let url = try await recs.squawkPhotoFile(photoId)
+            image = thumbnail(url, height)
+            failed = image == nil
+        } catch is CancellationError {} catch { failed = true }
+    }
 }
 
 /// A photo full screen with pinch zoom 1–5× (06 §1.7).

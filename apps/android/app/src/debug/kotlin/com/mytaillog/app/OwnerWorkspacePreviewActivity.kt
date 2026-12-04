@@ -71,6 +71,15 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
         val aircraftId = "11111111-1111-4111-a111-111111111111"
         val accepted337 = java.util.concurrent.atomic.AtomicBoolean(false)
         val http = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath.contains("/squawk-photos/")) {
+                val image = android.graphics.Bitmap.createBitmap(640, 480, android.graphics.Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(image)
+                canvas.drawColor(android.graphics.Color.rgb(27, 110, 105))
+                canvas.drawText("SQUAWK PHOTO", 40f, 200f, android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textSize = 52f })
+                val bytes = java.io.ByteArrayOutputStream().also { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+                image.recycle()
+                return@MockEngine respond(bytes, headers = headersOf(HttpHeaders.ContentType, "image/png"))
+            }
             if (request.url.encodedPath.endsWith("analysis/review")) {
                 accepted337.set(true)
                 return@MockEngine respond("{}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
@@ -109,6 +118,11 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
         val component = json("id" to "22222222-2222-4222-a222-222222222222", "aircraft_id" to aircraftId, "category" to "engine", "name" to "Lycoming", "serial_number" to "SN123", "is_installed" to true, "updated_at" to "2026-11-25T00:00:00Z")
         offline.mirror.upsertRow("component", component)
         offline.mirror.upsertRow("aircraft", json("id" to aircraftId, "tail_number" to "N734QA", "owner_id" to "fixture", "is_demo" to false))
+        if (intent.getStringExtra("screen") == "squawk-photo") {
+            squawkPhotoFile(offline, "server-only-photo").delete()
+            offline.mirror.upsertRow("squawk", json("id" to "photo-squawk", "aircraft_id" to aircraftId, "description" to "Check fuel seepage", "status" to "open", "severity" to "medium", "reported_at" to "2026-11-25"))
+            offline.mirror.upsertRow("squawk_photo", json("id" to "server-only-photo", "aircraft_id" to aircraftId, "squawk_id" to "photo-squawk"))
+        }
         if (intent.getStringExtra("screen") == "form337") {
             val document = json("id" to "form337-source", "aircraft_id" to aircraftId, "type" to "form_337", "title" to "Vacuum system alteration", "file_name" to "sample-337.pdf", "mime_type" to "application/pdf")
             offline.mirror.upsertRow("document", document)
@@ -132,13 +146,14 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
         val status = StatusHost(StatusUi(listOf(access), aircraftId, loading = false), {}, {})
         val capture = CaptureHost(offline, CaptureApi(http, "https://fixture.invalid") { "fixture" }, this) { scope.launch { offline.syncNow() } }
         val route = when (intent.getStringExtra("screen")) {
+            "squawk-photo" -> Routes.of(Routes.SQUAWK, "photo-squawk")
             "form337" -> Routes.of(Routes.DOC, "form337-source")
             "inbox" -> Routes.DOCUMENT_INBOX
             "expenses" -> Routes.EXPENSES
             "annual" -> Routes.ANNUAL_PACKET
             else -> Routes.ENGINE_HISTORY
         }
-        setContent { MyTailLogTheme { Shell(status = status, capture = capture, records = api, initialLanding = Landing(Destination.Aircraft, route).takeIf { savedInstanceState == null }) } }
+        setContent { MyTailLogTheme { Shell(status = status, capture = capture, records = api, initialLanding = Landing(if (intent.getStringExtra("screen") == "squawk-photo") Destination.Maintenance else Destination.Aircraft, route).takeIf { savedInstanceState == null }) } }
     }
 
 

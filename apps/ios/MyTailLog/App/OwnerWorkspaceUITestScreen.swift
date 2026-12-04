@@ -30,6 +30,11 @@ struct OwnerWorkspaceUITestScreen: View {
             }
             try? data.write(to: file)
         }
+        if mode == "squawk-photo" {
+            offline.applyServerRow("squawk", json: #"{"id":"remote-squawk","aircraft_id":"00000000-0000-4000-8000-000000000001","description":"Inspect fuel line","severity":"medium","status":"open"}"#)
+            offline.applyServerRow("squawk_photo", json: #"{"id":"remote-photo","aircraft_id":"00000000-0000-4000-8000-000000000001","squawk_id":"remote-squawk"}"#)
+            try? FileManager.default.removeItem(at: offline.squawkPhotoURL("remote-photo.jpg"))
+        }
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [OwnerWorkspaceFixtureProtocol.self]
         recs = Recs(offline: offline, api: RecordsAPI(apiURL: base, token: { mode == "form337-stale" ? "ui-fixture-stale" : "ui-fixture" }, http: URLSession(configuration: config)),
@@ -41,6 +46,7 @@ struct OwnerWorkspaceUITestScreen: View {
 
     private var route: RecRoute {
         switch selectedMode {
+        case "squawk-photo": .squawk("remote-squawk")
         case "annual": .annualPacket
         case "engine": .engineHistory
         case "expenses", "viewer": .expenses
@@ -95,6 +101,14 @@ final class OwnerWorkspaceFixtureProtocol: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
         let path = request.url?.path ?? ""
+        if path.hasSuffix("/squawk-photos/remote-photo") {
+            let authorized = request.value(forHTTPHeaderField: "Authorization") == "Bearer ui-fixture"
+            let response = HTTPURLResponse(url: request.url!, statusCode: authorized ? 200 : 401, httpVersion: nil, headerFields: ["Content-Type": "image/png"])!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            if authorized { client?.urlProtocol(self, didLoad: Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAUElEQVR4nO3PMQ0AAAgDsElHIo5AAhdfkxpoUvNqOq8iICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHBZinVxhxrvnGcAAAAASUVORK5CYII=")!) }
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let body: String
         var status = 200
         let stale = request.value(forHTTPHeaderField: "Authorization")?.contains("ui-fixture-stale") == true

@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,6 +76,7 @@ import com.mytaillog.design.LucideIcons
 import com.mytaillog.design.MyTailLogTheme
 import com.mytaillog.design.Section
 import com.mytaillog.design.Tokens
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,6 +90,21 @@ import java.util.concurrent.Executors
 const val MAX_SQUAWK_PHOTOS = 4
 
 fun squawkPhotoFile(store: OfflineStore, photoId: String) = File(store.dir, "squawk_photos/$photoId.jpg")
+
+/** Keep local captures and downloaded photos available offline in the account's existing cache. */
+internal suspend fun cachedSquawkPhoto(file: File, download: suspend () -> ByteArray): ImageBitmap = withContext(Dispatchers.IO) {
+    fun decode() = file.takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() }
+    decode()?.let { return@withContext it }
+    val bytes = download()
+    val bitmap = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = 4 })) { "The photo could not be read. Please retry." }.asImageBitmap()
+    file.parentFile?.mkdirs()
+    val part = File(file.parentFile, "${file.name}.${java.util.UUID.randomUUID()}.part")
+    try {
+        part.writeBytes(bytes)
+        check(part.renameTo(file)) { "Could not save the photo. Please retry." }
+    } finally { part.delete() }
+    bitmap
+}
 
 /** Keep the photo on this phone and queue its row behind the upload. */
 fun addSquawkPhoto(recs: Recs, squawkId: String, jpeg: ByteArray) {
@@ -110,7 +127,7 @@ fun rememberPhotoPicker(max: Int, onPicked: (List<ByteArray>) -> Unit): () -> Un
     return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
 
-/** Photos in a strip; those still on this phone show, the others as a tile; a dashed **Add a photo** tile when allowed. */
+/** Photos load on demand; local captures and cached photos remain available offline. */
 @Composable
 fun PhotoStrip(recs: Recs, photoIds: List<String>, onAdd: (() -> Unit)?, height: Int = 120) {
     val c = MyTailLogTheme.colors
@@ -118,8 +135,23 @@ fun PhotoStrip(recs: Recs, photoIds: List<String>, onAdd: (() -> Unit)?, height:
     if (photoIds.isEmpty() && onAdd == null) return
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = Tokens.Space.s2), horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
         photoIds.forEach { pid ->
-            val bmp = remember(pid) { squawkPhotoFile(recs.store, pid).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap() } }
-            Thumb(bmp, height, stringResource(R.string.maint_photo))
+            var bmp by remember(recs.store, recs.id, pid) { mutableStateOf<ImageBitmap?>(null) }
+            var failed by remember(recs.store, recs.id, pid) { mutableStateOf(false) }
+            var attempt by remember(recs.store, recs.id, pid) { mutableStateOf(0) }
+            LaunchedEffect(recs.store, recs.id, pid, attempt) {
+                failed = false
+                try {
+                    bmp = cachedSquawkPhoto(squawkPhotoFile(recs.store, pid)) { recs.api.squawkPhotoFile(recs.id, pid) }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { failed = true }
+            }
+            Box(contentAlignment = Alignment.Center) {
+                Thumb(bmp, height, stringResource(R.string.maint_photo))
+                if (bmp == null) {
+                    if (failed) TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
+                    else CircularProgressIndicator(Modifier.size(24.dp))
+                }
+            }
         }
         onAdd?.let {
             Box(
