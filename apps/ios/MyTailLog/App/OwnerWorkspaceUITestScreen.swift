@@ -34,6 +34,9 @@ struct OwnerWorkspaceUITestScreen: View {
         config.protocolClasses = [OwnerWorkspaceFixtureProtocol.self]
         recs = Recs(offline: offline, api: RecordsAPI(apiURL: base, token: { mode == "form337-stale" ? "ui-fixture-stale" : "ui-fixture" }, http: URLSession(configuration: config)),
                     aircraft: AircraftAccess(id: "00000000-0000-4000-8000-000000000001", tailNumber: "N123AB", isDemo: false, role: mode.hasSuffix("viewer") ? .viewer : .owner), status: nil)
+        let tabModel = TabModel()
+        tabModel.canSearch = true
+        _tabs = State(initialValue: tabModel)
     }
 
     private var route: RecRoute {
@@ -53,7 +56,16 @@ struct OwnerWorkspaceUITestScreen: View {
                 if mode == "home", selectedMode != nil {
                     Button("Test home") { selectedMode = nil }
                 }
-                if selectedMode?.hasPrefix("form337") == true {
+                if mode == "header-safe-area" {
+                    PhoneHeader()
+                        .environment(\.duoCoverTrailingInset, 74)
+                        .frame(width: 466)
+                        .overlay(alignment: .topTrailing) {
+                            Color.clear.frame(width: 74, height: 60)
+                                .accessibilityElement().accessibilityLabel("Reserved system corner")
+                                .allowsHitTesting(false)
+                        }
+                } else if selectedMode?.hasPrefix("form337") == true {
                     DocumentAnalysisSheet(recs: recs, document: Rec(row: ["id": .string("form337-source"), "title": .string("Vacuum system alteration")]))
                 } else if selectedMode != nil {
                     RecordScreen(recs: recs, route: route)

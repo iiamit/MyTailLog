@@ -9,6 +9,17 @@ final class OwnerWorkspaceUITests: XCTestCase {
         return app
     }
 
+    @MainActor func testHeaderKeepsSearchOutsideReservedSystemCorner() {
+        let app = launch("header-safe-area")
+        defer { app.terminate() }
+        let search = app.buttons["search-square"]
+        let corner = app.otherElements["Reserved system corner"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertTrue(corner.exists)
+        XCTAssertLessThanOrEqual(search.frame.maxX, corner.frame.minX, "Search must not extend beneath the system clock and Wi-Fi capsule")
+        XCTAssertTrue(search.isHittable)
+    }
+
     @MainActor func testOwnerWorkspacesAcrossOrientations() {
         let app = launch("home")
         defer { app.terminate(); XCUIDevice.shared.orientation = .portrait }
