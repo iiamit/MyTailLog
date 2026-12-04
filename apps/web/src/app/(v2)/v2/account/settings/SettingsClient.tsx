@@ -1,5 +1,6 @@
 "use client";
 
+import { AiPermissionSettings } from "@/components/AiPermissionSettings";
 import { useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -449,6 +450,7 @@ export function AiSection({ ai }: { ai: Ai }) {
   const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
   return (
     <div className="grid gap-3">
+      <AiPermissionSettings key={`${ai.provider}:${ai.keyLast4}`} />
       <div>
         <p className="flex items-baseline justify-between gap-3 text-body">
           <span>

@@ -13,7 +13,7 @@ export default function PrivacyPage() {
       group="about"
       title="Privacy"
       current="/privacy"
-      lede="How MyTailLog handles your data. This policy covers the MyTailLog website and its iOS and Android apps. Updated November 15, 2026."
+      lede="How MyTailLog handles your data. This policy covers the MyTailLog website and its iOS and Android apps. Updated December 4, 2026."
       toc={[
         { id: "collect", title: "What we collect" },
         { id: "use", title: "How we use it" },
@@ -27,7 +27,7 @@ export default function PrivacyPage() {
           <p>
             Your account uses an email address and sign-in credentials. When you use MyTailLog, you may
             add aircraft details, maintenance records, logbook scans, documents, inspection and
-            AD tracking data, squawks, and notes. The mobile app keeps a local copy of
+            AD tracking data, squawks, expenses, invoices, and notes. The mobile app keeps a local copy of
             records and files you choose to sync so you can work offline.
           </p>
           <p>
@@ -45,6 +45,12 @@ export default function PrivacyPage() {
             There are no third-party analytics or advertising trackers, and no page-view tracking.
           </p>
           <p>
+            On Android, Google Play may provide the campaign link that led to installation. We keep
+            only its source, medium and campaign tags, once, on a new account whose source is still
+            empty. This first-party attribution helps us understand how owners find MyTailLog; it
+            does not include an advertising identifier or a history of your activity.
+          </p>
+          <p>
             If an owner sends you a record room link, opening it shows only the records they chose,
             until the link expires or they revoke it. Each time you open it we record the time, your
             browser&apos;s user agent and a hash of your IP address that changes daily, so the owner can
@@ -59,9 +65,21 @@ export default function PrivacyPage() {
             such as adding an aircraft or reviewing scanned pages. MyTailLog does not train AI models on your data.
           </p>
           <p>
-            To read a page or answer a question, the relevant image or text is sent to the configured
-            Anthropic or OpenAI API. Their handling of API traffic is governed by their terms. You can
-            provide your own provider key in Profile if you prefer those calls under your account.
+            For AI reading and questions, the relevant scans, documents, aircraft details, logbook text
+            and questions are sent to Anthropic or OpenAI. Those records may contain names, signatures
+            and other personal information. This also covers document analysis, report reading and
+            finding equipment or maintenance details. Their handling of API traffic is governed by
+            their terms. You can provide your own provider key in Settings if you prefer those calls
+            under your account.
+          </p>
+          <p>
+            New accounts must explicitly agree to this AI data sharing during signup before using
+            MyTailLog, including accounts created with Apple, Google or an email link. Accounts that
+            existed before this requirement was introduced are exempt from the signup step; an
+            exemption is not recorded as an agreement. You can review AI permission in Settings.
+            Withdrawing permission stops new AI processing and, for accounts subject to the
+            requirement, access to the platform until permission is given again. It does not delete
+            original records. Account deletion remains available separately.
           </p>
         </MarketingSection>
         <MarketingSection id="share" title="Who receives it">

@@ -46,7 +46,7 @@ test("ui components carry no literal hex colours: every colour is a token that f
 test("sign-in defaults to the hangar when no next is given (B13, 03 §9.1)", () => {
   const login = src("app/(v1)/login/page.tsx");
   assert.doesNotMatch(login, /"\/dashboard"/);
-  assert.match(login, /\|\| "\/hangar"/);
+  assert.match(login, /safeNext\(new URLSearchParams\(window.location.search\).get\("next"\), "\/hangar"\)/);
   const callback = src("app/(v1)/auth/callback/route.ts");
   assert.doesNotMatch(callback, /"\/dashboard"/);
   assert.match(callback, /safeNext\(searchParams\.get\("next"\), "\/hangar"\)/);

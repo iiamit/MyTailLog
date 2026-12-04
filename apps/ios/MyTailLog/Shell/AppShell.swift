@@ -19,6 +19,7 @@ struct RootView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
     @State private var tabs = TabModel()
+    @State private var permissionReadyUser: String?
     @State private var windowLayout: ShellLayout = .tabs
     /// One Status model per signed-in user, so another account never sees the last one's aircraft.
     @State private var status: StatusModel?
@@ -53,16 +54,27 @@ struct RootView: View {
                     // M-HANGAR-01/02/03: the hangar while the account has no aircraft of its own, Add an aircraft, setup.
                     // One path whether or not Status has loaded, so the shell keeps its identity (and its state) when it does.
                     let model = status
-                    HangarGate(aircraft: model?.aircraft ?? [], currentTail: model?.current?.tailNumber,
-                               loaded: model.map { $0.noAircraft || !$0.aircraft.isEmpty } ?? false,
-                               online: !(offline?.isOffline ?? false),
-                               service: hangarAPI, loadStatus: setupStatus, select: { model?.select($0) },
-                               refresh: { Task { await model?.refresh() } }, loadSummary: hangarSummary) {
-                        LayoutShell(layout: layout, size: window.size, insets: window.safeAreaInsets)
-                    }
+                    let signedInUserId = store.session?.userId ?? ""
+                    AIConsentGate(userId: signedInUserId, email: store.session?.email, client: AIConsentClient(apiURL: statusAPI.apiURL, token: {
+                        let session = try await store.currentSession()
+                        guard session.userId == signedInUserId else { throw AuthError.rejected }
+                        return session.accessToken
+                    }), signOut: { await store.signOut() }, onAccess: { allowed in
+                        guard store.session?.userId == signedInUserId else { return }
+                        permissionReadyUser = allowed ? signedInUserId : nil
+                        if !allowed { tabs.sheet = nil; tabs.searchOpen = false; tabs.addRequest = nil }
+                    }) {
+                        HangarGate(aircraft: model?.aircraft ?? [], currentTail: model?.current?.tailNumber,
+                                   loaded: model.map { $0.noAircraft || !$0.aircraft.isEmpty } ?? false,
+                                   online: !(offline?.isOffline ?? false),
+                                   service: hangarAPI, loadStatus: setupStatus, select: { model?.select($0) },
+                                   refresh: { Task { await model?.refresh() } }, loadSummary: hangarSummary) {
+                            LayoutShell(layout: layout, size: window.size, insets: window.safeAreaInsets)
+                        }
+                    }.id(store.session?.userId)
                 }
             }
-            .background { if store.session != nil && !store.needsSignIn { KeyCommands(tablet: layout == .binder || layout == .duo) } }
+            .background { if permissionReady && !store.needsSignIn { KeyCommands(tablet: layout == .binder || layout == .duo) } }
             .onChange(of: layout, initial: true) { _, newValue in windowLayout = newValue }
             // The minAppVersion gate (05 §6.8): blocking until "Keep working offline", which holds until the next launch.
             .fullScreenCover(isPresented: Binding(
@@ -81,18 +93,18 @@ struct RootView: View {
             }
         }
         // Settings (06 M-SYS-02), Notifications and Reminders (M-SYS-05) over either shell.
-        .sheet(item: Bindable(tabs).sheet) { s in
+        .sheet(item: Binding(get: { permissionReady ? tabs.sheet : nil }, set: { tabs.sheet = $0 })) { s in
             AccountSheetView(sheet: s, api: notifyAPI, tails: tails, settings: settingsLinks) { LinkInbox.shared.pending = $0 }
         }
         // Search and Ask: the search square on every top-level header, and ⌘K (06 M-ASK-01, M-SYS-08).
-        .fullScreenCover(isPresented: Bindable(tabs).searchOpen) {
+        .fullScreenCover(isPresented: Binding(get: { permissionReady && tabs.searchOpen }, set: { tabs.searchOpen = $0 })) {
             if let searchAsk {
                 SearchAskView(model: searchAsk, tail: status?.current?.tailNumber, online: !(offline?.isOffline ?? false),
                               onOpen: { tabs.go($0) }, tablet: windowLayout == .binder || windowLayout == .duo)
             }
         }
         // Log a flight and Report a squawk asked for by a link, an intent or ⇧⌘F.
-        .fullScreenCover(item: Bindable(tabs).addRequest) { a in
+        .fullScreenCover(item: Binding(get: { permissionReady ? tabs.addRequest : nil }, set: { tabs.addRequest = $0 })) { a in
             if let recs { if a == .flight { LogFlightFlow(recs: recs) } else { NewSquawk(recs: recs) } }
         }
         .environment(tabs)
@@ -118,11 +130,11 @@ struct RootView: View {
             switch scenePhase {
             case .active:
                 await store.refreshIfNeeded()
-                if let userId = store.session?.userId { Task { await syncTimeZone(userId) } }
+                if permissionReady, let userId = store.session?.userId { Task { await syncTimeZone(userId) } }
                 // Foreground: push, then pull, when the last sync is over a minute old (05 §6.7).
-                if let offline, (offline.lastSyncAt?.timeIntervalSinceNow ?? -.infinity) < -60 { offline.schedule(after: 0) }
+                if permissionReady, let offline, (offline.lastSyncAt?.timeIntervalSinceNow ?? -.infinity) < -60 { offline.schedule(after: 0) }
             case .background:
-                AppDelegate.schedule()
+                if permissionReady { AppDelegate.schedule() }
             default: break
             }
         }
@@ -132,9 +144,9 @@ struct RootView: View {
             if let userId = store.session?.userId { Task { await syncTimeZone(userId) } }
         }
         .onChange(of: store.needsSignIn) { _, required in
-            if !required { offline?.schedule(after: 0) }
+            if !required && permissionReady { offline?.schedule(after: 0) }
         }
-        .task(id: store.session?.userId) {
+        .task(id: "\(store.session?.userId ?? "")|\(permissionReadyUser ?? "")") {
             if let userId = store.session?.userId {
                 if let previous = offline, previous.userId != userId {
                     previous.close()
@@ -143,6 +155,7 @@ struct RootView: View {
                     await DeviceCopy.forgetShared()
                     guard !Task.isCancelled, store.session?.userId == userId else { return }
                 }
+                guard permissionReadyUser == userId else { return }
                 let o = OfflineStore.open(userId: userId, apiURL: statusAPI.apiURL)
                 let store = store
                 o.token = {
@@ -182,13 +195,18 @@ struct RootView: View {
         }
     }
 
+    private var permissionReady: Bool {
+        guard let userId = store.session?.userId else { return false }
+        return permissionReadyUser == userId
+    }
+
     private var links: LinkInbox { LinkInbox.shared }
 
     private var showsPrimer: Bool {
         let signedIn = store.session != nil && !store.needsSignIn
         let gated = Self.showsUpdateGate(signedIn: signedIn, updateRequired: offline?.updateRequired, keptOffline: keepWorkingOffline)
         let hasItem = status?.current?.isDemo == false && !(status?.snapshot?.items.isEmpty ?? true)
-        return !gated && !tabs.searchOpen && PermissionPrimer.shows(signedIn: signedIn, phoneOn: pushOn, authorization: Push.shared.authorization,
+        return permissionReady && !gated && !tabs.searchOpen && PermissionPrimer.shows(signedIn: signedIn, phoneOn: pushOn, authorization: Push.shared.authorization,
                                                                    seen: primerSeen, hasItem: hasItem)
     }
 

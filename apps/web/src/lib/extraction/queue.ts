@@ -78,7 +78,7 @@ async function readOne(svc: Svc, page: Page): Promise<Outcome> {
   }
   try {
     await runWithAiContext(
-      { provider: gate.provider, apiKey: gate.apiKey, onUsage: (u) => logAiUsage(payer, "extract", u, gate.ownKey) },
+      { userId: payer, provider: gate.provider, apiKey: gate.apiKey, onUsage: (u) => logAiUsage(payer, "extract", u, gate.ownKey) },
       () => extractPage(svc, page),
     );
     const [{ data: entries }, { data: after }, { data: pendingDoc }] = await Promise.all([

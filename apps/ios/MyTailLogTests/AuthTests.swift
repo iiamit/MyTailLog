@@ -167,3 +167,29 @@ private actor RefreshGate {
         continuation = nil
     }
 }
+
+struct AIConsentTests {
+    @Test func invalidAuthenticationAndPermissionNeverUseCachedApproval() {
+        #expect(AIConsentClient.permitsOfflineFallback(URLError(.notConnectedToInternet)))
+        #expect(AIConsentClient.permitsOfflineFallback(RecordsAPI.Failure(status: 503, message: "unavailable")))
+        for status in [401, 403, 409] { #expect(!AIConsentClient.permitsOfflineFallback(RecordsAPI.Failure(status: status, message: "denied"))) }
+    }
+
+    @Test func existingAccountsAreExemptWithoutFabricatedConsent() throws {
+        let status = try JSONDecoder().decode(AIConsentStatus.self, from: Data(#"{"userId":"fixture","version":"2026-12-04","providers":[],"consented":false,"exempt":true}"#.utf8))
+        #expect(status.allowsAccess)
+        #expect(!status.consented)
+    }
+    @Test func newAccountsAndWithdrawnPermissionRequireAgreement() throws {
+        let status = try JSONDecoder().decode(AIConsentStatus.self, from: Data(#"{"userId":"fixture","version":"2026-12-04","providers":[{"id":"anthropic","name":"Anthropic","privacyUrl":"https://www.anthropic.com/legal/privacy"}],"consented":false,"exempt":false}"#.utf8))
+        #expect(!status.allowsAccess)
+        #expect(status.disclosure.contains("Anthropic"))
+        #expect(status.disclosure.contains("personal information"))
+    }
+    @Test func acceptedNewAccountCanUseThePlatform() {
+        let status = AIConsentStatus(userId: "fixture", version: "2026-12-04", providers: [], consented: true, exempt: false)
+        #expect(status.allowsAccess)
+        #expect(status.permitsAccess(for: "fixture"))
+        #expect(!status.permitsAccess(for: "another-account"))
+    }
+}

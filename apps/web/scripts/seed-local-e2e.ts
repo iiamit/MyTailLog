@@ -13,8 +13,12 @@ async function main() {
   const email = "e2e@example.com";
   const password = randomBytes(24).toString("hex");
   for (const address of ["demo-owner@example.com", email]) {
-    const { error } = await db.auth.admin.createUser({ email: address, password, email_confirm: true });
+    const { data, error } = await db.auth.admin.createUser({ email: address, password, email_confirm: true });
     if (error) throw error;
+    const { error: consentError } = await db.rpc("set_ai_consent", {
+      p_user_id: data.user!.id, p_version: "2026-12-04", p_granted: true,
+    });
+    if (consentError) throw consentError;
   }
   const seed = readFileSync("scripts/seed-demo.sql", "utf8")
     .replace(/v_owner_email text := '[^']+';/, "v_owner_email text := 'demo-owner@example.com';");

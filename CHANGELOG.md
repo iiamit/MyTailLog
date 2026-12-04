@@ -4,6 +4,12 @@ Notable changes to MyTailLog, newest first. Versions are calendar-based
 (`APP_VERSION`, shown in the app header). Started 2026-07; earlier history is in
 the git log.
 
+## 2026.12
+
+### Added — AI data-sharing agreement for new accounts
+
+- New accounts explicitly agree to AI processing of relevant records and questions by Anthropic and OpenAI before using the platform, including signup through Apple, Google or email links. Existing accounts are exempt from the new signup requirement.
+- Review or withdraw AI permission in Settings. Withdrawing pauses new AI processing and platform access until permission is given again; original records stay intact and account deletion remains available separately.
 ## 2026.11
 
 ### Fixed — hidden map layouts

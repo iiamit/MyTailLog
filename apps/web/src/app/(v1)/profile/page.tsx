@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AiPermissionSettings } from "@/components/AiPermissionSettings";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { resolveAlerts } from "@/lib/reminders";
@@ -34,6 +35,7 @@ export default async function ProfilePage() {
           )}
         </header>
 
+        <div data-ui="v2" className="mb-6 rounded-leaf bg-leaf p-4 text-ink"><AiPermissionSettings /></div>
         <ProfileClient
           email={user.email ?? ""}
           identities={(user.identities ?? []).map((identity) => identity.provider)}

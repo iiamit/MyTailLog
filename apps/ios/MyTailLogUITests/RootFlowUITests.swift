@@ -53,6 +53,65 @@ final class RootFlowUITests: XCTestCase {
         XCTAssertTrue(element(app, containing: "One item is due soon.").waitForExistence(timeout: 30), "Status shows the aircraft's Verdict")
     }
 
+    @MainActor
+    func testNewAccountMustAgreeBeforeOpeningThePlatform() {
+        let app = launch("ai-consent", reset: true)
+        let email = app.textFields["Email"]
+        XCTAssertTrue(email.waitForExistence(timeout: 30))
+        email.tap(); email.typeText("pilot@example.test")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "sign-in link")).firstMatch.tap()
+        let code = app.textFields["6-digit code"]
+        XCTAssertTrue(code.waitForExistence(timeout: 15))
+        code.tap(); code.typeText("123456")
+        app.buttons["Sign in"].firstMatch.tap()
+        let agree = app.buttons["I agree — continue"]
+        XCTAssertTrue(agree.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.links["Anthropic privacy policy"].exists)
+        XCTAssertTrue(app.links["OpenAI privacy policy"].exists)
+        XCTAssertFalse(element(app, containing: "One item is due soon.").exists)
+        app.buttons["Sign out"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(agree.exists)
+        XCTAssertTrue(app.links["Request account deletion"].exists)
+        for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape-left"), (.landscapeRight, "landscape-right")] {
+            XCUIDevice.shared.orientation = orientation
+            XCTAssertTrue(agree.waitForExistence(timeout: 10))
+            if !agree.isHittable { app.swipeUp() }
+            let capture = XCTAttachment(screenshot: app.screenshot())
+            capture.name = "AI permission — \(name)"; capture.lifetime = .keepAlways; add(capture)
+        }
+        XCUIDevice.shared.orientation = .portrait
+        app.terminate()
+        app.launchEnvironment.removeValue(forKey: "MTL_UI_TEST_ROOT_RESET")
+        app.launchArguments += ["-AppleInterfaceStyle", "Dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        app.launch()
+        XCTAssertTrue(agree.waitForExistence(timeout: 30))
+        if !agree.isHittable { app.swipeUp() }
+        let largeDark = XCTAttachment(screenshot: app.screenshot())
+        largeDark.name = "AI permission — dark and larger text"; largeDark.lifetime = .keepAlways; add(largeDark)
+        if !agree.isHittable { app.swipeUp() }
+        agree.tap()
+        XCTAssertTrue(element(app, containing: "One item is due soon.").waitForExistence(timeout: 30))
+        let account = app.buttons["Account"].firstMatch
+        if account.exists { account.tap() }
+        else { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "N734DM")).firstMatch.tap() }
+        app.buttons["Settings"].firstMatch.tap()
+        let withdraw = app.buttons["Withdraw AI permission"]
+        XCTAssertTrue(withdraw.waitForExistence(timeout: 15))
+        if !withdraw.isHittable { app.swipeUp() }
+        withdraw.tap()
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        withdraw.tap()
+        app.buttons["Withdraw permission"].tap()
+        XCTAssertTrue(app.staticTexts["AI processing permission"].waitForExistence(timeout: 15))
+        XCTAssertFalse(element(app, containing: "One item is due soon.").exists)
+        app.terminate(); app.launch()
+        XCTAssertTrue(app.links["Request account deletion"].waitForExistence(timeout: 30))
+        XCTAssertFalse(element(app, containing: "One item is due soon.").exists, "A failed check after withdrawal must not reuse an old cached approval")
+    }
+
     /// Item detail for the annual: a row on the phone pushes it; the binder shows the first item beside the list.
     @MainActor
     private func openAnnual(_ app: XCUIApplication) -> XCUIElement {

@@ -59,7 +59,7 @@ export async function POST(
 
   const gate = await prepareAi(supabase, user.id);
   if ("error" in gate) {
-    return NextResponse.json({ error: gate.error }, { status: gate.status });
+    return NextResponse.json({ error: gate.error, code: gate.code }, { status: gate.status });
   }
 
   // Atomically claim a budget slot right before the paid call (closes the
@@ -72,7 +72,7 @@ export async function POST(
   try {
     const result = await runWithAiContext(
       {
-        provider: gate.provider,
+        userId: user.id, provider: gate.provider,
         apiKey: gate.apiKey,
         onUsage: (u) => logAiUsage(user.id, "extract", u, gate.ownKey),
       },

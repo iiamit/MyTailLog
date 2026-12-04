@@ -1,3 +1,4 @@
+import { requireAiConsent } from "./aiConsent";
 import type Anthropic from "@anthropic-ai/sdk";
 import { currentAiContext } from "./aiContext";
 import { EXTRACTION_MODEL, getAnthropic, reasoningParams, TEXT_MODEL } from "./anthropic";
@@ -21,6 +22,7 @@ export async function generateAi(
   options: GenerateAiOptions,
 ): Promise<{ text: string; stopReason: string | null; model: string }> {
   const ctx = currentAiContext();
+  await requireAiConsent(ctx.userId, ctx.provider);
   options = { ...options, systemPrompt: withDataClause(options.systemPrompt) };
   if (ctx.provider === "openai") {
     const result = await openAiResponse({ apiKey: ctx.apiKey, ...options });

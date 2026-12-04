@@ -31,6 +31,11 @@ test("signing up from an AD page pre-fills the make and model", async ({ browser
     await page.locator("#password").fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).last().click();
 
+    await expect(page.getByRole("heading", { name: "Complete your signup" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Agree and continue" })).toBeDisabled();
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Agree and continue" }).click();
+
     // A new account opens whichever design is the default for new accounts: /aircraft/new or /aircraft/enroll.
     await page.waitForURL(/\/aircraft\/(?:new|enroll)\?make=Cessna&model=172N$/, { timeout: 30_000 });
     await expect(page.locator('input[name="make"]')).toHaveValue("Cessna");

@@ -1,3 +1,4 @@
+import { createConsentedUser } from "./consent";
 import { test, expect } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
@@ -33,7 +34,7 @@ test.describe("RLS multi-tenant isolation", () => {
     // Cancellation can skip teardown: fake secrets must never poison the shared harness account.
     attackerEmail = `attacker-${randomUUID()}@e2e.invalid`;
     const attackerPassword = randomUUID();
-    const actor = await admin.auth.admin.createUser({
+    const actor = await createConsentedUser(admin, {
       email: attackerEmail, password: attackerPassword, email_confirm: true,
     });
     if (actor.error || !actor.data.user) throw new Error(`attacker creation failed: ${actor.error?.message}`);
@@ -41,7 +42,7 @@ test.describe("RLS multi-tenant isolation", () => {
 
     // Victim user (profile auto-created by the handle_new_user trigger) + an
     // owned aircraft + a child row.
-    const vu = await admin.auth.admin.createUser({
+    const vu = await createConsentedUser(admin, {
       email: `victim-${randomUUID().slice(0, 8)}@e2e.invalid`,
       password: randomUUID(),
       email_confirm: true,

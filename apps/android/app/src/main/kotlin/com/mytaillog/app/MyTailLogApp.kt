@@ -40,6 +40,7 @@ class MyTailLogApp : Application() {
     val recordsApi by lazy { RecordsApi(http, BuildConfig.API_URL, BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY, token) }
     val notifyApi by lazy { NotifyApi(http, BuildConfig.API_URL, token) }
     /** POST /api/account/delete (05 §8.6, NAT-01). */
+    val aiConsentApi by lazy { AiConsentApi(http, BuildConfig.API_URL, token) }
     val accountApi by lazy { AccountApi(http, BuildConfig.API_URL, token) }
     /**
      * This phone's Settings choices (06 M-SYS-02): appearance and the page cache limit. The limit is written through to

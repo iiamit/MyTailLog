@@ -52,7 +52,7 @@ android {
         applicationId = "com.mytaillog.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 110
+        versionCode = 111
         versionName = "2.0.0"
         // Instrumented smoke tests (src/androidTest, REL-02) run on the CI emulators: links, WorkManager, widgets, ATF.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

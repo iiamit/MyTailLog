@@ -21,6 +21,7 @@ struct SignInView: View {
     @State private var working: String?
     @State private var error: AuthError?
     @State private var appleNonce = ""
+    @State private var aiAgreed = false
     @FocusState private var focused: Field?
 
     private enum Field { case name, email, password, code }
@@ -220,10 +221,14 @@ struct SignInView: View {
             .accessibilityLabel("Your name")
         emailField(submit: { focused = .password })
         passwordField(new: true, submit: signUp)
+        Note("MyTailLog uses Anthropic and OpenAI to process pages, documents, aircraft records and questions you choose to read with AI. Records may include names and other personal information. Permission is required to use your new account; results need your review.")
+        Link("Anthropic privacy policy", destination: URL(string: "https://www.anthropic.com/legal/privacy")!)
+        Link("OpenAI privacy policy", destination: URL(string: "https://openai.com/policies/privacy-policy/")!)
+        Toggle("I agree to AI processing of the records I submit.", isOn: $aiAgreed).accessibilityIdentifier("signup.ai-consent")
         errorLine
         Button(action: signUp) { busyLabel("signup", busy: "Creating your account", idle: "Create an account") }
             .buttonStyle(.primary)
-            .disabled(busy || !address.contains("@") || !AuthFlow.isAcceptablePassword(password))
+            .disabled(busy || !aiAgreed || !address.contains("@") || !AuthFlow.isAcceptablePassword(password))
         quiet("I already have an account") { go(.password) }
         quiet("Email me a link instead") { go(.start) }
     }
@@ -392,10 +397,11 @@ struct SignInView: View {
     }
 
     private func signUp() {
-        guard address.contains("@"), !busy else { return }
+        guard aiAgreed, address.contains("@"), !busy else { return }
         guard AuthFlow.isAcceptablePassword(password) else { error = .weakPassword; return }
         let to = address, secret = password, who = name.trimmingCharacters(in: .whitespaces)
         run("signup") {
+            UserDefaults.standard.set(to, forKey: "ai.signup.email.2026-12-04")
             if try await !store.signUp(email: to, password: secret, name: who) {
                 go(.code(to))
                 sentAt = .now

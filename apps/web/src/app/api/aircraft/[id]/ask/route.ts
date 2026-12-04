@@ -112,7 +112,7 @@ export async function POST(
 
   const gate = await prepareAi(supabase, user.id);
   if ("error" in gate) {
-    return NextResponse.json({ error: gate.error, allowance }, { status: gate.status });
+    return NextResponse.json({ error: gate.error, code: gate.code, allowance }, { status: gate.status });
   }
 
   // RLS scopes both to aircraft the user can access.
@@ -186,7 +186,7 @@ export async function POST(
   try {
     const res = await runWithAiContext(
       {
-        provider: gate.provider,
+        userId: user.id, provider: gate.provider,
         apiKey: gate.apiKey,
         onUsage: usage.log,
       },

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_permission_title">AI processing permission</string>
+    <string name="ai_permission_opening">Opening your account</string>
+    <string name="ai_permission_setup">MyTailLog uses AI to read and organize aircraft records. Permission is required to finish setting up your account.</string>
+    <string name="ai_permission_disclosure">MyTailLog sends the pages, documents, logbook text or questions you choose to read to %1$s for AI processing. This may include names, aircraft details and other personal information in those records. Results need your review. Permission is required to use a new account. You can withdraw it in Settings.</string>
+    <string name="ai_permission_accept">I agree — continue</string>
+    <string name="ai_permission_delete">Request account deletion</string>
+    <string name="ai_permission_sign_out">Sign out</string>
+    <string name="ai_permission_sign_out_title">Sign out of MyTailLog?</string>
+    <string name="ai_permission_sign_out_warning">Signing out removes this device copy, including any changes that have not synced. To keep unsynced work, allow access again and finish syncing first. Your server records are kept.</string>
+    <string name="ai_permission_retry">Try again</string>
+    <string name="ai_permission_check_error">Connect to finish checking your account. Your saved records stay on this device.</string>
+    <string name="ai_permission_privacy">%1$s privacy policy</string>
+    <string name="ai_permission_settings">AI data sharing</string>
+    <string name="ai_permission_existing">AI reading is available for your existing account.</string>
+    <string name="ai_permission_allowed">AI processing is allowed.</string>
+    <string name="ai_permission_off">AI processing is off.</string>
+    <string name="ai_permission_withdraw">Withdraw AI permission</string>
+    <string name="ai_permission_allow">Allow AI processing</string>
+    <string name="ai_permission_withdraw_title">Withdraw AI permission?</string>
+    <string name="ai_permission_withdraw_warning">Platform access stops until you agree again. Your account and original files are kept. You can request account deletion instead.</string>
+    <string name="ai_permission_withdraw_confirm">Withdraw permission</string>
+    <string name="ai_permission_cancel">Cancel</string>
+    <string name="ai_permission_review_error">Connect to review AI permission.</string>
+    <string name="ai_permission_signup_disclosure">MyTailLog uses Anthropic and OpenAI to process pages, documents, aircraft records and questions you submit for AI reading. Records may contain personal information. Permission is required to use your new account; results need your review.</string>
+    <string name="ai_permission_signup_agree">I agree to AI processing of the records I submit.</string>
+</resources>

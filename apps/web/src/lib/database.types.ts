@@ -1213,6 +1213,8 @@ export type Database = {
       // mfb_connection lives in a private schema (0047) — not exposed to PostgREST;
       // reached only via the mfb SECURITY DEFINER functions below.
       hours_reading: { Row: HoursReading; Insert: Partial<HoursReading>; Update: Partial<HoursReading>; Relationships: [] };
+      ai_consent_exemption: { Row: { user_id: string; exempted_at: string }; Insert: { user_id: string; exempted_at?: string }; Update: { exempted_at?: string }; Relationships: [] };
+      ai_consent: { Row: { user_id: string; provider: "anthropic" | "openai"; version: string; granted_at: string; revoked_at: string | null }; Insert: { user_id: string; provider: "anthropic" | "openai"; version: string; granted_at?: string; revoked_at?: string | null }; Update: { version?: string; granted_at?: string; revoked_at?: string | null }; Relationships: [] };
       ai_usage: { Row: AiUsage; Insert: Partial<AiUsage>; Update: Partial<AiUsage>; Relationships: [] };
       app_setting: { Row: AppSetting; Insert: Partial<AppSetting>; Update: Partial<AppSetting>; Relationships: [] };
       // user_ai_key lives in a private schema (0039) — not exposed to PostgREST;
@@ -1270,6 +1272,7 @@ export type Database = {
       record_room_opens: { Row: RecordRoomOpen; Relationships: [] };
     };
     Functions: {
+      set_ai_consent: { Args: { p_user_id: string; p_version: string; p_granted: boolean }; Returns: undefined };
       queue_document_analysis: { Args: { p_document: string; p_documents?: string[] | null; p_action?: string; p_base_revision?: number | null }; Returns: unknown };
       claim_document_analysis: { Args: { p_id: string; p_revision: number }; Returns: unknown };
       complete_document_analysis: { Args: { p_id: string; p_revision: number; p_lease: string; p_result?: unknown; p_source_hash?: string | null; p_error?: string | null; p_ai_model?: string | null; p_ai_prompt_version?: string | null }; Returns: unknown };

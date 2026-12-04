@@ -20,10 +20,10 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class Form337SmokeTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
-    private fun open(viewer: Boolean = false): ActivityScenario<OwnerWorkspacePreviewActivity> {
+    private fun open(viewer: Boolean = false, screen: String = "form337", exempt: Boolean = false, failureAfterWithdrawal: Boolean = false): ActivityScenario<OwnerWorkspacePreviewActivity> {
         val context = instrumentation.targetContext
         return ActivityScenario.launch(Intent(context, OwnerWorkspacePreviewActivity::class.java)
-            .putExtra("screen", "form337").putExtra("viewer", viewer).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            .putExtra("screen", screen).putExtra("exempt", exempt).putExtra("failureAfterWithdrawal", failureAfterWithdrawal).putExtra("viewer", viewer).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private fun find(text: String, editable: Boolean = false): AccessibilityNodeInfo? {
@@ -51,6 +51,7 @@ class Form337SmokeTest {
             find(text, editable)?.let { return it }
             SystemClock.sleep(100)
         }
+        capture("missing-${text.lowercase().replace(Regex("[^a-z0-9]+"), "-")}")
         error("Did not find $text")
     }
 
@@ -76,6 +77,43 @@ class Form337SmokeTest {
         val file = File(context.getExternalFilesDir("qa"), "form337-$kind-$name.png")
         file.parentFile?.mkdirs()
         instrumentation.uiAutomation.takeScreenshot().also { bitmap -> file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }; bitmap.recycle() }
+    }
+
+    @Test fun requiredPermissionBlocksAccessAndWithdrawalStaysBlockedWhenNextReadFails() {
+        open(screen = "ai-consent", failureAfterWithdrawal = true).use { scenario ->
+            reach("AI processing permission")
+            assertNull(find("Platform open"))
+            click("Sign out")
+            reach("Sign out of MyTailLog?")
+            click("Cancel")
+            reach("I agree — continue")
+            assertNull(find("Platform open"))
+            for ((orientation, name) in listOf(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT to "ai-portrait", ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE to "ai-landscape", ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE to "ai-landscape-reverse")) {
+                scenario.onActivity { it.requestedOrientation = orientation }
+                SystemClock.sleep(600)
+                reach("I agree — continue")
+                capture(name)
+            }
+            click("I agree — continue")
+            reach("Platform open")
+            click("Withdraw AI permission")
+            reach("Withdraw AI permission?")
+            click("Cancel")
+            reach("Platform open")
+            click("Withdraw AI permission")
+            click("Withdraw permission")
+            reach("AI processing permission")
+            assertNull(find("Platform open"))
+            reach("Request account deletion")
+            capture("ai-withdrawn-read-failed")
+        }
+    }
+
+    @Test fun existingExemptAccountOpensWithoutBeingAskedToAgree() {
+        open(screen = "ai-consent", exempt = true).use {
+            reach("Platform open")
+            assertNull(find("I agree — continue"))
+        }
     }
 
     @Test fun groupedFormCanBeReviewedAndSourceOpenedAcrossOrientations() {

@@ -1,3 +1,4 @@
+import { createConsentedUser } from "./consent";
 import { test, expect } from "./fixtures";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
@@ -19,7 +20,7 @@ test("ask: a question returns a cited answer", async ({ page, scratch }) => {
   expect(ownerError).toBeNull();
   const email = `ask-${randomUUID()}@e2e.invalid`;
   const password = randomUUID() + "A1!";
-  const { data: actor, error: userError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  const { data: actor, error: userError } = await createConsentedUser(admin, { email, password, email_confirm: true });
   expect(userError).toBeNull();
   try {
     expect((await admin.from("aircraft").update({ owner_id: actor.user!.id }).eq("id", scratch.id)).error).toBeNull();

@@ -87,7 +87,7 @@ async function readDocuments(svc: ReturnType<typeof createServiceClient>, budget
         continue;
       }
       let model: string | null = null;
-      const result = await runWithAiContext({ provider: gate.provider, apiKey: gate.apiKey,
+      const result = await runWithAiContext({ userId: job.created_by!, provider: gate.provider, apiKey: gate.apiKey,
         onUsage: (usage) => logAiUsage(job.created_by!, "form337", usage, gate.ownKey) }, async () => {
         const analysis = await extractForm337Sources(sources);
         model = lastAiModel();

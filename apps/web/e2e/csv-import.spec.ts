@@ -1,3 +1,4 @@
+import { createConsentedUser } from "./consent";
 import { chooseDesign } from "./design";
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
@@ -108,7 +109,7 @@ test("csv import: a read-only viewer cannot import", async ({ page }) => {
   });
   const email = env("TEST_USER_EMAIL");
 
-  const victim = await admin.auth.admin.createUser({
+  const victim = await createConsentedUser(admin, {
     email: `csv-victim-${randomUUID().slice(0, 8)}@e2e.invalid`,
     password: randomUUID(),
     email_confirm: true,

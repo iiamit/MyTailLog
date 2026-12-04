@@ -80,6 +80,8 @@ export const MATRIX: Record<string, MatrixRow> = {
   "POST /api/me/notifications/[id]/action": { gate: "owner-row", body: () => json({ actionId: "later" }) },
   "GET /api/me/fleet": { gate: "signed-in", why: "verdicts of the aircraft the caller can already see (RLS)" },
   "GET /api/hangar/summary": { gate: "signed-in", why: "the Hangar status of the aircraft the caller can already see (RLS, Bearer session)" },
+  "GET /api/settings/ai-consent": { gate: "signed-in" },
+  "PUT /api/settings/ai-consent": { gate: "signed-in", allow: [200, 409], why: "permission is bound to the authenticated user; a form from another account returns 409 without writing", body: () => json({ userId: "00000000-0000-4000-8000-00000000000a", version: "2026-12-04", providers: ["anthropic", "openai"], granted: false }) },
   "GET /api/me/preferences": { gate: "signed-in" },
   "PATCH /api/me/preferences": { gate: "signed-in", body: () => json({ notify_due: true }) },
   "POST /api/me/reminders/test": { gate: "signed-in", why: "sends to the caller's own devices" },

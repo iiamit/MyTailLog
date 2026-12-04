@@ -77,6 +77,7 @@ class SettingsHost(
     val syncNow: () -> Unit,
     /** Opens a page of mytaillog.com ("/help") in the browser. */
     val openWeb: (String) -> Unit,
+    val aiConsent: AiConsentApi? = null,
 )
 
 private fun methodName(m: String) = when (m) {
@@ -124,6 +125,8 @@ fun SettingsContent(host: SettingsHost, unsent: Long) {
             Note(stringResource(R.string.settings_sign_in_methods, m.joinToString(", ", transform = ::methodName)), Modifier.padding(top = Tokens.Space.s1))
         }
         Note(stringResource(R.string.settings_connect_on_web), Modifier.padding(top = Tokens.Space.s1))
+
+        host.aiConsent?.let { AiConsentSettings(it) }
 
         // --- Appearance (M6.5) -------------------------------------------------------------------------------
         GroupHeader(stringResource(R.string.settings_appearance))

@@ -32,7 +32,7 @@ export async function POST(
   if (source.state === "approved")
     return ownerError(new Error("This upload is already approved."), 409);
   const gate = await prepareAi(a.supabase, a.user.id);
-  if ("error" in gate) return ownerError(new Error(gate.error), gate.status);
+  if ("error" in gate) return NextResponse.json({ error: gate.error, code: gate.code }, { status: gate.status });
   const now = new Date().toISOString(),
     lease = new Date(Date.now() + 125000).toISOString();
   const { data: claimed, error: claimError } = await a.supabase
@@ -58,7 +58,7 @@ export async function POST(
       return ownerError(new Error(aiBudgetMessage(gate.ownKey)), 429);
     const result = await runWithAiContext(
       {
-        provider: gate.provider,
+        userId: a.user.id, provider: gate.provider,
         apiKey: gate.apiKey,
         onUsage: (u) => logAiUsage(a.user.id, "inbox", u, gate.ownKey),
       },
