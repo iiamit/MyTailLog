@@ -9,6 +9,20 @@ final class OwnerWorkspaceUITests: XCTestCase {
         return app
     }
 
+    @MainActor func testRemoteSquawkPhotoRendersWithoutALocalCaptureAndOpensFullScreen() {
+        let app = launch("squawk-photo")
+        defer { app.terminate() }
+        let photo = app.buttons["Open squawk photo"]
+        XCTAssertTrue(photo.waitForExistence(timeout: 10), "A server-only photo must download and render, not remain a placeholder")
+        guard photo.exists else { return }
+        recordScreen("squawk-remote-photo-loaded")
+        photo.tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
+        recordScreen("squawk-remote-photo-full-screen")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(photo.waitForExistence(timeout: 5))
+    }
+
     @MainActor func testHeaderKeepsSearchOutsideReservedSystemCorner() {
         let app = launch("header-safe-area")
         defer { app.terminate() }

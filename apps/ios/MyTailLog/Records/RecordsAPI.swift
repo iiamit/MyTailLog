@@ -83,6 +83,11 @@ struct RecordsAPI: Sendable {
         _ = try await json(r)
     }
 
+    /// The original photo, authorized by the aircraft's existing read access.
+    func squawkPhotoFile(aircraftId: String, photoId: String) async throws -> Data {
+        try await body(get("api/aircraft/\(aircraftId)/squawk-photos/\(photoId)"))
+    }
+
     /// POST …/documents (JSON, base64): the upload is the create. Returns the new document's id.
     func document(aircraftId: String, jobId: String, meta: FileMeta, bytes: Data) async throws -> String {
         var body: [String: Any] = ["file": bytes.base64EncodedString(), "type": meta.type ?? "other",

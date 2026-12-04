@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Testing
 @testable import MyTailLog
 
@@ -205,6 +206,7 @@ struct MeterFaceTests {
 
 private final class DocumentAnalysisStub: URLProtocol {
     nonisolated(unsafe) static var status = 200
+    nonisolated(unsafe) static var photo: Data?
     nonisolated(unsafe) static var requests: [(URLRequest, Data)] = []
     override class func canInit(with request: URLRequest) -> Bool { request.url?.host == "document.test" }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -219,7 +221,7 @@ private final class DocumentAnalysisStub: URLProtocol {
         let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         let answer = Self.status == 409 ? #"{"error":"Review changed; reload it"}"# : #"{"analysis":null,"canEdit":true,"events":[]}"#
-        client?.urlProtocol(self, didLoad: Data(answer.utf8))
+        client?.urlProtocol(self, didLoad: request.url?.path.contains("/squawk-photos/") == true ? (Self.photo ?? Data(answer.utf8)) : Data(answer.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
@@ -227,6 +229,47 @@ private final class DocumentAnalysisStub: URLProtocol {
 
 @Suite(.serialized)
 struct DocumentAnalysisTests {
+    @Test @MainActor func remoteSquawkPhotoDownloadsWithAuthorizationAndRemainsAvailableOffline() async throws {
+        DocumentAnalysisStub.status = 200; DocumentAnalysisStub.requests = []
+        DocumentAnalysisStub.photo = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { context in
+            UIColor.red.setFill(); context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+        defer { DocumentAnalysisStub.photo = nil; UserDefaults.standard.removeObject(forKey: "MTLForceOffline") }
+        let root = FileManager.default.temporaryDirectory.appending(path: "photo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = OfflineStore(userId: "photo-user", apiURL: URL(string: "https://document.test")!, root: root)
+        defer { store.close() }
+        store.forcedOffline = false
+        let recs = Recs(offline: store, api: api(), aircraft: AircraftAccess(id: "aircraft", tailNumber: "N734QA", isDemo: false, role: .viewer), status: nil)
+        let file = try await recs.squawkPhotoFile("remote-photo")
+        #expect(UIImage(contentsOfFile: file.path()) != nil)
+        let request = try #require(DocumentAnalysisStub.requests.first?.0)
+        #expect(request.url?.path == "/api/aircraft/aircraft/squawk-photos/remote-photo")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-token")
+        store.forcedOffline = true
+        #expect(try await recs.squawkPhotoFile("remote-photo") == file)
+        #expect(DocumentAnalysisStub.requests.count == 1)
+        await #expect(throws: URLError.self) { try await recs.squawkPhotoFile("not-cached") }
+        #expect(DocumentAnalysisStub.requests.count == 1)
+    }
+
+    @Test @MainActor func failedOrNonImageSquawkDownloadsAreNotCachedAndCanRetry() async throws {
+        DocumentAnalysisStub.requests = []; DocumentAnalysisStub.photo = nil
+        defer { DocumentAnalysisStub.status = 200; UserDefaults.standard.removeObject(forKey: "MTLForceOffline") }
+        let root = FileManager.default.temporaryDirectory.appending(path: "photo-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = OfflineStore(userId: "photo-user", apiURL: URL(string: "https://document.test")!, root: root)
+        defer { store.close() }
+        store.forcedOffline = false
+        let recs = Recs(offline: store, api: api(), aircraft: AircraftAccess(id: "aircraft", tailNumber: "N734QA", isDemo: false, role: .owner), status: nil)
+        for status in [403, 404, 500, 200] {
+            DocumentAnalysisStub.status = status
+            do { _ = try await recs.squawkPhotoFile("failed"); Issue.record("Expected download to fail") } catch {}
+            #expect(!FileManager.default.fileExists(atPath: store.squawkPhotoURL("failed.jpg").path()))
+        }
+        #expect(DocumentAnalysisStub.requests.count == 4)
+    }
+
     @Test func rereadExcludesDeletedContinuationAndAlwaysRetainsPrimary() {
         #expect(documentAnalysisSources(primary: "front", selected: ["deleted", "alive", "front", "alive"], available: ["alive"]) == ["front", "alive"])
     }

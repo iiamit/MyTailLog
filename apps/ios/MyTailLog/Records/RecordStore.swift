@@ -190,6 +190,19 @@ final class Recs {
     func rec(_ table: String, _ rowId: String) -> Rec? { records(table).first { $0.id == rowId } }
     func onServer(_ table: String, _ rowId: String) -> Bool { offline.raw(table, id: rowId) != nil }
 
+    /// Keep remote photos beside locally captured photos so later visits also work offline.
+    func squawkPhotoFile(_ photoId: String) async throws -> URL {
+        let url = offline.squawkPhotoURL("\(photoId).jpg")
+        if FileManager.default.fileExists(atPath: url.path()) { return url }
+        guard online else { throw URLError(.notConnectedToInternet) }
+        let bytes = try await api.squawkPhotoFile(aircraftId: id, photoId: photoId)
+        guard UIImage(data: bytes) != nil else { throw URLError(.cannotDecodeContentData) }
+        try Task.checkCancellation()
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        return url
+    }
+
     func say(_ text: String, action: String? = nil, run: (() -> Void)? = nil) { toast = Toast(text: text, action: action, run: run) }
     /// Ask the server for Status again (after a change it moves, such as Mark done, has landed).
     func refreshStatus() { Task { [weak self] in await self?.status?.refresh() } }
