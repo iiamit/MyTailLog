@@ -111,7 +111,7 @@ struct PhotoStrip: View {
                 .padding(.vertical, Tokens.Space.s2)
             }
             .fullScreenCover(item: Binding { open.map { PhotoID(id: $0) } } set: { open = $0?.id }) { p in
-                ZoomPhoto(image: UIImage(contentsOfFile: recs.offline.squawkPhotoURL("\(p.id).jpg").path()))
+                ZoomPhoto(image: UIImage(contentsOfFile: recs.offline.squawkPhotoURL("\(p.id).jpg").path(percentEncoded: false)))
             }
         }
     }

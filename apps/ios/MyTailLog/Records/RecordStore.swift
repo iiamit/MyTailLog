@@ -193,7 +193,7 @@ final class Recs {
     /// Keep remote photos beside locally captured photos so later visits also work offline.
     func squawkPhotoFile(_ photoId: String) async throws -> URL {
         let url = offline.squawkPhotoURL("\(photoId).jpg")
-        if FileManager.default.fileExists(atPath: url.path()) { return url }
+        if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) { return url }
         guard online else { throw URLError(.notConnectedToInternet) }
         let bytes = try await api.squawkPhotoFile(aircraftId: id, photoId: photoId)
         guard UIImage(data: bytes) != nil else { throw URLError(.cannotDecodeContentData) }
