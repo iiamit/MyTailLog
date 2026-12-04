@@ -19,7 +19,8 @@ def bootstrap():
   db.execute("create table storage.buckets(id text primary key,name text,public boolean); create table storage.objects(id uuid,bucket_id text,name text,owner uuid); create function storage.foldername(text) returns text[] language sql immutable as $$select string_to_array($1,'/')$$;")
   for path in sorted((ROOT/'supabase/migrations').glob('*.sql')):
    db.execute(path.read_text().replace('create extension if not exists "pgcrypto";',''))
-  db.execute('grant usage on schema public,auth to authenticated; grant select,insert,update,delete on all tables in schema public to authenticated; grant usage,select on all sequences in schema public to authenticated; grant execute on all functions in schema auth to authenticated;')
+  # Match Supabase: sessionless reader workers can evaluate auth.uid() inside triggers.
+  db.execute('grant usage on schema public,auth to authenticated,service_role; grant select,insert,update,delete on all tables in schema public to authenticated; grant usage,select on all sequences in schema public to authenticated; grant execute on all functions in schema auth to authenticated,service_role;')
 
 def connect(user=None):
  db=psycopg.connect(URI)
