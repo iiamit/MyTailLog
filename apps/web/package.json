@@ -23,7 +23,7 @@
     "zod": "^4.6.6"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.111.0",
+    "@anthropic-ai/sdk": "^1.14.0",
     "@google-cloud/storage": "^9.0.0",
     "@react-pdf/renderer": "^4.9.0",
     "@supabase/ssr": "^0.12.7",
