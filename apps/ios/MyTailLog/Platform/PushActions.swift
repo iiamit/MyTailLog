@@ -126,7 +126,8 @@ enum PushActions {
     /// note counts only the items actually queued. Returns whether anything was queued.
     @MainActor
     static func snooze(_ f: SnoozeFor, aircraftId: String?, items: [PushItem], requestId: String, thread: String,
-                       store: OfflineStore?, now: Date = .now, calendar: Calendar = .current) async -> Bool {
+                       store: OfflineStore?, now: Date = .now, calendar: Calendar = .current,
+                       postNotification: (UNNotificationRequest) async throws -> Void = { try await UNUserNotificationCenter.current().add($0) }) async -> Bool {
         guard let store, let aircraftId, !items.isEmpty else { return false }
         let until = snoozeUntil(f, now: now, calendar: calendar)
         var queued = 0
@@ -143,7 +144,7 @@ enum PushActions {
         content.title = snoozedText(until, count: queued, zone: calendar.timeZone)
         content.threadIdentifier = thread
         // Same identifier: the delivered reminder is replaced, not joined by a second one.
-        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: requestId, content: content, trigger: nil))
+        try? await postNotification(UNNotificationRequest(identifier: requestId, content: content, trigger: nil))
         // Within the action's background time; offline it stays in the outbox for the next sync.
         _ = await store.sync()
         return true

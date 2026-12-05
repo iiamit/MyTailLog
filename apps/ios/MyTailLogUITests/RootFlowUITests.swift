@@ -139,12 +139,18 @@ final class RootFlowUITests: XCTestCase {
         for _ in 0..<10 { if agree.isHittable { break }; app.swipeUp() }
         XCTAssertTrue(agree.exists)
         let create = app.buttons["Create an account"]
-        XCTAssertFalse(create.isEnabled)
+        func expectConsent(_ accepted: Bool) {
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                (agree.value as? String) == (accepted ? "1" : "0") && create.isEnabled == accepted
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 5), .completed, "Consent and signup availability must agree")
+        }
+        expectConsent(false)
         agree.tap()
+        expectConsent(true)
         let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); capture.name = "Email signup permission"; capture.lifetime = .keepAlways; add(capture)
-        XCTAssertTrue(create.isEnabled)
         agree.tap()
-        XCTAssertFalse(create.isEnabled)
+        expectConsent(false)
     }
 
     @MainActor
