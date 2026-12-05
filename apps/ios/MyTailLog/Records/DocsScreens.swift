@@ -27,7 +27,7 @@ struct HeldDoc: Identifiable {
 /// The offline copy of a document, when this phone has it.
 @MainActor func localDoc(_ recs: Recs, _ d: Rec) -> URL? {
     let url = recs.offline.docURL(d.id, fileName: d.s("file_name"))
-    return FileManager.default.fileExists(atPath: url.path()) ? url : nil
+    return FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? url : nil
 }
 
 @MainActor func fetchDoc(_ recs: Recs, _ d: Rec) async throws -> URL {
@@ -185,7 +185,7 @@ struct DocViewer: View {
             RecScreen(section: .docs, title: d.s("title") ?? docTypeName(d.s("type")), back: "Documents") {
                 if let file {
                     if isPDF { PDFPages(url: file).frame(minHeight: 520) }
-                    else if let image = UIImage(contentsOfFile: file.path()) { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel(d.s("title") ?? "Document") }
+                    else if let image = UIImage(contentsOfFile: file.path(percentEncoded: false)) { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel(d.s("title") ?? "Document") }
                     else { EmptyLine(text: "This file couldn't be opened. Share it to another app to read it.") }
                 } else if failed {
                     EmptyLine(text: "This file couldn't be opened. Share it to another app to read it.")
@@ -706,7 +706,7 @@ private struct DocumentSourceSheet: View {
         RecSheet(title: "Source · page \(source.page)") {
             if let file {
                 if file.pathExtension.lowercased() == "pdf" { PDFPages(url: file, initialPage: source.page).frame(height: 560) }
-                else if let image = UIImage(contentsOfFile: file.path()) { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Source document") }
+                else if let image = UIImage(contentsOfFile: file.path(percentEncoded: false)) { Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Source document") }
             } else if let error { Note(error, alarm: true) } else { ProgressView("Opening original") }
         }.task {
             guard let document = recs.rec("document", source.id) else { error = "This source document is no longer available."; return }

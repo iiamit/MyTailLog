@@ -119,7 +119,7 @@ struct PushTests {
         #expect(pullsOnUnknownKind == false)
     }
 
-    @Test func remindMeQueuesTheSnoozeWithNoSignal() async throws {
+    @Test(arguments: [false, true]) func remindMeQueuesTheSnoozeWithNoSignal(deliveryFails: Bool) async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "push-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { UserDefaults.standard.removeObject(forKey: "MTLForceOffline"); try? FileManager.default.removeItem(at: root) }
         let store = OfflineStore(userId: "push-u1", apiURL: URL(string: "https://example.invalid")!, root: root)
@@ -127,9 +127,19 @@ struct PushTests {
         // the test would read a deleted database.
         defer { store.close() }
         store.forcedOffline = true
+        let requestId = "push-test-\(UUID().uuidString)"
+        var posted: [UNNotificationRequest] = []
         let queued = await PushActions.snooze(.week, aircraftId: "ac1", items: [PushItem(itemKey: "mx:annual", dueSignature: "2026-12-31")],
-                                              requestId: "push-test-\(UUID().uuidString)", thread: "aircraft-ac1", store: store,
-                                              now: at("2026-11-18T15:00:00Z"), calendar: ny)
+                                              requestId: requestId, thread: "aircraft-ac1", store: store,
+                                              now: at("2026-11-18T15:00:00Z"), calendar: ny, postNotification: { request in
+            posted.append(request)
+            if deliveryFails { throw CocoaError(.featureUnsupported) }
+        })
+        #expect(posted.count == 1)
+        #expect(posted.first?.identifier == requestId)
+        #expect(posted.first?.content.title == "Reminder moved to Nov 25.")
+        #expect(posted.first?.content.threadIdentifier == "aircraft-ac1")
+        #expect(posted.first?.trigger == nil)
         #expect(queued)
         let change = try #require(store.items.first { $0.type == "reminder.snooze" })
         #expect(change.aircraftId == "ac1")

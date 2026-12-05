@@ -14,7 +14,7 @@ struct OwnerWorkspaceUITestScreen: View {
         self.mode = mode
         _selectedMode = State(initialValue: mode == "home" ? nil : mode)
         let base = URL(string: "https://owner-workspace.test")!
-        let offline = OfflineStore(userId: "owner-workspace-ui", apiURL: base, root: FileManager.default.temporaryDirectory)
+        let offline = OfflineStore(userId: "owner-workspace-ui", apiURL: base, root: FileManager.default.temporaryDirectory.appending(path: "Application Support", directoryHint: .isDirectory))
         offline.forcedOffline = false
         if mode == "home" || mode.hasPrefix("form337") {
             OwnerWorkspaceFixtureProtocol.resetForm337()

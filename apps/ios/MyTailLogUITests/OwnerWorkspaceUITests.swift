@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 final class OwnerWorkspaceUITests: XCTestCase {
     @MainActor private func launch(_ mode: String) -> XCUIApplication {
@@ -11,14 +12,33 @@ final class OwnerWorkspaceUITests: XCTestCase {
 
     @MainActor func testRemoteSquawkPhotoRendersWithoutALocalCaptureAndOpensFullScreen() {
         let app = launch("squawk-photo")
-        defer { app.terminate() }
+        defer { app.terminate(); XCUIDevice.shared.orientation = .portrait }
         let photo = app.buttons["Open squawk photo"]
         XCTAssertTrue(photo.waitForExistence(timeout: 10), "A server-only photo must download and render, not remain a placeholder")
         guard photo.exists else { return }
         recordScreen("squawk-remote-photo-loaded")
         photo.tap()
         XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 5))
-        recordScreen("squawk-remote-photo-full-screen")
+        let fullPhoto = app.images["Squawk photo"]
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft, .landscapeRight] {
+            rotate(orientation, in: app)
+            XCTAssertTrue(fullPhoto.waitForExistence(timeout: 5), "Full screen must contain the image, not only a Close button")
+            let screenshot = app.screenshot()
+            // The fixture is blue and yellow; a blank dark cover must never pass this regression.
+            var pixels = [UInt8](repeating: 0, count: 64 * 64 * 4)
+            let colored = pixels.withUnsafeMutableBytes { bytes -> Int in
+                guard let cgImage = screenshot.image.cgImage,
+                      let context = CGContext(data: bytes.baseAddress, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 64 * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0 }
+                context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 64, height: 64))
+                let rgba = bytes.bindMemory(to: UInt8.self)
+                return stride(from: 0, to: rgba.count, by: 4).filter { i in
+                    (rgba[i + 2] > 150 && rgba[i] < 100) || (rgba[i] > 180 && rgba[i + 1] > 150 && rgba[i + 2] < 100)
+                }.count
+            }
+            XCTAssertGreaterThan(colored, 200, "Full-screen photo pixels must be visible")
+            recordScreen("squawk-remote-photo-full-screen-\(orientation.rawValue)")
+        }
         app.buttons["Close"].tap()
         XCTAssertTrue(photo.waitForExistence(timeout: 5))
     }
