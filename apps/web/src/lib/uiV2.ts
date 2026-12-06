@@ -144,14 +144,14 @@ export async function resolveDesign(o: {
   if (!savedTheme && o.theme !== undefined) patch.ui_theme = parseTheme(o.theme);
   let choice = pending ? legacy : saved ?? legacy;
   if (launched && prefs?.ui_design_rollout !== "2026-12") {
-    const voluntary = choice === "v2";
+    const alreadyNew = decideV2({ choice, accountCreatedAt: o.accountCreatedAt, globalDefault: o.globalDefault, newAccountsSince: o.newAccountsSince });
     const chosenAt = pendingChoiceTime(o.legacy, now) || (typeof prefs?.ui_design_chosen_at === "string" ? Date.parse(prefs.ui_design_chosen_at) : 0);
     if (chosenAt < WEB_DESIGN_START || !Number.isFinite(chosenAt)) {
       choice = "v2";
       patch.ui_design = "v2";
     }
     patch.ui_design_rollout = "2026-12";
-    patch.ui_design_welcome = !voluntary && chosenAt < WEB_DESIGN_START && (!o.accountCreatedAt || Date.parse(o.accountCreatedAt) < WEB_DESIGN_START);
+    patch.ui_design_welcome = !alreadyNew && chosenAt < WEB_DESIGN_START && (!o.accountCreatedAt || Date.parse(o.accountCreatedAt) < WEB_DESIGN_START);
   }
   const migrated = Object.keys(patch).length ? await o.savePrefs(patch).catch(() => false) : true;
 

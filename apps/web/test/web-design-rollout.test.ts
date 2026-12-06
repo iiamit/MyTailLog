@@ -31,6 +31,12 @@ test("existing voluntary new-design users and new signups receive no migration n
   const early = owner({ ui_design: "v2" });
   await resolveDesign({ ...early.deps, now: START });
   assert.equal(early.state.ui_design_welcome, false);
+  const cohort = owner();
+  await resolveDesign({ ...cohort.deps, accountCreatedAt: new Date(START - 50).toISOString(), newAccountsSince: START - 100, now: START });
+  assert.equal(cohort.state.ui_design_welcome, false, "existing signup-cohort users already used v2");
+  const global = owner();
+  await resolveDesign({ ...global.deps, globalDefault: true, now: START });
+  assert.equal(global.state.ui_design_welcome, false, "an existing v2 default is not an automatic layout change");
   const fresh = owner();
   await resolveDesign({ ...fresh.deps, accountCreatedAt: new Date(START).toISOString(), now: START });
   assert.equal(fresh.state.ui_design_welcome, false);
