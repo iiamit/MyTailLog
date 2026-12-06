@@ -11,7 +11,7 @@ import {
   sourceFromLanding,
 } from "@/lib/signupSource";
 import { publicOrigin } from "@/lib/publicOrigin";
-import { DESIGN_COOKIE, THEME_COOKIE, UI_COOKIE, resolveDesign, v1ToV2, v2IndexRedirect, v2Rewrite, v2ToV1, type DesignPrefs } from "@/lib/uiV2";
+import { classicDesignAvailable, DESIGN_COOKIE, THEME_COOKIE, UI_COOKIE, resolveDesign, v1ToV2, v2IndexRedirect, v2Rewrite, v2ToV1, type DesignPrefs } from "@/lib/uiV2";
 import type { User } from "@supabase/supabase-js";
 import { hasPlatformAiConsent } from "@/lib/extraction/aiConsent";
 
@@ -99,6 +99,8 @@ export async function updateSession(request: NextRequest) {
  */
 async function withUiV2(request: NextRequest, response: NextResponse, supabase: ReturnType<typeof createServerClient<Database>>, user: User) {
   const { pathname, searchParams } = request.nextUrl;
+  // A web layout preference never changes native APIs, OAuth, or public shared records.
+  if (!/^\/(?:dashboard|aircraft|profile|hangar|account|v2)(?:\/|$)/.test(pathname)) return response;
   const design = await resolveDesign({
     userId: user.id,
     accountCreatedAt: user.created_at,
@@ -135,7 +137,7 @@ async function withUiV2(request: NextRequest, response: NextResponse, supabase: 
     const back = v2ToV1(pathname, searchParams);
     return back ? redirectTo(back, 307) : passThrough();
   }
-  if (searchParams.get("ui") === "v1") return passThrough();
+  if (classicDesignAvailable() && searchParams.get("ui") === "v1") return passThrough();
   const moved = v1ToV2(pathname, searchParams);
   if (moved) return redirectTo(moved, 308);
   const index = v2IndexRedirect(pathname);

@@ -5,6 +5,9 @@ import { THEME_COOKIE, parseTheme, themeColorFor } from "@/lib/uiV2";
 import { franklin, literata } from "@/app/fontsV2";
 import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import { OfflineWatch } from "@/ui/OfflineStrip";
+import { createClient, getUser } from "@/lib/supabase/server";
+import { DesignWelcomeProvider } from "@/ui/DesignWelcome";
+import { WEB_DESIGN_START } from "@/lib/uiV2";
 import { Shortcuts } from "@/ui/Shortcuts";
 
 export const metadata: Metadata = {
@@ -34,6 +37,15 @@ export async function generateViewport(): Promise<Viewport> {
  */
 export default async function V2RootLayout({ children }: { children: React.ReactNode }) {
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+  let welcome = false;
+  if (Date.now() >= WEB_DESIGN_START) {
+    const { data: { user } } = await getUser();
+    if (user) {
+      const supabase = await createClient();
+      const { data } = await supabase.from("profile").select("preferences").eq("id", user.id).maybeSingle();
+      welcome = (data?.preferences as Record<string, unknown> | null)?.ui_design_welcome === true;
+    }
+  }
   return (
     <html lang="en" data-ui="v2" data-theme={theme === "system" ? undefined : theme} className={`${franklin.variable} ${literata.variable}`}>
       <body>
@@ -44,7 +56,7 @@ export default async function V2RootLayout({ children }: { children: React.React
           >
             Skip to the board
           </a>
-          {children}
+          <DesignWelcomeProvider visible={welcome}>{children}</DesignWelcomeProvider>
           <Shortcuts />
           <OfflineWatch />
         </div>

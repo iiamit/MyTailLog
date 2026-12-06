@@ -127,7 +127,7 @@ export default async function DataPage({ searchParams }: { searchParams: Promise
                 <HungSection title="Printouts">
                   <ul className="flex flex-wrap gap-2">
                     <li><Link href={`${a}/share/summary`} className={buttonClass("secondary", "s")}>Maintenance summary</Link></li>
-                    <li><a href={`${a}/export?ui=v1`} className={buttonClass("secondary", "s")}>Every entry</a></li>
+                    <li><a href={`${a}/print-records`} className={buttonClass("secondary", "s")}>Every entry</a></li>
                   </ul>
                 </HungSection>
               </div>

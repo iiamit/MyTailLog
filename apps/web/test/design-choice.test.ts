@@ -1,4 +1,5 @@
-import { test } from "node:test";
+import { test, mock } from "node:test";
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-06T00:00:00Z") });
 import assert from "node:assert/strict";
 import {
   DESIGN_COOKIE,

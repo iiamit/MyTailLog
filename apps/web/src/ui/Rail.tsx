@@ -31,6 +31,7 @@ import { NotificationInbox, useUnread } from "@/ui/NotificationInbox";
 import type { RailTab } from "@/lib/v2/rail";
 import { ROLE_LINE, switchPath, type ShelfRole } from "@/lib/v2/switcher";
 import { openLogFlight } from "@/ui/LogFlightDialog";
+import { classicDesignAvailable } from "@/lib/uiV2";
 import { ADD_MENU } from "@/lib/v2/addMenu";
 
 export type RailAircraft = { id: string; tail: string; model: string; role?: ShelfRole };
@@ -381,13 +382,13 @@ export function AccountMenu({
         </form>
       ))}
       <hr className="my-1 border-rule" />
-      <form method="post" action="/api/ui" className="contents">
+      {classicDesignAvailable() && <form method="post" action="/api/ui" className="contents">
         <input type="hidden" name="design" value="v1" />
         <input type="hidden" name="next" value={next} />
         <button role="menuitem" type="submit" className={item}>
-          Switch back to the current design
+          Switch back to the earlier design
         </button>
-      </form>
+      </form>}
       <button
         role="menuitem"
         type="button"

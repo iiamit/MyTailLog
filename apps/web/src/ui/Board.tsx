@@ -5,6 +5,7 @@ import type { MapModel } from "@/lib/mapModel";
 import { SpineStrip } from "@/ui/SpineStrip";
 import { OfflineStrip } from "@/ui/OfflineStrip";
 import { ShowPageButton } from "@/ui/SourceView";
+import { DesignWelcome } from "@/ui/DesignWelcome";
 import { BoardTail } from "@/ui/AircraftShell";
 
 export { SourceMat } from "@/ui/SourceView";
@@ -20,6 +21,7 @@ export function Board({ section, children }: { section: Section; children: React
       data-section={section}
       className="board flex h-full min-h-0 min-w-0 flex-1 flex-col bg-board px-[22px] pb-[22px] text-on-board max-lg:px-3 max-lg:pb-3"
     >
+      <DesignWelcome />
       <OfflineStrip />
       {children}
     </main>
