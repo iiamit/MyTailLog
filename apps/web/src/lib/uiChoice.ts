@@ -46,7 +46,9 @@ export async function handleUiChoice(request: NextRequest, deps: UiChoiceDeps): 
   if (!design && !theme && !dismissWelcome) return new NextResponse("Choose a design or an appearance.", { status: 400 });
 
   const next = form?.get("next");
-  const res = NextResponse.redirect(new URL(safeNext(typeof next === "string" ? next : null), publicOrigin(request)), 303);
+  const destination = new URL(safeNext(typeof next === "string" ? next : null), publicOrigin(request));
+  if (design === "v2") destination.searchParams.delete("ui");
+  const res = NextResponse.redirect(destination, 303);
   const opts = (maxAge: number, httpOnly = false) => ({
     maxAge,
     httpOnly,

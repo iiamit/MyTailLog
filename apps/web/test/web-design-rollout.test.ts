@@ -1,4 +1,5 @@
-import { test } from "node:test";
+import { test, mock } from "node:test";
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-06T00:00:00Z") });
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { classicDesignAvailable, designCacheValue, readDesignCache, resolveDesign, WEB_DESIGN_START as START, WEB_DESIGN_END as END, type DesignPrefs, pendingChoice } from "../src/lib/uiV2";
@@ -86,4 +87,30 @@ test("expired classic POSTs save v2 and preserve a safe deep-link redirect", asy
   const r = await handleUiChoice(req, { now: () => END, user: async () => ({ id: USER }), savePrefs: async (_id, p) => { patches.push(p); return true; } });
   assert.equal(patches[0].ui_design, "v2");
   assert.ok(r.headers.get("location")?.endsWith("/aircraft/a/logbooks/map?stop=e"));
+});
+
+test("design-dependent redirects are temporary and never cache a loop when switching back", async () => {
+  const { withUiV2 } = await import("../src/lib/supabase/middleware");
+  const { NextResponse } = await import("next/server");
+  const request = (path: string, choice: "v1" | "v2") => new NextRequest(`https://mytaillog.com${path}`, {
+    headers: { cookie: `mtl_design=${designCacheValue(choice, USER)}` },
+  });
+  for (const [classic, modern] of [["/dashboard", "/hangar"], ["/profile", "/account/settings"]]) {
+    const forward = await withUiV2(request(classic, "v2"), NextResponse.next(), {} as never, { id: USER, created_at: OLD } as never);
+    assert.equal(forward.status, 307, "a reversible design choice is not a permanent route move");
+    assert.equal(forward.headers.get("Cache-Control"), "private, no-store");
+    assert.ok(forward.headers.get("location")?.endsWith(modern));
+    const back = await withUiV2(request(modern, "v1"), NextResponse.next(), {} as never, { id: USER, created_at: OLD } as never);
+    assert.equal(back.status, 307);
+    assert.equal(back.headers.get("Cache-Control"), "private, no-store");
+    assert.ok(back.headers.get("location")?.endsWith(`${classic}?ui=v1`));
+    const settled = await withUiV2(request(`${classic}?ui=v1`, "v1"), NextResponse.next(), {} as never, { id: USER, created_at: OLD } as never);
+    assert.equal(settled.headers.get("location"), null, "after switching back the classic route renders instead of redirecting again");
+  }
+});
+
+test("switching to v2 clears the classic cache escape while preserving the selected record", async () => {
+  const req = new NextRequest("https://mytaillog.com/api/ui", { method: "POST", headers: { "sec-fetch-site": "same-origin" }, body: new URLSearchParams({ design: "v2", next: "/aircraft/a/logbooks/map?ui=v1&stop=e#date" }) });
+  const r = await handleUiChoice(req, { user: async () => ({ id: USER }), savePrefs: async () => true });
+  assert.ok(r.headers.get("location")?.endsWith("/aircraft/a/logbooks/map?stop=e#date"));
 });

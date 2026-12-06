@@ -33,7 +33,7 @@ const v2Pages = pages(join(APP, "(v2)/v2/aircraft/[id]"))
   .filter((r) => !r.includes("[..."))
   .map((r) => new RegExp(`^/v2/aircraft/[^/]+${r ? `/${r.replace(/\[[^\]]+\]/g, "[^/]+")}` : ""}$`));
 
-test("every page the current design serves under an aircraft still reaches it (or its 308 move)", () => {
+test("every page the current design serves under an aircraft still reaches it (or its design-specific move)", () => {
   const v1 = pages(join(APP, "(v1)/aircraft/[id]"));
   assert.ok(v1.length > 20, "the v1 aircraft tree is found");
   for (const route of v1) {
@@ -86,5 +86,5 @@ test("index addresses redirect in the proxy (a real 307), not inside a streamed 
   assert.equal(v2IndexRedirect("/aircraft/a1/logbooks/map"), null);
   assert.equal(v2IndexRedirect("/aircraft/new"), null);
   assert.equal(v2IndexRedirect("/aircraft/enroll"), null);
-  assert.match(readFileSync(join(APP, "../lib/supabase/middleware.ts"), "utf8"), /v2IndexRedirect\(pathname\)[\s\S]{0,120}307/);
+  assert.match(readFileSync(join(APP, "../lib/supabase/middleware.ts"), "utf8"), /v2IndexRedirect\(pathname\)[\s\S]{0,120}redirectTo/);
 });
