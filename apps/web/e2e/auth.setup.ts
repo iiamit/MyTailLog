@@ -1,6 +1,7 @@
 import { test as setup, expect } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import fs from "node:fs";
+import { classicDesignAvailable, webDesignLaunched } from "../src/lib/uiV2";
 
 // Logs in once via the real UI and saves the session (cookies) for reuse by
 // every test. Also regression-tests password login itself.
@@ -49,6 +50,9 @@ setup("authenticate", async ({ page }) => {
       const prefs = { ...((profile.preferences ?? {}) as Record<string, unknown>) };
       delete prefs.ui_design;
       delete prefs.ui_theme;
+      delete prefs.ui_design_chosen_at;
+      delete prefs.ui_design_rollout;
+      delete prefs.ui_design_welcome;
       const { error: resetError } = await admin.from("profile").update({ preferences: prefs }).eq("id", profile.id);
       expect(resetError, "reset the harness design choice").toBeNull();
     }
@@ -91,7 +95,11 @@ setup("authenticate", async ({ page }) => {
   ).toBeVisible();
   const cached = (await page.context().cookies()).find((c) => c.name === "mtl_design")?.value;
   expect(cached, "the session caches the design default (mtl_design)").toBeTruthy();
-  expect(cached, "the harness starts with no saved design choice").toMatch(/^auto\./);
+  const now = Date.now();
+  const expectedCache = webDesignLaunched(now)
+    ? classicDesignAvailable(now) ? /^v2\.[0-9a-f]{12}\.launch$/ : /^v2\.[0-9a-f]{12}\.only$/
+    : /^auto\.[0-9a-f]{12}$/;
+  expect(cached, "the harness starts at the current rollout default").toMatch(expectedCache);
   fs.mkdirSync("e2e/.auth", { recursive: true });
   await page.context().storageState({ path: authFile });
 });

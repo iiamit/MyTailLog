@@ -11,7 +11,7 @@ import {
   sourceFromLanding,
 } from "@/lib/signupSource";
 import { publicOrigin } from "@/lib/publicOrigin";
-import { DESIGN_COOKIE, THEME_COOKIE, UI_COOKIE, resolveDesign, v1ToV2, v2IndexRedirect, v2Rewrite, v2ToV1, type DesignPrefs } from "@/lib/uiV2";
+import { classicDesignAvailable, DESIGN_COOKIE, THEME_COOKIE, UI_COOKIE, resolveDesign, v1ToV2, v2IndexRedirect, v2Rewrite, v2ToV1, type DesignPrefs } from "@/lib/uiV2";
 import type { User } from "@supabase/supabase-js";
 import { hasPlatformAiConsent } from "@/lib/extraction/aiConsent";
 
@@ -91,14 +91,16 @@ export async function updateSession(request: NextRequest) {
 }
 
 /**
- * The new design serves the /v2 tree at the same URLs and moves today's routes to their new homes (308, 03 §10).
+ * The new design serves the /v2 tree at the same URLs and moves today's routes to their new homes for the selected design.
  * Which design a signed-in owner gets is their saved choice (profile.preferences, cached in a cookie), else the
  * server default, else the new-account default (resolveDesign). `?ui=v1` on one request shows the current design
  * for that page (the v2 shell links there for screens it doesn't cover yet). Owners who switched back are sent from
  * new-only URLs to their v1 page.
  */
-async function withUiV2(request: NextRequest, response: NextResponse, supabase: ReturnType<typeof createServerClient<Database>>, user: User) {
+export async function withUiV2(request: NextRequest, response: NextResponse, supabase: ReturnType<typeof createServerClient<Database>>, user: User) {
   const { pathname, searchParams } = request.nextUrl;
+  // A web layout preference never changes native APIs, OAuth, or public shared records.
+  if (!/^\/(?:dashboard|aircraft|profile|hangar|account|v2)(?:\/|$)/.test(pathname)) return response;
   const design = await resolveDesign({
     userId: user.id,
     accountCreatedAt: user.created_at,
@@ -130,16 +132,25 @@ async function withUiV2(request: NextRequest, response: NextResponse, supabase: 
     return res;
   };
   const passThrough = () => finish(changed ? NextResponse.next({ request }) : response);
-  const redirectTo = (to: string, status: number) => finish(NextResponse.redirect(new URL(to, publicOrigin(request)), status));
+  const redirectTo = (to: string) => {
+    // The account may switch designs again; a cached permanent redirect can loop against the way back.
+    const redirected = NextResponse.redirect(new URL(to, publicOrigin(request)), 307);
+    redirected.headers.set("Cache-Control", "private, no-store");
+    return finish(redirected);
+  };
   if (!design.v2) {
     const back = v2ToV1(pathname, searchParams);
-    return back ? redirectTo(back, 307) : passThrough();
+    if (!back) return passThrough();
+    // Distinct URL also avoids permanent redirects cached by builds released before this policy.
+    const classic = new URL(back, publicOrigin(request));
+    classic.searchParams.set("ui", "v1");
+    return redirectTo(classic.toString());
   }
-  if (searchParams.get("ui") === "v1") return passThrough();
+  if (classicDesignAvailable() && searchParams.get("ui") === "v1") return passThrough();
   const moved = v1ToV2(pathname, searchParams);
-  if (moved) return redirectTo(moved, 308);
+  if (moved) return redirectTo(moved);
   const index = v2IndexRedirect(pathname);
-  if (index) return redirectTo(`${index}${request.nextUrl.search}`, 307);
+  if (index) return redirectTo(`${index}${request.nextUrl.search}`);
   const target = v2Rewrite(pathname);
   if (!target) return passThrough();
   const url = request.nextUrl.clone();

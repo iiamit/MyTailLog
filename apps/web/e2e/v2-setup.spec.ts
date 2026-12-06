@@ -19,9 +19,10 @@ test("F01: setup reaches status ready without scanning, and /start moves to setu
   test.setTimeout(120_000);
   await chooseDesign(page, "v2", `${scratch.path}/status`);
 
-  // The old guided start is retired for the new design: a permanent move to setup.
+  // The old guided start is retired for the new design: a temporary design-dependent redirect to setup.
   const start = await page.request.get(`${scratch.path}/start`, { maxRedirects: 0 });
-  expect(start.status(), "/start").toBe(308);
+  expect(start.status(), "/start").toBe(307);
+  expect(start.headers()["cache-control"]).toBe("private, no-store");
   expect(new URL(start.headers().location, page.url()).pathname).toBe(`${scratch.path}/setup`);
 
   await page.goto(`${scratch.path}/setup`);

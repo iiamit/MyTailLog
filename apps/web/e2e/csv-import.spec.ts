@@ -1,74 +1,15 @@
 import { createConsentedUser } from "./consent";
-import { chooseDesign } from "./design";
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 
-// CSV import end-to-end with the column mapping stubbed (E2E_STUB_AI). The
-// fixture exercises the parser through a real upload: a quoted field containing
-// commas, a quoted field containing a newline, an unambiguous date column
-// (03/14 settles it as month/day, so nothing is asked), and one row with an
-// absurd tach that must be SKIPPED rather than imported as zero.
+// CSV wizard parsing and idempotency are covered in v2-csv-import; these API guards reject invalid input and viewers.
 const env = (k: string): string => {
   const v = process.env[k];
   if (!v) throw new Error(`missing ${k}`);
   return v;
 };
 
-const CSV = "e2e/fixtures/maintenance.csv";
-
-test("csv import: map → preview → import → the entries appear for review", async ({ page, scratch }) => {
-  await chooseDesign(page, "v1", `${scratch.path}/import`);
-
-  await page.locator('input[type="file"]').setInputFiles(CSV);
-  await page.getByRole("button", { name: "Read the columns" }).click();
-
-  // The proposed mapping is shown for confirmation — including the column it
-  // decided NOT to import.
-  await expect(page.getByRole("combobox", { name: 'Import "Date" as' })).toHaveValue("entry_date", {
-    timeout: 20_000,
-  });
-  await expect(page.getByRole("combobox", { name: 'Import "Squawk" as' })).toHaveValue("description");
-  await expect(page.getByRole("combobox", { name: 'Import "Tach" as' })).toHaveValue("tach");
-  await expect(page.getByRole("combobox", { name: 'Import "Invoice #" as' })).toHaveValue("ignore");
-  // A day past the 12th somewhere in the column settles the reading, so the
-  // user is never asked.
-  await expect(page.getByText("Which way round are these dates?")).toHaveCount(0);
-
-  // A count of what will be created, before anything is written.
-  await page.getByRole("button", { name: "Check what will be created" }).click();
-  await expect(page.getByText("2 entries will be created")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("1 row can't be read and will be skipped")).toBeVisible();
-
-  await page.getByRole("button", { name: /^Import 2 entries$/ }).click();
-  await expect(page.getByText("Imported 2 entries")).toBeVisible({ timeout: 20_000 });
-
-  // A lost response or partial batch makes a user retry the same file. The
-  // retry must not create a second copy of either entry.
-  await page.goto(`${scratch.path}/import`);
-  await page.locator('input[type="file"]').setInputFiles(CSV);
-  await page.getByRole("button", { name: "Read the columns" }).click();
-  await expect(page.getByRole("combobox", { name: 'Import "Date" as' })).toHaveValue("entry_date", { timeout: 20_000 });
-  await page.getByRole("button", { name: "Check what will be created" }).click();
-  await page.getByRole("button", { name: /^Import 2 entries$/ }).click();
-  await expect(page.getByText("Imported 0 entries")).toBeVisible({ timeout: 20_000 });
-
-  // …and they're in the one review queue, grouped as scan-less, unconfirmed.
-  await page.goto(`${scratch.path}/review`);
-  await expect(page.getByText(/imported \(no scan\)/)).toBeVisible();
-  const values = await page
-    .locator("textarea")
-    .evaluateAll((els) => els.map((e) => (e as HTMLTextAreaElement).value));
-  // The quoted field's commas survived, and so did the embedded newline.
-  expect(values).toContain("Annual inspection: compression, plugs, filter");
-  expect(values).toContain("Oil change\nand filter replacement");
-  // The row with the absurd tach was skipped, not imported as zero.
-  expect(values.some((v) => v.includes("Mis-keyed tach reading"))).toBe(false);
-});
-
-// The ADS-B lesson: a stub that accepts what production refuses ships a
-// permanently-broken request. Every gate here lives in the ROUTE, outside the
-// stub, so the stub cannot widen any of them — these assert that.
 test("csv import: the route refuses what the stub could never rescue", async ({ page, scratch }) => {
   const url = `/api/aircraft/${scratch.id}/import/csv`;
 

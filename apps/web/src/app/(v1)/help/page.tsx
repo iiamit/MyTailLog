@@ -51,10 +51,13 @@ const SECTIONS: Section[] = [
     body: (
       <>
         <p>
-          MyTailLog is moving to a new design, and this guide uses its names. Your account may still open in the
-          earlier design until you switch: choose <strong>Try the new design</strong>{" "}on a computer, at the top of an aircraft&apos;s
-          screens, and <strong>Switch back</strong>{" "}from the account menu if you prefer. Your records are the same in
-          both. Where a screen has a different name in the earlier design:
+          The new design becomes the default for everyone on December 9, 2026, at 10 a.m. Eastern. Your records,
+          permissions and uploads stay the same. Status shows what is due; Logbooks contains Map, Pages and Review;
+          Maintenance holds inspections, ADs and squawks. Use Add to record a flight, oil, scan or entry, and
+          Search or ask to find records. You can choose <strong>Switch back to the earlier design</strong>{" "}from
+          your account menu or Settings → Accessibility → Design until January 9, 2027, at 10 a.m. Eastern.
+          From that date the new design is the only option. Before December 9, choose <strong>Try the new design</strong>{" "}
+          to explore it. Where a screen has a different name in the earlier design:
         </p>
         <ul>
           <li>Status: <strong>Status &amp; forecast</strong></li>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { AdKind, AdStatus } from "@/lib/database.types";
@@ -48,6 +48,10 @@ export function AdEditor({
   const [status, setStatus] = useState<AdStatus>(ad?.status ?? "open");
   const [recurring, setRecurring] = useState(ad?.recurring ?? false);
   const sideline = status === "not_applicable" || status === "superseded";
+  // Fragment scrolling can precede a streamed form; restore the intentional keyboard target after hydration.
+  useEffect(() => {
+    if (window.location.hash === "#form-leaf-title") document.getElementById("form-leaf-title")?.focus({ preventScroll: true });
+  }, [ad?.id]);
 
   return (
     <FormLeaf title={ad ? `Edit ${ad.kind.toUpperCase()} ${ad.reference}` : "Track an AD or SB"} closeHref={closeHref}>

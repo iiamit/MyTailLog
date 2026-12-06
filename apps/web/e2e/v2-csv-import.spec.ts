@@ -15,7 +15,8 @@ test("new design: /import moves to Account › Import, and the wizard maps, prev
   await chooseDesign(page, "v2", `${scratch.path}/status`);
 
   const moved = await page.request.get(`${scratch.path}/import`, { maxRedirects: 0 });
-  expect(moved.status(), "/import").toBe(308);
+  expect(moved.status(), "/import").toBe(307);
+  expect(moved.headers()["cache-control"]).toBe("private, no-store");
   const destination = new URL(moved.headers().location, page.url());
   expect(destination.pathname).toBe("/account/data");
   expect(destination.searchParams.get("aircraft")).toBe(scratch.id);

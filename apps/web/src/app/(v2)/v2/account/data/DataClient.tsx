@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { exportBackup } from "@/lib/backup/export";
@@ -88,6 +88,13 @@ export function AutoBackups({ backups, aircraftId, owner }: { backups: SettingsS
     const s = CONNECT_STATUS[search.get("backup") ?? ""];
     return s ? { [which]: s(backups.find((b) => b.id === which)?.name ?? "The backup service") } : {};
   });
+  const returnedStatus = search.get("backup");
+  const returnedProvider = backups.find((b) => b.id === search.get("provider"))?.id;
+  useEffect(() => {
+    if (returnedStatus && Object.hasOwn(CONNECT_STATUS, returnedStatus) && returnedProvider) {
+      document.getElementById(`backup-${returnedProvider}`)?.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+  }, [returnedStatus, returnedProvider]);
   const say = (id: string, m: { ok: boolean; text: string }) => setMsg((x) => ({ ...x, [id]: m }));
   const anyOn = backups.some((b) => b.connected && b.frequency !== "off");
   const [runMsg, setRunMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -95,7 +102,7 @@ export function AutoBackups({ backups, aircraftId, owner }: { backups: SettingsS
   return (
     <div className="grid gap-4">
       {backups.map((b) => (
-        <div key={b.id} className="grid gap-2 border-t border-rule pt-3 first:border-0 first:pt-0">
+        <div key={b.id} id={`backup-${b.id}`} className="grid gap-2 border-t border-rule pt-3 first:border-0 first:pt-0">
           <p className="flex flex-wrap items-baseline justify-between gap-2 text-body">
             <b>{b.name}</b>
             <span className="text-small text-ink-2">

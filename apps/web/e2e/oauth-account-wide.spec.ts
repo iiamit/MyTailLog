@@ -1,3 +1,4 @@
+import { designHome } from "./design";
 import { createConsentedUser } from "./consent";
 import { test, expect } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
@@ -42,7 +43,7 @@ test("account-wide grant: an aircraft added after consent appears without re-aut
     await page.locator("#email").fill(email);
     await page.locator("#password").fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.waitForURL(process.env.UI_V2_DEFAULT === "on" ? "**/hangar" : "**/dashboard", { timeout: 15_000 });
+    await page.waitForURL(designHome(), { timeout: 15_000 });
 
     // Authorize with the account-wide scope of sharing: since PEN-06 the default is
     // per-aircraft, so pick "All my aircraft" explicitly, then Allow.

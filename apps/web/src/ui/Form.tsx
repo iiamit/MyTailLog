@@ -21,7 +21,7 @@ export function FormLeaf({ title, closeHref, children }: { title: string; closeH
   return (
     <section aria-labelledby="form-leaf-title" className="flex min-w-0 flex-col overflow-auto rounded-leaf bg-leaf px-7 pt-[22px] pb-5 text-ink shadow-leaf">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="form-leaf-title" className="text-heading">{title}</h2>
+        <h2 id="form-leaf-title" tabIndex={-1} className="text-heading">{title}</h2>
         {closeHref && (
           <Link href={closeHref} replace scroll={false} className={buttonClass("quiet", "s")}>
             Close

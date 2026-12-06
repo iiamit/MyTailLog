@@ -1,4 +1,5 @@
-import { test } from "node:test";
+import { test, mock } from "node:test";
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-06T00:00:00Z") });
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
 import { handleUiChoice } from "../src/lib/uiChoice";
@@ -50,6 +51,8 @@ test("today's routes move to their v2 homes (03 §10)", () => {
   const q = (s = "") => new URLSearchParams(s);
   assert.equal(v1ToV2("/dashboard", q()), "/hangar");
   assert.equal(v1ToV2("/profile", q()), "/account/settings");
+  assert.equal(v1ToV2("/profile", q("backup=connected&provider=dropbox")), "/account/data?backup=connected&provider=dropbox#backups");
+  assert.equal(v1ToV2("/profile", q("backup=unconfigured")), "/account/data?backup=unconfigured#backups");
   assert.equal(v1ToV2("/profile/credentials", q()), "/account/settings#signing");
   assert.equal(v1ToV2("/aircraft/enroll", q()), "/aircraft/new");
   assert.equal(v1ToV2("/aircraft/a/start", q()), "/aircraft/a/setup", "setup reads the annual inline now (WEB-05)");
@@ -156,14 +159,15 @@ test("POST /api/ui saves the choice to the profile and caches it for this user (
     const res = await handleUiChoice(uiPost({ design: "v2", next: "/hangar" }), deps);
     assert.equal(res.status, 303);
     assert.equal(res.headers.get("location"), "https://mfb-test.mytaillog.com/hangar", "the public site URL, not the container address");
-    assert.deepEqual(saves, [{ ui_design: "v2" }]);
+    assert.equal((saves[0] as { ui_design: string }).ui_design, "v2");
+    assert.ok(Number.isFinite(Date.parse((saves[0] as { ui_design_chosen_at: string }).ui_design_chosen_at)));
     const cookies = res.headers.get("set-cookie") ?? "";
     assert.match(cookies, /mtl_design=v2\.3f2a9c1b0d4e/);
     assert.match(cookies, /mtl_ui=;/, "the legacy per-browser cookie is dropped once the profile holds the choice");
 
     const back = await handleUiChoice(uiPost({ design: "v1", next: "//evil.example" }), deps);
     assert.equal(back.headers.get("location"), "https://mfb-test.mytaillog.com/dashboard");
-    assert.deepEqual(saves[1], { ui_design: "v1" }, "Switch back is saved as an explicit v1");
+    assert.equal((saves[1] as { ui_design: string }).ui_design, "v1", "Switch back is saved as an explicit v1");
 
     const theme = await handleUiChoice(uiPost({ theme: "dark", next: "/account/settings#accessibility" }), deps);
     assert.deepEqual(saves[2], { ui_theme: "dark" });

@@ -4,9 +4,9 @@ import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { chooseDesign } from "./design";
 
-// Keep these original-design controls covered when the server default changes.
+// Keep these document controls covered when the server default changes.
 test.beforeEach(async ({ page }) => {
-  await chooseDesign(page, "v1", "/dashboard");
+  await chooseDesign(page, "v2", "/hangar");
 });
 
 // Records Vault (0041) upload → list → serve. Beyond the feature itself, the
@@ -32,15 +32,15 @@ test("documents: upload a PDF to the vault, then serve it back through the blob 
   const title = `E2E airworthiness ${scratch.tail}`;
 
   await page.goto(`${scratch.path}/documents`);
-  await expect(page.getByRole("heading", { level: 1, name: "Records Vault" })).toBeVisible();
-  await expect(page.getByText("No documents yet.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Documents" })).toBeVisible();
+  await expect(page.getByText(/^No documents yet\./)).toBeVisible();
 
   // The upload form is collapsed until "+ Upload" is clicked.
-  await page.getByRole("button", { name: "+ Upload" }).click();
+  await page.getByRole("link", { name: "Add a document", exact: true }).click();
   await page.getByLabel("Category").selectOption("airworthiness_cert");
-  await page.getByLabel("File").setInputFiles("e2e/fixtures/blank.pdf");
+  await page.locator('input[type="file"][name="file"]').setInputFiles("e2e/fixtures/blank.pdf");
   await page.getByLabel("Title").fill(title);
-  await page.getByRole("button", { name: "Upload", exact: true }).click();
+  await page.getByRole("button", { name: "Add document", exact: true }).click();
 
   // --- The row landed with its metadata ------------------------------------
   const fetchRow = async () => {
@@ -159,9 +159,10 @@ test("documents: attach a Vault document to a log entry, see it on both sides, t
   };
 
   // --- Attach, from the entry's review card ---------------------------------
-  await page.goto(`${scratch.path}/pages/${pageId}/review`);
+  await page.goto(`${scratch.path}/logbooks/review/${pageId}`);
   // The entry card is rendered (its description lives in a controlled textarea,
   // so assert on the attachments panel that WP3 owns rather than the text).
+  await page.getByText(/^Attachments and links/).click();
   await expect(page.getByText("Attachments", { exact: true })).toBeVisible();
   // The attachments panel starts empty for this entry.
   await expect(page.getByText("None.").first()).toBeVisible();
@@ -182,26 +183,17 @@ test("documents: attach a Vault document to a log entry, see it on both sides, t
 
   // Side 2 — the Vault shows the reverse link back to the entry.
   await page.goto(`${scratch.path}/documents`);
-  const vaultRow = page.locator("li", { hasText: docTitle }).first();
-  await expect(vaultRow.getByText("Linked record:")).toBeVisible();
-  await expect(vaultRow.getByRole("link", { name: /2026-03-14/ })).toBeVisible();
-  // …and that link actually goes to the entry's page.
-  await expect(vaultRow.getByRole("link", { name: /2026-03-14/ })).toHaveAttribute(
-    "href",
-    `${scratch.path}/pages/${pageId}/review`,
-  );
+  const vaultRow = page.getByRole("row").filter({ has: page.getByRole("link", { name: docTitle, exact: true }) });
+  const entryLink = vaultRow.getByRole("link", { name: /Mar 14, 2026/ });
+  await expect(entryLink).toHaveAttribute("href", `${scratch.path}/logbooks/entries/${entryId}`);
 
-  // Side 3 — the timeline surfaces it on the entry.
-  await page.goto(`${scratch.path}/timeline`);
-  const timelineRow = page.locator("li", { hasText: entryText });
-  await expect(timelineRow.getByText("Attached:")).toBeVisible();
-  await expect(timelineRow.getByRole("link", { name: docTitle })).toHaveAttribute(
-    "href",
-    `/api/document/${docId}`,
-  );
+  // The entry detail surfaces its linked document, not just the document's reverse link.
+  await page.goto(`${scratch.path}/logbooks/entries/${entryId}`);
+  await expect(page.getByRole("link", { name: docTitle })).toHaveAttribute("href", `/api/document/${docId}`);
 
   // --- Detach: unlink must NOT delete the document --------------------------
-  await page.goto(`${scratch.path}/pages/${pageId}/review`);
+  await page.goto(`${scratch.path}/logbooks/review/${pageId}`);
+  await page.getByText(/^Attachments and links/).click();
   await expect(page.getByRole("link", { name: docTitle })).toBeVisible();
   await page.getByRole("button", { name: "unlink" }).click();
 
@@ -221,8 +213,9 @@ test("documents: attach a Vault document to a log entry, see it on both sides, t
   // …and from the Vault's reverse view, while the document itself still lists.
   await page.goto(`${scratch.path}/documents`);
   await expect(page.getByRole("link", { name: docTitle })).toBeVisible();
-  await expect(page.getByText("Linked record:")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Mar 14, 2026/ })).toHaveCount(0);
   // …and from the timeline.
-  await page.goto(`${scratch.path}/timeline`);
-  await expect(page.locator("li", { hasText: entryText }).getByText("Attached:")).toHaveCount(0);
+  await page.goto(`${scratch.path}/logbooks/entries/${entryId}`);
+  await expect(page.getByText("Nothing attached.")).toBeVisible();
+  await expect(page.getByText(docTitle, { exact: false })).toHaveCount(0);
 });

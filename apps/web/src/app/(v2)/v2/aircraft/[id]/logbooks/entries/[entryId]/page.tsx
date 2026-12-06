@@ -177,7 +177,7 @@ export default async function EntryPage({
                 <ul className="space-y-1">
                   {docs.map((d) => (
                     <li key={d.id} className="text-body">
-                      {d.title ?? d.file_name} <span className="text-small text-ink-3">· in Documents</span>
+                      <a href={`/api/document/${d.id}`} className="font-semibold underline decoration-dotted">{d.title ?? d.file_name}</a> <span className="text-small text-ink-3">· in Documents</span>
                     </li>
                   ))}
                 </ul>

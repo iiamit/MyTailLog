@@ -36,16 +36,16 @@ test("whats-new renders the changelog grouped by version", async ({ page }) => {
 });
 
 test("maintenance summary renders every section for the demo aircraft", async ({ page, demoBase }) => {
-  await chooseDesign(page, "v1", `${demoBase}/summary`);
+  await chooseDesign(page, "v2", `${demoBase}/share/summary`);
   await expect(page.getByRole("heading", { name: /maintenance summary/i }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Share summary" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy as text" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Print or save PDF" })).toHaveAttribute("href", `/api${demoBase}/summary`);
   for (const section of [
-    /status at a glance/i,
-    /inspections, items & recurring ADs/i,
+    /inspections, items and recurring ADs/i,
     /open squawks/i,
-    /AD \/ SB compliance/i,
+    /^ADs \(/i,
     /installed equipment/i,
-    /current weight & balance/i,
+    /weight and balance/i,
   ]) {
     await expect(page.getByRole("heading", { name: section })).toBeVisible();
   }

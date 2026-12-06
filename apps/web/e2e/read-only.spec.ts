@@ -1,40 +1,29 @@
+import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
 import { chooseDesign } from "./design";
 
-// Keep these original-design controls covered when the server default changes.
-test.beforeEach(async ({ page }) => {
-  await chooseDesign(page, "v1", "/dashboard");
+// One signed-in viewer session exercises the demo's complete read surface. The shared fixture also rejects CSP errors.
+test("read-only demo: every V2 board renders for a viewer", async ({ page, demoBase }) => {
+  const admin = createClient(process.env.TEST_SUPABASE_URL!, process.env.TEST_SUPABASE_SECRET_KEY!);
+  const { data: actor } = await admin.from("profile").select("id").eq("email", process.env.TEST_USER_EMAIL!).single();
+  const { data: aircraft } = await admin.from("aircraft").select("owner_id").eq("id", demoBase.split("/")[2]).single();
+  const { data: access } = await admin.from("aircraft_share").select("role").eq("aircraft_id", demoBase.split("/")[2]).eq("invited_email", process.env.TEST_USER_EMAIL!).single();
+  expect(aircraft?.owner_id).not.toBe(actor?.id);
+  expect(access?.role).toBe("viewer");
+  await chooseDesign(page, "v2", `${demoBase}/status`);
+  const boards = [
+    ["status", "Status"], ["logbooks/map", "Logbooks"], ["ask", "Search or ask"],
+    ["maintenance/items", "Maintenance"], ["maintenance/ads", "Maintenance"],
+    ["equipment", "Aircraft"], ["weight-balance", "Aircraft"], ["oil", "Aircraft"],
+    ["maintenance/records-check", "Maintenance"], ["share/dossier", "Share"],
+  ];
+  for (const [route, heading] of boards) {
+    await test.step(route, async () => {
+      const response = await page.goto(`${demoBase}/${route}`);
+      expect(response?.status()).toBeLessThan(400);
+      await expect(page.getByRole("heading", { level: 1, name: heading, exact: true })).toBeVisible();
+      await expect(page.locator("aside.rail")).toContainText("N734DM");
+      await expect(page.getByText("Application error")).toHaveCount(0);
+    });
+  }
 });
-
-// Phase 1: every documented read-only page renders on the demo aircraft (as a
-// viewer), with its correct h1 and — via the fixture guard — no CSP violation.
-// Catches page crashes, broken routes, RLS/read regressions, and CSP-blocked
-// resources across the whole read surface. Deliberately asserts the stable
-// heading, not demo data (which would be brittle).
-const PAGES: { path: string; heading: string }[] = [
-  { path: "/status", heading: "Status" },
-  { path: "/timeline", heading: "Logbook timeline" },
-  { path: "/ask", heading: "Ask your logbook" },
-  { path: "/maintenance", heading: "Maintenance forecast" },
-  { path: "/compliance", heading: "AD / SB compliance" },
-  { path: "/equipment", heading: "Installed equipment" },
-  { path: "/weight-balance", heading: "Weight & balance" },
-  { path: "/oil-analysis", heading: "Oil & engine trends" },
-  { path: "/audit", heading: "Records gap audit" },
-  { path: "/prebuy", heading: "Pre-buy dossier" },
-];
-
-for (const p of PAGES) {
-  test(`read-only ${p.path} renders its heading (no CSP violation)`, async ({ page, demoBase }) => {
-    await page.goto(`${demoBase}${p.path}`);
-    await expect(page.getByRole("heading", { level: 1, name: p.heading })).toBeVisible();
-  });
-}
-
-test("read-only aircraft overview shows the demo tail", async ({ page, demoBase }) => {
-  await page.goto(demoBase);
-  await expect(page.getByText("N734DM").first()).toBeVisible();
-});
-
-// (The Ask input + a stubbed answer are covered in ask.spec.ts — the test env
-// sets a dummy ANTHROPIC_API_KEY so the UI renders, plus E2E_STUB_AI.)

@@ -3,6 +3,12 @@
  * "Switch back" carries UI_COOKIE=v1 and keeps the current design. The proxy rewrites the URLs the new design covers
  * to the internal /v2 tree, so v1 and v2 share every public URL (03 §9). Everything not covered keeps rendering v1.
  */
+export const WEB_DESIGN_START = Date.parse("2026-12-09T15:00:00Z");
+export const WEB_DESIGN_END = Date.parse("2027-01-09T15:00:00Z");
+export const webDesignLaunched = (now = Date.now()) => now >= WEB_DESIGN_START;
+export const classicDesignAvailable = (now = Date.now()) => now < WEB_DESIGN_END;
+const designEpoch = (now: number) => now < WEB_DESIGN_START ? "" : now < WEB_DESIGN_END ? ".launch" : ".only";
+
 export const UI_COOKIE = "mtl_ui";
 export const THEME_COOKIE = "mtl_theme";
 export const UI_COOKIE_MAX_AGE_S = 60 * 60 * 24 * 365;
@@ -52,10 +58,15 @@ export const parseChoice = (v: unknown): DesignChoice | null => (v === "v1" || v
  * it over the saved one instead of letting an older saved choice win. A plain `v1`/`v2` is a stale pre-profile
  * cookie, which the saved choice beats.
  */
-export const pendingChoice = (choice: DesignChoice) => `${choice}!`;
+export const pendingChoice = (choice: DesignChoice, now = Date.now()) => `${choice}!${now >= WEB_DESIGN_START ? now : ""}`;
+function pendingChoiceTime(value: string | undefined, now: number): number {
+  const timestamp = Number(/^(?:v1|v2)!(\d+)$/.exec(value ?? "")?.[1]);
+  return Number.isSafeInteger(timestamp) && timestamp >= WEB_DESIGN_START && timestamp <= now ? timestamp : 0;
+}
 export function parseLegacy(v: string | undefined): { choice: DesignChoice | null; pending: boolean } {
-  const pending = typeof v === "string" && v.endsWith("!");
-  const choice = parseChoice(pending ? v!.slice(0, -1) : v);
+  const match = /^(v1|v2)!(?:\d+)?$/.exec(v ?? "");
+  const pending = !!match;
+  const choice = parseChoice(match ? match[1] : v);
   return { choice, pending: pending && choice !== null };
 }
 
@@ -79,18 +90,21 @@ export function decideV2(o: {
 
 const userTag = (userId: string) => userId.replace(/-/g, "").slice(0, 12);
 
-export function designCacheValue(choice: DesignChoice | null, userId: string): string {
-  return `${choice ?? "auto"}.${userTag(userId)}`;
+export function designCacheValue(choice: DesignChoice | null, userId: string, now = Date.now()): string {
+  return `${choice ?? "auto"}.${userTag(userId)}${designEpoch(now)}`;
 }
 
 /** The cached choice for this user, or undefined on a miss (no cookie, another user's, or malformed). */
-export function readDesignCache(value: string | undefined, userId: string): DesignChoice | null | undefined {
-  const m = /^(v1|v2|auto)\.([0-9a-f]+)$/i.exec(value ?? "");
+export function readDesignCache(value: string | undefined, userId: string, now = Date.now()): DesignChoice | null | undefined {
+  const epoch = designEpoch(now);
+  if (epoch && !value?.endsWith(epoch)) return undefined;
+  const raw = epoch ? value?.slice(0, -epoch.length) : value;
+  const m = /^(v1|v2|auto)\.([0-9a-f]+)$/i.exec(raw ?? "");
   if (!m || m[2] !== userTag(userId)) return undefined;
   return parseChoice(m[1]);
 }
 
-export type DesignPrefs = { ui_design?: unknown; ui_theme?: unknown } & Record<string, unknown>;
+export type DesignPrefs = { ui_design?: unknown; ui_theme?: unknown; ui_design_chosen_at?: unknown; ui_design_rollout?: unknown; ui_design_welcome?: unknown } & Record<string, unknown>;
 export type CookieWrite = { name: string; value: string; maxAge: number; httpOnly: boolean };
 
 /**
@@ -104,34 +118,48 @@ export async function resolveDesign(o: {
   legacy: string | undefined;
   theme: string | undefined;
   loadPrefs: () => Promise<DesignPrefs | null | undefined>;
-  savePrefs: (patch: { ui_design?: DesignChoice; ui_theme?: Theme }) => Promise<boolean>;
+  savePrefs: (patch: DesignPrefs) => Promise<boolean>;
   globalDefault?: boolean;
   newAccountsSince?: number | null;
+  now?: number;
 }): Promise<{ v2: boolean; set: CookieWrite[]; remove: string[] }> {
+  const now = o.now ?? Date.now();
+  const launched = now >= WEB_DESIGN_START;
   const decide = (choice: DesignChoice | null) =>
-    decideV2({ choice, accountCreatedAt: o.accountCreatedAt, globalDefault: o.globalDefault, newAccountsSince: o.newAccountsSince });
-  const cached = readDesignCache(o.cache, o.userId);
+    launched ? (now >= WEB_DESIGN_END || choice !== "v1") : decideV2({ choice, accountCreatedAt: o.accountCreatedAt, globalDefault: o.globalDefault, newAccountsSince: o.newAccountsSince });
+  const cached = readDesignCache(o.cache, o.userId, now);
   if (cached !== undefined) return { v2: decide(cached), set: [], remove: [] };
 
   const { choice: legacy, pending } = parseLegacy(o.legacy);
   const prefs = await o.loadPrefs().catch(() => undefined);
   // The profile could not be read: decide from what the browser has and try again on the next request.
-  if (prefs === undefined) return { v2: decide(legacy), set: [], remove: [] };
+  if (prefs === undefined) return { v2: decide(launched && pendingChoiceTime(o.legacy, now) < WEB_DESIGN_START ? "v2" : legacy), set: [], remove: [] };
 
   const saved = parseChoice(prefs?.ui_design);
   const savedTheme = prefs?.ui_theme === "system" || prefs?.ui_theme === "light" || prefs?.ui_theme === "dark" ? prefs.ui_theme : null;
-  const patch: { ui_design?: DesignChoice; ui_theme?: Theme } = {};
+  const patch: DesignPrefs = {};
   // A pending browser choice is newer than the saved one; a plain legacy cookie only fills an empty profile.
   if (legacy && (pending ? saved !== legacy : !saved)) patch.ui_design = legacy;
+  if (pendingChoiceTime(o.legacy, now)) patch.ui_design_chosen_at = new Date(pendingChoiceTime(o.legacy, now)).toISOString();
   if (!savedTheme && o.theme !== undefined) patch.ui_theme = parseTheme(o.theme);
+  let choice = pending ? legacy : saved ?? legacy;
+  if (launched && prefs?.ui_design_rollout !== "2026-12") {
+    const alreadyNew = decideV2({ choice, accountCreatedAt: o.accountCreatedAt, globalDefault: o.globalDefault, newAccountsSince: o.newAccountsSince });
+    const chosenAt = pendingChoiceTime(o.legacy, now) || (typeof prefs?.ui_design_chosen_at === "string" ? Date.parse(prefs.ui_design_chosen_at) : 0);
+    if (chosenAt < WEB_DESIGN_START || !Number.isFinite(chosenAt)) {
+      choice = "v2";
+      patch.ui_design = "v2";
+    }
+    patch.ui_design_rollout = "2026-12";
+    patch.ui_design_welcome = !alreadyNew && chosenAt < WEB_DESIGN_START && (!o.accountCreatedAt || Date.parse(o.accountCreatedAt) < WEB_DESIGN_START);
+  }
   const migrated = Object.keys(patch).length ? await o.savePrefs(patch).catch(() => false) : true;
 
-  const choice = pending ? legacy : saved ?? legacy;
   const set: CookieWrite[] = [];
   const remove: string[] = [];
   // A browser choice the profile does not hold yet stays in the browser until the copy succeeds.
-  if (!patch.ui_design || migrated) {
-    set.push({ name: DESIGN_COOKIE, value: designCacheValue(choice, o.userId), maxAge: DESIGN_CACHE_MAX_AGE_S, httpOnly: true });
+  if ((!patch.ui_design && !patch.ui_design_rollout) || migrated) {
+    set.push({ name: DESIGN_COOKIE, value: designCacheValue(choice, o.userId, now), maxAge: DESIGN_CACHE_MAX_AGE_S, httpOnly: true });
     if (o.legacy !== undefined) remove.push(UI_COOKIE);
   }
   if (savedTheme && savedTheme !== o.theme) set.push({ name: THEME_COOKIE, value: savedTheme, maxAge: UI_COOKIE_MAX_AGE_S, httpOnly: false });
@@ -229,11 +257,12 @@ const AIRCRAFT_MOVES: Record<string, string> = {
   "engine-history": "hours/engine", // 14 D21: Engine history is a view of Hours and engine
 };
 
-/** Where a v1 URL lives in the new design (308), or null when it is unchanged or not covered yet. */
+/** Where a v1 URL lives in the new design (temporary redirect), or null when it is unchanged or not covered yet. */
 export function v1ToV2(pathname: string, search: URLSearchParams): string | null {
   const path = pathname.replace(/\/$/, "") || "/";
   // Add an aircraft keeps its query: an AD page's make and model ride along (GRO-05).
   if (path === "/aircraft/enroll" && search.toString()) return `/aircraft/new?${search}`;
+  if (path === "/profile" && search.has("backup")) return `/account/data?${search}#backups`;
   if (ACCOUNT_MOVES[path]) return ACCOUNT_MOVES[path];
   const m = /^\/aircraft\/([^/]+)\/(.+)$/.exec(path);
   if (!m || m[1] === "enroll" || m[1] === "new") return null;

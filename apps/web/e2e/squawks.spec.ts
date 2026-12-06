@@ -2,9 +2,9 @@ import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
 import { chooseDesign } from "./design";
 
-// Keep these original-design controls covered when the server default changes.
+// Exercise the shipped squawk controls independently of the default design.
 test.beforeEach(async ({ page }) => {
-  await chooseDesign(page, "v1", "/dashboard");
+  await chooseDesign(page, "v2", "/hangar");
 });
 
 // Squawks (0043) full lifecycle through the UI: report → resolve → reopen.
@@ -33,21 +33,22 @@ test("squawks: report one, resolve it, then reopen it", async ({ page, scratch }
     return data;
   };
 
-  await page.goto(`${scratch.path}/squawks`);
-  await expect(page.getByRole("heading", { level: 1, name: "Squawks" })).toBeVisible();
+  await page.goto(`${scratch.path}/maintenance/squawks?panel=new`);
+  await expect(page.getByRole("heading", { name: "Report a squawk", exact: true })).toBeVisible();
 
   // --- Report ---------------------------------------------------------------
-  await page.getByPlaceholder("e.g. #2 radio intermittent on transmit").fill(description);
-  // The severity select has no accessible name — scope it to the report form.
-  await page.locator("form", { hasText: "Report a squawk" }).locator("select").selectOption("high");
+  await page.getByLabel("What's wrong?", { exact: true }).fill(description);
+  await page.getByRole("radiogroup", { name: "Severity" }).getByText("Ground", { exact: true }).click();
   await page.getByRole("button", { name: "Report squawk" }).click();
 
   await expect.poll(status, { timeout: 15_000 }).toMatchObject({ status: "open", severity: "high" });
   // It renders in the open list with its severity chip.
-  await expect(page.getByText(description)).toBeVisible();
+  await expect(page.getByRole("heading", { name: description })).toBeVisible();
 
   // --- Resolve --------------------------------------------------------------
-  await page.getByRole("button", { name: "Resolve" }).first().click();
+  await page.getByRole("link", { name: "Resolve with an entry" }).click();
+  await page.getByLabel("What was done").fill("Radio connection repaired and tested.");
+  await page.getByRole("button", { name: "Resolve", exact: true }).click();
   await expect.poll(async () => (await status())?.status, { timeout: 15_000 }).toBe("resolved");
   expect((await status())?.resolved_at, "resolving stamps resolved_at").toBeTruthy();
 

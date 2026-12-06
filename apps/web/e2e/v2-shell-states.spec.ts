@@ -102,14 +102,14 @@ async function fontsOf(page: Page, open: () => Promise<unknown>): Promise<Set<st
   return seen;
 }
 
-test("new design: no fonts of the current design load on a new-design page, and no dark class or cockpit theme-color", async ({ page, scratch }) => {
+test("new design: only the subset UI fonts load on a new-design page, and no dark class or cockpit theme-color", async ({ page, scratch }) => {
   test.setTimeout(60_000);
-  const v1 = await fontsOf(page, () => chooseDesign(page, "v1", "/dashboard"));
-  expect(v1.size, "the current design loads its own faces (the baseline)").toBeGreaterThan(0);
-
   const v2 = await fontsOf(page, () => optIn(page, `${scratch.path}/status`));
   await expect(page.locator("aside.rail")).toBeVisible();
-  expect([...v2].filter((f) => v1.has(f)), "current-design fonts requested on a new-design page").toEqual([]);
+  expect(v2.size, "the UI font is actually loaded").toBeGreaterThan(0);
+  // The retired shell used Instrument Sans and Space Grotesk TTF files. V2 ships only Latin WOFF2 cuts.
+  expect([...v2].every((font) => /\.woff2$/.test(font)), "no legacy TTF faces are fetched").toBe(true);
+  expect(await page.locator("aside.rail").evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/franklin/i);
 
   await expect(page.locator("html")).not.toHaveClass(/(^|\s)dark(\s|$)/);
   await expect(page.locator('meta[name="theme-color"][media="(prefers-color-scheme: light)"]')).toHaveAttribute("content", LEAF_COLOR.light);

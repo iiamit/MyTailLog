@@ -1,3 +1,4 @@
+import { chooseDesign } from "./design";
 import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
 
@@ -22,7 +23,7 @@ test("BYOK: saving an Anthropic key stores it encrypted (0039) and shows only th
   const userId = prof!.id;
 
   try {
-    await page.goto("/profile");
+    await chooseDesign(page, "v2", "/account/settings");
     await page.getByLabel("Provider").selectOption("anthropic");
     await page.getByLabel("API key", { exact: true }).fill("sk-ant-e2e-test-key-000000001234");
     await page.getByRole("button", { name: "Save key" }).click();

@@ -5,9 +5,9 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { chooseDesign } from "./design";
 
-// Keep these original-design controls covered when the server default changes.
+// Exercise the supported design explicitly, independent of the server default.
 test.beforeEach(async ({ page }) => {
-  await chooseDesign(page, "v1", "/dashboard");
+  await chooseDesign(page, "v2", "/hangar");
 });
 
 // Backup export → re-import round trip. This is the executable guard for the
@@ -93,9 +93,9 @@ test("backup: export archive keeps pages and entries distinct, and re-imports cl
   expect(dErr, `seed document: ${dErr?.message}`).toBeFalsy();
 
   // --- Export: click the real button, capture the real download -------------
-  await page.goto(`${scratch.path}/export`);
+  await page.goto(`/account/data?aircraft=${scratch.id}`);
   const downloadPromise = page.waitForEvent("download", { timeout: 30_000 });
-  await page.getByRole("button", { name: "Download backup (.zip)" }).click();
+  await page.getByRole("button", { name: "Download backup", exact: true }).click();
   const download = await downloadPromise;
 
   expect(download.suggestedFilename()).toContain(scratch.tail);
@@ -126,13 +126,18 @@ test("backup: export archive keeps pages and entries distinct, and re-imports cl
   // --- Re-import: the archive must actually restore -------------------------
   let importedId: string | null = null;
   try {
-    await page.goto("/dashboard");
-    await page.locator('input[type="file"][accept*="zip"]').setInputFiles(zipPath!);
+    await page.goto("/hangar#import");
+    const importButton = page.getByRole("button", { name: "Import a backup", exact: true });
+    // #import focuses this button after hydration, before its file handler can receive a selection.
+    await expect(importButton).toBeFocused();
+    const chooseArchive = page.waitForEvent("filechooser");
+    await importButton.click();
+    await (await chooseArchive).setFiles(zipPath!);
 
     // Success = redirected to the NEW aircraft. A swapped export dies here with
     // a PostgREST column error surfaced in the import card.
-    await page.waitForURL(/\/aircraft\/[0-9a-f-]{36}$/, { timeout: 60_000 });
-    importedId = page.url().split("/aircraft/")[1];
+    await page.waitForURL(/\/aircraft\/[0-9a-f-]{36}\/status$/, { timeout: 60_000 });
+    importedId = new URL(page.url()).pathname.split("/")[2];
 
     expect(importedId, "import should land on a new aircraft").not.toBe(scratch.id);
     await expect(page.getByText(/ad_refs|Import failed|isn't a MyTailLog backup/i)).toHaveCount(0);

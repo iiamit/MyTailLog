@@ -3,12 +3,12 @@ import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { chooseDesign } from "./design";
 
-// Keep these original-design controls covered when the server default changes.
+// Exercise the active review desk independently of the account design default.
 test.beforeEach(async ({ page }) => {
-  await chooseDesign(page, "v1", "/dashboard");
+  await chooseDesign(page, "v2", "/hangar");
 });
 
-// The flat review queue ("Add records" → review everything at once).
+// The review desk keeps its scan beside the entry and supports keyboard zoom and shortcut-dialog focus.
 //
 // Reported from the field: verifying a transcription meant clicking the 48px
 // group thumbnail, reading the full-screen lightbox, closing it, and repeating
@@ -63,43 +63,40 @@ test("review all: a page's scan is readable beside its entries, not a thumbnail"
   });
   expect(eErr, `seed entry: ${eErr?.message}`).toBeFalsy();
 
-  await page.goto(`${scratch.path}/review`);
-  // Textarea values, the way csv-import.spec reads them — getByDisplayValue
-  // isn't in this Playwright version.
-  const values = async () =>
-    page.locator("textarea").evaluateAll((els) => els.map((e) => (e as HTMLTextAreaElement).value));
-  await expect(async () => expect(await values()).toContain(description)).toPass({ timeout: 15_000 });
-
-  // The scan for this page, wherever it sits in the layout.
+  // Supply a readable scan so the real viewer, rather than its network-error placeholder, is exercised.
+  await page.route(`**/api/page/${pageId}/image*`, (route) => route.fulfill({
+    contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1200"><rect width="900" height="1200" fill="white"/><text x="30" y="60">Scanned logbook page</text></svg>',
+  }));
+  await page.goto(`${scratch.path}/logbooks/review/${pageId}`);
+  await expect(page.getByText(description, { exact: true })).toBeVisible();
   const scan = page.locator(`img[src*="/api/page/${pageId}/image"]`).first();
   await expect(scan).toBeVisible();
-
-  // The regression this guards: a 48px avatar-sized thumbnail. Anything you can
-  // read a logbook against is far wider than that.
   const box = await scan.boundingBox();
-  expect(box, "the scan must be laid out").toBeTruthy();
-  expect(box!.width, "the scan must be readable inline, not a thumbnail").toBeGreaterThan(240);
+  expect(box!.width, "the scan remains readable beside the entry").toBeGreaterThan(240);
+  const viewer = page.getByRole("group", { name: /scanned page.*Use plus and minus/ });
+  await viewer.focus();
+  await page.keyboard.press("+");
+  await expect(viewer).toHaveAttribute("data-zoom", "1.5");
+  await page.keyboard.press("0");
+  await expect(viewer).toHaveAttribute("data-zoom", "1");
 
-  // And it must be reachable WITHOUT opening the lightbox — that round trip is
-  // the whole complaint. The entry's own field is on screen at the same time.
-  expect(await values()).toContain(description);
-
-  const trigger = scan.locator("..");
-  await trigger.focus();
-  await page.keyboard.press("Enter");
-  const lightbox = page.getByRole("dialog");
-  await expect(lightbox).toBeVisible();
-  await expect(lightbox).toHaveAccessibleName(/airframe/i);
-  await trigger.evaluate((element) => (element as HTMLElement).focus());
-  await expect(lightbox.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  // A modal owns keyboard focus; closing restores the invoking control without confirming any entry.
+  await viewer.focus();
+  await page.keyboard.press("?");
+  const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(dialog).toBeVisible();
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  await expect(close).toBeFocused();
+  await viewer.evaluate((el) => (el as HTMLElement).focus());
+  await expect(close).toBeFocused();
   await page.keyboard.press("Tab");
-  const zoom = lightbox.getByRole("button", { name: "Show full-size image" });
-  await expect(zoom).toBeFocused();
-  await page.keyboard.press("Space");
-  await expect(lightbox.getByRole("button", { name: "Fit image to screen" })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Shift+Tab");
-  await expect(lightbox.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Shift+Enter");
   await page.keyboard.press("Escape");
-  await expect(lightbox).not.toBeVisible();
-  await expect(trigger).toBeFocused();
+  await expect(dialog).not.toBeVisible();
+  await expect(viewer).toBeFocused();
+  const { data: saved } = await admin.from("log_entry").select("owner_confirmed").eq("page_id", pageId).single();
+  expect(saved?.owner_confirmed).toBe(false);
 });

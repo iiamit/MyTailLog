@@ -2,9 +2,10 @@ import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
 import { chooseDesign } from "./design";
 
-// Keep these original-design controls covered when the server default changes.
+// Exercise the supported design explicitly, independent of the server default.
 test.beforeEach(async ({ page }) => {
-  await chooseDesign(page, "v1", "/dashboard");
+  await resetBackupDestinations();
+  await chooseDesign(page, "v2", "/hangar");
 });
 
 // Scheduled cloud backups (migrations 0049 + 0050), end to end against STUBBED
@@ -30,6 +31,20 @@ const PROVIDERS = [
   { id: "gdrive", name: "Google Drive" },
 ] as const;
 
+// The local harness owns these two destinations; revoke even after a failed browser path.
+async function resetBackupDestinations() {
+  const admin = createClient(env("TEST_SUPABASE_URL"), env("TEST_SUPABASE_SECRET_KEY"), { auth: { persistSession: false } });
+  const { data: profile, error } = await admin.from("profile").select("id").eq("email", env("TEST_USER_EMAIL")).single();
+  expect(error, "find the disposable backup account").toBeNull();
+  expect(profile).toBeTruthy();
+  for (const provider of PROVIDERS) {
+    const { error: revoked } = await admin.rpc("delete_backup_destination", { p_user_id: profile!.id, p_provider: provider.id });
+    expect(revoked, `reset ${provider.name} after a partial run`).toBeNull();
+  }
+}
+
+test.afterEach(resetBackupDestinations);
+
 test("backups: connect both providers, the sweep uploads to each, disconnect clears them", async ({
   page,
   scratch,
@@ -48,17 +63,17 @@ test("backups: connect both providers, the sweep uploads to each, disconnect cle
   const userId = profile!.id;
 
   // --- Neither connected by default ----------------------------------------
-  await page.goto("/profile");
-  await expect(page.getByRole("heading", { name: "Automatic cloud backups" })).toBeVisible();
+  await page.goto(`/account/data?aircraft=${scratch.id}#backups`);
+  await expect(page.getByRole("heading", { name: "Automatic backups" })).toBeVisible();
   for (const p of PROVIDERS) {
-    await expect(page.getByRole("link", { name: `Connect ${p.name}` })).toBeVisible();
+    await expect(page.getByText(p.name, { exact: true }).locator("xpath=ancestor::div[1]").getByRole("link", { name: "Connect", exact: true })).toBeVisible();
   }
 
   // --- Connect each (state cookie set on /authorize, verified in /callback) --
   for (const p of PROVIDERS) {
-    await page.getByRole("link", { name: `Connect ${p.name}` }).click();
-    await expect(page).toHaveURL(new RegExp(`/profile\\?backup=connected&provider=${p.id}`));
-    await expect(page.getByText(`${p.name} connected`)).toBeVisible();
+    await page.getByText(p.name, { exact: true }).locator("xpath=ancestor::div[1]").getByRole("link", { name: "Connect", exact: true }).click();
+    await expect(page).toHaveURL((url) => url.pathname === "/account/data" && url.searchParams.get("backup") === "connected" && url.searchParams.get("provider") === p.id && url.hash === "#backups");
+    await expect(page.getByText(`${p.name} connected. Backups run monthly.`, { exact: true })).toBeInViewport();
   }
 
   // 0050: ONE all-aircraft schedule per DESTINATION, so both exist at once.
@@ -153,7 +168,7 @@ test("backups: connect both providers, the sweep uploads to each, disconnect cle
   await admin.from("backup_schedule").update({ aircraft_id: null }).in("id", scheduleIds);
 
   await page.reload();
-  await expect(page.getByText("Succeeded")).toHaveCount(2);
+  await expect(page.getByText(/Last run .* · worked$/)).toHaveCount(2);
 
   // Each card must report ITS OWN destination's last run. 0049 scoped the lookup
   // to the user, so with two providers connected each card showed the other's
@@ -168,13 +183,14 @@ test("backups: connect both providers, the sweep uploads to each, disconnect cle
     .eq("aircraft_id", scratch.id);
 
   await page.reload();
-  await expect(page.getByText("Succeeded")).toHaveCount(1);
-  await expect(page.getByText("Failed")).toHaveCount(1);
+  await expect(page.getByText(/Last run .* · worked$/)).toHaveCount(1);
+  await expect(page.getByText(/Last run .* · failed:/)).toHaveCount(1);
   await expect(page.getByText("e2e cross-report probe")).toBeVisible();
 
   // --- Disconnect destroys the tokens, one destination at a time ------------
   for (const p of PROVIDERS) {
-    await page.getByRole("button", { name: `Disconnect ${p.name}` }).click();
+    await page.getByText(p.name, { exact: true }).locator("xpath=ancestor::div[1]").getByRole("button", { name: "Disconnect", exact: true }).click();
+    await page.getByRole("dialog", { name: "Disconnect", exact: true }).getByRole("button", { name: `Disconnect ${p.name}`, exact: true }).click();
     await expect(page.getByText(`${p.name} disconnected`)).toBeVisible();
   }
   const off = await admin.from("backup_schedule").select("frequency").in("id", scheduleIds);

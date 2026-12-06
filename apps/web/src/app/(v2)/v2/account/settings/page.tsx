@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { resolveAlerts } from "@/lib/reminders";
-import { THEME_COOKIE, parseTheme } from "@/lib/uiV2";
+import { THEME_COOKIE, parseTheme, classicDesignAvailable } from "@/lib/uiV2";
 import { loadSettings } from "@/lib/settings/loadSettings";
 import { MfbSync } from "@/app/(v2)/v2/aircraft/[id]/hours/MfbSync";
 import { Board, BoardHead, HungSection, Leaf, Leaves } from "@/ui/Board";
@@ -89,14 +89,14 @@ export default async function SettingsPage() {
                 </div>
                 <div>
                   <p className="text-body font-semibold">Design</p>
-                  <p className="mt-0.5 mb-2 text-small text-ink-3">You&apos;re on the new design. The current one stays available for a while.</p>
-                  <form method="post" action="/api/ui">
+                  <p className="mt-0.5 mb-2 text-small text-ink-3">You&apos;re on the new design. The earlier design is available until January 9, 2027, at 10 a.m. Eastern.</p>
+                  {classicDesignAvailable() && <form method="post" action="/api/ui">
                     <input type="hidden" name="design" value="v1" />
                     <input type="hidden" name="next" value="/dashboard" />
                     <button type="submit" className={buttonClass("secondary", "s")}>
-                      Switch back to the current design
+                      Switch back to the earlier design
                     </button>
-                  </form>
+                  </form>}
                 </div>
               </div>
             </Anchor>

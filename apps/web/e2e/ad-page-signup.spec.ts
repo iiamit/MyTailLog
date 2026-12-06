@@ -37,7 +37,9 @@ test("signing up from an AD page pre-fills the make and model", async ({ browser
     await page.getByRole("button", { name: "Agree and continue" }).click();
 
     // A new account opens whichever design is the default for new accounts: /aircraft/new or /aircraft/enroll.
-    await page.waitForURL(/\/aircraft\/(?:new|enroll)\?make=Cessna&model=172N$/, { timeout: 30_000 });
+    await page.waitForURL((url) => /^\/aircraft\/(?:new|enroll)$/.test(url.pathname) && url.searchParams.get("make") === "Cessna" && url.searchParams.get("model") === "172N", { timeout: 30_000 });
+    const query = new URL(page.url()).searchParams;
+    expect(Object.fromEntries(query)).toEqual({ make: "Cessna", model: "172N", ...(query.has("ui") ? { ui: "v1" } : {}) });
     await expect(page.locator('input[name="make"]')).toHaveValue("Cessna");
     await expect(page.locator('input[name="model"]')).toHaveValue("172N");
     await expect(page.getByText("From the AD list").first()).toBeVisible();
