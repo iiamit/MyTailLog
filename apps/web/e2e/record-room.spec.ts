@@ -17,13 +17,13 @@ test("record room: owner creates a link, a visitor opens it, revocation closes i
   ]);
   expect(entryError).toBeNull();
 
-  // This journey is the current design's Share page; the nightly UI_V2_DEFAULT=on leg would otherwise open the new one.
-  await chooseDesign(page, "v1", `${scratch.path}/share`);
-  await expect(page.getByRole("checkbox", { name: /Page scans from selected logbooks/ })).not.toBeChecked();
-  await page.getByPlaceholder("Buyer · J. Smith").fill("Test buyer");
-  await page.getByRole("button", { name: "Create link" }).click();
+  await chooseDesign(page, "v2", `${scratch.path}/share?audience=other`);
+  await expect(page.getByRole("checkbox", { name: /Page scans/ })).not.toBeChecked();
+  await page.getByLabel("For", { exact: true }).fill("Test buyer");
+  await page.getByRole("checkbox", { name: /^Airframe/ }).check();
+  await page.getByRole("button", { name: "Make the link" }).click();
 
-  const preview = page.getByRole("link", { name: "Preview" });
+  const preview = page.getByRole("link", { name: "See it as Test buyer" });
   await expect(preview).toBeVisible();
   const url = await preview.getAttribute("href");
   expect(url).toMatch(/\/r\/[A-Za-z0-9_-]{43}$/);
@@ -39,8 +39,9 @@ test("record room: owner creates a link, a visitor opens it, revocation closes i
     expect(html).not.toContain("Unconfirmed note");
     expect((await visitor.get(`${url}/page/${pageId}`)).status()).toBe(404);
 
-    await page.getByRole("button", { name: "Revoke" }).click();
-    await expect(page.getByText(/^revoked ·/)).toBeVisible();
+    await page.getByRole("button", { name: "Revoke this link" }).click();
+    await page.getByRole("button", { name: "Revoke link", exact: true }).click();
+    await expect(page.getByText("Link revoked. It no longer opens.")).toBeVisible();
 
     const closed = await visitor.get(url!);
     expect(closed.status()).toBe(200);

@@ -2,9 +2,9 @@ import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
 import { chooseDesign } from "./design";
 
-// Keep these original-design controls covered when the server default changes.
+// Exercise the supported design explicitly, independent of the server default.
 test.beforeEach(async ({ page }) => {
-  await chooseDesign(page, "v1", "/dashboard");
+  await chooseDesign(page, "v2", "/hangar");
 });
 
 // Maintenance write journey: seeding the standard Part 91 items through the UI
@@ -24,8 +24,8 @@ test("maintenance: seeding standard Part 91 items creates the forecast rows", as
   const before = await admin.from("maintenance_item").select("id").eq("aircraft_id", scratch.id);
   expect(before.data?.length ?? 0).toBe(0);
 
-  await page.goto(`${scratch.path}/maintenance`);
-  await page.getByRole("button", { name: "Add standard Part 91 items" }).click();
+  await page.goto(`${scratch.path}/maintenance/items`);
+  await page.getByRole("button", { name: "Add the standard Part 91 items" }).click();
 
   await expect
     .poll(async () => {
@@ -46,11 +46,18 @@ test("oil completion records the chosen Hobbs reading instead of comparing it wi
   }).select("id").single();
   expect(error).toBeNull();
 
-  await page.goto(`${scratch.path}/maintenance`);
-  await page.getByRole("button", { name: "Done" }).click();
-  await page.getByRole("combobox", { name: "Meter" }).selectOption("hobbs");
-  await page.getByRole("spinbutton", { name: "Hours (hobbs, optional)" }).fill("900");
-  await page.getByRole("button", { name: "Save", exact: true }).last().click();
+  await page.goto(`${scratch.path}/maintenance/items`);
+  const itemRow = page.getByRole("row").filter({ hasText: "Oil change" });
+  await itemRow.getByRole("link", { name: "Edit", exact: true }).click();
+  const rule = page.getByRole("region", { name: "Oil change", exact: true });
+  await rule.getByRole("radio", { name: "Hobbs", exact: true }).check();
+  await rule.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Item saved.");
+  await itemRow.getByRole("link", { name: "Open its history", exact: true }).click();
+  await page.getByRole("link", { name: "Mark done", exact: true }).click();
+  const completion = page.getByRole("region", { name: "Mark Oil change done", exact: true });
+  await completion.getByRole("spinbutton", { name: /^Hobbs/ }).fill("900");
+  await completion.getByRole("button", { name: "Mark done", exact: true }).click();
 
   await expect.poll(async () => {
     const { data } = await admin.from("maintenance_item").select("meter,last_done_hours,next_due_hours").eq("id", item!.id).single();
@@ -60,7 +67,7 @@ test("oil completion records the chosen Hobbs reading instead of comparing it wi
     const { data } = await admin.from("hours_reading").select("hobbs").eq("aircraft_id", scratch.id).eq("source", "manual").single();
     return data?.hobbs;
   }).toBe(900);
-  await expect(page.getByText(/50 hrs left/)).toBeVisible();
+  await expect(page.getByText(/50\.0 h left/)).toBeVisible();
 });
 
 test("two MyFlightBook flights on one date show the later Hobbs reading", async ({ page, scratch }) => {
@@ -74,7 +81,9 @@ test("two MyFlightBook flights on one date show the later Hobbs reading", async 
   ]);
   expect(error).toBeNull();
 
-  await page.goto(`${scratch.path}/maintenance`);
-  await expect(page.getByText(/hobbs 984\.9 as of 2026-09-29 · from MyFlightBook/)).toBeVisible();
-  await expect(page.getByText(/hobbs 984\.9/).first()).toBeVisible();
+  await page.goto(`${scratch.path}/hours`);
+  const currentHobbs = page.getByRole("term").filter({ hasText: /^Hobbs$/ }).locator("..");
+  await expect(currentHobbs).toContainText("984.9");
+  await expect(currentHobbs).toContainText("Sep 29, 2026");
+  await expect(currentHobbs).toContainText("MyFlightBook");
 });

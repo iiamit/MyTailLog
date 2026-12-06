@@ -3,9 +3,9 @@ import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { chooseDesign } from "./design";
 
-// Keep these original-design controls covered when the server default changes.
+// Exercise the supported design explicitly, independent of the server default.
 test.beforeEach(async ({ page }) => {
-  await chooseDesign(page, "v1", "/dashboard");
+  await chooseDesign(page, "v2", "/hangar");
 });
 
 // "Merge with previous page" — consolidating an entry that runs across pages.
@@ -101,11 +101,13 @@ test("merge: an entry's text AND everything linked to it move to the head", asyn
   expect(cErr, `seed component: ${cErr?.message}`).toBeFalsy();
 
   // Merge the tail into the head, from the tail page's review screen.
-  await page.goto(`${scratch.path}/pages/${tailPage}/review`);
-  // The flagged-continuation banner offers "Merge into that entry"; an entry not
-  // flagged offers "Merge ↑ prev page". This one is flagged.
-  await page.getByRole("button", { name: /merge into that entry/i }).click();
-  await expect(page.getByText(/0 entries/i)).toBeVisible({ timeout: 20_000 });
+  await page.goto(`${scratch.path}/logbooks/review/${tailPage}`);
+  // The review desk offers Join them for a flagged continuation.
+  await page.getByRole("button", { name: "Join them", exact: true }).click();
+  await expect.poll(async () => {
+    const { data } = await admin.from("log_entry").select("id").eq("id", tailId).maybeSingle();
+    return data;
+  }, { timeout: 20_000 }).toBeNull();
 
   // --- the text ends up on the head, which is what the owner is looking for ---
   const { data: merged } = await admin

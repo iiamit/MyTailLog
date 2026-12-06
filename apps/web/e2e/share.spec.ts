@@ -18,10 +18,9 @@ test(`sharing: ${role} invite creates a share, then remove deletes it`, async ({
   });
   const invite = `share-${randomUUID().slice(0, 8)}@e2e.invalid`;
 
-  // This journey is the current design's Share page; the nightly UI_V2_DEFAULT=on leg would otherwise open the new one.
-  await chooseDesign(page, "v1", `${scratch.path}/share`);
-  await page.getByPlaceholder("person@example.com").fill(invite);
-  await page.locator("form").filter({ has: page.getByPlaceholder("person@example.com") }).getByRole("combobox").selectOption(role);
+  await chooseDesign(page, "v2", `${scratch.path}/share`);
+  await page.getByLabel("Email", { exact: true }).fill(invite);
+  await page.locator("form").filter({ has: page.getByLabel("Email", { exact: true }) }).getByText(role === "editor" ? "Can edit" : "Can view", { exact: true }).click();
   await page.getByRole("button", { name: /Invite/ }).click();
 
   await expect
@@ -36,10 +35,11 @@ test(`sharing: ${role} invite creates a share, then remove deletes it`, async ({
     .toBe(role);
 
   // This must distinguish saved access from a failed email, not silently succeed.
-  await expect(page.getByRole("status")).toContainText("Access saved");
+  await expect(page.getByRole("status")).toHaveText(`Access added, but the email didn't send. Tell them to sign in with ${invite}.`);
 
   // The invited row now shows a Remove button (the owner row has none).
-  await page.getByRole("button", { name: "Remove" }).first().click();
+  await page.getByRole("button", { name: "Remove", exact: true }).first().click();
+  await page.getByRole("button", { name: "Remove access", exact: true }).click();
 
   await expect
     .poll(async () => {

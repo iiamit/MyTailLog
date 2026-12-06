@@ -116,6 +116,10 @@ function e2eStubClient(): Anthropic {
     const schema = (body as { output_config?: { format?: { schema?: { properties?: Record<string, unknown> } } } })
       .output_config?.format?.schema;
     const props = schema?.properties ?? {};
+    // Only the explicit synthetic oil PDF is classified; unrelated fixtures retain their existing responses.
+    const oilFixture = body.messages.some((message) => Array.isArray(message.content) && message.content.some((block) =>
+      block.type === "document" && block.source.type === "base64" && Buffer.from(block.source.data, "base64").includes(Buffer.from("% MyTailLog E2E oil report")),
+    ));
     let text: string;
     if ("columns" in props) {
       // CSV column mapping. Derived from the REAL header in the prompt, by exact
@@ -143,6 +147,8 @@ function e2eStubClient(): Anthropic {
     } else if ("forms" in props && "page_count" in props) {
       // Blank PDF fixtures have no Form 337; source page counts still come from the real PDF parser.
       text = JSON.stringify({ page_count: 1, forms: [], warnings: [] });
+    } else if ("kind" in props && "vendor" in props && oilFixture) {
+      text = JSON.stringify({ kind: "oil_report", date: "", currency: "", amount: "", vendor: "", notes: "" });
     } else if ("samples" in props) {
       // oil analysis report
       text = JSON.stringify({

@@ -2,9 +2,9 @@ import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
 import { chooseDesign } from "./design";
 
-// Keep these original-design controls covered when the server default changes.
+// Exercise the supported design explicitly, independent of the server default.
 test.beforeEach(async ({ page }) => {
-  await chooseDesign(page, "v1", "/dashboard");
+  await chooseDesign(page, "v2", "/hangar");
 });
 
 // Weight & balance write journey: the owner adds a revision through the UI and
@@ -21,9 +21,10 @@ test("weight & balance: add a revision through the UI and it persists", async ({
   });
 
   await page.goto(`${scratch.path}/weight-balance`);
-  await page.getByRole("button", { name: "+ Add revision" }).click();
-  await page.getByLabel("Empty weight (lb)").fill("1500");
-  await page.getByLabel("CG arm (in)").fill("39");
+  await page.getByRole("link", { name: "Add a revision", exact: true }).click();
+  await page.getByLabel("Revision date").fill(new Date().toISOString().slice(0, 10));
+  await page.getByLabel("Empty weight (lb)", { exact: true }).fill("1500");
+  await page.getByLabel("CG arm (in)", { exact: true }).fill("39");
   await page.getByLabel("Max gross weight (lb)").fill("2400");
   await page.getByRole("button", { name: "Save" }).click();
 

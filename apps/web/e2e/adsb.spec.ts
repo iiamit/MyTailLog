@@ -2,9 +2,9 @@ import { test, expect } from "./fixtures";
 import { createClient } from "@supabase/supabase-js";
 import { chooseDesign } from "./design";
 
-// Keep these original-design controls covered when the server default changes.
+// Exercise the supported design explicitly, independent of the server default.
 test.beforeEach(async ({ page }) => {
-  await chooseDesign(page, "v1", "/dashboard");
+  await chooseDesign(page, "v2", "/hangar");
 });
 
 // ADS-B passive hours (WP5, migration 0048), end to end.
@@ -18,8 +18,8 @@ test.beforeEach(async ({ page }) => {
 //
 // Covers: opt-in is off by default → GET hands out legal queries for the
 // opted-in aircraft → POST ingests flights (and refuses an opted-OUT one) → the
-// reconciliation surfaces a suggestion → accepting it writes ONE adsb_estimate
-// reading and silences the banner.
+// reconciliation surfaces uncovered flying → entering the real meter writes ONE manual
+// reading and silences the banner without discarding the source observations.
 const env = (k: string): string => {
   const v = process.env[k];
   if (!v) throw new Error(`missing ${k}`);
@@ -28,7 +28,7 @@ const env = (k: string): string => {
 
 const CRON_SECRET = "e2e-cron-secret"; // matches playwright.config.ts
 
-test("adsb: opt in, sweep ingests flights, suggestion appears, accepting writes an estimate", async ({
+test("adsb: opt in, sweep ingests flights, suggestion appears, entering the real tach clears the suggestion", async ({
   page,
   scratch,
   playwright,
@@ -42,8 +42,8 @@ test("adsb: opt in, sweep ingests flights, suggestion appears, accepting writes 
   });
 
   // --- Off by default -------------------------------------------------------
-  await page.goto(`${scratch.path}/meters`);
-  await expect(page.getByRole("heading", { name: "ADS-B passive hours" })).toBeVisible();
+  await page.goto(`${scratch.path}/hours`);
+  await expect(page.getByRole("heading", { name: "ADS-B checks" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Turn on ADS-B checks" })).toBeVisible();
   // The limits are stated on the page itself, not buried in /help.
   await expect(page.getByText(/neither tach nor hobbs/i)).toBeVisible();
@@ -153,33 +153,34 @@ test("adsb: opt in, sweep ingests flights, suggestion appears, accepting writes 
 
   // --- The suggestion -------------------------------------------------------
   // 90 + 66 minutes = 2.6 h, so 1234.5 → 1237.1.
-  await page.goto(`${scratch.path}/meters`);
-  await expect(page.getByText(/ADS-B detected/)).toBeVisible();
-  await expect(page.getByText(/Suggested tach: 1234\.5 → 1237\.1/)).toBeVisible();
+  await page.goto(`${scratch.path}/hours`);
+  await expect(page.getByText(/ADS-B has seen 2 flights since, about 2\.6 h/)).toBeVisible();
+  await expect(page.getByText(/Tach read 1,234\.5/)).toBeVisible();
 
-  // --- Accept: pre-filled, editable, and written as an ESTIMATE -------------
-  await page.getByRole("button", { name: "Record a reading" }).click();
-  const field = page.getByLabel("Tach today");
-  await expect(field).toHaveValue("1237.1");
-  await field.fill("1237.4"); // the user confirms against the real meter
-  await page.getByRole("button", { name: "Save" }).first().click();
+  // The app asks for the real meter instead of turning airborne time into a meter estimate.
+  await page.getByRole("link", { name: "Enter the real tach" }).click();
+  const field = page.getByRole("spinbutton", { name: /^Tach/ });
+  await expect(field).toBeEmpty();
+  await field.fill("1237.4");
+  await page.getByRole("button", { name: "Save reading", exact: true }).click();
 
-  const estimate = async () => {
+  const recorded = async () => {
     const { data } = await admin
       .from("hours_reading")
       .select("tach, source")
       .eq("aircraft_id", scratch.id)
-      .eq("source", "adsb_estimate");
+      .eq("source", "manual")
+      .eq("tach", 1237.4);
     return data ?? [];
   };
-  await expect.poll(estimate, { timeout: 15_000 }).toHaveLength(1);
-  expect((await estimate())[0].tach).toBe(1237.4);
+  await expect.poll(recorded, { timeout: 15_000 }).toHaveLength(1);
+  expect((await recorded())[0].tach).toBe(1237.4);
 
-  // Accepting clears the observations, so the banner doesn't re-fire.
-  await expect.poll(async () => (await flights()).every((f) => f.dismissed_at), { timeout: 15_000 }).toBeTruthy();
-  await page.goto(`${scratch.path}/meters`);
-  await expect(page.getByText(/ADS-B detected/)).toHaveCount(0);
-  await expect(page.getByText(/Nothing unaccounted for/)).toBeVisible();
+  // Actual readings cover the flights; source observations remain available for later reconciliation.
+  expect((await flights()).every((f) => f.dismissed_at === null)).toBe(true);
+  await page.goto(`${scratch.path}/hours`);
+  await expect(page.getByText(/ADS-B has seen/)).toHaveCount(0);
+  await expect(page.getByText(/Your readings cover every flight seen/)).toBeVisible();
 
   // --- Opting out is honoured at WRITE time --------------------------------
   // The runner is a scheduled job on a public repo, so it may well post flights

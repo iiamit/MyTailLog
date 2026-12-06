@@ -257,11 +257,12 @@ const AIRCRAFT_MOVES: Record<string, string> = {
   "engine-history": "hours/engine", // 14 D21: Engine history is a view of Hours and engine
 };
 
-/** Where a v1 URL lives in the new design (308), or null when it is unchanged or not covered yet. */
+/** Where a v1 URL lives in the new design (temporary redirect), or null when it is unchanged or not covered yet. */
 export function v1ToV2(pathname: string, search: URLSearchParams): string | null {
   const path = pathname.replace(/\/$/, "") || "/";
   // Add an aircraft keeps its query: an AD page's make and model ride along (GRO-05).
   if (path === "/aircraft/enroll" && search.toString()) return `/aircraft/new?${search}`;
+  if (path === "/profile" && search.has("backup")) return `/account/data?${search}#backups`;
   if (ACCOUNT_MOVES[path]) return ACCOUNT_MOVES[path];
   const m = /^\/aircraft\/([^/]+)\/(.+)$/.exec(path);
   if (!m || m[1] === "enroll" || m[1] === "new") return null;

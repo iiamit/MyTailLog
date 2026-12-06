@@ -541,9 +541,9 @@ function SelectedAd({
               Record compliance
             </Link>
           )}
-          <Link href={sel(ad.id, "&panel=edit")} scroll={false} className={buttonClass("quiet", "s")}>
+          <a href={`${sel(ad.id, "&panel=edit")}#form-leaf-title`} className={buttonClass("quiet", "s")}>
             Edit
-          </Link>
+          </a>
           <form action={stopTracking.bind(null, aircraftId, ad.id, ad.updated_at)}>
             <ConfirmSubmit
               label="Stop tracking"

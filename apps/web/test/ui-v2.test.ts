@@ -51,6 +51,8 @@ test("today's routes move to their v2 homes (03 §10)", () => {
   const q = (s = "") => new URLSearchParams(s);
   assert.equal(v1ToV2("/dashboard", q()), "/hangar");
   assert.equal(v1ToV2("/profile", q()), "/account/settings");
+  assert.equal(v1ToV2("/profile", q("backup=connected&provider=dropbox")), "/account/data?backup=connected&provider=dropbox#backups");
+  assert.equal(v1ToV2("/profile", q("backup=unconfigured")), "/account/data?backup=unconfigured#backups");
   assert.equal(v1ToV2("/profile/credentials", q()), "/account/settings#signing");
   assert.equal(v1ToV2("/aircraft/enroll", q()), "/aircraft/new");
   assert.equal(v1ToV2("/aircraft/a/start", q()), "/aircraft/a/setup", "setup reads the annual inline now (WEB-05)");
