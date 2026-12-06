@@ -7,7 +7,7 @@ import { ServiceWorkerRegistrar } from "@/components/ServiceWorkerRegistrar";
 import { OfflineWatch } from "@/ui/OfflineStrip";
 import { createClient, getUser } from "@/lib/supabase/server";
 import { DesignWelcomeProvider } from "@/ui/DesignWelcome";
-import { WEB_DESIGN_START } from "@/lib/uiV2";
+import { webDesignLaunched } from "@/lib/uiV2";
 import { Shortcuts } from "@/ui/Shortcuts";
 
 export const metadata: Metadata = {
@@ -38,7 +38,7 @@ export async function generateViewport(): Promise<Viewport> {
 export default async function V2RootLayout({ children }: { children: React.ReactNode }) {
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
   let welcome = false;
-  if (Date.now() >= WEB_DESIGN_START) {
+  if (webDesignLaunched()) {
     const { data: { user } } = await getUser();
     if (user) {
       const supabase = await createClient();

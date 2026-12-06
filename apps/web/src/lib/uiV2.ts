@@ -5,6 +5,7 @@
  */
 export const WEB_DESIGN_START = Date.parse("2026-12-09T15:00:00Z");
 export const WEB_DESIGN_END = Date.parse("2027-01-09T15:00:00Z");
+export const webDesignLaunched = (now = Date.now()) => now >= WEB_DESIGN_START;
 export const classicDesignAvailable = (now = Date.now()) => now < WEB_DESIGN_END;
 const designEpoch = (now: number) => now < WEB_DESIGN_START ? "" : now < WEB_DESIGN_END ? ".launch" : ".only";
 
