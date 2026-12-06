@@ -1,3 +1,4 @@
+import { classicDesignAvailable } from "../src/lib/uiV2";
 import { createClient } from "@supabase/supabase-js";
 import { chooseDesign } from "./design";
 import type { Page, TestInfo } from "@playwright/test";
@@ -171,13 +172,19 @@ for (const width of WIDTHS) {
       await account.click();
       const accountSheet = page.getByRole("dialog").filter({ has: page.getByRole("menu", { name: "Account" }) });
       await expect(accountSheet).toBeVisible();
-      for (const item of ["Settings", "Switch back to the current design", "Sign out"]) {
+      for (const item of ["Settings", "Sign out"]) {
         await expect(accountSheet.getByRole("menuitem", { name: item })).toBeVisible();
       }
-      const switchForm = accountSheet.getByRole("menuitem", { name: "Switch back to the current design" }).locator("..");
-      await expect(switchForm).toHaveAttribute("method", "post");
-      await expect(switchForm).toHaveAttribute("action", "/api/ui");
-      await expect(switchForm.locator('input[name="design"]')).toHaveValue("v1");
+      const switchBack = accountSheet.getByRole("menuitem", { name: "Switch back to the earlier design" });
+      if (classicDesignAvailable()) {
+        await expect(switchBack).toBeVisible();
+        const switchForm = switchBack.locator("..");
+        await expect(switchForm).toHaveAttribute("method", "post");
+        await expect(switchForm).toHaveAttribute("action", "/api/ui");
+        await expect(switchForm.locator('input[name="design"]')).toHaveValue("v1");
+      } else {
+        await expect(switchBack).toHaveCount(0);
+      }
       await accountSheet.getByRole("button", { name: "Close" }).click();
       await expect(accountSheet).toBeHidden();
 
@@ -193,7 +200,9 @@ for (const width of WIDTHS) {
       const hangarBar = page.getByRole("navigation", { name: "Hangar" });
       await expect(hangarBar.getByRole("link", { name: "Add an aircraft" })).toBeVisible();
       await hangarBar.getByRole("button", { name: /^Account, / }).click();
-      await expect(page.getByRole("menuitem", { name: "Switch back to the current design" })).toBeVisible();
+      const hangarSwitch = page.getByRole("menuitem", { name: "Switch back to the earlier design" });
+      if (classicDesignAvailable()) await expect(hangarSwitch).toBeVisible();
+      else await expect(hangarSwitch).toHaveCount(0);
     });
 
     test("phone shell: due rows stack and no board content is clipped", async ({ page, scratch }, testInfo) => {

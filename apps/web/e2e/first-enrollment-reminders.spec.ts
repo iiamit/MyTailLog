@@ -2,7 +2,7 @@ import { createConsentedUser } from "./consent";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
-import { chooseDesign } from "./design";
+import { chooseDesign, designHome } from "./design";
 
 // Reminders are on by default (07-flows F01 step 8): a new account that enrolls its first aircraft has due-date
 // email reminders switched on, and setup shows the box checked. A fresh account, because the shared harness owner
@@ -29,7 +29,7 @@ test("a new account has reminders on after enrolling its first aircraft", async 
     await page.locator("#email").fill(email);
     await page.locator("#password").fill(password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await page.waitForURL(process.env.UI_V2_DEFAULT === "on" ? "**/hangar" : "**/dashboard");
+    await page.waitForURL(designHome());
     expect(await notifyDue(), "a new account has made no reminders choice").toBeUndefined();
 
     // Enroll the first aircraft through the add form; it goes straight on to setup.

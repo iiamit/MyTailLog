@@ -1,3 +1,4 @@
+import { designHome } from "./design";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { test, expect } from "./fixtures";
@@ -46,7 +47,7 @@ test("new accounts cannot bypass signup completion; existing exempt accounts are
     await expect(page.getByRole("button", { name: "Agree and continue" })).toBeDisabled();
     await page.getByRole("checkbox").check();
     await page.getByRole("button", { name: "Agree and continue" }).click();
-    await expect(page).toHaveURL(/\/(?:hangar|dashboard)$/);
+    await expect(page).toHaveURL((url) => designHome(true)(url) || designHome(false)(url));
     expect(await (await context.request.get("/api/settings/ai-consent")).json()).toMatchObject({ consented: true, exempt: false });
     const { error: cleared } = await admin.from("ai_consent").delete().eq("user_id", id);
     expect(cleared).toBeNull();
