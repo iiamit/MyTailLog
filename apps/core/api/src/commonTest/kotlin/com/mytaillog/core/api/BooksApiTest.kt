@@ -19,6 +19,13 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class BooksApiTest {
+    @Test fun entriesExcludeReplacedAndSupersededRows() = runTest {
+        api().load("ac")
+        val entries = requests.single { it.url.encodedPath.endsWith("/log_entry") }
+        assertEquals("is.null", entries.url.parameters["replaced_by_entry_id"])
+        assertEquals("is.null", entries.url.parameters["authored_superseded_by"])
+    }
+
     private val requests = mutableListOf<HttpRequestData>()
     private val requestsMutex = Mutex()
 

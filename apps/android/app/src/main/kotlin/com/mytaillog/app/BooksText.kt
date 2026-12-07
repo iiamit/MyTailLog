@@ -13,6 +13,18 @@ import com.mytaillog.design.TrustLevel
 
 // Pure helpers behind the Logbooks screens (06 M-BOOKS-*, M-REVIEW-*): words, ordering, the review queue.
 
+/** A source-backed maintenance entry completes this guidance; covers and manual entries do not. */
+enum class FirstPageStep { Scan, Reading, Review, Retry }
+fun firstPageStep(b: Books): FirstPageStep? {
+    val ids = b.pages.map { it.id }.toSet()
+    if (b.entries.any { it.trust in setOf("confirmed", "signed") && it.pageId in ids }) return null
+    val extracted = b.pages.filter { it.extractionStatus == "extracted" }.map { it.id }.toSet()
+    if (b.entries.any { it.trust == "ai_read" && it.pageId in extracted }) return FirstPageStep.Review
+    if (beingRead(b).isNotEmpty()) return FirstPageStep.Reading
+    if (b.pages.any { it.extractionStatus !in setOf("extracted", "confirmed") }) return FirstPageStep.Retry
+    return FirstPageStep.Scan
+}
+
 /** A field the reader is less sure of than this is doubtful (apps/web lib/extraction/schema.ts CONFIDENCE_THRESHOLD). */
 const val DOUBT_BELOW = 0.75
 

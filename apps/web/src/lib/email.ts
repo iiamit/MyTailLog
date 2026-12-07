@@ -17,6 +17,8 @@ export async function sendEmail(opts: {
   replyTo?: string;
   headers?: Record<string, string>;
   idempotencyKey?: string;
+  /** Keep durable send claims when the provider may have accepted the message. */
+  throwOnUncertain?: boolean;
 }): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
@@ -39,13 +41,15 @@ export async function sendEmail(opts: {
       }),
     });
     if (!res.ok) {
-      const body = await res.text();
+      const body = await res.text().catch(() => "response body unavailable");
       console.error(`[email] Resend failed (${res.status}): ${body.slice(0, 200)}`);
+      if (opts.throwOnUncertain && res.status >= 500) throw new Error(`Email outcome is uncertain (${res.status}).`);
       return false;
     }
     return true;
   } catch (e) {
     console.error(`[email] Resend request error: ${(e as Error).message}`);
+    if (opts.throwOnUncertain) throw e;
     return false;
   }
 }

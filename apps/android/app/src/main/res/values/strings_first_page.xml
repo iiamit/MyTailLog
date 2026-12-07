@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="first_page_title">Start with one page</string>
+    <string name="first_page_scan_body">Photograph your last annual or a recent maintenance sign-off. Read it, then check your first entry beside the original. You can add the rest later.</string>
+    <string name="first_page_scan_action">Photograph one page</string>
+    <string name="first_page_optional">Add optional readings and dates</string>
+    <string name="first_page_skip">Explore on my own</string>
+    <string name="first_page_reading_body">Your page is queued, being read, or waiting for your AI allowance. Check Pages in progress for its actual status; your original is unchanged.</string>
+    <string name="first_page_reading_action">Check page progress</string>
+    <string name="first_page_review_body">Your first entry is ready to check beside its source. Confirm only what matches the page; nothing is approved automatically.</string>
+    <string name="first_page_review_action">Review your first entry</string>
+    <string name="first_page_retry_body">A page still needs reading. Open it to check its status and retry; you do not need to upload it again.</string>
+    <string name="first_page_retry_action">Open uploaded pages</string>
+    <string name="first_page_open_books">Open your logbooks</string>
+</resources>

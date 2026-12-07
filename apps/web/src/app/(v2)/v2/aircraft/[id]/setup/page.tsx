@@ -18,6 +18,8 @@ import { Qr } from "@/ui/Qr";
 import { Verdict } from "@/ui/Verdict";
 import { ItemDateForm, KnownAnnual, LastAnnual, MetersForm, RemindersToggle } from "./SetupClient";
 import { sharedBudgetUse } from "@/lib/extraction/aiContext";
+import { FirstPageGuide } from "@/ui/FirstPageGuide";
+import { loadFirstPageGuide } from "@/lib/loadFirstPageGuide";
 import { typeDateFirst } from "@/lib/extraction/aiBudget";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -27,8 +29,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 const NAME: Record<string, string> = { annual: "Annual inspection", transponder: "Transponder", pitot_static: "Pitot-static and altimeter", elt: "ELT inspection" };
 
 /**
- * W-SETUP-01 First-session setup, status first: meters today, the last annual (typed, or read inline from a
- * photographed page), reminders, ending in the first verdict. Scanning the logbooks comes next, on the right.
+ * First-session setup leads with one useful, reviewed maintenance page. Current meters, manual dates and
+ * reminders remain optional below, using the same write paths as before.
  * Every answer saves on its own and can be changed; there is no stepper. Replaces /start (308, lib/uiV2).
  */
 export default async function SetupPage({ params }: { params: Promise<{ id: string }> }) {
@@ -39,11 +41,12 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
   const a = `/aircraft/${id}`;
   if (!context.canEdit) redirect(`${a}/status`);
 
-  const [due, { data: profile }, { data: ownKey }, budget] = await Promise.all([
+  const [due, { data: profile }, { data: ownKey }, budget, firstPage] = await Promise.all([
     dueSnapshot(id, auth.user.id).catch(() => null),
     supabase.from("profile").select("preferences").eq("id", auth.user.id).maybeSingle(),
     supabase.rpc("my_ai_key_metadata"),
     sharedBudgetUse(supabase),
+    loadFirstPageGuide(supabase, id),
   ]);
   // M8 / G-06: once 70% of the shared AI budget is spent, typing the date leads; reading may pause before the page
   // is read. An owner with their own key isn't affected.
@@ -73,8 +76,9 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
       <BoardHead title={`Set up ${context.reg}`} spine={false} actions={<Button variant="on-board" href={`${a}/status`}>Skip for now</Button>} />
       <Leaves split="1.4fr 1fr">
         <Leaf label="Setup">
-          <p className="mb-4 max-w-[56ch] text-lede">Three answers and your status is ready. The rest of the logbooks can come later.</p>
-          <HungSection title="Meters today" count="Hour items count down from these" first>
+          <FirstPageGuide guide={firstPage} />
+          <p className="mb-4 max-w-[56ch] text-body text-ink-2">Already know your hours or inspection dates? Add them below whenever you are ready. They are not required to scan and review a page.</p>
+          <HungSection title="Meters today (optional)" count="Needed for hour-based forecasts, not for reading a page" first>
             <p className="mb-3 text-small text-ink-2">{["tach", "hobbs"].map((key) => { const m = due?.snap.meters[key as "tach" | "hobbs"]; return m?.source ? `${key === "tach" ? "Tach" : "Hobbs"} ${m.face?.toFixed(1) ?? "unknown"} · ${m.asOf ? fmtDate(m.asOf) : "date unknown"} · ${m.source === "entry" ? "confirmed logbook entry" : m.source === "myflightbook" ? "MyFlightBook" : m.source === "api" ? SOURCE_WORD.api : m.source}` : `${key === "tach" ? "Tach" : "Hobbs"} not recorded`; }).join(". ")}</p>
             {/* Only readings someone gave; never a hobbs worked out from the tach. */}
             <MetersForm
@@ -147,12 +151,12 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
             </p>
           </div>
           <section aria-labelledby="setup-next" className="mt-5 px-1">
-            <h2 id="setup-next" className="text-section">Next, the logbooks</h2>
+            <h2 id="setup-next" className="text-section">Your page, from paper to review</h2>
             <p className="mt-2 text-body text-ink-2">
-              Start with the newest airframe page and work back. Nothing the AI reads counts until you confirm it, so what is due only changes when you say so.
+              Photograph one maintenance page, let MyTailLog read it, then compare the extracted entry beside the original. Covers and identification pages are useful too, but do not contain a maintenance entry to review.
             </p>
             <div className="mt-3 rounded-[var(--radius-s)] bg-leaf-2 px-4 py-3.5">
-              <h3 className="text-body-strong">Scan the airframe logbook with your phone</h3>
+              <h3 className="text-body-strong">Use your phone for the photo</h3>
               <p className="mt-1 text-small text-ink-2">Scan the code with your phone&apos;s camera. It opens the scanner on the airframe logbook, and pages wait on the phone until there is signal.</p>
               <div className="mt-3 flex items-center gap-3">
                 <Qr value={handoff} size={112} label="QR code: scan it with your phone's camera to open the scanner on the airframe logbook" />
@@ -160,7 +164,7 @@ export default async function SetupPage({ params }: { params: Promise<{ id: stri
               </div>
             </div>
             <div className="mt-3 flex flex-wrap gap-3">
-              <Button href={`${a}/logbooks/add?book=airframe`}>Upload logbooks</Button>
+              <Button href={`${a}/logbooks/add?book=airframe`}>Choose a photo or PDF</Button>
               <Button variant="quiet" href={`${a}/logbooks/review`}>Review extracted information{detailsCount ? ` · ${detailsCount} details to review` : ""}</Button>
             </div>
             <FindDetails aircraftId={id} pages={pages} />

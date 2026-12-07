@@ -26,10 +26,11 @@ test("F01: setup reaches status ready without scanning, and /start moves to setu
   expect(new URL(start.headers().location, page.url()).pathname).toBe(`${scratch.path}/setup`);
 
   await page.goto(`${scratch.path}/setup`);
-  await expect(page.getByText("Three answers and your status is ready.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start with one maintenance page" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Photograph one page", exact: true })).toHaveAttribute("href", `${scratch.path}/logbooks/add?book=airframe&capture=1`);
   await expect(page.getByText(/leave the dates blank/i)).toHaveCount(0);
-  // Scanning is the next step, offered on the right with the phone hand-off; it is not a step of setup.
-  await expect(page.getByRole("heading", { name: "Next, the logbooks" })).toBeVisible();
+  // One page leads; current meters and manual inspection dates remain available, with a phone hand-off.
+  await expect(page.getByRole("heading", { name: "Your page, from paper to review" })).toBeVisible();
   await expect(page.getByRole("img", { name: /QR code/ })).toBeVisible();
 
   // 1. Meters today.
@@ -62,9 +63,9 @@ test("F01: setup reaches status ready without scanning, and /start moves to setu
   await page.getByRole("link", { name: "Done, show my status" }).click();
   await page.waitForURL(`**${scratch.path}/status`);
   await expect(page.getByText("Nothing to show yet.")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Finish setup" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Optional setup details" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "What we know" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Next, scan the airframe logbook" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Start with one maintenance page" })).toBeVisible();
 
   const db = admin();
   const { count: readings } = await db.from("hours_reading").select("id", { count: "exact", head: true }).eq("aircraft_id", scratch.id);

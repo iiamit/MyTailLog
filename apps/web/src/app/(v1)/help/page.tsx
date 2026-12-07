@@ -90,20 +90,25 @@ const SECTIONS: Section[] = [
           (annual, transponder, pitot-static, ELT) are added for you.
         </li>
         <li>
-          <strong>Start with the logbooks or enter details manually</strong>: setup is optional.
-          Upload identification pages and recent service records, then review the extracted information.
-          Confirmed details, inspection history and recorded meter readings are reused, so you only need
-          to supply missing information. A last service reading may be older than today&apos;s actual meter reading;
-          check its date and source. You can choose <strong>Skip for now</strong>{" "}at any time.
+          <strong>Start with one maintenance page</strong>: photograph the page containing your last annual,
+          or another recent maintenance entry. Keep all four corners, the date, hours and signature readable;
+          avoid glare. You can choose an existing photo or PDF instead. Select the correct logbook in{" "}
+          <strong>Logbooks → Add pages</strong>. Current tach readings and the rest of your logbooks can wait.
+          Setup is optional: choose <strong>Skip for now</strong>{" "}at any time.
         </li>
         <li>
           <strong>Capture or upload</strong>{" "}your logbook pages (and A&amp;P documents into Other).
         </li>
         <li>
-          <strong>Extract</strong>: AI reads each page into structured entries.
+          <strong>Read your saved page</strong>: AI reads it into structured entries using your AI allowance.
+          If reading stops, open the saved page for the reason and retry; do not upload a duplicate.
+          A page waiting for allowance is already saved and will show when reading can continue.
         </li>
         <li>
-          <strong>Review</strong>: confirm or correct what it read.
+          <strong>Review one entry</strong>: compare the date, hours and work beside the scanned original,
+          correct anything that needs it, then confirm. Your reviewed entry appears on the logbook map.
+          Covers and identification pages can fill aircraft details, but are not maintenance entries.
+          Adding a page does not establish compliance; your paper logbook remains the legal record.
         </li>
         <li>
           Then the six sections fill in from your data: <strong>Status</strong>,{" "}

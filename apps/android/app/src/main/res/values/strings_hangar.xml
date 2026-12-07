@@ -5,7 +5,7 @@
     <string name="hangar_title">Hangar</string>
     <string name="hangar_all_aircraft">All aircraft</string>
     <string name="hangar_empty_title">No aircraft yet.</string>
-    <string name="hangar_empty_body">Add yours by tail number. The FAA registry fills in the rest.</string>
+    <string name="hangar_empty_body">Add your aircraft, photograph one maintenance page, then review your first entry. Start with your last annual; the rest of the logbooks can wait.</string>
     <string name="hangar_demo_here">The demo aircraft %1$s is here to look around.</string>
     <string name="hangar_look_around">Look around the demo</string>
     <string name="hangar_add">Add an aircraft</string>

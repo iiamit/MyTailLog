@@ -15,7 +15,7 @@ URI = PG.get_uri()
 def bootstrap():
  with psycopg.connect(URI,autocommit=True) as db:
   db.execute("create schema auth; create schema storage; create role anon; create role authenticated; create role service_role bypassrls;")
-  db.execute("create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now(),last_sign_in_at timestamptz); create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$; create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;")
+  db.execute("create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb default '{}',created_at timestamptz default now(),last_sign_in_at timestamptz,email_confirmed_at timestamptz); create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$; create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;")
   db.execute("create table storage.buckets(id text primary key,name text,public boolean); create table storage.objects(id uuid,bucket_id text,name text,owner uuid); create function storage.foldername(text) returns text[] language sql immutable as $$select string_to_array($1,'/')$$;")
   for path in sorted((ROOT/'supabase/migrations').glob('*.sql')):
    db.execute(path.read_text().replace('create extension if not exists "pgcrypto";',''))

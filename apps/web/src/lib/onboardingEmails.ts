@@ -68,14 +68,16 @@ export function onboardingMessage(candidate: OnboardingEmailCandidate) {
   let link: string;
   let illustration: [string, string];
 
-  switch (candidate.stage) {
+  const action = candidate.stage === "relaunch" ? candidate.next_step : candidate.stage;
+  if (!action) throw new Error("A relaunch email needs its current next step.");
+  switch (action) {
     case "aircraft":
       subject = catchup ? "Ready to bring your aircraft into MyTailLog?" : "Your aircraft’s records have a home";
       preheader = "Add your aircraft to start keeping its records together.";
       heading = catchup ? `Welcome back, ${name}.` : `Welcome aboard, ${name}.`;
       paragraphs = catchup
-        ? ["You created a MyTailLog account, but haven’t added an aircraft yet. If you’d still like a home for your logbooks and maintenance history, this is the place to start.", "Start with the tail number and what you know. You can add more aircraft details later."]
-        : ["Thanks for signing up. Add your aircraft and MyTailLog will give its logbooks, documents, and maintenance history one place to live.", "Start with the tail number and what you know. You can add more aircraft details later."];
+        ? ["You created a MyTailLog account, but haven’t added an aircraft yet. If you’d still like a home for your logbooks and maintenance history, this is the place to start.", "Start with the tail number and what you know. After adding it, photograph one recent maintenance page—the last annual is a good start—then check the entry beside your scan. Add today’s tach when you want the maintenance picture."]
+        : ["Thanks for signing up. Add your aircraft and MyTailLog will give its logbooks, documents, and maintenance history one place to live.", "Start with the tail number and what you know. After adding it, photograph one recent maintenance page—the last annual is a good start—then check the entry beside your scan. Add today’s tach when you want the maintenance picture."];
       button = "Add my aircraft";
       link = `${SITE}/aircraft/enroll`;
       illustration = ["Your fleet · No aircraft yet", "Add your aircraft · Tail number, make, model"];
@@ -85,11 +87,11 @@ export function onboardingMessage(candidate: OnboardingEmailCandidate) {
       preheader = catchup ? "Pick up where you left off with one easy next step." : "Scan a page or upload a PDF whenever you’re ready.";
       heading = catchup ? `${tail} is ready when you are.` : `${tail} is in your hangar.`;
       paragraphs = catchup
-        ? [`You added ${tail} to MyTailLog, but haven’t brought in its logbooks yet. Start with today's hours and one photo of the last annual sign-off to see its status.`, "There’s no need to do it all at once. Add the rest of your logbooks whenever you have time."]
-        : ["Nice work getting your aircraft set up. The quickest next step is one photo: the page with your last annual sign-off. With that and today’s tach, MyTailLog can show what’s coming due.", "You can bring in the rest of the logbooks whenever it suits you. Your originals stay yours."];
+        ? [`You added ${tail} to MyTailLog, but haven’t brought in its logbooks yet. Start with one photo of a recent maintenance page, then check its entry beside the scan.`, "There’s no need to do it all at once. Add the rest of your logbooks whenever you have time."]
+        : ["Nice work getting your aircraft set up. The quickest next step is one photo: a recent maintenance page, such as the last annual sign-off. Read it and check the entry beside your scan.", "You can bring in the rest of the logbooks whenever it suits you. Your originals stay yours."];
       button = catchup ? `Continue setting up ${tail}` : `Photograph ${tail}’s last annual`;
       link = `${SITE}${aircraftPath}/start`;
-      illustration = [`${tail} · Aircraft added`, "Last annual + hours · Then see what’s due"];
+      illustration = [`${tail} · Aircraft added`, "One recent page · Read, check and confirm"];
       break;
     case "review":
       subject = catchup ? `${tail}’s logbook entries are waiting for a quick review` : `Your ${tail} logbook pages are ready to review`;
@@ -102,15 +104,23 @@ export function onboardingMessage(candidate: OnboardingEmailCandidate) {
       link = `${SITE}${aircraftPath}/review`;
       illustration = ["Original page · Your scan", "Review entries · Check and confirm"];
       break;
-    case "extract":
-      subject = `Turn ${tail}’s uploaded pages into searchable entries`;
-      preheader = "Your pages are saved. Start extraction when you’re ready.";
-      heading = "Your pages are safe. Let’s read them.";
-      paragraphs = [`You uploaded logbook pages for ${tail}, but some haven’t been extracted yet. Open Logbooks & pages and choose Extract to turn the writing into entries you can search and review.`, "If a page says Failed, you can retry it there. Your original scan stays in your logbook either way."];
-      button = "Extract my pages";
+    case "extract": {
+      const failed = candidate.reader_status === "failed";
+      const waiting = candidate.reader_status === "waiting_allowance";
+      subject = waiting ? `${tail}’s pages are waiting for reading allowance`
+        : failed ? `Let’s finish reading ${tail}’s saved page` : `Your ${tail} pages are saved. Here’s the next step.`;
+      preheader = "Your original scan is safe; you do not need to upload it again.";
+      heading = waiting ? "Your pages will be read when allowance returns." : failed ? "Your scan is safe. Reading needs another look." : "Start with one saved page.";
+      paragraphs = waiting
+        ? ["Reading is waiting for your AI allowance to renew. Queued pages resume automatically; uploading the same page again will not speed this up.", "Open your pages to check the reading status. Your original is unchanged."]
+        : failed
+          ? ["Reading stopped before this page was finished. Open the saved page, check its reading message, and use Read again when the issue is resolved.", "You do not need to upload it again. If the message persists, reply and tell me what it says so I can help."]
+          : ["You have already saved the scan. Start with the page containing the last annual, then read and review that page before adding more.", "Open your pages to check the reading status. Queued pages read automatically; if the page has not been queued, use Read. Your original scan stays unchanged."];
+      button = "Check my saved page";
       link = `${SITE}${aircraftPath}/pages`;
-      illustration = ["Pages uploaded · Originals saved", "Extract · Then review entries"];
+      illustration = ["Original scan · Already saved", "Read one page · Check and confirm"];
       break;
+    }
     case "reminders_off":
       subject = `Turn on reminders for ${tail}`;
       preheader = `${tail}'s status is ready. Reminders are off.`;
@@ -140,6 +150,11 @@ export function onboardingMessage(candidate: OnboardingEmailCandidate) {
       break;
   }
 
+  if (candidate.stage === "relaunch") {
+    subject = action === "aircraft" ? "One small step to start your aircraft’s history"
+      : action === "review" ? `${tail}’s saved entries are ready when you are` : `Pick up ${tail}’s records where you left off`;
+    paragraphs.unshift("Welcome back. You can pick up exactly where you left off, without bringing in all your logbooks at once.");
+  }
   const stage = candidate.stage;
   link = tagLink(link, stage);
   const unsubscribe = tagLink(unsubscribeUrl, stage);
@@ -184,8 +199,8 @@ export function onboardingMessage(candidate: OnboardingEmailCandidate) {
   };
 }
 
-export async function onboardingCandidates(supabase: Service, preview = false): Promise<OnboardingEmailCandidate[]> {
-  const { data, error } = await supabase.rpc("onboarding_email_candidates", { p_preview: preview });
+export async function onboardingCandidates(supabase: Service, preview = false, ignoreClaim?: string): Promise<OnboardingEmailCandidate[]> {
+  const { data, error } = await supabase.rpc("onboarding_email_candidates", { p_preview: preview, ...(ignoreClaim ? { p_ignore_claim: ignoreClaim } : {}) });
   if (error) throw error;
   return (data ?? []).filter((c) => !excludedOnboardingEmail(c.email));
 }
@@ -203,17 +218,19 @@ export async function runOnboardingEmails(supabase: Service): Promise<number> {
       console.error(`[onboarding] claim failed for ${candidate.user_id}: ${claimError?.message}`);
       continue;
     }
+    let sendStarted = false;
     try {
-      // Respect an opt-out or account change made after the candidate query.
-      const { data: profile, error } = await supabase.from("profile")
-        .select("email, is_admin, onboarding_opt_out").eq("id", candidate.user_id).single();
-      if (error || !profile || profile.is_admin || profile.onboarding_opt_out
-        || profile.email?.toLowerCase() !== candidate.email.toLowerCase()
-        || excludedOnboardingEmail(candidate.email)) {
+      // Re-read real progress, identity and quiet-time guards after claiming; ignore only this claim.
+      const current = (await onboardingCandidates(supabase, false, claim.id))
+        .find((c) => c.user_id === candidate.user_id && c.stage === candidate.stage
+          && c.email.toLowerCase() === candidate.email.toLowerCase());
+      if (!current) {
         await supabase.from("onboarding_email_log").delete().eq("id", claim.id);
         continue;
       }
-      if (!(await sendEmail({ to: candidate.email, ...onboardingMessage(candidate) }))) {
+      const message = onboardingMessage(current);
+      sendStarted = true;
+      if (!(await sendEmail({ to: candidate.email, ...message, throwOnUncertain: true }))) {
         await supabase.from("onboarding_email_log").delete().eq("id", claim.id);
         continue;
       }
@@ -222,9 +239,10 @@ export async function runOnboardingEmails(supabase: Service): Promise<number> {
       if (stampError) console.error(`[onboarding] sent but could not stamp ${claim.id}: ${stampError.message}`);
       sent += 1;
     } catch (error) {
+      if (!sendStarted) await supabase.from("onboarding_email_log").delete().eq("id", claim.id);
       // Keep an uncertain claim: retrying after an unknown network result can
       // send a duplicate. An operator can inspect and clear it if needed.
-      console.error(`[onboarding] uncertain send for ${candidate.user_id}: ${(error as Error).message}`);
+      console.error(`[onboarding] ${sendStarted ? "uncertain send" : "preflight failed"} for ${candidate.user_id}: ${(error as Error).message}`);
     }
   }
   return sent;

@@ -144,7 +144,7 @@ fun Shell(
     val openSettings: () -> Unit = { go = landing(AppLink(null, LinkTarget.Settings)) }
     androidx.compose.runtime.CompositionLocalProvider(LocalOwnerBooks provides books, LocalOpenSettings provides openSettings, com.mytaillog.design.LocalSearchAction provides searchAction) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (isTablet(maxWidth.value.toInt(), maxHeight.value.toInt())) TabletShell(account, statusHost, books, recs, go, { go = null }, notify, open)
+        if (isTablet(maxWidth.value.toInt(), maxHeight.value.toInt())) TabletShell(account, statusHost, books, recs, go, { go = null }, notify, open, capture)
         else PhoneShell(compactHeight = maxHeight < TABLET_MIN_HEIGHT_DP.dp, account = account, status = statusHost, books = books, capture = capture, recs = recs, go = go, onGone = { go = null }, notify = notify, open = open)
         // A full-screen cover over the shell (06 §1.2), so the tab the owner was on is where Cancel returns.
         if (searching && searchAsk != null) {
@@ -305,7 +305,7 @@ fun PhoneShell(
                             return@composable
                         }
                         if (tab == Destination.Logbooks && books != null) {
-                            BooksPhone(books, booksNav(nav))
+                            BooksPhone(books, booksNav(nav, onScan = { scanning = true }, onProgress = { nav.openOnItsTab(SCAN_QUEUE) }))
                             return@composable
                         }
                         if (tab == Destination.Maintenance && recs != null) {
@@ -505,7 +505,9 @@ fun TabletShell(
     onGone: () -> Unit = {},
     notify: NotifyApi? = null,
     open: (String?) -> Unit = {},
+    capture: CaptureHost? = null,
 ) {
+    var booksRoute by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by rememberSaveable { mutableIntStateOf(0) }
     // The right leaf of Maintenance, Aircraft and Documents: a records route, "docs", "settings", the inbox or reminders.
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
@@ -517,6 +519,7 @@ fun TabletShell(
     LaunchedEffect(go) {
         val l = go ?: return@LaunchedEffect
         selected = TabletSections.indexOf(l.section)
+        if (l.section == Destination.Logbooks) booksRoute = l.route
         planning = l.route == STATUS_PLAN || l.route?.startsWith(STATUS_VISIT) == true
         detail = when (l.route) {
             SETTINGS_ON_PHONE -> "settings"
@@ -559,7 +562,7 @@ fun TabletShell(
                 modifier = Modifier.padding(start = 22.dp, top = 20.dp, bottom = 14.dp).semantics { heading() },
             )
             if (destination == Destination.Logbooks && books != null) {
-                Box(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 22.dp)) { TabletBooks(books) }
+                Box(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 22.dp)) { TabletBooks(books, capture, booksRoute) { booksRoute = null } }
                 return@Column
             }
             if (recs != null && destination in setOf(Destination.Maintenance, Destination.Aircraft, Destination.Documents)) {
@@ -595,10 +598,10 @@ fun TabletShell(
                         TabletLeaf {
                             // Settings lives in the RailFoot's Account (06 §9) once that lands; until then, under Aircraft.
                             when {
-                                statusHere != null -> StatusTabletList(statusHere, selectedItem) {
+                                statusHere != null -> StatusTabletList(statusHere, selectedItem, onSelect = {
                                     selectedItem = it
                                     paneScope.launch { navigator.navigateTo(androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole.Detail) }
-                                }
+                                }, onBooks = { selected = TabletSections.indexOf(Destination.Logbooks) })
                                 destination == Destination.Aircraft -> account()
                                 else -> EmptyText(destination)
                             }

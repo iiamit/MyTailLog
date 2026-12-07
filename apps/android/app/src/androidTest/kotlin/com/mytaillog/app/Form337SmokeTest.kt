@@ -80,6 +80,17 @@ class Form337SmokeTest {
         instrumentation.uiAutomation.takeScreenshot().also { bitmap -> file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }; bitmap.recycle() }
     }
 
+    @Test fun firstMaintenancePageOpensTheRealCaptureFlow() {
+        open(screen = "first-page").use {
+            await("Start with one page")
+            capture("first-page-start")
+            click("Photograph one page")
+            await("Which logbook?")
+            reach("Open the camera")
+            capture("first-page-capture")
+        }
+    }
+
     @Test fun requiredPermissionBlocksAccessAndWithdrawalStaysBlockedWhenNextReadFails() {
         open(screen = "ai-consent", failureAfterWithdrawal = true).use { scenario ->
             reach("AI processing permission")

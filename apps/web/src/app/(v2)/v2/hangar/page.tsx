@@ -101,7 +101,7 @@ export default async function HangarPage() {
         <div className="min-h-0 flex-1 overflow-auto px-1 pb-2">
           <div className="mx-auto grid max-w-[1180px] gap-2.5">
             {askHeard && <HeardAboutWell />}
-            {empty && <p className="max-w-[60ch] text-lede text-on-board">Add your aircraft to start. You need the tail number; everything else can come later.</p>}
+            {empty && <p className="max-w-[60ch] text-lede text-on-board">Add your aircraft, photograph one maintenance page, then review your first entry. Start with the tail number; everything else can come later.</p>}
             {empty ? (
               <div className="grid gap-2.5">
                 {addCard}

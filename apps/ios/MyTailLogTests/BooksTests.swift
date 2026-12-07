@@ -151,6 +151,24 @@ struct MapScreenTests {
 }
 
 struct ReviewTests {
+    @Test func firstPageGuidanceUsesRealReadingAndReviewProgress() throws {
+        let r: Review = try fixture("review-n734dm")
+        let page: PageRow = try JSONDecoder().decode(PageRow.self, from: Data(#"{"id":"first","logbook_id":"airframe","review_status":"confirmed","extraction_status":"extracted","updated_at":"v1"}"#.utf8))
+        let reading: PageRow = try JSONDecoder().decode(PageRow.self, from: Data(#"{"id":"first","logbook_id":"airframe","review_status":"unreviewed","extraction_status":"waiting_allowance","updated_at":"v1"}"#.utf8))
+        let failed: PageRow = try JSONDecoder().decode(PageRow.self, from: Data(#"{"id":"first","logbook_id":"airframe","review_status":"unreviewed","extraction_status":"failed","updated_at":"v1"}"#.utf8))
+        #expect(firstPageStep(pages: [], entries: []) == .scan)
+        #expect(firstPageStep(pages: [page], entries: []) == .scan)
+        #expect(firstPageStep(pages: [reading], entries: []) == .reading)
+        #expect(firstPageStep(pages: [failed], entries: []) == .retry)
+        var entry = try #require(r.entries.first { $0.page_id != nil && !$0.owner_confirmed })
+        let source = try #require(r.pages.first { $0.id == entry.page_id })
+        #expect(firstPageStep(pages: [source], entries: [entry]) == .review)
+        entry.owner_confirmed = true
+        entry.trust = "confirmed"
+        #expect(firstPageStep(pages: [source], entries: [entry]) == nil)
+        #expect(firstPageStep(pages: [], entries: [entry]) == .scan)
+    }
+
     private func review() throws -> Review { try fixture("review-n734dm") }
 
     @Test func structuredDocumentsWithNoEntriesStayVisibleUntilApprovedOnTheWebsite() throws {

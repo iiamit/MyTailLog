@@ -120,6 +120,7 @@ fun HangarGate(
     today: String = LocalDate.now().toString(),
     newId: () -> String = { UUID.randomUUID().toString() },
     loadSummary: suspend () -> HangarSummary? = { null },
+    onStartPage: (() -> Unit)? = null,
     content: @Composable (openHangar: () -> Unit) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -148,7 +149,7 @@ fun HangarGate(
 
     val id = setupId
     when {
-        id != null -> FirstSetupScreen(service, id, setupTail, loadStatus, askHeard = firstAircraft, today = today) {
+        id != null -> FirstSetupScreen(service, id, setupTail, loadStatus, askHeard = firstAircraft, today = today, onStartPage = onStartPage?.let { start -> { setupId = null; open = false; refresh(); start() } }) {
             setupId = null
             open = false
             refresh()
@@ -457,11 +458,13 @@ fun FirstSetupScreen(
     loadStatus: suspend (String) -> StatusSnapshot,
     askHeard: Boolean,
     today: String = LocalDate.now().toString(),
+    onStartPage: (() -> Unit)? = null,
     onDone: () -> Unit,
 ) {
     val c = MyTailLogTheme.colors
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableStateOf(1) }
+    var optionalSetup by rememberSaveable { mutableStateOf(false) }
     var tach by rememberSaveable { mutableStateOf("") }
     var hobbs by rememberSaveable { mutableStateOf("") }
     var month by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -485,58 +488,66 @@ fun FirstSetupScreen(
         PhoneHeader(stringResource(R.string.setup_title, tail), Section.Status)
         PhoneLeaf(Modifier.weight(1f)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                StepDots(step, 3)
-                val busy = if (saving) stringResource(R.string.setup_saving) else null
-                when (step) {
-                    1 -> {
-                        Title(stringResource(R.string.setup_meters_q), Modifier.padding(vertical = Tokens.Space.s2))
-                        Field(stringResource(R.string.setup_tach), tach, { tach = it }, number = true)
-                        Field(stringResource(R.string.setup_hobbs), hobbs, { hobbs = it }, number = true)
-                        Note(stringResource(R.string.setup_meters_hint), Modifier.padding(bottom = Tokens.Space.s3))
-                        error?.let { Note(it, alarm = true) }
-                        DButton(stringResource(R.string.setup_next), {
-                            val t = num(tach)
-                            val h = num(hobbs)
-                            // A retry after a lost reply records a second manual reading of the same values; accepted for 2.0.
-                            if (t == null && h == null) step++ else save { service.saveMeters(aircraftId, t, h) }
-                        }, busyText = busy)
-                        DButton(stringResource(R.string.setup_skip), { error = null; step++ }, kind = ButtonKind.Quiet, enabled = !saving)
-                    }
-                    2 -> {
-                        Title(stringResource(R.string.setup_annual_q), Modifier.padding(vertical = Tokens.Space.s2))
-                        Note(stringResource(R.string.setup_annual_hint), Modifier.padding(bottom = Tokens.Space.s2))
-                        Text(stringResource(R.string.setup_month), color = c.ink3, style = MaterialTheme.typography.labelMedium)
-                        val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s1), verticalArrangement = Arrangement.spacedBy(Tokens.Space.s1), modifier = Modifier.padding(vertical = Tokens.Space.s1)) {
-                            Month.entries.forEach { m ->
-                                val on = month == m.value
-                                Box(
-                                    Modifier.heightIn(min = 48.dp).widthIn(min = 64.dp).clip(RoundedCornerShape(Tokens.Radius.m))
-                                        .background(if (on) c.ink else c.leaf).border(1.dp, if (on) c.ink else c.controlBorder, RoundedCornerShape(Tokens.Radius.m))
-                                        .focusRing()
-                                        .selectable(on, role = Role.RadioButton, interactionSource = null, indication = StateLayerIndication(c.ink)) { month = m.value }
-                                        .semantics { contentDescription = m.getDisplayName(TextStyle.FULL, locale) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(m.getDisplayName(TextStyle.SHORT, locale), color = if (on) c.leaf else c.ink, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight(if (on) 800 else 600)))
+                if (!optionalSetup && onStartPage != null) {
+                    Title(stringResource(R.string.first_page_title), Modifier.padding(vertical = Tokens.Space.s2))
+                    Note(stringResource(R.string.first_page_scan_body))
+                    DButton(stringResource(R.string.first_page_scan_action), onStartPage)
+                    DButton(stringResource(R.string.first_page_optional), { optionalSetup = true }, kind = ButtonKind.Quiet)
+                    DButton(stringResource(R.string.first_page_skip), onDone, kind = ButtonKind.Quiet)
+                } else {
+                    StepDots(step, 3)
+                    val busy = if (saving) stringResource(R.string.setup_saving) else null
+                    when (step) {
+                        1 -> {
+                            Title(stringResource(R.string.setup_meters_q), Modifier.padding(vertical = Tokens.Space.s2))
+                            Field(stringResource(R.string.setup_tach), tach, { tach = it }, number = true)
+                            Field(stringResource(R.string.setup_hobbs), hobbs, { hobbs = it }, number = true)
+                            Note(stringResource(R.string.setup_meters_hint), Modifier.padding(bottom = Tokens.Space.s3))
+                            error?.let { Note(it, alarm = true) }
+                            DButton(stringResource(R.string.setup_next), {
+                                val t = num(tach)
+                                val h = num(hobbs)
+                                // A retry after a lost reply records a second manual reading of the same values; accepted for 2.0.
+                                if (t == null && h == null) step++ else save { service.saveMeters(aircraftId, t, h) }
+                            }, busyText = busy)
+                            DButton(stringResource(R.string.setup_skip), { error = null; step++ }, kind = ButtonKind.Quiet, enabled = !saving)
+                        }
+                        2 -> {
+                            Title(stringResource(R.string.setup_annual_q), Modifier.padding(vertical = Tokens.Space.s2))
+                            Note(stringResource(R.string.setup_annual_hint), Modifier.padding(bottom = Tokens.Space.s2))
+                            Text(stringResource(R.string.setup_month), color = c.ink3, style = MaterialTheme.typography.labelMedium)
+                            val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s1), verticalArrangement = Arrangement.spacedBy(Tokens.Space.s1), modifier = Modifier.padding(vertical = Tokens.Space.s1)) {
+                                Month.entries.forEach { m ->
+                                    val on = month == m.value
+                                    Box(
+                                        Modifier.heightIn(min = 48.dp).widthIn(min = 64.dp).clip(RoundedCornerShape(Tokens.Radius.m))
+                                            .background(if (on) c.ink else c.leaf).border(1.dp, if (on) c.ink else c.controlBorder, RoundedCornerShape(Tokens.Radius.m))
+                                            .focusRing()
+                                            .selectable(on, role = Role.RadioButton, interactionSource = null, indication = StateLayerIndication(c.ink)) { month = m.value }
+                                            .semantics { contentDescription = m.getDisplayName(TextStyle.FULL, locale) },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(m.getDisplayName(TextStyle.SHORT, locale), color = if (on) c.leaf else c.ink, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight(if (on) 800 else 600)))
+                                    }
                                 }
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
+                                Field(stringResource(R.string.add_aircraft_year), year, { year = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f), number = true)
+                                Field(stringResource(R.string.setup_day), day, { day = it.filter(Char::isDigit).take(2) }, Modifier.weight(1f), number = true)
+                            }
+                            Note(stringResource(R.string.setup_day_hint))
+                            Note(stringResource(R.string.setup_annual_web), Modifier.padding(vertical = Tokens.Space.s2))
+                            error?.let { Note(it, alarm = true) }
+                            DButton(stringResource(R.string.setup_next), {
+                                val date = month?.let { m -> year.toIntOrNull()?.let { y -> annualDate(y, m, day.toIntOrNull(), today) } }
+                                if (date == null || (day.isNotEmpty() && day.toIntOrNull() == null)) error = badDate
+                                else save { service.saveItemDate(aircraftId, "annual", date) }
+                            }, enabled = month != null, busyText = busy)
+                            DButton(stringResource(R.string.setup_skip), { error = null; step++ }, kind = ButtonKind.Quiet, enabled = !saving)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
-                            Field(stringResource(R.string.add_aircraft_year), year, { year = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f), number = true)
-                            Field(stringResource(R.string.setup_day), day, { day = it.filter(Char::isDigit).take(2) }, Modifier.weight(1f), number = true)
-                        }
-                        Note(stringResource(R.string.setup_day_hint))
-                        Note(stringResource(R.string.setup_annual_web), Modifier.padding(vertical = Tokens.Space.s2))
-                        error?.let { Note(it, alarm = true) }
-                        DButton(stringResource(R.string.setup_next), {
-                            val date = month?.let { m -> year.toIntOrNull()?.let { y -> annualDate(y, m, day.toIntOrNull(), today) } }
-                            if (date == null || (day.isNotEmpty() && day.toIntOrNull() == null)) error = badDate
-                            else save { service.saveItemDate(aircraftId, "annual", date) }
-                        }, enabled = month != null, busyText = busy)
-                        DButton(stringResource(R.string.setup_skip), { error = null; step++ }, kind = ButtonKind.Quiet, enabled = !saving)
+                        else -> FirstVerdict(service, aircraftId, loadStatus, askHeard, onDone)
                     }
-                    else -> FirstVerdict(service, aircraftId, loadStatus, askHeard, onDone)
                 }
                 Spacer(Modifier.height(Tokens.Space.s6))
             }

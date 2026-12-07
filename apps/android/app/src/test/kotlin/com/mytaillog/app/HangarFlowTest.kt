@@ -221,6 +221,21 @@ class HangarFlowTest {
     }
 
     @Test
+    fun aNewOwnerCanPhotographOnePageWithoutSavingMetersOrAnnual() {
+        val service = FakeHangar()
+        var started = false
+        compose.setContent {
+            MyTailLogTheme(dark = false) {
+                FirstSetupScreen(service, "a1", "N734DM", { sampleSnapshot() }, askHeard = false,
+                    onStartPage = { started = true }) {}
+            }
+        }
+        compose.onNodeWithText("Photograph one page").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(started) }
+        assertTrue(service.calls.isEmpty())
+    }
+
+    @Test
     fun aFutureAnnualIsRefusedOnThePhone() {
         val service = FakeHangar()
         compose.setContent {

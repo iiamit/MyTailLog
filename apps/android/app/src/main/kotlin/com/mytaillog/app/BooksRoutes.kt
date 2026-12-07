@@ -13,13 +13,14 @@ const val BOOKS_BOOK = "logbooks/book"
 const val BOOKS_PAGE = "logbooks/page"
 const val BOOKS_REVIEW = "logbooks/review"
 
-fun booksNav(nav: NavHostController) = BooksNav(
+fun booksNav(nav: NavHostController, onScan: (() -> Unit)? = null, onProgress: (() -> Unit)? = null) = BooksNav(
     openEntry = { nav.navigate("$BOOKS_ENTRY/$it") },
     editEntry = { nav.navigate("$BOOKS_EDIT/$it") },
     openReview = { nav.navigate(if (it == null) BOOKS_REVIEW else "$BOOKS_REVIEW?page=${Uri.encode(it)}") },
     openBook = { nav.navigate("$BOOKS_BOOK/$it") },
     openPage = { nav.navigate("$BOOKS_PAGE/$it") },
     back = { nav.popBackStack() },
+    openScan = onScan, openProgress = onProgress,
 )
 
 /** The Logbooks tab's pushed screens (06 §6). */

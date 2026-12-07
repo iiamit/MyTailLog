@@ -153,7 +153,14 @@ class OwnerWorkspacePreviewActivity : ComponentActivity() {
             "annual" -> Routes.ANNUAL_PACKET
             else -> Routes.ENGINE_HISTORY
         }
-        setContent { MyTailLogTheme { Shell(status = status, capture = capture, records = api, initialLanding = Landing(if (intent.getStringExtra("screen") == "squawk-photo") Destination.Maintenance else Destination.Aircraft, route).takeIf { savedInstanceState == null }) } }
+        val firstPage = intent.getStringExtra("screen") == "first-page"
+        val books = if (firstPage) BooksViewModel(load = { Books(
+            parseMap("""{"today":"2026-12-07","range":{"from":"2026-01-01","to":"2027-01-01","scaleBreak":null},"lines":[],"stops":[],"interchanges":[],"gaps":[],"eras":[],"squawks":[],"rings":[],"visits":[],"undatedEntries":0}"""),
+            emptyList(), emptyList(), listOf(LogbookRow("first-page-book", "airframe")), emptyList()) },
+            push = { emptyList() }, loadEvidence = { _, _ -> GapEvidence(emptyList(), verdict = "") }, loadImage = { _, _ -> byteArrayOf() }
+        ).also { it.show(access) } else null
+        setContent { MyTailLogTheme { Shell(status = status, capture = capture, records = api, books = books,
+            initialLanding = (if (firstPage) Landing(Destination.Logbooks) else Landing(if (intent.getStringExtra("screen") == "squawk-photo") Destination.Maintenance else Destination.Aircraft, route)).takeIf { savedInstanceState == null }) } }
     }
 
 

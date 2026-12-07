@@ -33,6 +33,10 @@ final class HangarUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["1978 CESSNA 172N"].exists)
         button(app, "That's my aircraft").tap()
 
+        // The one-page path leads; meter/date setup remains optional.
+        XCTAssertTrue(button(app, "Photograph one page").waitForExistence(timeout: 10))
+        button(app, "Add optional readings and dates").tap()
+
         // M-HANGAR-03 step 1: meters.
         XCTAssertTrue(app.staticTexts["Set up N734DM"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.otherElements["Step 1 of 3"].exists || app.staticTexts["Step 1 of 3"].exists)
@@ -59,6 +63,53 @@ final class HangarUITests: XCTestCase {
         open.tap()
         XCTAssertTrue(app.staticTexts["Status for N734DM"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Refreshed 1"].exists)
+    }
+
+    @MainActor func testOnePageSetupSelectsLogbooksAndRequestsItsRealScanFlow() {
+        let app = launch("MTL_UI_TEST_HANGAR", "online")
+        defer { app.terminate() }
+        button(app, "Add an aircraft").tap()
+        let tail = app.textFields["Tail number"]
+        XCTAssertTrue(tail.waitForExistence(timeout: 5))
+        tail.tap(); tail.typeText("734dm")
+        button(app, "Look it up").tap()
+        XCTAssertTrue(button(app, "That's my aircraft").waitForExistence(timeout: 5))
+        button(app, "That's my aircraft").tap()
+        XCTAssertTrue(button(app, "Photograph one page").waitForExistence(timeout: 10))
+        for (name, orientation) in [("portrait", UIDeviceOrientation.portrait), ("landscape", .landscapeLeft)] {
+            XCUIDevice.shared.orientation = orientation
+            let capture = button(app, "Photograph one page")
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let frame = app.frame
+                let correctAspect = orientation.isLandscape ? frame.width > frame.height : frame.height > frame.width
+                return correctAspect && capture.exists && capture.isHittable && frame.contains(capture.frame)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 10), .completed, "The complete capture button must fit after rotation")
+            let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            attachment.name = "first-page-\(name)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        XCUIDevice.shared.orientation = .portrait
+        button(app, "Photograph one page").tap()
+        XCTAssertTrue(app.staticTexts["One-page scan requested"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Logbooks selected"].exists)
+        XCTAssertTrue(app.staticTexts["Status for N734DM"].exists)
+    }
+
+    @MainActor func testOnePageSetupCanBeSkippedWithoutEnteringMeters() {
+        let app = launch("MTL_UI_TEST_HANGAR", "online")
+        defer { app.terminate() }
+        button(app, "Add an aircraft").tap()
+        let tail = app.textFields["Tail number"]
+        XCTAssertTrue(tail.waitForExistence(timeout: 5))
+        tail.tap(); tail.typeText("734dm")
+        button(app, "Look it up").tap()
+        XCTAssertTrue(button(app, "That's my aircraft").waitForExistence(timeout: 5))
+        button(app, "That's my aircraft").tap()
+        XCTAssertTrue(button(app, "Photograph one page").waitForExistence(timeout: 10))
+        button(app, "Explore on my own").tap()
+        XCTAssertTrue(app.staticTexts["Status for N734DM"].waitForExistence(timeout: 5))
     }
 
     @MainActor func testOfflineTheHangarSaysAddingNeedsSignal() {
