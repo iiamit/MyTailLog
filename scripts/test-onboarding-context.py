@@ -25,16 +25,16 @@ class OnboardingContext(unittest.TestCase):
   user, ac, book, page=self.user()
   with connect() as db: db.execute('delete from aircraft where id=%s',(ac,))
   self.assertEqual(self.candidate(user)[0],'aircraft')
-  for statement in ['email_confirmed_at=null', "email='different@example.org'"]:
+  for statement in ["update auth.users set email_confirmed_at=null where id=%s", "update auth.users set email='different@example.org' where id=%s"]:
    with connect() as db:
-    db.execute('update auth.users set '+statement+' where id=%s',(user,))
-    if statement.startswith('email='): db.execute('update profile set email=%s where id=%s',(f'{user}@test.invalid',user))
+    db.execute(statement,(user,))
+    if statement.startswith('update auth.users set email='): db.execute('update profile set email=%s where id=%s',(f'{user}@test.invalid',user))
    self.assertIsNone(self.candidate(user))
    with connect() as db: db.execute('update auth.users set email_confirmed_at=now(),email=%s where id=%s',(f'{user}@test.invalid',user))
-  for column in ['onboarding_opt_out','is_admin']:
-   with connect() as db: db.execute('update profile set '+column+'=true where id=%s',(user,))
+  for opted_out, admin in [(True,False),(False,True)]:
+   with connect() as db: db.execute('update profile set onboarding_opt_out=%s,is_admin=%s where id=%s',(opted_out,admin,user))
    self.assertIsNone(self.candidate(user))
-   with connect() as db: db.execute('update profile set '+column+'=false where id=%s',(user,))
+   with connect() as db: db.execute('update profile set onboarding_opt_out=false,is_admin=false where id=%s',(user,))
   with connect() as db: db.execute('update profile set onboarding_suppressed_at=now() where id=%s',(user,))
   self.assertIsNone(self.candidate(user))
  def test_product_cooldown_quiet_period_and_claim_revalidation(self):
