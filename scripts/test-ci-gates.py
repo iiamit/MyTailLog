@@ -104,6 +104,14 @@ class AndroidGates(unittest.TestCase):
         self.assertRegex(gradle, r'lint \{[^}]*baseline = file\("lint-baseline.xml"\)')
         self.assertRegex(gradle, r"lint \{[^}]*abortOnError = true")
 
+    def test_android_failures_retain_unit_test_details(self):
+        android = jobs("ci.yml")["android"]
+        self.assertIn("if: ${{ failure() }}", android)
+        self.assertIn("apps/android/**/build/test-results/**", android)
+        self.assertIn("apps/android/**/build/reports/tests/**", android)
+        self.assertIn("apps/core/**/build/test-results/**", android)
+        self.assertIn("apps/core/**/build/reports/tests/**", android)
+
 
 class ReleaseBuildGates(unittest.TestCase):
     """REL-02, REL-03, REL-04: the emulator, release bundle and Release archive jobs keep their wiring."""

@@ -57,8 +57,9 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
 class SettingsScreenTest {
-    @get:Rule val compose = createComposeRule()
-    @get:Rule val tmp = TemporaryFolder()
+    // Dispose the UI and its storage work before removing the files it reads.
+    @get:Rule(order = 1) val compose = createComposeRule()
+    @get:Rule(order = 0) val tmp = TemporaryFolder()
 
     private lateinit var store: OfflineStore
     private lateinit var settings: AppSettings
@@ -275,9 +276,11 @@ class SettingsScreenTest {
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land")
     fun theTabletRailOpensSettings() {
-        compose.setContent { MyTailLogTheme(dark = false) { TabletShell(account = { SettingsContent(host(), 0) }) } }
+        val h = host()
+        compose.setContent { MyTailLogTheme(dark = false) { TabletShell(account = { SettingsContent(h, 0) }) } }
         compose.onNodeWithText("Settings").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Copy diagnostics").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("on this phone ·", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Copy diagnostics").assertExists()
     }
 
     @Test

@@ -172,6 +172,10 @@ jobs:
           path: |
             apps/android/app/build/reports/lint-results-debug.*
             apps/android/app/lint-baseline.xml
+            apps/android/**/build/test-results/**
+            apps/android/**/build/reports/tests/**
+            apps/core/**/build/test-results/**
+            apps/core/**/build/reports/tests/**
           retention-days: 7
           if-no-files-found: ignore
 
