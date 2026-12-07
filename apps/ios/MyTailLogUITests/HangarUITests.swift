@@ -78,8 +78,14 @@ final class HangarUITests: XCTestCase {
         XCTAssertTrue(button(app, "Photograph one page").waitForExistence(timeout: 10))
         for (name, orientation) in [("portrait", UIDeviceOrientation.portrait), ("landscape", .landscapeLeft)] {
             XCUIDevice.shared.orientation = orientation
-            XCTAssertTrue(button(app, "Photograph one page").isHittable)
-            let attachment = XCTAttachment(screenshot: app.screenshot())
+            let capture = button(app, "Photograph one page")
+            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let frame = app.frame
+                let correctAspect = orientation.isLandscape ? frame.width > frame.height : frame.height > frame.width
+                return correctAspect && capture.exists && capture.isHittable && frame.contains(capture.frame)
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 10), .completed, "The complete capture button must fit after rotation")
+            let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             attachment.name = "first-page-\(name)"
             attachment.lifetime = .keepAlways
             add(attachment)
