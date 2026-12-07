@@ -177,4 +177,3 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.onboarding_email_candidates(boolean, uuid) from public, anon, authenticated;
 grant execute on function public.onboarding_email_candidates(boolean, uuid) to service_role;
-
