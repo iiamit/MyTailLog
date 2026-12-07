@@ -111,6 +111,8 @@ class BooksNav(
     val openBook: (String) -> Unit = {},
     val openPage: (String) -> Unit = {},
     val back: () -> Unit = {},
+    val openScan: (() -> Unit)? = null,
+    val openProgress: (() -> Unit)? = null,
 )
 
 private val paper @Composable get() = Tokens.PhoneType.paper.toTextStyle()
@@ -221,7 +223,7 @@ private fun MapTab(vm: BooksViewModel, ui: BooksUi, b: Books, nav: BooksNav) {
             val unit = maxWidth.value / layout.width.toFloat()
             Column(Modifier.fillMaxSize()) {
                 // Column heads stay put while the map scrolls (10 §8.4).
-                Box(Modifier.fillMaxWidth().height(Tokens.Size.phoneTouchMin)) {
+                if (b.entries.isNotEmpty()) Box(Modifier.fillMaxWidth().height(Tokens.Size.phoneTouchMin)) {
                     if (!list && !horizontal) layout.lanes.forEach { l ->
                         Text(
                             l.name, color = c.ink, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight(700)),
@@ -236,7 +238,8 @@ private fun MapTab(vm: BooksViewModel, ui: BooksUi, b: Books, nav: BooksNav) {
                     Column(Modifier.verticalScroll(scroll).padding(bottom = 72.dp)) {
                         val reading = beingRead(b)
                         if (reading.isNotEmpty()) Meta(pluralStringResource(R.plurals.books_being_read, reading.size, reading.size), Modifier.padding(bottom = Tokens.Space.s2))
-                        if (model.stops.isEmpty()) Meta(stringResource(R.string.books_map_empty), Modifier.padding(bottom = Tokens.Space.s2))
+                        FirstPageGuide(ui, b, nav)
+                        if (model.stops.isEmpty() && (!ui.canEdit || ui.aircraft?.aircraft?.isDemo == true)) Meta(stringResource(R.string.books_map_empty), Modifier.padding(bottom = Tokens.Space.s2))
                         RouteMapView(b, model, layout, onTarget = { target = it }, selected = target, zoom = zoomControl)
                         if (layout.more > 0) Meta(pluralStringResource(R.plurals.books_map_more, layout.more, layout.more))
                         OffMapBooks(b, nav)
@@ -246,7 +249,7 @@ private fun MapTab(vm: BooksViewModel, ui: BooksUi, b: Books, nav: BooksNav) {
             }
         }
         // The visible list equivalent (10 §10), bottom left above the tab bar.
-        DButton(
+        if (b.entries.isNotEmpty()) DButton(
             stringResource(if (list) R.string.books_show_map else R.string.books_show_list),
             { list = !list },
             kind = ButtonKind.Secondary,
@@ -723,4 +726,33 @@ fun QueueRow(b: Books, p: PageRow, selected: Boolean = false, onClick: () -> Uni
         }
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.rule))
+}
+
+@Composable
+fun FirstPageGuide(ui: BooksUi, b: Books, nav: BooksNav) {
+    if (!ui.canEdit || ui.aircraft?.aircraft?.isDemo != false) return
+    val step = firstPageStep(b) ?: return
+    Column(Modifier.padding(vertical = Tokens.Space.s3), verticalArrangement = Arrangement.spacedBy(Tokens.Space.s2)) {
+        Title(stringResource(R.string.first_page_title))
+        when (step) {
+            FirstPageStep.Scan -> {
+                Meta(stringResource(R.string.first_page_scan_body))
+                nav.openScan?.let { DButton(stringResource(R.string.first_page_scan_action), it, kind = ButtonKind.Secondary) }
+            }
+            FirstPageStep.Reading -> {
+                Meta(stringResource(R.string.first_page_reading_body))
+                nav.openProgress?.let { DButton(stringResource(R.string.first_page_reading_action), it, kind = ButtonKind.Secondary) }
+            }
+            FirstPageStep.Review -> {
+                Meta(stringResource(R.string.first_page_review_body))
+                DButton(stringResource(R.string.first_page_review_action), { nav.openReview(null) }, kind = ButtonKind.Secondary)
+            }
+            FirstPageStep.Retry -> {
+                Meta(stringResource(R.string.first_page_retry_body))
+                b.pages.firstOrNull { it.extractionStatus !in setOf("extracted", "confirmed") }?.let { page ->
+                    DButton(stringResource(R.string.first_page_retry_action), { nav.openPage(page.id) }, kind = ButtonKind.Secondary)
+                }
+            }
+        }
+    }
 }

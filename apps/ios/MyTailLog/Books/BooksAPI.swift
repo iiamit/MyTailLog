@@ -173,7 +173,7 @@ extension StatusAPI {
     func entries(token: String, aircraftId: String) async throws -> [EntryRow] {
         let rows: [EntryRow] = try await get(rest("log_entry", [
             "select": "id,page_id,logbook_id,entry_date,tach,hobbs,description,work_performed,signature_name,mechanic_cert_number,ad_refs,confidence,field_confidence,field_boxes,owner_confirmed,is_continuation,entry_index,trust,updated_at",
-            "aircraft_id": "eq.\(aircraftId)", "replaced_by_entry_id": "is.null", "order": "entry_date.asc.nullslast",
+            "aircraft_id": "eq.\(aircraftId)", "replaced_by_entry_id": "is.null", "authored_superseded_by": "is.null", "order": "entry_date.asc.nullslast",
         ]), token)
         if rows.count >= 1000 { shortcutTrigger.warning("[shortcut-trigger] at=BooksAPI.swift:155 rows=\(rows.count)") }
         return rows

@@ -43,6 +43,35 @@ class BooksScreenTest {
     ).apply { show(AircraftAccess(AircraftSummary("b6f4", "N734DM", "me"), role)) }
 
     @Test
+    fun firstPageCaptureIsAvailableToEditorsAndHiddenForViewersAndDemo() {
+        val b = sampleBooks().copy(entries = emptyList(), pages = emptyList())
+        val access = androidx.compose.runtime.mutableStateOf(AircraftAccess(AircraftSummary("a1", "N12345", "me"), AircraftRole.Editor))
+        var started = false
+        compose.setContent { MyTailLogTheme(dark = false) {
+            FirstPageGuide(BooksUi(aircraft = access.value, books = b, loading = false), b, BooksNav(openScan = { started = true }))
+        } }
+        compose.onNodeWithText("Photograph one page").performClick()
+        compose.runOnIdle { assertTrue(started); access.value = access.value.copy(role = AircraftRole.Viewer) }
+        compose.onNodeWithText("Start with one page").assertDoesNotExist()
+        compose.runOnIdle { access.value = AircraftAccess(AircraftSummary("demo", "N734DM", "me", isDemo = true), AircraftRole.Editor) }
+        compose.onNodeWithText("Start with one page").assertDoesNotExist()
+        assertTrue(pushed.isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun tabletFirstEntryReviewOpensTheExistingReviewFlow() {
+        val sample = sampleBooks()
+        val page = sample.pages.first { it.extractionStatus == "extracted" && entriesOn(sample, it.id).any { e -> e.trust == "ai_read" } }
+        val b = sample.copy(pages = listOf(page), entries = entriesOn(sample, page.id).map { it.copy(trust = "ai_read") })
+        val vm = model(AircraftRole.Owner, b)
+        compose.setContent { MyTailLogTheme(dark = false) { TabletBooks(vm) } }
+        compose.onNodeWithText("Review your first entry").performScrollTo().performClick()
+        compose.onNode(hasText("Confirm page and next", substring = true)).assertExists()
+        assertTrue(pushed.isEmpty())
+    }
+
+    @Test
     fun theMapHasItsListEquivalentAndEveryStopIsATalkBackNode() {
         compose.setContent { MyTailLogTheme(dark = false) { PhoneShell(books = model(AircraftRole.Viewer)) } }
         compose.onNodeWithText("Logbooks").performClick()

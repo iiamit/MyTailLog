@@ -780,6 +780,8 @@ export type Profile = {
   is_admin: boolean;
   preferences: Preferences;
   onboarding_opt_out: boolean;
+  last_product_email_at: string | null;
+  onboarding_suppressed_at: string | null;
   onboarding_unsubscribe_token: string;
   /** First-touch attribution (0066); service-role writes only. */
   signup_source: { ref?: string; utm_source?: string; utm_medium?: string; utm_campaign?: string; referrer_host?: string; landing: string; at: string } | null;
@@ -1087,7 +1089,9 @@ export type OnboardingEmailCandidate = {
   email: string;
   full_name: string | null;
   unsubscribe_token: string;
-  stage: "aircraft" | "logbooks" | "extract" | "review" | "success" | "reminders_off" | "annual_handoff";
+  stage: "aircraft" | "logbooks" | "extract" | "review" | "success" | "reminders_off" | "annual_handoff" | "relaunch";
+  next_step?: "aircraft" | "logbooks" | "extract" | "review" | "success" | "reminders_off" | "annual_handoff";
+  reader_status?: string | null;
   is_catchup: boolean;
   aircraft_id: string | null;
   tail_number: string | null;
@@ -1319,7 +1323,7 @@ export type Database = {
       release_background_job: { Args: { p_key: string; p_token: string }; Returns: undefined };
       commit_reminder_inbox: { Args: { p_notifications: Record<string, unknown>[]; p_receipts: Record<string, unknown>[] }; Returns: undefined };
       complete_reading_batch: { Args: { p_batch_id: string }; Returns: boolean };
-      onboarding_email_candidates: { Args: { p_preview?: boolean }; Returns: OnboardingEmailCandidate[] };
+      onboarding_email_candidates: { Args: { p_preview?: boolean; p_ignore_claim?: string }; Returns: OnboardingEmailCandidate[] };
       unsubscribe_onboarding_email: { Args: { p_token: string }; Returns: boolean };
       has_aircraft_access: {
         Args: { target_aircraft: string };

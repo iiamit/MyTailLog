@@ -20,6 +20,10 @@ import { VisitPanel, type VisitContext } from "./VisitPanel";
 import { SituationLeaf, SituationMenu } from "./Situation";
 import { situationMenu, situationPanel } from "@/lib/v2/situation";
 
+import { FirstPageGuide } from "@/ui/FirstPageGuide";
+import type { FirstPageGuide as Guide } from "@/lib/firstPageGuide";
+import { loadFirstPageGuide } from "@/lib/loadFirstPageGuide";
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   return { title: `What's due · ${await aircraftTail(id)}` };
@@ -213,6 +217,7 @@ export default async function StatusPage({
   );
 
   const setupLayout = usesSetupLayout(snap.situation, snap.items, loaded.input.log_entry ?? []);
+  const firstPage = setupLayout && context.canEdit ? await loadFirstPageGuide(supabase, id) : null;
   const verdict = (
     <>
       <Verdict
@@ -222,7 +227,7 @@ export default async function StatusPage({
       />
       {snap.situation === "setup" && context.canEdit && (
         <div className="mt-3">
-          <Button variant="primary" href={`${a}/setup`}>Finish setup</Button>
+          <Button href={`${a}/setup`}>Optional setup details</Button>
         </div>
       )}
     </>
@@ -245,6 +250,7 @@ export default async function StatusPage({
   const setupNext = setupLayout && !snap.items.some((item) => item.lastDone?.pageId) && (
     <SetupNext
       a={a}
+      guide={firstPage}
       canEdit={context.canEdit}
       books={pagesIn(loaded.input.logbook ?? [], loaded.input.page ?? [])}
       undated={snap.items.some((i) => i.source === "maintenance" && !i.lastDone?.date)}
@@ -311,18 +317,18 @@ function Well({ children }: { children: React.ReactNode }) {
 }
 
 /** W-SETUP-02 right leaf: the next step is the airframe logbook, three routes in, and what is in so far. */
-function SetupNext({ a, canEdit, books, undated }: { a: string; canEdit: boolean; books: { type: string; label: string; pages: number }[]; undated: boolean }) {
+function SetupNext({ a, guide, canEdit, books, undated }: { a: string; guide: Guide | null; canEdit: boolean; books: { type: string; label: string; pages: number }[]; undated: boolean }) {
   const add = `${a}/logbooks/add?book=airframe`;
   return (
     <section aria-labelledby="setup-next-title" className="flex min-w-0 flex-col gap-4 overflow-auto rounded-leaf bg-leaf px-7 pt-[22px] pb-5 text-ink shadow-leaf">
-      <h2 id="setup-next-title" className="text-heading">Next, scan the airframe logbook</h2>
+      <h2 id="setup-next-title" className="text-section">Your next step</h2>
+      {guide && <FirstPageGuide guide={guide} />}
       {canEdit ? (
         <>
           <p className="text-body text-ink-2">
-            Start with the newest page and work back. Each page you confirm turns a stretch of dashed line solid and fills in more of what is due.
+            One reviewed maintenance entry is enough to begin. Add more history at your own pace.
           </p>
           <div className="grid gap-4">
-            <Button variant="primary" href={add}>Scan the airframe logbook with your phone</Button>
             <div className="grid gap-2">
               <p className="text-small text-ink-2">Already scanned? Drop PDFs or photos. Long PDFs are split into pages.</p>
               <Button href={add}>Upload pages</Button>

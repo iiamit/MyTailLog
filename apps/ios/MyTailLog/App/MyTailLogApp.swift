@@ -156,6 +156,8 @@ private struct HangarUITestScreen: View {
             VStack {
                 Text("Status for \(aircraft.first { $0.id == current }?.tailNumber ?? "none")")
                 Text("Refreshed \(refreshed)")
+                if tabs.scanPending { Text("One-page scan requested") }
+                if tabs.selected == .books { Text("Logbooks selected") }
                 ShellStateProbe()
                 Button("All aircraft") { tabs.hangarOpen = true }
             }

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { excludedOnboardingEmail, onboardingMessage, tagLink } from "../src/lib/onboardingEmails";
+import { excludedOnboardingEmail, onboardingMessage, tagLink, runOnboardingEmails } from "../src/lib/onboardingEmails";
+import { sendEmail } from "../src/lib/email";
 import type { OnboardingEmailCandidate } from "../src/lib/database.types";
 
 const candidate: OnboardingEmailCandidate = {
@@ -133,4 +134,124 @@ test("GRO-07 / G-15: the emails use the D palette, not the old navy and blue", (
 test("tagLink keeps the fragment last and adds to an existing query", () => {
   assert.equal(tagLink("https://mytaillog.com/profile#reminders", "x"), "https://mytaillog.com/profile?onb=x#reminders");
   assert.equal(tagLink("https://mytaillog.com/a?b=1", "x"), "https://mytaillog.com/a?b=1&onb=x");
+});
+
+
+test("saved-page guidance distinguishes failure and allowance without asking for another upload", () => {
+  const failed = onboardingMessage({ ...candidate, stage: "extract", reader_status: "failed" });
+  assert.match(failed.text, /Reading stopped/);
+  assert.match(failed.text, /do not need to upload it again/);
+  const waiting = onboardingMessage({ ...candidate, stage: "extract", reader_status: "waiting_allowance" });
+  assert.match(waiting.text, /resume automatically/);
+  assert.doesNotMatch(waiting.text, /use Read again/);
+});
+
+test("a relaunch names the unfinished action and preserves unsubscribe and unique stage", () => {
+  for (const next_step of ["aircraft", "logbooks", "extract", "review"] as const) {
+    const message = onboardingMessage({ ...candidate, stage: "relaunch", next_step });
+    assert.match(message.text, /exactly where you left off/);
+    assert.match(message.text, /Unsubscribe:/);
+    assert.equal(message.idempotencyKey, `onboarding-${candidate.user_id}-relaunch`);
+  }
+  assert.throws(() => onboardingMessage({ ...candidate, stage: "relaunch" }), /current next step/);
+});
+
+test("progress or opt-out after claiming prevents the send and releases the unused claim", async () => {
+  let reads = 0, deleted = 0, sent = 0;
+  const savedKey = process.env.RESEND_API_KEY;
+  const savedFetch = globalThis.fetch;
+  process.env.RESEND_API_KEY = "not-a-real-key";
+  globalThis.fetch = async () => { sent++; return new Response("{}", { status: 200 }); };
+  const db = {
+    rpc: async (_: string, args: { p_ignore_claim?: string }) => {
+      reads++;
+      if (reads === 1) return { data: [candidate], error: null };
+      assert.equal(args.p_ignore_claim, "claim-1");
+      return { data: [], error: null };
+    },
+    from: () => ({
+      insert: () => ({ select: () => ({ single: async () => ({ data: { id: "claim-1" }, error: null }) }) }),
+      delete: () => ({ eq: async () => { deleted++; return { error: null }; } }),
+    }),
+  } as unknown as Parameters<typeof runOnboardingEmails>[0];
+  try {
+    assert.equal(await runOnboardingEmails(db), 0);
+    assert.equal(deleted, 1);
+    assert.equal(sent, 0);
+  } finally {
+    globalThis.fetch = savedFetch;
+    if (savedKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = savedKey;
+  }
+});
+
+
+test("a failed progress recheck releases a claim before any send can start", async () => {
+  let reads = 0, deleted = 0;
+  const db = {
+    rpc: async () => ++reads === 1 ? { data: [candidate], error: null } : { data: null, error: new Error("database unavailable") },
+    from: () => ({
+      insert: () => ({ select: () => ({ single: async () => ({ data: { id: "claim-1" }, error: null }) }) }),
+      delete: () => ({ eq: async () => { deleted++; return { error: null }; } }),
+    }),
+  } as unknown as Parameters<typeof runOnboardingEmails>[0];
+  assert.equal(await runOnboardingEmails(db), 0);
+  assert.equal(deleted, 1, "a known preflight failure must not permanently block the user");
+});
+
+
+test("uncertain email outcomes retain onboarding claims; definite rejections and missing keys release them", async () => {
+  const previousFetch = globalThis.fetch;
+  const previousKey = process.env.RESEND_API_KEY;
+  try {
+    for (const outcome of ["transport", "server", "rejected", "missing-key"] as const) {
+      let claimed = false, requests = 0, deleted = 0;
+      if (outcome === "missing-key") delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = "test-only-key";
+      globalThis.fetch = async () => {
+        requests++;
+        if (outcome === "transport") throw new Error("connection ended after sending request");
+        return new Response("rejected", { status: outcome === "server" ? 503 : 422 });
+      };
+      const db = {
+        rpc: async (_: string, args: { p_ignore_claim?: string }) => ({ data: claimed && !args.p_ignore_claim ? [] : [candidate], error: null }),
+        from: () => ({
+          insert: () => ({ select: () => ({ single: async () => { claimed = true; return { data: { id: "claim-1" }, error: null }; } }) }),
+          delete: () => ({ eq: async () => { claimed = false; deleted++; return { error: null }; } }),
+        }),
+      } as unknown as Parameters<typeof runOnboardingEmails>[0];
+      assert.equal(await runOnboardingEmails(db), 0, outcome);
+      const uncertain = outcome === "transport" || outcome === "server";
+      assert.equal(claimed, uncertain, outcome);
+      assert.equal(deleted, uncertain ? 0 : 1, outcome);
+      if (uncertain) {
+        assert.equal(await runOnboardingEmails(db), 0);
+        assert.equal(requests, 1, "a later cron must not resend an uncertain message");
+      }
+      if (outcome === "missing-key") assert.equal(requests, 0);
+    }
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousKey;
+  }
+});
+
+test("other email callers keep best-effort false on transport and provider failures", async () => {
+  const previousFetch = globalThis.fetch;
+  const previousKey = process.env.RESEND_API_KEY;
+  process.env.RESEND_API_KEY = "test-only-key";
+  try {
+    for (const outcome of ["transport", "server"] as const) {
+      globalThis.fetch = async () => {
+        if (outcome === "transport") throw new Error("offline");
+        return new Response("unavailable", { status: 503 });
+      };
+      assert.equal(await sendEmail({ to: "pilot@example.net", subject: "Test", html: "test" }), false);
+    }
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousKey;
+  }
 });

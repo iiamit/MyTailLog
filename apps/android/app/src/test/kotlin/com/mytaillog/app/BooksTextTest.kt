@@ -38,6 +38,21 @@ fun sampleBooks(): Books = Books(
 )
 
 class BooksTextTest {
+    @Test fun firstPageGuidanceFollowsActualReadingAndReviewProgress() {
+        val b = sampleBooks()
+        val page = b.pages.first().copy(extractionStatus = "extracted", reviewStatus = "confirmed")
+        val entry = b.entries.first().copy(pageId = page.id, trust = "ai_read")
+        val empty = b.copy(pages = emptyList(), entries = emptyList())
+        assertEquals(FirstPageStep.Scan, firstPageStep(empty))
+        // Approving a cover is not the first reviewed maintenance entry.
+        assertEquals(FirstPageStep.Scan, firstPageStep(empty.copy(pages = listOf(page))))
+        assertEquals(FirstPageStep.Reading, firstPageStep(empty.copy(pages = listOf(page.copy(extractionStatus = "waiting_allowance")))))
+        assertEquals(FirstPageStep.Retry, firstPageStep(empty.copy(pages = listOf(page.copy(extractionStatus = "failed")))))
+        assertEquals(FirstPageStep.Review, firstPageStep(empty.copy(pages = listOf(page), entries = listOf(entry))))
+        assertEquals(null, firstPageStep(empty.copy(pages = listOf(page), entries = listOf(entry.copy(trust = "confirmed")))))
+        assertEquals(FirstPageStep.Scan, firstPageStep(empty.copy(entries = listOf(entry.copy(pageId = null, trust = "signed")))))
+    }
+
     private val b = sampleBooks()
 
     @Test

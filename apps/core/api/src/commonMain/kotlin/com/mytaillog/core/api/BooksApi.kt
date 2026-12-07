@@ -167,6 +167,10 @@ class BooksApi(
                 header("apikey", supabaseKey)
                 bearerAuth(accessToken())
                 parameter("aircraft_id", "eq.$aircraftId")
+                if (table == "log_entry") {
+                    parameter("replaced_by_entry_id", "is.null")
+                    parameter("authored_superseded_by", "is.null")
+                }
                 parameter("select", select)
                 parameter("order", "$order,id") // id breaks ties so offsets never skip or repeat a row
                 parameter("limit", REST_PAGE)

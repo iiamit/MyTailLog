@@ -183,7 +183,8 @@ struct MapPane: View {
                     if let layout {
                         let elements = mapElements(layout, data) { stop in stop.entryIds.first.flatMap(model.entry)?.title }
                         VStack(alignment: .leading, spacing: Tokens.Space.s2) {
-                            if map.stops.isEmpty { noPages }
+                            FirstPageGuide(model: model)
+                            if map.stops.isEmpty && (model.aircraft.isDemo || !model.canEdit) { noPages }
                             RouteMapView(data: data, layout: layout, elements: elements, zoom: zoom, open: select)
                                 .padding(.horizontal, Tokens.Space.s3)
                             footer(map, layout)
@@ -688,6 +689,36 @@ struct ScanRow: View {
                                              batchId: cam.session.batchId, offline: offline, books: model)
                 }
             }
+        }
+    }
+}
+
+/// Context belongs in the scrolling leaf, so short phone windows keep their map viewport.
+struct FirstPageGuide: View {
+    let model: BooksModel
+    @Environment(TabModel.self) private var tabs
+    var body: some View {
+        if model.canEdit, !model.aircraft.isDemo, let step = firstPageStep(pages: model.pages, entries: model.entries) {
+            VStack(alignment: .leading, spacing: Tokens.Space.s2) {
+                Text("Start with one page").dFont(.heading, weight: 800).foregroundStyle(Tokens.Colors.ink)
+                switch step {
+                case .scan:
+                    Text("Photograph your last annual or a recent maintenance sign-off. Read it, then check your first entry beside the original. You can add the rest later.").dFont(.body).foregroundStyle(Tokens.Colors.ink)
+                    Button("Photograph one page") { tabs.requestScan() }.buttonStyle(.secondary)
+                case .reading:
+                    Text("Your page is queued, being read, or waiting for your AI allowance. Check Pages in progress for its actual status; your original is unchanged.").dFont(.body).foregroundStyle(Tokens.Colors.ink)
+                    NavigationLink(value: SyncRoute.scanQueue) { Text("Check page progress") }.buttonStyle(.secondary)
+                case .review:
+                    Text("Your first entry is ready to check beside its source. Confirm only what matches the page; nothing is approved automatically.").dFont(.body).foregroundStyle(Tokens.Colors.ink)
+                    Button("Review your first entry") { tabs.reviewPending = true }.buttonStyle(.secondary)
+                case .retry:
+                    Text("A page still needs reading. Open it to check its status and retry; you do not need to upload it again.").dFont(.body).foregroundStyle(Tokens.Colors.ink)
+                    if let page = model.pages.first(where: { !["extracted", "confirmed"].contains($0.extraction_status) }) {
+                        NavigationLink(value: BooksRoute.book(page.logbook_id)) { Text("Open uploaded pages") }.buttonStyle(.secondary)
+                    }
+                }
+            }
+            .padding(Tokens.Space.s3)
         }
     }
 }

@@ -41,7 +41,13 @@ struct HangarGate<Content: View>: View {
     var body: some View {
         Group {
             if let setup {
-                FirstSetupScreen(service: service, target: setup, loadStatus: loadStatus, today: today) {
+                FirstSetupScreen(service: service, target: setup, loadStatus: loadStatus, today: today, startPage: {
+                    self.setup = nil
+                    tabs.hangarOpen = false
+                    tabs.selected = .books
+                    tabs.requestScan()
+                    refresh()
+                }) {
                     self.setup = nil
                     tabs.hangarOpen = false
                     refresh()
@@ -124,7 +130,7 @@ struct HangarScreen: View {
                 let own = aircraft.filter { !$0.isDemo }
                 if own.isEmpty {
                     Text("No aircraft yet.").dFont(.heading, weight: 800).foregroundStyle(Tokens.Colors.ink).accessibilityAddTraits(.isHeader)
-                    Lede("Add yours by tail number. The FAA registry fills in the rest.")
+                    Lede("Add your aircraft, photograph one maintenance page, then review your first entry. Start with your last annual; the rest of the logbooks can wait.")
                     if let demo = aircraft.first(where: \.isDemo) {
                         Note("The demo aircraft \(demo.tailNumber) is here to look around.")
                         Button("Look around the demo") { open(demo.id) }.buttonStyle(.quiet)
@@ -390,9 +396,11 @@ struct FirstSetupScreen: View {
     let target: SetupTarget
     let loadStatus: @Sendable (String) async throws -> StatusSnapshot
     var today: String = todayISO()
+    var startPage: (() -> Void)? = nil
     let done: () -> Void
 
     @State private var step = 1
+    @State private var optionalSetup = false
     @State private var tach = ""
     @State private var hobbs = ""
     @State private var month: Int?
@@ -405,11 +413,19 @@ struct FirstSetupScreen: View {
         VStack(spacing: 0) {
             BoardTop(title: "Set up \(target.tail)")
             PhoneLeaf {
-                StepDots(step: step, of: 3)
-                switch step {
-                case 1: meters
-                case 2: annual
-                default: FirstVerdict(service: service, target: target, loadStatus: loadStatus, done: done)
+                if !optionalSetup, let startPage {
+                    Text("Start with one page").dFont(.heading, weight: 800).foregroundStyle(Tokens.Colors.ink).accessibilityAddTraits(.isHeader)
+                    Note("Photograph your last annual or a recent maintenance sign-off. Read it, then check your first entry beside the original. You can add the rest later.")
+                    Button("Photograph one page", action: startPage).buttonStyle(.primary)
+                    Button("Add optional readings and dates") { optionalSetup = true }.buttonStyle(.quiet)
+                    Button("Explore on my own", action: done).buttonStyle(.quiet)
+                } else {
+                    StepDots(step: step, of: 3)
+                    switch step {
+                    case 1: meters
+                    case 2: annual
+                    default: FirstVerdict(service: service, target: target, loadStatus: loadStatus, done: done)
+                    }
                 }
             }
         }

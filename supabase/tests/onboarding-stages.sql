@@ -2,13 +2,14 @@
 -- per account, after any setup email still due, never inside the 3-day gap; and their outcome view (GRO-04).
 -- Rolls back.
 begin;
-update onboarding_email_campaign set enabled = true, launched_at = now() - interval '1 year';
+update onboarding_email_campaign set enabled = true, launched_at = now() - interval '1 year', quiet_until = null, relaunch_starts_at = null;
 insert into auth.users(id,email) values
  ('01970000-0000-4000-a000-00000000000a','os-ready@example.org'),
  ('01970000-0000-4000-a000-00000000000b','os-annual@example.org'),
  ('01970000-0000-4000-a000-00000000000c','os-remindon@example.org'),
  ('01970000-0000-4000-a000-00000000000d','os-new@example.org')
 on conflict (id) do nothing;
+update auth.users set email_confirmed_at = now() where id::text like '01970000-%';
 insert into profile(id,email) values
  ('01970000-0000-4000-a000-00000000000a','os-ready@example.org'),
  ('01970000-0000-4000-a000-00000000000b','os-annual@example.org'),

@@ -47,14 +47,39 @@ import com.mytaillog.design.toTextStyle
 
 /** Tablet Logbooks (T-BOOKS-01, T-REVIEW-01): the board's own back stack, the phone screens pushed inside it. */
 @Composable
-fun TabletBooks(vm: BooksViewModel) {
+fun TabletBooks(vm: BooksViewModel, capture: CaptureHost? = null, route: String? = null, onRouted: () -> Unit = {}) {
     val nav = rememberNavController()
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    val aircraft = ui.aircraft
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    val openScan: (() -> Unit)? = if (capture != null && ui.canEdit && aircraft?.aircraft?.isDemo == false) ({ scanning = true }) else null
+    androidx.compose.runtime.LaunchedEffect(route, aircraft?.aircraft?.id) {
+        if (route == null || aircraft == null) return@LaunchedEffect
+        if (route == SCAN_SHEET) { openScan?.invoke() } else nav.navigate(route)
+        onRouted()
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 1000.dp
         NavHost(nav, startDestination = "logbooks/root") {
-            composable("logbooks/root") { TabletBooksRoot(vm, booksNav(nav)) }
+            composable("logbooks/root") { TabletBooksRoot(vm, booksNav(nav, openScan, { nav.navigate(SCAN_QUEUE) })) }
             booksRoutes(nav, vm, wide = wide)
+            if (capture != null && aircraft != null) {
+                composable(SCAN_CAMERA) {
+                    val target = capture.target
+                    if (target != null) ScanCameraScreen(capture, target,
+                        onDone = { nav.navigate(SCAN_QUEUE) { popUpTo(SCAN_CAMERA) { inclusive = true } } },
+                        onCancel = { nav.popBackStack() },
+                        onSystemScanner = { nav.popBackStack(); scanning = true },
+                        onPhotos = { nav.popBackStack(); scanning = true })
+                }
+                composable(SCAN_QUEUE) { ScanQueueScreen(capture, aircraft, onBack = { nav.popBackStack() }, onReview = { nav.navigate(BOOKS_REVIEW) }) }
+            }
         }
+    }
+    if (scanning && capture != null && aircraft != null && openScan != null) {
+        ScanSetupSheet(capture, aircraft, scanBooks(capture.store, aircraft.aircraft.id, ui.books?.logbooks),
+            onCamera = { capture.target = it; nav.navigate(SCAN_CAMERA) },
+            onImported = { nav.navigate(SCAN_QUEUE) }, onDismiss = { scanning = false })
     }
 }
 
@@ -101,6 +126,7 @@ private fun MapWithPages(vm: BooksViewModel, ui: BooksUi, b: Books, nav: BooksNa
     }.mapNotNull { id -> b.entries.firstOrNull { it.id == id } }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Tokens.Size.leavesGap)) {
         Column(Modifier.weight(1.3f).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(c.leaf).padding(Tokens.Space.s5).verticalScroll(rememberScrollState())) {
+            FirstPageGuide(ui, b, nav)
             Row {
                 val confirmed = b.entries.count { it.trust != "ai_read" }
                 Meta(pluralStringResource(R.plurals.books_tablet_hint, confirmed, confirmed), Modifier.weight(1f))

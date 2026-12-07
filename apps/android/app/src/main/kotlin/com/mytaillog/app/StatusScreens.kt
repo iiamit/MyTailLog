@@ -148,11 +148,11 @@ fun AllItemsPhone(host: StatusHost, onBack: () -> Unit, recs: Recs? = null, onSo
 
 /** T-STATUS-01 left leaf: the Verdict, the line ahead and the due list; a row selects, it does not navigate. */
 @Composable
-fun StatusTabletList(host: StatusHost, selected: String?, onSelect: (String) -> Unit) {
+fun StatusTabletList(host: StatusHost, selected: String?, onSelect: (String) -> Unit, onBooks: () -> Unit = {}) {
     Column {
         AircraftLine(host)
         LazyColumn(Modifier.fillMaxSize()) {
-            statusContent(host, Mode.Tablet, onOpen = onSelect, onSeeAll = {}, onReview = {}, selected = selected)
+            statusContent(host, Mode.Tablet, onOpen = onSelect, onSeeAll = {}, onReview = onBooks, selected = selected)
         }
     }
 }
@@ -286,6 +286,9 @@ private fun LazyListScope.statusContent(
     if (nothingTracked) host.seedStandard?.let { seed -> item(key = "seed") { SeedStandardButton(body.aircraftId, seed, host.seedWaiting) } }
     freshness(snap.computedAt, Instant.now(), ZoneId.systemDefault())?.let { item { Small(it, Modifier.padding(top = Tokens.Space.s2)) } }
     if (ui.failed) item { StatusError(host.refresh, compact = true) }
+    if (body.situation == "setup" && ui.current?.canEdit == true && ui.current?.aircraft?.isDemo == false) {
+        item(key = "first-page") { PhoneRow(stringResource(R.string.first_page_title), onReview) }
+    }
     if (body.situation != "setup" && body.items.isNotEmpty()) {
         item(key = "line") {
             LineAheadView(

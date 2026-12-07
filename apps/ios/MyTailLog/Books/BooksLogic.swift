@@ -9,6 +9,18 @@ let confidenceThreshold = 0.75
 /// Extraction states that mean "being read now" (09 §3.7 BEING_READ).
 let beingRead: Set<String> = ["queued", "processing", "waiting_allowance"]
 
+/// The first real maintenance entry, not a cover approval or an authored entry without a source page.
+enum FirstPageStep { case scan, reading, review, retry }
+func firstPageStep(pages: [PageRow], entries: [EntryRow]) -> FirstPageStep? {
+    let pageIds = Set(pages.map(\.id))
+    if entries.contains(where: { ["confirmed", "signed"].contains($0.trust) && $0.page_id.map(pageIds.contains) == true }) { return nil }
+    let extracted = Set(pages.filter { $0.extraction_status == "extracted" }.map(\.id))
+    if entries.contains(where: { $0.trust == "ai_read" && $0.page_id.map(extracted.contains) == true }) { return .review }
+    if pages.contains(where: { beingRead.contains($0.extraction_status) }) { return .reading }
+    if pages.contains(where: { !["extracted", "confirmed"].contains($0.extraction_status) }) { return .retry }
+    return .scan
+}
+
 /// The lane order every Logbooks list follows (10 §5); Other last.
 func laneOrder(_ type: String) -> Int { ["airframe", "engine", "prop", "avionics"].firstIndex(of: type) ?? 4 }
 

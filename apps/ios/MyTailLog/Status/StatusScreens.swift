@@ -165,6 +165,9 @@ struct StatusContent: View {
             if let fresh = snap.freshness() { Small(fresh) }
             if model.failed { StatusError(retry: retry, compact: true) }
         }
+        if snap.situation == "setup", let current = model.current, current.role != .viewer, !current.isDemo {
+            PhoneRow(title: "Start with one page") { tabs.selected = .books }
+        }
         if snap.situation != "setup" && !snap.items.isEmpty {
             VStack(alignment: .leading, spacing: Tokens.Space.s1) {
                 LineAheadView(snapshot: snap, plan: recs == nil ? nil : { nav.open(.plan) }) { open(.item($0)) }

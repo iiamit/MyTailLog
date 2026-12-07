@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { FirstPageGuide } from "@/ui/FirstPageGuide";
+import { loadFirstPageGuide } from "@/lib/loadFirstPageGuide";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getAircraftRole, canEditRole } from "@/lib/access";
@@ -12,9 +14,8 @@ import { StartClient, type StatusRow } from "./StartClient";
 
 export const metadata = { title: "Get started — MyTailLog" };
 
-// Guided first session: current hours → last annual → status. Each step's
-// state is derived from the aircraft's data, so the page can be left and
-// resumed, and it's skippable (the overview shows a "Finish setup" chip).
+// First value comes from a reviewed page; manual status setup stays optional.
+// Progress is derived from saved records, so returning here resumes the next action.
 export default async function StartPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
@@ -23,10 +24,11 @@ export default async function StartPage({ params }: { params: Promise<{ id: stri
   const role = await getAircraftRole(supabase, id, aircraft.owner_id);
   if (!canEditRole(role)) redirect(`/aircraft/${id}`);
 
-  const [{ data: logbooks }, { data: items }, { count: readings }] = await Promise.all([
+  const [{ data: logbooks }, { data: items }, { count: readings }, firstPage] = await Promise.all([
     supabase.from("logbook").select("id, type").eq("aircraft_id", id),
     supabase.from("maintenance_item").select("*").eq("aircraft_id", id),
     supabase.from("hours_reading").select("id", { count: "exact", head: true }).eq("aircraft_id", id),
+    loadFirstPageGuide(supabase, id, false),
   ]);
 
   const progress = startProgress(aircraft, readings ?? 0, items ?? []);
@@ -51,23 +53,26 @@ export default async function StartPage({ params }: { params: Promise<{ id: stri
   return (
     <main className="mx-auto max-w-3xl px-6 py-8">
       <header className="mb-6">
-        <div className="eyebrow mb-2">Get started · {aircraft.tail_number}</div>
-        <h1 className="font-display text-[27px] font-semibold leading-tight">Set up status in three steps</h1>
+        <h1 className="font-display text-[27px] font-semibold leading-tight">Get started with {aircraft.tail_number}</h1>
         <p className="mt-2 text-[13.5px] leading-relaxed text-dim">
-          Your current hours and the date of your last annual are enough to start counting down
-          what&apos;s due. You can scan the rest of your logbooks afterwards.{" "}
+          Add your aircraft, photograph one maintenance page, and review your first entry. The rest can come later.{" "}
           <Link href={`/aircraft/${id}`} className="text-accent hover:opacity-80">Skip for now</Link>
         </p>
       </header>
-      <StartClient
-        aircraftId={id}
-        tail={aircraft.tail_number}
-        step={step}
-        airframeLogbookId={logbooks?.find((l) => l.type === "airframe")?.id ?? null}
-        tach={tach.tach}
-        hobbs={hobbs.hobbs}
-        rows={rows}
-      />
+      <FirstPageGuide guide={firstPage} legacy />
+      <details className="mt-6">
+        <summary className="min-h-12 cursor-pointer py-3 font-semibold">Optional: enter hours and inspection dates manually</summary>
+        <p className="mb-4 text-sm text-dim">These help with forecasts. Current hours are not required to read a page.</p>
+        <StartClient
+          aircraftId={id}
+          tail={aircraft.tail_number}
+          step={step}
+          airframeLogbookId={logbooks?.find((l) => l.type === "airframe")?.id ?? null}
+          tach={tach.tach}
+          hobbs={hobbs.hobbs}
+          rows={rows}
+        />
+      </details>
     </main>
   );
 }

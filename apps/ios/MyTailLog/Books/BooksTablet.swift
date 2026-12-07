@@ -92,6 +92,7 @@ struct BooksTablet: View {
         HStack(alignment: .top, spacing: Tokens.Space.s4) {
             TabletLeaf {
                 if let map = model.map {
+                    FirstPageGuide(model: model)
                     let confirmed = model.entries.filter { $0.owner_confirmed }.count
                     let years = Int(map.today.prefix(4))! - Int(map.range.from.prefix(4))!
                     Text("\(years) years, \(confirmed) confirmed entries · tap a stop or a visit").dFont(.small).foregroundStyle(Tokens.Colors.ink3)
