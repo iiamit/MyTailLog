@@ -166,7 +166,7 @@ struct StatusContent: View {
             if model.failed { StatusError(retry: retry, compact: true) }
         }
         if snap.situation == "setup", let current = model.current, current.role != .viewer, !current.isDemo {
-            PhoneRow(title: "Start with one page") { tabs.selected = .books }
+            PhoneRow(title: "Open your logbooks") { tabs.selected = .books }
         }
         if snap.situation != "setup" && !snap.items.isEmpty {
             VStack(alignment: .leading, spacing: Tokens.Space.s1) {

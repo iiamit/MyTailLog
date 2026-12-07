@@ -11,4 +11,5 @@
     <string name="first_page_review_action">Review your first entry</string>
     <string name="first_page_retry_body">A page still needs reading. Open it to check its status and retry; you do not need to upload it again.</string>
     <string name="first_page_retry_action">Open uploaded pages</string>
+    <string name="first_page_open_books">Open your logbooks</string>
 </resources>

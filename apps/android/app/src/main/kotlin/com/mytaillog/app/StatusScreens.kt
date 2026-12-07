@@ -287,7 +287,7 @@ private fun LazyListScope.statusContent(
     freshness(snap.computedAt, Instant.now(), ZoneId.systemDefault())?.let { item { Small(it, Modifier.padding(top = Tokens.Space.s2)) } }
     if (ui.failed) item { StatusError(host.refresh, compact = true) }
     if (body.situation == "setup" && ui.current?.canEdit == true && ui.current?.aircraft?.isDemo == false) {
-        item(key = "first-page") { PhoneRow(stringResource(R.string.first_page_title), onReview) }
+        item(key = "first-page") { PhoneRow(stringResource(R.string.first_page_open_books), onReview) }
     }
     if (body.situation != "setup" && body.items.isNotEmpty()) {
         item(key = "line") {
