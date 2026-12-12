@@ -34,7 +34,7 @@
     "@capgo/capacitor-document-scanner": "^8.4.20",
     "@fontsource/instrument-sans": "^5.3.0",
     "@fontsource/space-grotesk": "^5.3.0",
-    "@supabase/supabase-js": "^2.119.2",
+    "@supabase/supabase-js": "^2.120.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -43,9 +43,9 @@
     "@capacitor/cli": "8.6.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "vite": "^8.4.1"
   },
   "overrides": {
     "@capacitor/cli": {
