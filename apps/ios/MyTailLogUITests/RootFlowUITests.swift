@@ -122,6 +122,7 @@ final class RootFlowUITests: XCTestCase {
     func testEmailSignupRequiresAnAffirmativePermissionChoice() {
         XCUIDevice.shared.orientation = .portrait
         let app = launch("ai-consent", reset: true)
+        defer { app.terminate() }
         let password = app.buttons["Use a password instead"]
         XCTAssertTrue(password.waitForExistence(timeout: 15))
         if !password.isHittable { app.swipeUp() }
@@ -136,14 +137,25 @@ final class RootFlowUITests: XCTestCase {
         if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 2) { app.buttons.matching(identifier: "Close").firstMatch.tap() }
         secret.typeText("long-enough-password")
         let agree = app.switches["signup.ai-consent"]
-        for _ in 0..<10 { if agree.isHittable { break }; app.swipeUp() }
-        XCTAssertTrue(agree.exists)
         let create = app.buttons["Create an account"]
+        func controlsAreVisible() -> Bool {
+            guard agree.exists && create.exists else { return false }
+            let frame = app.frame
+            let keyboard = app.keyboards.firstMatch
+            let bottom = keyboard.exists ? min(frame.maxY, keyboard.frame.minY) : frame.maxY
+            let viewport = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(0, bottom - frame.minY))
+            return agree.isHittable && viewport.contains(agree.frame) && viewport.contains(create.frame)
+        }
+        for _ in 0..<10 {
+            if controlsAreVisible() { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(controlsAreVisible(), "Consent and the disabled signup button must be above the keyboard")
         func expectConsent(_ accepted: Bool) {
-            let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                (agree.value as? String) == (accepted ? "1" : "0") && create.isEnabled == accepted
-            }, object: nil)
-            XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 5), .completed, "Consent and signup availability must agree")
+            let value = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", accepted ? "1" : "0"), object: agree)
+            XCTAssertEqual(XCTWaiter.wait(for: [value], timeout: 5), .completed, "Consent switch must be \(accepted ? "on" : "off")")
+            let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == %@", NSNumber(value: accepted)), object: create)
+            XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed, "Signup availability must be \(accepted ? "enabled" : "disabled")")
         }
         expectConsent(false)
         agree.tap()
