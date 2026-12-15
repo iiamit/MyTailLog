@@ -336,22 +336,25 @@ jobs:
           brew install xcodegen
           xcodegen generate --spec project-ci.yml
           # One build for an iPhone and an iPad on the release SDK's runtime. The two run one after the other: booting
-          # both at once starved the runner. The iPhone runs every test; the iPad runs the real-app flows and the audit.
+          # both at once starved the runner. The iPhone runs ordinary tests; notification first-run checks get their own fresh device.
           eval "$(bash scripts/ci-simulators.sh)"
           limits=(-test-timeouts-enabled YES -default-test-execution-time-allowance 300 -retry-tests-on-failure -test-iterations 2)
           xcodebuild build-for-testing -scheme MyTailLog -destination "id=$IPHONE" -destination "id=$IPAD"
           # The iPad runs even when the iPhone fails, so one CI round reports both; either failing fails the step.
           # Each simulator is booted to the end (bootstatus) before its first launch, and the iPhone is shut down
           # before the iPad boots: a first launch on a half-booted iPad beside a running iPhone timed out in Xcode.
-          phone=0 pad=0
+          phone=0 pad=0 primer=0
           xcrun simctl bootstatus "$IPHONE" -b
-          xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPHONE" "${limits[@]}" || phone=$?
+          xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPHONE" "${limits[@]}" \
+            -skip-testing:MyTailLogUITests/PrimerUITests || phone=$?
           xcrun simctl shutdown "$IPHONE" || true
           xcrun simctl bootstatus "$IPAD" -b
           xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPAD" "${limits[@]}" \
             -only-testing:MyTailLogUITests/RootFlowUITests -only-testing:MyTailLogUITests/AccessibilityAuditUITests || pad=$?
-          echo "iPhone exit $phone, iPad exit $pad"
-          [[ $phone -eq 0 && $pad -eq 0 ]]
+          xcrun simctl shutdown "$IPAD" || true
+          bash scripts/test-notification-primer.sh "$IPHONE" "${limits[@]}" || primer=$?
+          echo "iPhone exit $phone, iPad exit $pad, notification primer exit $primer"
+          [[ $phone -eq 0 && $pad -eq 0 && $primer -eq 0 ]]
       - name: Unsigned Release archive
         if: needs.changes.outputs.release_apple == 'true'
         working-directory: apps/ios
