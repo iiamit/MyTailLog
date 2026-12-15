@@ -4,6 +4,9 @@ import XCTest
 /// first tracked item exists, comes before any ask, and "Not now" is final.
 final class PrimerUITests: XCTestCase {
     private let title = "Reminders that carry the whole answer"
+    // A cold simulator can finish booting before its notification-settings service is ready.
+    // Keep the real permission checks; allow only session bootstrap its separate readiness budget.
+    private let bootstrapTimeout: TimeInterval = 120
 
     @MainActor private func launch(_ mode: String) -> XCUIApplication {
         let app = XCUIApplication()
@@ -15,7 +18,7 @@ final class PrimerUITests: XCTestCase {
     @MainActor func testNothingAsksAtSessionStart() {
         let app = launch("empty")
         defer { app.terminate() }
-        XCTAssertTrue(app.staticTexts["Session started"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Session started"].waitForExistence(timeout: bootstrapTimeout))
         XCTAssertFalse(app.staticTexts[title].waitForExistence(timeout: 2))
         // The real Push.start() has run: had it asked, the system's permission alert would be up by now.
         XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.waitForExistence(timeout: 3))
@@ -33,7 +36,7 @@ final class PrimerUITests: XCTestCase {
     @MainActor func testNotNowIsFinal() {
         let app = launch("item")
         defer { app.terminate() }
-        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: bootstrapTimeout))
         app.buttons["primer.notNow"].tap()
         XCTAssertTrue(app.staticTexts["Session started"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts[title].waitForExistence(timeout: 2))
