@@ -50,7 +50,7 @@ export async function PrintPreview({ aircraftId, kind }: { aircraftId: string; k
         model={due ? due.model() : null}
       />
       <Leaves split="1fr" mapFirst>
-        <Leaf label={`${title}, print preview`} flush className="bg-leaf-2">
+        <Leaf label={`${title}, print preview`} focusable flush className="bg-leaf-2">
           {/* The light scope's own base rule paints the cover colour, so it stays transparent and the sheet sits inside it. */}
           <div data-ui="v2" data-theme="light" style={{ background: "transparent" }} className="mx-auto my-6 max-w-[880px]">
             <div className="rounded-[var(--radius-s)] bg-leaf px-12 py-10 text-ink shadow-leaf max-sm:px-5">

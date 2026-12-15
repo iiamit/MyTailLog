@@ -49,7 +49,7 @@ export function BoardHead({
   spine?: boolean;
 }) {
   return (
-    <header className={`board-head flex flex-wrap items-end gap-x-7 px-1 pt-4 ${spine ? "min-h-[70px]" : "min-h-[78px]"}`}>
+    <header className={`board-head flex shrink-0 flex-wrap items-end gap-x-7 px-1 pt-4 ${spine ? "min-h-[70px]" : "min-h-[78px]"}`}>
       <BoardTail />
       <h1 id="board-title" tabIndex={-1} className="mb-3.5 text-board-title max-lg:text-[24px]">
         {title}

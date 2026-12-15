@@ -1,0 +1,52 @@
+{
+  "providerVersion": "9.15.1",
+  "start": 1767225600000,
+  "client": {
+    "client_id": "migration-test",
+    "client_secret": "synthetic-secret",
+    "redirect_uris": [
+      "https://client.example/callback"
+    ],
+    "grant_types": [
+      "authorization_code",
+      "refresh_token"
+    ],
+    "response_types": [
+      "code"
+    ],
+    "token_endpoint_auth_method": "client_secret_basic"
+  },
+  "grantId": "AHsAeIUY5Vg43vhPfiub-AfOzsATPfty5Ei7OTGxlC-",
+  "refreshToken": "TCBlXnDJl79lCkeD7lQvqLINXlfUZrKGwWjCZ7tPkzG",
+  "records": [
+    [
+      "Grant:AHsAeIUY5Vg43vhPfiub-AfOzsATPfty5Ei7OTGxlC-",
+      {
+        "iat": 1767225600,
+        "exp": 1798761600,
+        "accountId": "synthetic-owner",
+        "clientId": "migration-test",
+        "kind": "Grant",
+        "jti": "AHsAeIUY5Vg43vhPfiub-AfOzsATPfty5Ei7OTGxlC-",
+        "openid": {
+          "scope": "offline_access aircraft:read hours:write"
+        }
+      }
+    ],
+    [
+      "RefreshToken:TCBlXnDJl79lCkeD7lQvqLINXlfUZrKGwWjCZ7tPkzG",
+      {
+        "iat": 1767225600,
+        "exp": 1768435200,
+        "accountId": "synthetic-owner",
+        "grantId": "AHsAeIUY5Vg43vhPfiub-AfOzsATPfty5Ei7OTGxlC-",
+        "scope": "offline_access aircraft:read hours:write",
+        "gty": "authorization_code",
+        "kind": "RefreshToken",
+        "jti": "TCBlXnDJl79lCkeD7lQvqLINXlfUZrKGwWjCZ7tPkzG",
+        "clientId": "migration-test",
+        "iiat": 1767225600
+      }
+    ]
+  ]
+}

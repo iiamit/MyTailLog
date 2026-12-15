@@ -25,7 +25,7 @@ export function DesignWelcome() {
       <form method="post" action="/api/ui">
         <input type="hidden" name="dismiss_welcome" value="1" />
         <input type="hidden" name="next" value={`${pathname}${search.size ? `?${search}` : ""}`} />
-        <button type="submit" className="state-layer min-h-11 px-2 font-semibold underline" aria-label="Dismiss new design guidance">Got it</button>
+        <button type="submit" className="state-layer min-h-11 px-2 font-semibold underline">Got it</button>
       </form>
     </aside>
   );
