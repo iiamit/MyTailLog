@@ -204,7 +204,7 @@ env:
     availability:
       - RUNTIME
   - variable: AI_SHARED_DAILY_USD
-    value: "20"
+    value: "40"
     availability:
       - RUNTIME
   # Launch-week ceiling (M8, GRO-13; the number and end date are the owner's
