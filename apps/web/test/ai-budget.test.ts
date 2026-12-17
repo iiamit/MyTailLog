@@ -29,7 +29,7 @@ test("the reservation estimate follows the model's price instead of a flat dolla
   const haiku = callEstimateUsd("claude-haiku-4-5", {});
   assert.ok(opus > 0 && opus < 1, `an Opus read reserves less than the old flat $1 (${opus})`);
   assert.ok(haiku < opus);
-  assert.equal(callEstimateUsd("some-new-model", {}), opus, "an unknown model errs high (priciest tier)");
+  assert.ok(callEstimateUsd("some-new-model", {}) > opus, "an unknown model errs high (priciest tier)");
   assert.equal(callEstimateUsd("claude-opus-4-8", { AI_CALL_ESTIMATE_USD: "0.5" }), 0.5, "the env override still wins");
 });
 

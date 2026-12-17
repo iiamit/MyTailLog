@@ -179,7 +179,11 @@ env:
     availability:
       - RUNTIME
   - variable: EXTRACTION_MODEL # vision / handwriting (keep strong)
-    value: claude-opus-4-8
+    value: claude-opus-5-5
+    availability:
+      - RUNTIME
+  - variable: OPENAI_HANDWRITING_MODEL
+    value: gpt-6.1-sol
     availability:
       - RUNTIME
   # The redesign cut-over switch (src/lib/uiV2.ts). "off" keeps the old design as the default in production;

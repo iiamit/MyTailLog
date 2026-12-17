@@ -1,5 +1,7 @@
+import type { BillingMetadata } from "./pricing";
+
 export const OPENAI_HANDWRITING_MODEL =
-  process.env.OPENAI_HANDWRITING_MODEL || process.env.OPENAI_EXTRACTION_MODEL || "gpt-5.6-sol";
+  process.env.OPENAI_HANDWRITING_MODEL || process.env.OPENAI_EXTRACTION_MODEL || "gpt-6.1-sol";
 export const OPENAI_OCR_MODEL = process.env.OPENAI_OCR_MODEL || "gpt-5.6-luna";
 export const OPENAI_TEXT_MODEL = process.env.OPENAI_TEXT_MODEL || "gpt-5.6-luna";
 
@@ -15,19 +17,29 @@ export interface OpenAiResponseOptions {
   jsonSchema?: Record<string, unknown>;
   modelKind: "text" | "ocr" | "handwriting";
   maxOutputTokens: number;
+  onUsage?: (usage: OpenAiResponseResult["usage"], model: string) => void | Promise<void>;
 }
 
 export interface OpenAiResponseResult {
   text: string;
   model: string;
-  usage: { inputTokens: number; outputTokens: number };
+  usage: { inputTokens: number; outputTokens: number; billing?: BillingMetadata };
 }
 
 type ResponsePayload = {
   model?: unknown;
   output_text?: unknown;
   output?: Array<{ content?: Array<{ type?: unknown; text?: unknown }> }>;
-  usage?: { input_tokens?: unknown; output_tokens?: unknown };
+  id?: string;
+  service_tier?: string;
+  billing?: { payer?: string };
+  usage?: {
+    input_tokens?: unknown; output_tokens?: unknown;
+    input_tokens_details?: {
+      cached_tokens?: number; cache_write_tokens?: number;
+      cache_write_tokens_details?: { ttl_30m_tokens?: number; ttl_12h_tokens?: number };
+    };
+  };
 };
 
 function outputText(payload: ResponsePayload): string {
@@ -93,6 +105,7 @@ export async function openAiResponse({
   jsonSchema,
   modelKind,
   maxOutputTokens,
+  onUsage,
 }: OpenAiResponseOptions): Promise<OpenAiResponseResult> {
   const model = modelKind === "handwriting"
     ? OPENAI_HANDWRITING_MODEL
@@ -119,8 +132,10 @@ export async function openAiResponse({
     body: JSON.stringify({
       model,
       store: false,
+      service_tier: "default",
       input,
       max_output_tokens: maxOutputTokens,
+      ...(model === "gpt-6.1-sol" && { reasoning: { effort: "medium" } }),
       ...(jsonSchema && {
         text: {
           format: {
@@ -137,16 +152,32 @@ export async function openAiResponse({
   if (!response.ok) throw new Error(`OpenAI request failed (${response.status})`);
   const payload = (await response.json()) as ResponsePayload;
   const text = outputText(payload);
-  if (!text) throw new Error("OpenAI response contained no text output");
 
-  return {
+  const details = payload.usage?.input_tokens_details;
+  const billing: BillingMetadata | undefined = details || payload.billing || payload.id || payload.service_tier ? {
+    ...(details && {
+      cachedInputTokens: details.cached_tokens,
+      cacheWriteTokens: details.cache_write_tokens,
+      cacheWriteShortTokens: details.cache_write_tokens_details?.ttl_30m_tokens,
+      cacheWriteLongTokens: details.cache_write_tokens_details?.ttl_12h_tokens,
+    }),
+    ...(payload.billing?.payer && { payer: payload.billing.payer }),
+    ...(payload.id && { responseId: payload.id }),
+    ...(payload.service_tier && { serviceTier: payload.service_tier }),
+  } : undefined;
+  const result = {
     text,
     model: typeof payload.model === "string" ? payload.model : model,
     usage: {
+      ...(billing && { billing }),
       inputTokens:
         typeof payload.usage?.input_tokens === "number" ? payload.usage.input_tokens : 0,
       outputTokens:
         typeof payload.usage?.output_tokens === "number" ? payload.usage.output_tokens : 0,
     },
   };
+  // An empty/refused response may still be billed. Settle usage before preserving the error.
+  await onUsage?.(result.usage, result.model);
+  if (!text) throw new Error("OpenAI response contained no text output");
+  return result;
 }

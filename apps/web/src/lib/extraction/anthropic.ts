@@ -12,7 +12,7 @@ import { currentAiContext } from "./aiContext";
 
 // Vision / handwriting extraction needs a strong model — default to the most
 // capable. Overridable so an operator can trade cost for capability.
-export const EXTRACTION_MODEL = process.env.EXTRACTION_MODEL || "claude-opus-4-8";
+export const EXTRACTION_MODEL = process.env.EXTRACTION_MODEL || "claude-opus-5-5";
 
 // Text-only reasoning over ALREADY-extracted entries (Q&A, and — pending the
 // model audit — equipment/maintenance detection) doesn't need a vision-grade
@@ -27,12 +27,13 @@ export function extractionConfigured(): boolean {
 // rejects both (400), but supports json_schema structured outputs. So the
 // request builder must gate these params on the model, letting TEXT_MODEL point
 // at Opus, Sonnet 5, OR Haiku 4.5 without breaking.
-const ADAPTIVE_MODEL = /opus-4-[5-9]|sonnet-5|sonnet-4-6|fable-5|mythos-5/;
+const ADAPTIVE_MODEL = /opus-4-[6-9]|sonnet-5|sonnet-4-6|fable-5|mythos-5/;
 
 export function reasoningParams(model: string): {
   thinking?: { type: "adaptive" };
   effort?: "medium";
 } {
+  if (/opus-5-5(?:-|$)/.test(model)) return { effort: "medium" }; // Always adaptive; rejects thinking overrides.
   return ADAPTIVE_MODEL.test(model)
     ? { thinking: { type: "adaptive" }, effort: "medium" }
     : {};
@@ -49,9 +50,17 @@ function withUsageLogging(c: Anthropic): Anthropic {
     if (onUsage && res && typeof res === "object" && "usage" in res && res.usage) {
       await onUsage({
         provider: "anthropic",
-        model: String(body.model),
+        model: res.model || String(body.model),
         inputTokens: res.usage.input_tokens ?? 0,
         outputTokens: res.usage.output_tokens ?? 0,
+        billing: {
+          cachedInputTokens: res.usage.cache_read_input_tokens ?? 0,
+          cacheWriteTokens: res.usage.cache_creation_input_tokens ?? 0,
+          cacheWriteShortTokens: res.usage.cache_creation?.ephemeral_5m_input_tokens ?? 0,
+          cacheWriteLongTokens: res.usage.cache_creation?.ephemeral_1h_input_tokens ?? 0,
+          responseId: res.id,
+          ...(res.usage.service_tier && { serviceTier: res.usage.service_tier }),
+        },
       });
     }
     return res;
