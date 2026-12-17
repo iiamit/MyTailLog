@@ -22,12 +22,19 @@ const TIERS: Array<{ match: RegExp; price: Price }> = [
   { match: /gpt-5\.6-luna(?:-|$)/, price: { in: 0.2, out: 1.2, read: 0.02, write: 0.25, longWrite: 0.5 } },
 ];
 const FALLBACK: Price = { in: 15, out: 75, read: 1.5, write: 18.75, longWrite: 30 };
-const priceFor = (model: string) => TIERS.find((t) => t.match.test(model))?.price ?? FALLBACK;
+function priceFor(model: string, inputTokens: number): Price {
+  const p = TIERS.find((t) => t.match.test(model))?.price ?? FALLBACK;
+  // These Sol models price the whole call at long-context rates above 272K input,
+  // including cache reads/writes in that threshold. Output already includes reasoning.
+  return /gpt-(?:5\.6|6\.1)-sol(?:-|$)/.test(model) && inputTokens > 272_000
+    ? { in: p.in * 2, out: p.out * 1.5, read: p.read * 2, write: p.write * 2, longWrite: p.longWrite * 2 }
+    : p;
+}
 const tokens = (n: number | undefined) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, n) : 0;
 
 /** Conservative uncached estimate, also used before a call reserves budget. */
 export function estimateCost(model: string, inputTokens: number, outputTokens: number): number {
-  const p = priceFor(model);
+  const p = priceFor(model, inputTokens);
   return (tokens(inputTokens) * p.in + tokens(outputTokens) * p.out) / 1_000_000;
 }
 
@@ -36,7 +43,7 @@ export function usageCost(usage: {
   provider: "anthropic" | "openai"; model: string; inputTokens: number; outputTokens: number;
   billing?: BillingMetadata;
 }): { standardCost: number; budgetCost: number } {
-  const p = priceFor(usage.model);
+  const p = priceFor(usage.model, usage.inputTokens);
   const b = usage.billing ?? {};
   const read = tokens(b.cachedInputTokens);
   const shortWrite = tokens(b.cacheWriteShortTokens);
