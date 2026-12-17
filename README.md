@@ -293,15 +293,21 @@ work happens in `apps/web`.
   Clients surface version conflicts for review. No sync vendor — see
   [`docs/mobile-and-sync.md`](docs/mobile-and-sync.md).
 - **Anthropic or OpenAI** — model routing matches cost to the task. Anthropic uses
-  `claude-opus-4-8` for images and `claude-haiku-4-5` for text. OpenAI uses
-  `gpt-5.6-sol` for handwritten pages, while printed OCR/PDFs and text-only work
+  `claude-opus-5-5` for images and `claude-haiku-4-5` for text. OpenAI uses
+  `gpt-6.1-sol` for handwritten pages, while printed OCR/PDFs and text-only work
   (Q&A, CSV mapping, equipment/maintenance detection) use the much cheaper
   `gpt-5.6-luna`. Capture's handwritten flag selects the OpenAI vision tier;
   unknown pages take the stronger path. Every
   AI route funnels through one gate (`prepareAi`) that resolves the caller's key
   (shared or their own), enforces the caps, and meters usage into a
   **server-authored** `ai_usage` ledger (written only by the service role, so the
-  budget guard can't be forged). The per-request key is carried via
+  budget guard can't be forged). Budget charges use model-specific pricing and
+  provider-reported cache reads/writes; output totals already include reasoning.
+  Explicit provider-paid OpenAI responses consume no dollar budget, while still
+  counting toward call limits. Missing billing details retain a conservative
+  estimate. The ledger also preserves standard cost and billing metadata for
+  reconciliation; it is not a replacement for the provider's invoice.
+  The per-request key is carried via
   `AsyncLocalStorage`, so no call site needs a key parameter.
 - **Secrets encrypted at rest** — third-party credentials (MyFlightBook OAuth
   client secret + tokens) and each user's own Anthropic key are AES-256-GCM

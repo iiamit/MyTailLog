@@ -19,7 +19,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { decryptSecret } from "@/lib/crypto";
 import { createServiceClient } from "@/lib/supabase/service";
-import { estimateCost } from "./pricing";
+import { usageCost, type BillingMetadata } from "./pricing";
 import { alertCapHit, budgetUse, callEstimateUsd, sharedDailyUsd, type BudgetUse, type CapKind } from "./aiBudget";
 import { EXTRACTION_MODEL } from "./anthropic";
 import { OPENAI_HANDWRITING_MODEL } from "./openai";
@@ -29,7 +29,7 @@ import { ASK_PENDING_MODEL, ASK_PENDING_STALE_MS, ASK_ROUTE, askAllowance, type 
 export { ASK_PENDING_MODEL };
 
 export type AiProvider = "anthropic" | "openai";
-export type AiUsage = { provider: AiProvider; model: string; inputTokens: number; outputTokens: number };
+export type AiUsage = { provider: AiProvider; model: string; inputTokens: number; outputTokens: number; billing?: BillingMetadata };
 type AiCtx = {
   userId: string;
   provider: AiProvider;
@@ -309,7 +309,9 @@ export async function logAiUsage(
     const row = { user_id: userId, route, ...usageColumns(usage, ownKey) };
     const { error } = await ledger().from("ai_usage").insert(row);
     if (error?.code === "PGRST204") {
-      const { provider: _provider, ...legacyRow } = row;
+      const legacyRow: Partial<typeof row> = { ...row };
+      delete legacyRow.provider;
+      delete legacyRow.billing_metadata;
       await ledger().from("ai_usage").insert(legacyRow);
     }
   } catch (err) {
@@ -318,11 +320,19 @@ export async function logAiUsage(
 }
 
 function usageColumns(usage: AiUsage, ownKey: boolean) {
+  const { standardCost, budgetCost } = usageCost(usage);
   return {
     model: usage.model,
     input_tokens: usage.inputTokens,
     output_tokens: usage.outputTokens,
-    cost_usd: estimateCost(usage.model, usage.inputTokens, usage.outputTokens),
+    cost_usd: budgetCost,
+    billing_metadata: {
+      ...usage.billing,
+      standard_cost_usd: standardCost,
+      pricing_date: "2026-12-17",
+      cost_basis: usage.provider === "openai" && usage.billing?.payer === "openai"
+        ? "provider_sponsored" : "token_rate_estimate",
+    },
     used_own_key: ownKey,
     provider: usage.provider,
   };

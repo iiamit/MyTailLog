@@ -963,6 +963,7 @@ export type AiUsage = {
   input_tokens: number;
   output_tokens: number;
   cost_usd: number;
+  billing_metadata?: Record<string, unknown> | null;
   used_own_key: boolean;
   provider: "anthropic" | "openai";
   created_at: string;

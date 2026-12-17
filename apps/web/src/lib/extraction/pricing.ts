@@ -1,33 +1,62 @@
-// ===========================================================================
-// Provider price map for the usage/cost ledger. Prices are USD per 1M tokens.
-//
-// ponytail: hardcoded from provider pricing pages — there's no runtime source
-// of truth for prices. Verify + update these when providers change pricing or
-// when EXTRACTION_MODEL/TEXT_MODEL is pointed at a model not listed here.
-// Matched by substring on the model id so overrides (e.g. dated snapshots) still
-// resolve; an unknown model falls back to the Opus (priciest) tier so cost is
-// never understated.
-// ===========================================================================
-
-type Price = { in: number; out: number };
-
+// USD per million tokens at standard provider rates. Update with model changes.
+// Unknown models retain the legacy Opus ceiling rather than assuming a cheap tier.
+export type BillingMetadata = {
+  cachedInputTokens?: number;
+  cacheWriteTokens?: number;
+  cacheWriteShortTokens?: number;
+  cacheWriteLongTokens?: number;
+  serviceTier?: string;
+  payer?: string;
+  responseId?: string;
+};
+type Price = { in: number; out: number; read: number; write: number; longWrite: number };
 const TIERS: Array<{ match: RegExp; price: Price }> = [
-  { match: /opus/, price: { in: 15, out: 75 } },
-  { match: /sonnet/, price: { in: 3, out: 15 } },
-  { match: /haiku/, price: { in: 1, out: 5 } },
-  { match: /gpt-5\.6-sol/, price: { in: 5, out: 30 } },
-  { match: /gpt-5\.6-terra/, price: { in: 2, out: 12 } },
-  { match: /gpt-5\.6-luna/, price: { in: 0.2, out: 1.2 } },
+  { match: /opus-5-5(?:-|$)/, price: { in: 4, out: 20, read: 0.2, write: 5, longWrite: 8 } },
+  { match: /opus-4-[5-8](?:-|$)/, price: { in: 5, out: 25, read: 0.5, write: 6.25, longWrite: 10 } },
+  { match: /sonnet-(?:4(?:-[56])?|5)(?:-\d{8})?$/, price: { in: 3, out: 15, read: 0.3, write: 3.75, longWrite: 6 } },
+  { match: /haiku-4-5(?:-\d{8})?$/, price: { in: 1, out: 5, read: 0.1, write: 1.25, longWrite: 2 } },
+  { match: /gpt-6\.1-sol(?:-|$)/, price: { in: 2, out: 10, read: 0.1, write: 2.5, longWrite: 5 } },
+  { match: /gpt-5\.6-sol(?:-|$)/, price: { in: 5, out: 30, read: 0.5, write: 6.25, longWrite: 12.5 } },
+  { match: /gpt-5\.6-terra(?:-|$)/, price: { in: 2, out: 12, read: 0.2, write: 2.5, longWrite: 5 } },
+  { match: /gpt-5\.6-luna(?:-|$)/, price: { in: 0.2, out: 1.2, read: 0.02, write: 0.25, longWrite: 0.5 } },
 ];
+const FALLBACK: Price = { in: 15, out: 75, read: 1.5, write: 18.75, longWrite: 30 };
+const priceFor = (model: string) => TIERS.find((t) => t.match.test(model))?.price ?? FALLBACK;
+const tokens = (n: number | undefined) => typeof n === "number" && Number.isFinite(n) ? Math.max(0, n) : 0;
 
-const FALLBACK: Price = { in: 15, out: 75 };
-
-function priceFor(model: string): Price {
-  return TIERS.find((t) => t.match.test(model))?.price ?? FALLBACK;
-}
-
-/** Estimated USD cost of one call, from its token counts. */
+/** Conservative uncached estimate, also used before a call reserves budget. */
 export function estimateCost(model: string, inputTokens: number, outputTokens: number): number {
   const p = priceFor(model);
-  return (inputTokens * p.in + outputTokens * p.out) / 1_000_000;
+  return (tokens(inputTokens) * p.in + tokens(outputTokens) * p.out) / 1_000_000;
+}
+
+/** Response-based standard cost and budget charge; credits are recognized only when explicitly reported. */
+export function usageCost(usage: {
+  provider: "anthropic" | "openai"; model: string; inputTokens: number; outputTokens: number;
+  billing?: BillingMetadata;
+}): { standardCost: number; budgetCost: number } {
+  const p = priceFor(usage.model);
+  const b = usage.billing ?? {};
+  const read = tokens(b.cachedInputTokens);
+  const shortWrite = tokens(b.cacheWriteShortTokens);
+  const longWrite = tokens(b.cacheWriteLongTokens);
+  // An unclassified write is charged at the longer-lived (higher) rate.
+  const write = Math.max(tokens(b.cacheWriteTokens), shortWrite + longWrite);
+  const unclassified = Math.max(0, write - shortWrite - longWrite);
+  // Anthropic's input_tokens excludes cache tokens. OpenAI's includes them.
+  const invalidCache = [b.cachedInputTokens, b.cacheWriteTokens, b.cacheWriteShortTokens, b.cacheWriteLongTokens]
+    .some((n) => n !== undefined && (typeof n !== "number" || !Number.isFinite(n) || n < 0))
+    || (usage.provider === "openai" && read + write > tokens(usage.inputTokens));
+  if (invalidCache) {
+    // Inconsistent cache counters are not safe to discount. Retain known counts at
+    // the highest input rate until provider billing can reconcile the response.
+    const standardCost = ((tokens(usage.inputTokens) + read + write) * Math.max(p.in, p.read, p.write, p.longWrite)
+      + tokens(usage.outputTokens) * p.out) / 1_000_000;
+    return { standardCost, budgetCost: usage.provider === "openai" && b.payer === "openai" ? 0 : standardCost };
+  }
+  const input = usage.provider === "openai"
+    ? Math.max(0, tokens(usage.inputTokens) - read - write) : tokens(usage.inputTokens);
+  const standardCost = (input * p.in + read * p.read + shortWrite * p.write
+    + (longWrite + unclassified) * p.longWrite + tokens(usage.outputTokens) * p.out) / 1_000_000;
+  return { standardCost, budgetCost: usage.provider === "openai" && b.payer === "openai" ? 0 : standardCost };
 }

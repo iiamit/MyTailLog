@@ -107,7 +107,7 @@ test("uses the flagship model for handwriting", async () => {
       modelKind: "handwriting",
       maxOutputTokens: 100,
     });
-    assert.equal(getRequest().body.model, "gpt-5.6-sol");
+    assert.equal(getRequest().body.model, "gpt-6.1-sol");
   });
 });
 
@@ -146,5 +146,18 @@ test("non-OK errors do not include API keys or response bodies", async () => {
         return true;
       },
     );
+  });
+});
+
+test("preserves provider billing metadata including default-tier sponsored calls", async () => {
+  const response = new Response(JSON.stringify({ id: "resp-test", model: "gpt-6.1-sol", output_text: "done",
+    service_tier: "default", billing: { payer: "openai" }, usage: { input_tokens: 600, output_tokens: 20,
+      output_tokens_details: { reasoning_tokens: 15 }, input_tokens_details: { cached_tokens: 200, cache_write_tokens: 300,
+        cache_write_tokens_details: { ttl_30m_tokens: 250, ttl_12h_tokens: 50 } } } }));
+  await withFetch(response, async () => {
+    const result = await openAiResponse({ apiKey: key, content: [{ type: "text", text: "question" }], modelKind: "handwriting", maxOutputTokens: 200 });
+    assert.equal(result.usage.outputTokens, 20);
+    assert.deepEqual(result.usage.billing, { responseId: "resp-test", serviceTier: "default", payer: "openai",
+      cachedInputTokens: 200, cacheWriteTokens: 300, cacheWriteShortTokens: 250, cacheWriteLongTokens: 50 });
   });
 });
