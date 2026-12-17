@@ -42,7 +42,7 @@ jobs:
           # 0 clean, 1 a rule set to FAIL, 2 warnings (ignored by -I); 3 or more means ZAP itself failed.
           if [ "$status" -ge 3 ]; then echo "ZAP exited with $status"; exit 1; fi
           grep -m1 '^hooks: ' zap-out/zap.log || { echo "The exclusion hook did not run"; exit 1; }
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Fail on High alerts

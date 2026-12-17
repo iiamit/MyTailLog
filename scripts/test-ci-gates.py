@@ -152,6 +152,19 @@ class ReleaseBuildGates(unittest.TestCase):
         core = (ROOT / "apps/core/framework/src/iosMain/kotlin/com/mytaillog/core/OfflineCore.kt").read_text(encoding="utf-8")
         self.assertIn("createStubbedHttpClient(protocolClasses)", core, "the core's sync session uses the same stub")
 
+    def test_notification_first_run_checks_use_a_fresh_owned_simulator(self):
+        job = jobs("ci.yml")["apple"]
+        self.assertIn("-skip-testing:MyTailLogUITests/PrimerUITests", job)
+        self.assertIn('bash scripts/test-notification-primer.sh "$IPHONE"', job)
+        self.assertIn("$primer -eq 0", job)
+        helper = (ROOT / "apps/ios/scripts/test-notification-primer.sh").read_text()
+        self.assertIn("simctl create", helper)
+        self.assertIn('-only-testing:MyTailLogUITests/PrimerUITests', helper)
+        self.assertIn('simctl bootstatus "$fresh" -b', helper)
+        self.assertIn('simctl delete "$fresh"', helper)
+        self.assertIn("trap cleanup EXIT", helper)
+        self.assertNotIn("simctl erase", helper)
+
     def test_apple_job_uses_the_release_xcode_an_ipad_and_archives_unsigned(self):
         job = jobs("ci.yml")["apple"]
         self.assertIn("apps/ios/scripts/xcode-version.sh --select", job)

@@ -25,8 +25,9 @@ export async function generateAi(
   await requireAiConsent(ctx.userId, ctx.provider);
   options = { ...options, systemPrompt: withDataClause(options.systemPrompt) };
   if (ctx.provider === "openai") {
-    const result = await openAiResponse({ apiKey: ctx.apiKey, ...options });
-    await ctx.onUsage?.({ provider: "openai", model: result.model, ...result.usage });
+    const result = await openAiResponse({ apiKey: ctx.apiKey, ...options,
+      onUsage: (usage, model) => ctx.onUsage?.({ provider: "openai", model, ...usage }),
+    });
     ctx.lastModel = result.model;
     return { text: result.text, stopReason: null, model: result.model };
   }
@@ -36,11 +37,13 @@ export async function generateAi(
   const response = await getAnthropic().messages.create({
     model,
     max_tokens: options.maxOutputTokens,
+    service_tier: "standard_only",
     system: options.systemPrompt,
     ...(thinking ? { thinking } : {}),
-    ...(options.jsonSchema
-      ? { output_config: { ...(effort ? { effort } : {}), format: { type: "json_schema", schema: options.jsonSchema } } }
-      : {}),
+    ...((options.jsonSchema || effort) ? { output_config: {
+      ...(effort ? { effort } : {}),
+      ...(options.jsonSchema ? { format: { type: "json_schema", schema: options.jsonSchema } } : {}),
+    } } : {}),
     messages: [{
       role: "user",
       content: options.content.map((part) => {

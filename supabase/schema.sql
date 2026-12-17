@@ -4222,6 +4222,7 @@ CREATE TABLE public.ai_usage (
     used_own_key boolean DEFAULT false NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     provider text DEFAULT 'anthropic'::text NOT NULL,
+    billing_metadata jsonb,
     CONSTRAINT ai_usage_nonneg CHECK (((cost_usd >= (0)::numeric) AND (input_tokens >= 0) AND (output_tokens >= 0))),
     CONSTRAINT ai_usage_provider_check CHECK ((provider = ANY (ARRAY['anthropic'::text, 'openai'::text])))
 );
