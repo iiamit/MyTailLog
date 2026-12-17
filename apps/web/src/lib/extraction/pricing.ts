@@ -13,7 +13,8 @@ type Price = { in: number; out: number; read: number; write: number; longWrite: 
 const TIERS: Array<{ match: RegExp; price: Price }> = [
   { match: /opus-5-5(?:-|$)/, price: { in: 4, out: 20, read: 0.2, write: 5, longWrite: 8 } },
   { match: /opus-4-[5-8](?:-|$)/, price: { in: 5, out: 25, read: 0.5, write: 6.25, longWrite: 10 } },
-  { match: /sonnet-(?:4(?:-[56])?|5)(?:-\d{8})?$/, price: { in: 3, out: 15, read: 0.3, write: 3.75, longWrite: 6 } },
+  { match: /sonnet-5(?:-\d{8})?$/, price: { in: 2, out: 10, read: 0.2, write: 2.5, longWrite: 4 } },
+  { match: /sonnet-4(?:-[56])?(?:-\d{8})?$/, price: { in: 3, out: 15, read: 0.3, write: 3.75, longWrite: 6 } },
   { match: /haiku-4-5(?:-\d{8})?$/, price: { in: 1, out: 5, read: 0.1, write: 1.25, longWrite: 2 } },
   { match: /gpt-6\.1-sol(?:-|$)/, price: { in: 2, out: 10, read: 0.1, write: 2.5, longWrite: 5 } },
   { match: /gpt-5\.6-sol(?:-|$)/, price: { in: 5, out: 30, read: 0.5, write: 6.25, longWrite: 12.5 } },

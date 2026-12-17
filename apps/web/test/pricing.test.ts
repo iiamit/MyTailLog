@@ -11,8 +11,9 @@ test("estimateCost: current and older Opus generations use their actual rates", 
   near(estimateCost("claude-opus-4-1", 1_000_000, 1_000_000), 90);
 });
 
-test("estimateCost: sonnet tier at $3/$15 per M", () => {
-  near(estimateCost("claude-sonnet-5", 1_000_000, 1_000_000), 3 + 15);
+test("estimateCost: Sonnet versions retain their own rates", () => {
+  near(estimateCost("claude-sonnet-5", 1_000_000, 1_000_000), 2 + 10);
+  near(estimateCost("claude-sonnet-4-6", 1_000_000, 1_000_000), 3 + 15);
 });
 
 test("estimateCost: haiku tier at $1/$5 per M", () => {
