@@ -302,7 +302,13 @@ jobs:
     needs: changes
     if: needs.changes.outputs.apple == 'true'
     runs-on: xcode-27
-    timeout-minutes: 90
+    # Outer ceiling covers independent phase budgets and cleanup, not the expected runtime.
+    timeout-minutes: 200
+    defaults:
+      run:
+        shell: bash # Explicit bash enables pipefail, so tee cannot hide a failed test command.
+    env:
+      IOS_TEST_FLAGS: -test-timeouts-enabled YES -default-test-execution-time-allowance 300 -retry-tests-on-failure -test-iterations 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select the release Xcode
@@ -322,41 +328,85 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-konan-${{ steps.xcode.outputs.version }}-
       - name: Shared iOS tests and simulator framework
+        timeout-minutes: 20
         working-directory: apps/core
         run: >-
           ./gradlew --console=plain :domain:iosSimulatorArm64Test :api:iosSimulatorArm64Test
           :db:iosSimulatorArm64Test :sync:iosSimulatorArm64Test
           :framework:linkDebugFrameworkIosSimulatorArm64
       - name: Release framework verification
+        timeout-minutes: 15
         if: github.event_name != 'pull_request' || needs.changes.outputs.release_apple == 'true'
         working-directory: apps/core
         run: ./gradlew --console=plain :framework:assembleMyTailLogCoreReleaseXCFramework
-      - name: iOS tests
+      - name: Prepare iOS simulators and project
+        timeout-minutes: 10
         working-directory: apps/ios
         run: |
           brew install xcodegen
           xcodegen generate --spec project-ci.yml
-          # One build for an iPhone and an iPad on the release SDK's runtime. The two run one after the other: booting
-          # both at once starved the runner. The iPhone runs ordinary tests; notification first-run checks get their own fresh device.
-          eval "$(bash scripts/ci-simulators.sh)"
-          limits=(-test-timeouts-enabled YES -default-test-execution-time-allowance 300 -retry-tests-on-failure -test-iterations 2)
-          xcodebuild build-for-testing -scheme MyTailLog -destination "id=$IPHONE" -destination "id=$IPAD"
-          # The iPad runs even when the iPhone fails, so one CI round reports both; either failing fails the step.
-          # Each simulator is booted to the end (bootstatus) before its first launch, and the iPhone is shut down
-          # before the iPad boots: a first launch on a half-booted iPad beside a running iPhone timed out in Xcode.
-          phone=0 pad=0 primer=0
-          xcrun simctl bootstatus "$IPHONE" -b
+          bash scripts/ci-simulators.sh >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/apple-results"
+      - name: Build iOS tests once for both devices
+        id: ios-build
+        timeout-minutes: 15
+        working-directory: apps/ios
+        run: |
+          xcodebuild build-for-testing -scheme MyTailLog -destination "id=$IPHONE" -destination "id=$IPAD" \
+            2>&1 | tee "$RUNNER_TEMP/apple-results/build.log"
+      - name: Boot iPhone
+        id: boot-phone
+        timeout-minutes: 10
+        working-directory: apps/ios
+        run: xcrun simctl bootstatus "$IPHONE" -b 2>&1 | tee "$RUNNER_TEMP/apple-results/boot-phone.log"
+      - name: iPhone tests
+        if: ${{ !cancelled() && steps.ios-build.outcome == 'success' && steps.boot-phone.outcome == 'success' }}
+        timeout-minutes: 35
+        working-directory: apps/ios
+        run: |
+          read -r -a limits <<< "$IOS_TEST_FLAGS"
           xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPHONE" "${limits[@]}" \
-            -skip-testing:MyTailLogUITests/PrimerUITests || phone=$?
+            -resultBundlePath "$RUNNER_TEMP/apple-results/iphone.xcresult" \
+            -skip-testing:MyTailLogUITests/PrimerUITests 2>&1 | tee "$RUNNER_TEMP/apple-results/iphone.log"
+      # Run the remaining suites after a phone failure, keeping that failure on the job.
+      # Shut down each device before booting the next: concurrent simulators starve this runner.
+      - name: Boot iPad
+        id: boot-pad
+        if: ${{ !cancelled() && steps.ios-build.outcome == 'success' }}
+        timeout-minutes: 10
+        working-directory: apps/ios
+        run: |
           xcrun simctl shutdown "$IPHONE" || true
-          xcrun simctl bootstatus "$IPAD" -b
+          xcrun simctl bootstatus "$IPAD" -b 2>&1 | tee "$RUNNER_TEMP/apple-results/boot-pad.log"
+      - name: iPad tests
+        if: ${{ !cancelled() && steps.ios-build.outcome == 'success' && steps.boot-pad.outcome == 'success' }}
+        timeout-minutes: 30
+        working-directory: apps/ios
+        run: |
+          read -r -a limits <<< "$IOS_TEST_FLAGS"
           xcodebuild test-without-building -scheme MyTailLog -destination "id=$IPAD" "${limits[@]}" \
-            -only-testing:MyTailLogUITests/RootFlowUITests -only-testing:MyTailLogUITests/AccessibilityAuditUITests || pad=$?
+            -resultBundlePath "$RUNNER_TEMP/apple-results/ipad.xcresult" \
+            -only-testing:MyTailLogUITests/RootFlowUITests -only-testing:MyTailLogUITests/AccessibilityAuditUITests \
+            2>&1 | tee "$RUNNER_TEMP/apple-results/ipad.log"
+      - name: Notification first-run tests on a disposable iPhone
+        if: ${{ !cancelled() && steps.ios-build.outcome == 'success' }}
+        timeout-minutes: 15
+        working-directory: apps/ios
+        run: |
+          xcrun simctl shutdown "$IPHONE" || true
           xcrun simctl shutdown "$IPAD" || true
-          bash scripts/test-notification-primer.sh "$IPHONE" "${limits[@]}" || primer=$?
-          echo "iPhone exit $phone, iPad exit $pad, notification primer exit $primer"
-          [[ $phone -eq 0 && $pad -eq 0 && $primer -eq 0 ]]
+          read -r -a limits <<< "$IOS_TEST_FLAGS"
+          bash scripts/test-notification-primer.sh "$IPHONE" "${limits[@]}" \
+            -resultBundlePath "$RUNNER_TEMP/apple-results/primer.xcresult" \
+            2>&1 | tee "$RUNNER_TEMP/apple-results/primer.log"
+      - name: Shut down iOS simulators
+        if: always()
+        timeout-minutes: 3
+        run: |
+          if [[ -n "${IPHONE:-}" ]]; then xcrun simctl shutdown "$IPHONE" || true; fi
+          if [[ -n "${IPAD:-}" ]]; then xcrun simctl shutdown "$IPAD" || true; fi
       - name: Unsigned Release archive
+        timeout-minutes: 15
         if: needs.changes.outputs.release_apple == 'true'
         working-directory: apps/ios
         run: |
@@ -369,3 +419,12 @@ jobs:
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/MyTailLog.xcarchive" \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
           test -d "$RUNNER_TEMP/MyTailLog.xcarchive/Products/Applications/MyTailLog.app/PlugIns/MyTailLogWidgets.appex"
+      - name: Retain Apple test results and phase logs
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apple-test-results
+          path: ${{ runner.temp }}/apple-results/
+          if-no-files-found: warn
+          retention-days: 7
