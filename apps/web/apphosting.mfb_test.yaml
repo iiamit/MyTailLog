@@ -38,6 +38,10 @@ env:
 
   # App Hosting rejects empty values, so use invalid test-only placeholders for
   # providers we do not configure here. Their requests cannot authenticate.
+  # Keep the hosted TEST budget separate from production defaults.
+  - variable: AI_SHARED_DAILY_USD
+    value: "20"
+    availability: [RUNTIME]
   - variable: ANTHROPIC_API_KEY
     value: test-disabled
     availability: [RUNTIME]
