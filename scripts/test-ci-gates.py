@@ -156,7 +156,7 @@ class ReleaseBuildGates(unittest.TestCase):
         job = jobs("ci.yml")["apple"]
         self.assertIn("-skip-testing:MyTailLogUITests/PrimerUITests", job)
         self.assertIn('bash scripts/test-notification-primer.sh "$IPHONE"', job)
-        self.assertIn("$primer -eq 0", job)
+        self.assertNotIn("continue-on-error:", job, "failed suites must still fail the job")
         helper = (ROOT / "apps/ios/scripts/test-notification-primer.sh").read_text()
         self.assertIn("simctl create", helper)
         self.assertIn('-only-testing:MyTailLogUITests/PrimerUITests', helper)
@@ -164,6 +164,66 @@ class ReleaseBuildGates(unittest.TestCase):
         self.assertIn('simctl delete "$fresh"', helper)
         self.assertIn("trap cleanup EXIT", helper)
         self.assertNotIn("simctl erase", helper)
+
+    def test_apple_phases_are_bounded_serial_and_keep_independent_suite_failures(self):
+        job = jobs("ci.yml")["apple"]
+        parts = re.split(r"^      - name: (.+)\n", job, flags=re.M)
+        steps = dict(zip(parts[1::2], parts[2::2]))
+        phases = {
+            "Prepare iOS simulators and project": 10,
+            "Build iOS tests once for both devices": 15,
+            "Boot iPhone": 10,
+            "iPhone tests": 35,
+            "Boot iPad": 10,
+            "iPad tests": 30,
+            "Notification first-run tests on a disposable iPhone": 15,
+        }
+        self.assertEqual([name for name in steps if name in phases], list(phases))
+        for name, minutes in phases.items():
+            self.assertIn(f"timeout-minutes: {minutes}\n", steps[name], name)
+        self.assertIn("    timeout-minutes: 200\n", job, "leave room for the suites, release archive and diagnostics")
+        self.assertEqual(job.count("xcodebuild build-for-testing"), 1)
+        self.assertIn('scripts/ci-simulators.sh >> "$GITHUB_ENV"', job)
+        self.assertLess(steps["Boot iPad"].index('simctl shutdown "$IPHONE"'),
+                        steps["Boot iPad"].index('simctl bootstatus "$IPAD"'))
+        # Explicit status functions override GitHub's implicit success(). A phone test or boot
+        # failure must not skip the iPad or the fresh-device notification suite.
+        independent = "${{ !cancelled() && steps.ios-build.outcome == 'success' }}"
+        for name in ("Boot iPad", "Notification first-run tests on a disposable iPhone"):
+            self.assertIn(f"        if: {independent}\n", steps[name], name)
+        for name, boot in (("iPhone tests", "phone"), ("iPad tests", "pad")):
+            self.assertIn("!cancelled() && steps.ios-build.outcome == 'success'", steps[name])
+            self.assertIn(f"steps.boot-{boot}.outcome == 'success'", steps[name])
+        for name in ("iPhone tests", "iPad tests", "Notification first-run tests on a disposable iPhone"):
+            self.assertNotIn("CODE_SIGNING_ALLOWED=NO", steps[name], "Keychain tests need normal signing")
+            self.assertNotIn("|| true", steps[name].split("read -r -a limits", 1)[1], name)
+        self.assertNotIn("continue-on-error:", job)
+        self.assertRegex(job, r"defaults:\n      run:\n        shell: bash", "tee must preserve failed test exits via pipefail")
+
+    def test_apple_shell_preserves_pipeline_failures_and_phase_scripts_parse(self):
+        job = jobs("ci.yml")["apple"]
+        self.assertRegex(job, r"defaults:\n      run:\n        shell: bash")
+        # Match GitHub's explicit `shell: bash` invocation. A failing test piped through
+        # tee must exit nonzero before any following shell command can hide it.
+        result = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c",
+                                 "false | tee /dev/null; exit 0"], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        scripts = re.findall(r"^        run: \|\n((?:          .*\n)+)", job, flags=re.M)
+        self.assertGreaterEqual(len(scripts), 8)
+        for script in scripts:
+            parsed = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True)
+            self.assertEqual(parsed.returncode, 0, parsed.stderr)
+
+    def test_apple_retains_results_and_logs_even_after_suite_failure(self):
+        job = jobs("ci.yml")["apple"]
+        artifact = job.split("      - name: Retain Apple test results and phase logs\n", 1)[1]
+        self.assertIn("        if: always()\n", artifact)
+        self.assertIn("timeout-minutes: 5", artifact)
+        self.assertIn("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", artifact)
+        self.assertIn("path: ${{ runner.temp }}/apple-results/", artifact)
+        for phase in ("iphone", "ipad", "primer"):
+            self.assertIn(f'-resultBundlePath "$RUNNER_TEMP/apple-results/{phase}.xcresult"', job)
+            self.assertIn(f'tee "$RUNNER_TEMP/apple-results/{phase}.log"', job)
 
     def test_apple_job_uses_the_release_xcode_an_ipad_and_archives_unsigned(self):
         job = jobs("ci.yml")["apple"]
