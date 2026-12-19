@@ -6,6 +6,7 @@ from datetime import timedelta, timezone
 import tempfile
 import pgserver
 import psycopg
+from psycopg import sql
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -79,7 +80,7 @@ with tempfile.TemporaryDirectory(prefix='mtl-ai-billing-') as directory:
             assert db.execute("select not prosecdef and provolatile='s' from pg_proc where oid='public.admin_shared_ai_daily()'::regprocedure").fetchone()[0]
             for role in ['anon', 'authenticated']:
                 assert not db.execute("select has_function_privilege(%s, 'public.admin_shared_ai_daily()', 'EXECUTE')", (role,)).fetchone()[0]
-                db.execute('set role ' + role)
+                db.execute(sql.SQL('set role {}').format(sql.Identifier(role)))
                 try:
                     db.execute('select * from public.admin_shared_ai_daily()')
                     raise AssertionError(role + ' read shared usage')
