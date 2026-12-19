@@ -823,6 +823,9 @@ export type AdminUserStat = {
 /** Daily first-party home page views and create-account clicks (0200, GRO-10). */
 export type AdminHomeCta = { day: string; home_views: number; create_clicks: number };
 
+/** Settled shared-key activity for each of the last 14 UTC dates, including empty days. */
+export type AdminSharedAiDay = { day: string; calls: number; users: number; cost_usd: number; last_call_at: string | null };
+
 /** 0215 (REL-06): distinct users per UTC day on sync v1 and v2. */
 export type AdminSyncProtocolDaily = { day: string; v1_users: number; v2_users: number };
 
@@ -1384,6 +1387,10 @@ export type Database = {
       search_log_entries: {
         Args: { target_aircraft: string; q: string };
         Returns: LogEntry[];
+      };
+      admin_shared_ai_daily: {
+        Args: Record<string, never>;
+        Returns: AdminSharedAiDay[];
       };
       shared_key_cost_today: {
         Args: Record<string, never>;

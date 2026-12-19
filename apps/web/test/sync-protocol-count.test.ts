@@ -1,13 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { noteSyncProtocol, v2Share } from "../src/lib/syncProtocolCount";
-import { SyncProtocols } from "../src/app/(v1)/admin/SyncProtocols";
+import { noteSyncProtocol } from "../src/lib/syncProtocolCount";
 
 // REL-06: first-party distinct users per day on sync v1 vs v2 (0215) for the dated Capacitor sunset. Both pull routes
-// count the caller, counting never fails a pull, and the admin page shows both counts.
+// count the caller; counting never fails a pull. The retired admin report no longer reads these counts.
 
 type Call = { fn: string; args: { p_protocol: string } };
 const fakeDb = (result: () => Promise<{ error: { message: string } | null }>) => {
@@ -55,21 +52,9 @@ test("both pull routes count their protocol alongside the pull", () => {
   for (const src of [v1, v2]) assert.match(src, /Promise\.all\(\[/, "counting runs beside the pull, after the sign-in check");
 });
 
-test("the admin page shows v1 and v2 users per day", () => {
-  const html = renderToStaticMarkup(createElement(SyncProtocols, {
-    days: [{ day: "2026-11-29", v1_users: 30, v2_users: 10 }, { day: "2026-11-28", v1_users: 0, v2_users: 0 }],
-  }));
-  for (const cell of ["Day (UTC)", "v1 users", "v2 users", "2026-11-29", ">30<", ">10<", "25%", "–"]) assert.ok(html.includes(cell), cell);
-  assert.match(html, /no device identifiers/);
-  assert.match(renderToStaticMarkup(createElement(SyncProtocols, { days: [] })), /No phone has synced/);
+test("the admin page no longer loads the retired phone sync comparison", () => {
   const page = readFileSync(new URL("../src/app/(v1)/admin/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /from\("admin_sync_protocol_daily"\)/);
-  assert.match(page, /<SyncProtocols days=\{syncDays\} \/>/);
-});
-
-test("v2 share is a whole percentage of the day's syncing users", () => {
-  assert.equal(v2Share({ day: "d", v1_users: 1, v2_users: 2 }), "67%");
-  assert.equal(v2Share({ day: "d", v1_users: 0, v2_users: 0 }), "–");
+  assert.doesNotMatch(page, /admin_sync_protocol_daily|SyncProtocols|Phone sync: old app and new app/);
 });
 
 test("the migration keeps account ids only, cascades with the account and hides rows from users", () => {

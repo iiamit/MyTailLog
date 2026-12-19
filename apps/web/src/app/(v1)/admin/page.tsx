@@ -3,12 +3,12 @@ import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import type {
-  AdminActivationCohort, AdminGrowthFunnel, AdminHomeCta, AdminSyncProtocolDaily, AdminOnboardingStageOutcome, AdminRoomFunnel, AdminSignupsByLanding, AdminSignupsBySource, AdminUserStat,
+  AdminActivationCohort, AdminGrowthFunnel, AdminHomeCta, AdminOnboardingStageOutcome, AdminRoomFunnel, AdminSignupsByLanding, AdminSignupsBySource, AdminUserStat,
 } from "@/lib/database.types";
 import { clicksPerView } from "@/lib/publicCount";
 import { endAnnouncement, publishAnnouncement, saveSharedAiProvider } from "./actions";
 import { ActivationFunnel, CapNotice } from "./Funnel";
-import { SyncProtocols } from "./SyncProtocols";
+import { AiUsage } from "./AiUsage";
 import { sharedDailyUsd } from "@/lib/extraction/aiBudget";
 
 export const metadata = { title: "Admin — MyTailLog" };
@@ -51,19 +51,22 @@ export default async function AdminPage() {
   // GRO-10: the last 14 days of home page views and create-account clicks (first-party daily totals, 0200).
   const { data: ctaData } = await svc.from("admin_home_cta").select("*").order("day", { ascending: false }).limit(14);
   const homeCta = (ctaData ?? []) as AdminHomeCta[];
-  // REL-06: distinct users per day on sync v1 and v2 (0215), the measure for the dated Capacitor sunset.
-  const { data: syncData } = await svc.from("admin_sync_protocol_daily").select("*").order("day", { ascending: false }).limit(30);
-  const syncDays = (syncData ?? []) as AdminSyncProtocolDaily[];
   const { data: announcements } = await svc.from("announcement").select("id,title,body,published_at,expires_at").order("published_at", { ascending: false }).limit(10);
   const funnel = funnelData as AdminGrowthFunnel | null;
   const sharedAiProvider = aiSetting?.value ?? "anthropic";
   // eslint-disable-next-line react-hooks/purity -- server component: one timestamp for this request
   const now = Date.now();
-  // GRO-13: the days the shared AI budget ran out (0198), and the ceiling in force. A missing table reads as none.
+  // Limit-refusal history is separate from daily usage and the current rolling budget.
   const today = new Date(now).toISOString().slice(0, 10);
-  const { data: capData } = await svc.from("ai_cap_event").select("*").gte("day", new Date(now - 14 * 86_400_000).toISOString().slice(0, 10)).order("day", { ascending: false });
+  const { data: capData, error: capError } = await svc.from("ai_cap_event").select("*").gte("day", new Date(now - 13 * 86_400_000).toISOString().slice(0, 10)).order("day", { ascending: false });
   const ceilingToday = sharedDailyUsd();
   const launchCeiling = ceilingToday !== sharedDailyUsd({ ...process.env, AI_LAUNCH_DAILY_USD: undefined });
+  const [{ data: usageDays, error: usageError }, { data: rollingTotal, error: rollingError }] = await Promise.all([
+    svc.rpc("admin_shared_ai_daily"),
+    supabase.rpc("shared_key_cost_today"),
+  ]);
+  if (usageError || rollingError) console.error("admin AI usage unavailable", { daily: usageError?.code, rolling: rollingError?.code });
+  const rollingSpend = !rollingError && rollingTotal !== null && Number.isFinite(Number(rollingTotal)) ? Number(rollingTotal) : null;
 
   const totals = rows.reduce(
     (t, r) => ({
@@ -145,7 +148,6 @@ export default async function AdminPage() {
         rooms={(roomData ?? null) as AdminRoomFunnel | null}
         stages={(stageData ?? []) as AdminOnboardingStageOutcome[]}
       />
-      <SyncProtocols days={syncDays} />
 
       {homeCta.length > 0 && (
         <section className="panel mb-8 p-4">
@@ -225,9 +227,11 @@ export default async function AdminPage() {
       <section className="panel mb-8 p-4">
         <h2 className="font-semibold">Shared AI</h2>
         <p className="mb-3 text-xs text-faint">
-          Choose which subsidized platform key serves users without their own key. Keys remain deployment secrets.
+          Usage of platform keys for users without their own API key.
         </p>
-        <CapNotice ceiling={ceilingToday} launch={launchCeiling} events={capData ?? []} today={today} />
+        <AiUsage days={usageError ? null : usageDays} rollingSpend={rollingSpend} ceiling={ceilingToday} launch={launchCeiling} />
+        <CapNotice events={capError ? null : capData ?? []} today={today} paused={rollingSpend === null ? null : ceilingToday > 0 && rollingSpend >= ceilingToday} />
+        <p className="mt-5 mb-2 text-xs text-faint">Provider for new requests. Keys remain deployment secrets.</p>
         <form action={saveSharedAiProvider} className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span>Provider</span>
