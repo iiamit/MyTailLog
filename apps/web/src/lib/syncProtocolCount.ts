@@ -1,6 +1,6 @@
 // REL-06: distinct users per day on sync v1 (the Capacitor app) and sync v2 (the native apps), for the dated
 // Capacitor sunset (05 §29.4). First-party: note_sync_protocol (0215) records the caller's account id for the UTC
-// day, nothing about the device. The admin page reads the daily totals from admin_sync_protocol_daily.
+// day, nothing about the device.
 
 export type SyncProtocol = "v1" | "v2";
 
@@ -36,11 +36,3 @@ export async function noteSyncProtocol(db: Rpc, userId: string, protocol: SyncPr
     console.error("sync protocol count:", protocol, e);
   }
 }
-
-export type SyncProtocolDay = { day: string; v1_users: number; v2_users: number };
-
-/** v2's share of the day's syncing users, as a whole percentage; a dash when nobody synced. */
-export const v2Share = (r: SyncProtocolDay) => {
-  const total = Number(r.v1_users) + Number(r.v2_users);
-  return total > 0 ? `${Math.round((Number(r.v2_users) / total) * 100)}%` : "–";
-};

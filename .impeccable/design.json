@@ -1,136 +1,563 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-18T19:25:14Z",
+  "generatedAt": "2026-12-19T14:00:04.408677Z",
   "title": "Design System: MyTailLog",
   "extensions": {
     "colorMeta": {
       "cover": {
         "role": "neutral",
-        "displayName": "Binder Cover"
+        "displayName": "Binder Cover",
+        "canonical": "#17191e",
+        "tonalRamp": [
+          "oklch(15% 0.00310 268.20)",
+          "oklch(26% 0.00568 268.20)",
+          "oklch(38% 0.00826 268.20)",
+          "oklch(50% 0.01032 268.20)",
+          "oklch(62% 0.01032 268.20)",
+          "oklch(74% 0.00826 268.20)",
+          "oklch(86% 0.00516 268.20)",
+          "oklch(95% 0.00206 268.20)"
+        ]
       },
       "cover-2": {
         "role": "neutral",
-        "displayName": "Cover Raised"
+        "displayName": "Cover Raised",
+        "canonical": "#24272e",
+        "tonalRamp": [
+          "oklch(15% 0.00411 267.06)",
+          "oklch(26% 0.00753 267.06)",
+          "oklch(38% 0.01095 267.06)",
+          "oklch(50% 0.01369 267.06)",
+          "oklch(62% 0.01369 267.06)",
+          "oklch(74% 0.01095 267.06)",
+          "oklch(86% 0.00684 267.06)",
+          "oklch(95% 0.00274 267.06)"
+        ]
       },
       "on-cover": {
         "role": "neutral",
-        "displayName": "On Cover"
+        "displayName": "On Cover",
+        "canonical": "#f2f1ec",
+        "tonalRamp": [
+          "oklch(15% 0.00202 97.35)",
+          "oklch(26% 0.00370 97.35)",
+          "oklch(38% 0.00538 97.35)",
+          "oklch(50% 0.00673 97.35)",
+          "oklch(62% 0.00673 97.35)",
+          "oklch(74% 0.00538 97.35)",
+          "oklch(86% 0.00336 97.35)",
+          "oklch(95% 0.00135 97.35)"
+        ]
       },
       "on-cover-2": {
         "role": "neutral",
-        "displayName": "On Cover 2"
+        "displayName": "On Cover 2",
+        "canonical": "#a9adb6",
+        "tonalRamp": [
+          "oklch(15% 0.00409 266.67)",
+          "oklch(26% 0.00750 266.67)",
+          "oklch(38% 0.01091 266.67)",
+          "oklch(50% 0.01364 266.67)",
+          "oklch(62% 0.01364 266.67)",
+          "oklch(74% 0.01091 266.67)",
+          "oklch(86% 0.00682 266.67)",
+          "oklch(95% 0.00273 266.67)"
+        ]
       },
       "mat": {
         "role": "neutral",
-        "displayName": "Source Mat"
+        "displayName": "Source Mat",
+        "canonical": "#2a2c31",
+        "tonalRamp": [
+          "oklch(15% 0.00285 268.35)",
+          "oklch(26% 0.00523 268.35)",
+          "oklch(38% 0.00760 268.35)",
+          "oklch(50% 0.00950 268.35)",
+          "oklch(62% 0.00950 268.35)",
+          "oklch(74% 0.00760 268.35)",
+          "oklch(86% 0.00475 268.35)",
+          "oklch(95% 0.00190 268.35)"
+        ]
       },
       "leaf": {
         "role": "neutral",
-        "displayName": "Leaf"
+        "displayName": "Leaf",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.00000 89.88)",
+          "oklch(26% 0.00000 89.88)",
+          "oklch(38% 0.00000 89.88)",
+          "oklch(50% 0.00000 89.88)",
+          "oklch(62% 0.00000 89.88)",
+          "oklch(74% 0.00000 89.88)",
+          "oklch(86% 0.00000 89.88)",
+          "oklch(95% 0.00000 89.88)"
+        ]
       },
       "leaf-2": {
         "role": "neutral",
-        "displayName": "Leaf Well"
+        "displayName": "Leaf Well",
+        "canonical": "#f4f4f1",
+        "tonalRamp": [
+          "oklch(15% 0.00119 106.47)",
+          "oklch(26% 0.00219 106.47)",
+          "oklch(38% 0.00318 106.47)",
+          "oklch(50% 0.00397 106.47)",
+          "oklch(62% 0.00397 106.47)",
+          "oklch(74% 0.00318 106.47)",
+          "oklch(86% 0.00199 106.47)",
+          "oklch(95% 0.00079 106.47)"
+        ]
       },
       "ink": {
         "role": "primary",
-        "displayName": "Binder Ink"
+        "displayName": "Binder Ink",
+        "canonical": "#15171b",
+        "tonalRamp": [
+          "oklch(15% 0.00257 264.37)",
+          "oklch(26% 0.00470 264.37)",
+          "oklch(38% 0.00684 264.37)",
+          "oklch(50% 0.00855 264.37)",
+          "oklch(62% 0.00855 264.37)",
+          "oklch(74% 0.00684 264.37)",
+          "oklch(86% 0.00428 264.37)",
+          "oklch(95% 0.00171 264.37)"
+        ]
       },
       "ink-2": {
         "role": "neutral",
-        "displayName": "Ink 2"
+        "displayName": "Ink 2",
+        "canonical": "#454a52",
+        "tonalRamp": [
+          "oklch(15% 0.00448 259.82)",
+          "oklch(26% 0.00821 259.82)",
+          "oklch(38% 0.01194 259.82)",
+          "oklch(50% 0.01492 259.82)",
+          "oklch(62% 0.01492 259.82)",
+          "oklch(74% 0.01194 259.82)",
+          "oklch(86% 0.00746 259.82)",
+          "oklch(95% 0.00298 259.82)"
+        ]
       },
       "ink-3": {
         "role": "neutral",
-        "displayName": "Ink 3"
+        "displayName": "Ink 3",
+        "canonical": "#636973",
+        "tonalRamp": [
+          "oklch(15% 0.00522 260.71)",
+          "oklch(26% 0.00958 260.71)",
+          "oklch(38% 0.01393 260.71)",
+          "oklch(50% 0.01741 260.71)",
+          "oklch(62% 0.01741 260.71)",
+          "oklch(74% 0.01393 260.71)",
+          "oklch(86% 0.00871 260.71)",
+          "oklch(95% 0.00348 260.71)"
+        ]
       },
       "rule": {
         "role": "neutral",
-        "displayName": "Rule"
+        "displayName": "Rule",
+        "canonical": "#d9dad5",
+        "tonalRamp": [
+          "oklch(15% 0.00205 115.72)",
+          "oklch(26% 0.00376 115.72)",
+          "oklch(38% 0.00547 115.72)",
+          "oklch(50% 0.00684 115.72)",
+          "oklch(62% 0.00684 115.72)",
+          "oklch(74% 0.00547 115.72)",
+          "oklch(86% 0.00342 115.72)",
+          "oklch(95% 0.00137 115.72)"
+        ]
       },
       "rule-2": {
         "role": "neutral",
-        "displayName": "Rule 2"
+        "displayName": "Rule 2",
+        "canonical": "#b8bab4",
+        "tonalRamp": [
+          "oklch(15% 0.00259 121.67)",
+          "oklch(26% 0.00475 121.67)",
+          "oklch(38% 0.00691 121.67)",
+          "oklch(50% 0.00863 121.67)",
+          "oklch(62% 0.00863 121.67)",
+          "oklch(74% 0.00691 121.67)",
+          "oklch(86% 0.00432 121.67)",
+          "oklch(95% 0.00173 121.67)"
+        ]
       },
       "control-border": {
         "role": "neutral",
-        "displayName": "Control Border"
+        "displayName": "Control Border",
+        "canonical": "#7d828a",
+        "tonalRamp": [
+          "oklch(15% 0.00405 259.82)",
+          "oklch(26% 0.00742 259.82)",
+          "oklch(38% 0.01079 259.82)",
+          "oklch(50% 0.01349 259.82)",
+          "oklch(62% 0.01349 259.82)",
+          "oklch(74% 0.01079 259.82)",
+          "oklch(86% 0.00674 259.82)",
+          "oklch(95% 0.00270 259.82)"
+        ]
       },
       "alarm": {
         "role": "primary",
-        "displayName": "Vermilion"
+        "displayName": "Vermilion",
+        "canonical": "#dd3418",
+        "tonalRamp": [
+          "oklch(15% 0.06259 31.90)",
+          "oklch(26% 0.11475 31.90)",
+          "oklch(38% 0.16691 31.90)",
+          "oklch(50% 0.20864 31.90)",
+          "oklch(62% 0.20864 31.90)",
+          "oklch(74% 0.16691 31.90)",
+          "oklch(86% 0.10432 31.90)",
+          "oklch(95% 0.04173 31.90)"
+        ]
       },
       "alarm-text": {
         "role": "primary",
-        "displayName": "Vermilion Text"
+        "displayName": "Vermilion Text",
+        "canonical": "#c42e15",
+        "tonalRamp": [
+          "oklch(15% 0.05695 31.95)",
+          "oklch(26% 0.10441 31.95)",
+          "oklch(38% 0.15188 31.95)",
+          "oklch(50% 0.18985 31.95)",
+          "oklch(62% 0.18985 31.95)",
+          "oklch(74% 0.15188 31.95)",
+          "oklch(86% 0.09492 31.95)",
+          "oklch(95% 0.03797 31.95)"
+        ]
       },
       "alarm-bg": {
         "role": "primary",
-        "displayName": "Alarm Slip"
+        "displayName": "Alarm Slip",
+        "canonical": "#fde9e4",
+        "tonalRamp": [
+          "oklch(15% 0.00688 34.30)",
+          "oklch(26% 0.01262 34.30)",
+          "oklch(38% 0.01835 34.30)",
+          "oklch(50% 0.02294 34.30)",
+          "oklch(62% 0.02294 34.30)",
+          "oklch(74% 0.01835 34.30)",
+          "oklch(86% 0.01147 34.30)",
+          "oklch(95% 0.00459 34.30)"
+        ]
       },
       "on-alarm-bg": {
         "role": "primary",
-        "displayName": "On Alarm Slip"
+        "displayName": "On Alarm Slip",
+        "canonical": "#7a1707",
+        "tonalRamp": [
+          "oklch(15% 0.04073 31.83)",
+          "oklch(26% 0.07467 31.83)",
+          "oklch(38% 0.10860 31.83)",
+          "oklch(50% 0.13576 31.83)",
+          "oklch(62% 0.13576 31.83)",
+          "oklch(74% 0.10860 31.83)",
+          "oklch(86% 0.06788 31.83)",
+          "oklch(95% 0.02715 31.83)"
+        ]
       },
       "section-status": {
         "role": "secondary",
-        "displayName": "Status Blue"
+        "displayName": "Status Blue",
+        "canonical": "#2a3dbe",
+        "tonalRamp": [
+          "oklch(15% 0.06020 269.15)",
+          "oklch(26% 0.11037 269.15)",
+          "oklch(38% 0.16054 269.15)",
+          "oklch(50% 0.20067 269.15)",
+          "oklch(62% 0.20067 269.15)",
+          "oklch(74% 0.16054 269.15)",
+          "oklch(86% 0.10034 269.15)",
+          "oklch(95% 0.04013 269.15)"
+        ]
       },
       "section-books": {
         "role": "secondary",
-        "displayName": "Logbooks Yellow"
+        "displayName": "Logbooks Yellow",
+        "canonical": "#edbb1b",
+        "tonalRamp": [
+          "oklch(15% 0.04851 88.47)",
+          "oklch(26% 0.08893 88.47)",
+          "oklch(38% 0.12936 88.47)",
+          "oklch(50% 0.16169 88.47)",
+          "oklch(62% 0.16169 88.47)",
+          "oklch(74% 0.12936 88.47)",
+          "oklch(86% 0.08085 88.47)",
+          "oklch(95% 0.03234 88.47)"
+        ]
       },
       "section-books-ink": {
         "role": "secondary",
-        "displayName": "Logbooks Ink"
+        "displayName": "Logbooks Ink",
+        "canonical": "#7a5c00",
+        "tonalRamp": [
+          "oklch(15% 0.03021 86.39)",
+          "oklch(26% 0.05538 86.39)",
+          "oklch(38% 0.08056 86.39)",
+          "oklch(50% 0.10070 86.39)",
+          "oklch(62% 0.10070 86.39)",
+          "oklch(74% 0.08056 86.39)",
+          "oklch(86% 0.05035 86.39)",
+          "oklch(95% 0.02014 86.39)"
+        ]
       },
       "on-section-books": {
         "role": "secondary",
-        "displayName": "On Logbooks"
+        "displayName": "On Logbooks",
+        "canonical": "#1c1600",
+        "tonalRamp": [
+          "oklch(15% 0.01244 96.01)",
+          "oklch(26% 0.02280 96.01)",
+          "oklch(38% 0.03317 96.01)",
+          "oklch(50% 0.04146 96.01)",
+          "oklch(62% 0.04146 96.01)",
+          "oklch(74% 0.03317 96.01)",
+          "oklch(86% 0.02073 96.01)",
+          "oklch(95% 0.00829 96.01)"
+        ]
       },
       "section-maint": {
         "role": "secondary",
-        "displayName": "Maintenance Teal"
+        "displayName": "Maintenance Teal",
+        "canonical": "#0b6b6a",
+        "tonalRamp": [
+          "oklch(15% 0.02377 193.67)",
+          "oklch(26% 0.04357 193.67)",
+          "oklch(38% 0.06338 193.67)",
+          "oklch(50% 0.07922 193.67)",
+          "oklch(62% 0.07922 193.67)",
+          "oklch(74% 0.06338 193.67)",
+          "oklch(86% 0.03961 193.67)",
+          "oklch(95% 0.01584 193.67)"
+        ]
       },
       "section-aircraft": {
         "role": "secondary",
-        "displayName": "Aircraft Green"
+        "displayName": "Aircraft Green",
+        "canonical": "#2f7533",
+        "tonalRamp": [
+          "oklch(15% 0.03659 144.48)",
+          "oklch(26% 0.06709 144.48)",
+          "oklch(38% 0.09759 144.48)",
+          "oklch(50% 0.12198 144.48)",
+          "oklch(62% 0.12198 144.48)",
+          "oklch(74% 0.09759 144.48)",
+          "oklch(86% 0.06099 144.48)",
+          "oklch(95% 0.02440 144.48)"
+        ]
       },
       "section-docs": {
         "role": "secondary",
-        "displayName": "Documents Brown"
+        "displayName": "Documents Brown",
+        "canonical": "#85491f",
+        "tonalRamp": [
+          "oklch(15% 0.02953 52.58)",
+          "oklch(26% 0.05414 52.58)",
+          "oklch(38% 0.07875 52.58)",
+          "oklch(50% 0.09844 52.58)",
+          "oklch(62% 0.09844 52.58)",
+          "oklch(74% 0.07875 52.58)",
+          "oklch(86% 0.04922 52.58)",
+          "oklch(95% 0.01969 52.58)"
+        ]
       },
       "section-share": {
         "role": "secondary",
-        "displayName": "Share Violet"
+        "displayName": "Share Violet",
+        "canonical": "#6b44b8",
+        "tonalRamp": [
+          "oklch(15% 0.05236 294.63)",
+          "oklch(26% 0.09600 294.63)",
+          "oklch(38% 0.13964 294.63)",
+          "oklch(50% 0.17455 294.63)",
+          "oklch(62% 0.17455 294.63)",
+          "oklch(74% 0.13964 294.63)",
+          "oklch(86% 0.08727 294.63)",
+          "oklch(95% 0.03491 294.63)"
+        ]
       },
       "section-share-ink": {
         "role": "secondary",
-        "displayName": "Share Ink"
+        "displayName": "Share Ink",
+        "canonical": "#5a36a3",
+        "tonalRamp": [
+          "oklch(15% 0.04996 293.54)",
+          "oklch(26% 0.09159 293.54)",
+          "oklch(38% 0.13323 293.54)",
+          "oklch(50% 0.16653 293.54)",
+          "oklch(62% 0.16653 293.54)",
+          "oklch(74% 0.13323 293.54)",
+          "oklch(86% 0.08327 293.54)",
+          "oklch(95% 0.03331 293.54)"
+        ]
       },
       "section-setup": {
         "role": "secondary",
-        "displayName": "Setup Slate"
+        "displayName": "Setup Slate",
+        "canonical": "#3a3f46",
+        "tonalRamp": [
+          "oklch(15% 0.00414 256.77)",
+          "oklch(26% 0.00759 256.77)",
+          "oklch(38% 0.01105 256.77)",
+          "oklch(50% 0.01381 256.77)",
+          "oklch(62% 0.01381 256.77)",
+          "oklch(74% 0.01105 256.77)",
+          "oklch(86% 0.00690 256.77)",
+          "oklch(95% 0.00276 256.77)"
+        ]
       },
       "line-airframe": {
         "role": "tertiary",
-        "displayName": "Airframe Ink"
+        "displayName": "Airframe Ink",
+        "canonical": "#23318f",
+        "tonalRamp": [
+          "oklch(15% 0.04644 270.15)",
+          "oklch(26% 0.08513 270.15)",
+          "oklch(38% 0.12383 270.15)",
+          "oklch(50% 0.15478 270.15)",
+          "oklch(62% 0.15478 270.15)",
+          "oklch(74% 0.12383 270.15)",
+          "oklch(86% 0.07739 270.15)",
+          "oklch(95% 0.03096 270.15)"
+        ]
       },
       "line-engine": {
         "role": "tertiary",
-        "displayName": "Engine Ink"
+        "displayName": "Engine Ink",
+        "canonical": "#a8326b",
+        "tonalRamp": [
+          "oklch(15% 0.04869 354.82)",
+          "oklch(26% 0.08926 354.82)",
+          "oklch(38% 0.12983 354.82)",
+          "oklch(50% 0.16229 354.82)",
+          "oklch(62% 0.16229 354.82)",
+          "oklch(74% 0.12983 354.82)",
+          "oklch(86% 0.08114 354.82)",
+          "oklch(95% 0.03246 354.82)"
+        ]
       },
       "line-propeller": {
         "role": "tertiary",
-        "displayName": "Propeller Ink"
+        "displayName": "Propeller Ink",
+        "canonical": "#4a4f57",
+        "tonalRamp": [
+          "oklch(15% 0.00443 259.82)",
+          "oklch(26% 0.00811 259.82)",
+          "oklch(38% 0.01180 259.82)",
+          "oklch(50% 0.01475 259.82)",
+          "oklch(62% 0.01475 259.82)",
+          "oklch(74% 0.01180 259.82)",
+          "oklch(86% 0.00738 259.82)",
+          "oklch(95% 0.00295 259.82)"
+        ]
       },
       "line-avionics": {
         "role": "tertiary",
-        "displayName": "Avionics Ink"
+        "displayName": "Avionics Ink",
+        "canonical": "#0f7fa6",
+        "tonalRamp": [
+          "oklch(15% 0.03212 229.28)",
+          "oklch(26% 0.05889 229.28)",
+          "oklch(38% 0.08566 229.28)",
+          "oklch(50% 0.10707 229.28)",
+          "oklch(62% 0.10707 229.28)",
+          "oklch(74% 0.08566 229.28)",
+          "oklch(86% 0.05353 229.28)",
+          "oklch(95% 0.02141 229.28)"
+        ]
       },
       "line-other": {
         "role": "tertiary",
-        "displayName": "Other Ink"
+        "displayName": "Other Ink",
+        "canonical": "#6b7078",
+        "tonalRamp": [
+          "oklch(15% 0.00416 259.82)",
+          "oklch(26% 0.00762 259.82)",
+          "oklch(38% 0.01109 259.82)",
+          "oklch(50% 0.01386 259.82)",
+          "oklch(62% 0.01386 259.82)",
+          "oklch(74% 0.01109 259.82)",
+          "oklch(86% 0.00693 259.82)",
+          "oklch(95% 0.00277 259.82)"
+        ]
+      },
+      "section-maint-ink": {
+        "role": "secondary",
+        "displayName": "Section Maint Ink",
+        "canonical": "#0b6665",
+        "tonalRamp": [
+          "oklch(15% 0.02290 193.62)",
+          "oklch(26% 0.04199 193.62)",
+          "oklch(38% 0.06108 193.62)",
+          "oklch(50% 0.07635 193.62)",
+          "oklch(62% 0.07635 193.62)",
+          "oklch(74% 0.06108 193.62)",
+          "oklch(86% 0.03817 193.62)",
+          "oklch(95% 0.01527 193.62)"
+        ]
+      },
+      "section-aircraft-ink": {
+        "role": "secondary",
+        "displayName": "Section Aircraft Ink",
+        "canonical": "#2c6e30",
+        "tonalRamp": [
+          "oklch(15% 0.03485 144.56)",
+          "oklch(26% 0.06388 144.56)",
+          "oklch(38% 0.09292 144.56)",
+          "oklch(50% 0.11615 144.56)",
+          "oklch(62% 0.11615 144.56)",
+          "oklch(74% 0.09292 144.56)",
+          "oklch(86% 0.05808 144.56)",
+          "oklch(95% 0.02323 144.56)"
+        ]
+      },
+      "section-docs-ink": {
+        "role": "secondary",
+        "displayName": "Section Docs Ink",
+        "canonical": "#824a22",
+        "tonalRamp": [
+          "oklch(15% 0.02795 53.60)",
+          "oklch(26% 0.05124 53.60)",
+          "oklch(38% 0.07453 53.60)",
+          "oklch(50% 0.09316 53.60)",
+          "oklch(62% 0.09316 53.60)",
+          "oklch(74% 0.07453 53.60)",
+          "oklch(86% 0.04658 53.60)",
+          "oklch(95% 0.01863 53.60)"
+        ]
+      },
+      "highlight": {
+        "role": "neutral",
+        "displayName": "Highlight",
+        "canonical": "rgba(255,214,10,0.42)",
+        "tonalRamp": [
+          "oklch(15% 0.05415 94.78 / 0.42)",
+          "oklch(26% 0.09928 94.78 / 0.42)",
+          "oklch(38% 0.14441 94.78 / 0.42)",
+          "oklch(50% 0.18051 94.78 / 0.42)",
+          "oklch(62% 0.18051 94.78 / 0.42)",
+          "oklch(74% 0.14441 94.78 / 0.42)",
+          "oklch(86% 0.09026 94.78 / 0.42)",
+          "oklch(95% 0.03610 94.78 / 0.42)"
+        ]
+      },
+      "highlight-edge": {
+        "role": "neutral",
+        "displayName": "Highlight Edge",
+        "canonical": "#c99700",
+        "tonalRamp": [
+          "oklch(15% 0.04334 84.80)",
+          "oklch(26% 0.07945 84.80)",
+          "oklch(38% 0.11557 84.80)",
+          "oklch(50% 0.14446 84.80)",
+          "oklch(62% 0.14446 84.80)",
+          "oklch(74% 0.11557 84.80)",
+          "oklch(86% 0.07223 84.80)",
+          "oklch(95% 0.02889 84.80)"
+        ]
       }
     },
     "typographyMeta": {
@@ -157,13 +584,37 @@
       "paper": {
         "displayName": "Paper",
         "purpose": "Text transcribed from a scanned page only (Literata)."
+      },
+      "body-strong": {
+        "displayName": "Body strong",
+        "purpose": "Row titles and values."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Secondary lines under row titles."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Citations, chips, legends and column heads."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Action labels."
+      },
+      "paper-small": {
+        "displayName": "Paper small",
+        "purpose": "Smaller transcribed entry narratives, quotes and citation excerpts."
       }
     },
     "shadows": [
       {
         "name": "leaf-edge",
         "value": "0 1px 0 rgba(0,0,0,.25)",
-        "purpose": "Every leaf; the only on-screen shadow."
+        "purpose": "Every leaf; other permitted shadows are the phone AddButton, map tooltip sheet and menus."
       },
       {
         "name": "add-button",
@@ -206,7 +657,8 @@
         "name": "tablet-review-3-pane",
         "value": "1000pt"
       }
-    ]
+    ],
+    "tonalRampSource": "Supplemental preview metadata only: eight OKLCH lightness steps from 15% to 95%, derived from each canonical color with reduced chroma at the ends. These are not production tokens."
   },
   "components": [
     {
@@ -276,63 +728,64 @@
   ],
   "narrative": {
     "northStar": "The Tabbed Binder",
-    "overview": "MyTailLog looks like the records binder an owner already keeps: a dark cover rail with six coloured section tabs, a board flooded with the open section's colour, and white leaves laid on it, the record on the left and its scanned page on a dark mat on the right. A line map of the aircraft's life, drawn in printer's inks on a leaf, gives every record a place in time. Libre Franklin is the app speaking; Literata is only the logbook's own words. Status is ink plus one vermilion alarm.",
+    "overview": "MyTailLog looks like the records binder an owner already keeps for the aircraft, with a line map of the aircraft's life drawn on its pages. A dark cover rail on the left holds six coloured section tabs (Status, Logbooks, Maintenance, Aircraft, Documents, Share), each tab as tall as its section is full. Opening a section floods the board, the area right of the rail, with that section's colour. Work happens on white leaves laid on the board: usually two, the record on the left and its scanned source page on a dark mat on the right.\n\nThe map gives every record a place in time. Each logbook is a line in its own printer's ink, each entry a stop, a visit that signed several books an interchange, a stretch with no pages a dashed gap, and the future dotted with what's due drawn as rings. A one-finger-high spine under every board's title shows the whole life, today, and the part the screen covers. The app speaks in Libre Franklin. Literata appears only for words transcribed from a scanned page, so the owner can always tell what the logbook says from what the software concluded. Status is ink plus one alarm colour, vermilion, and nothing else.\n\nThe light theme is the design reference. A dark \"night hangar\" theme exists on every platform, and the default follows the system setting. The web, a native SwiftUI app for iPhone and iPad, and a native Compose app for Android share this look. The phones use their own platform's navigation, sheets, gestures, pickers, widgets and notifications.\n\nThe full specification lives in `docs/redesign/handoff/` (tokens in `tokens.json` and `01-design-tokens.md`, components in `02-components.md`, accessibility and motion in `11`, copy in `12`, conflicts settled in `14-decisions.md`). This file is the summary that design tooling reads; where they differ, the handoff wins.",
     "keyCharacteristics": [
-      "Four grounds: cover, board, leaf, mat.",
-      "Section hues fill boards and tabs only.",
-      "Status is ink and vermilion, mark plus word; no green or amber.",
-      "Two voices: Libre Franklin and Literata; tabular figures, no monospace.",
-      "16px body, nothing under 13px, 4.5:1 contrast.",
-      "Flat: the 1px leaf edge is the only shadow."
+      "Cover, board, leaf, mat: four grounds, each with its own text colours.",
+      "Section hues fill boards and tabs only; on a leaf they appear only as `section-ink` links and the `hue` button.",
+      "Status is ink and vermilion, always a mark plus a word; no green, no amber.",
+      "Two voices: Libre Franklin (the app), Literata (the paper). No monospace; numbers use tabular figures.",
+      "Readable by a 60-year-old in a hangar: 16px body, nothing under 13px, 4.5:1 text contrast.",
+      "Flat: a 1px leaf edge is the only shadow on screen."
     ],
     "rules": [
       {
         "name": "The Ink and Vermilion Rule",
-        "body": "Status is a filled ink dot (current), vermilion ring (due soon), solid vermilion slip (overdue) or dashed ring (no record), always with its word.",
+        "body": "Status is ink plus one alarm colour: a filled ink dot is current, a vermilion ring is due soon, a solid vermilion slip is overdue, a dashed ring is no record. Green and amber are not in the palette.",
         "section": "colors"
       },
       {
         "name": "The Board Rule",
-        "body": "Section hues fill boards and tabs; on a leaf use section-ink.",
+        "body": "Section hues fill boards and tabs. Never put a raw section hue on a leaf; use that section's `section-ink`.",
         "section": "colors"
       },
       {
         "name": "The Line Ink Rule",
-        "body": "Logbook inks belong to the map and its keys, never status or sections.",
+        "body": "Logbook inks belong to the map and its keys. They never mean status and never mean a section.",
         "section": "colors"
       },
       {
         "name": "The Two Voices Rule",
-        "body": "Software text is Libre Franklin; transcribed text is Literata.",
+        "body": "If the software wrote it, it is Libre Franklin. If the logbook says it, it is Literata. Never mix them in one run.",
         "section": "typography"
       },
       {
         "name": "The 13px Floor",
-        "body": "No text below 13px except the listed 12px map and badge cases.",
+        "body": "No text below 13px, except 12px (weight 600+, 4.5:1) for map ticks, the phone tab label, KeyHint chips, count badges and the \"first\" badge.",
         "section": "typography"
       },
       {
         "name": "The Paper Stack Rule",
-        "body": "Leaves lie flat on the board; no card shadows or hover lift.",
+        "body": "A leaf lies on the board; it does not float. No card shadows, no hover lift.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "Do generate values from tokens.json.",
-      "Do show status as mark plus word.",
-      "Do keep the source page one step away.",
-      "Do keep one primary button per view.",
-      "Do use tabular figures for numbers.",
-      "Do default the theme to Match system."
+      "**Do** generate colours, type and spacing from `tokens.json`; no literal values in components.",
+      "**Do** show every status as a mark plus a word, using ink and vermilion only.",
+      "**Do** put the source page one step away from every fact: on the right leaf (web, tablet) or one tap away (phone).",
+      "**Do** keep one primary (ink-filled) button per view.",
+      "**Do** set every number with tabular figures in Libre Franklin.",
+      "**Do** keep body text at 16px and nothing below 13px, with 4.5:1 text contrast in both themes.",
+      "**Do** offer Light, Dark and Match system, defaulting to Match system; keep scans untinted in dark."
     ],
     "donts": [
-      "Don't use green or amber.",
-      "Don't put a raw section hue on a leaf or draw the map on a board.",
-      "Don't mix the two voices.",
-      "Don't use monospace, a third typeface or emoji icons.",
-      "Don't add card shadows, glows or gradients.",
-      "Don't let unconfirmed readings move anything.",
-      "Don't write airworthy, legal to fly, grounded or compliant."
+      "**Don't** use green or amber anywhere, or vermilion for anything but overdue, due soon, errors and destructive confirmation.",
+      "**Don't** put a raw section hue on a leaf, or draw the map on a board.",
+      "**Don't** set software-written text in Literata or transcribed text in Libre Franklin.",
+      "**Don't** use a monospace face (except for literal code on the API docs and help, see Typography), a third typeface, emoji or Unicode glyphs as icons (icons are Lucide).",
+      "**Don't** add card shadows, glows or gradients.",
+      "**Don't** let an AI reading the owner hasn't confirmed change any status, Verdict, map ring, share or export.",
+      "**Don't** write \"airworthy\", \"legal to fly\", \"grounded\" or \"compliant\" as a conclusion."
     ]
   }
 }

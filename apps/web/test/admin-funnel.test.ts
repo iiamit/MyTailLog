@@ -61,14 +61,21 @@ test("GRO-13: the admin notice says when today's shared AI budget was reached, a
     { day: "2026-12-01", kind: "shared_daily_usd", first_at: "2026-12-01T21:00:00Z", last_at: "2026-12-01T21:10:00Z", hits: 3, spent_usd: 20.1, ceiling_usd: 20 },
     { day: "2026-12-03", kind: "user_daily_calls", first_at: "2026-12-03T10:00:00Z", last_at: "2026-12-03T10:00:00Z", hits: 1, spent_usd: null, ceiling_usd: null },
   ];
-  const today = renderToStaticMarkup(createElement(CapNotice, { ceiling: 150, launch: true, events, today: "2026-12-03" }));
+  const today = renderToStaticMarkup(createElement(CapNotice, { events, today: "2026-12-03", paused: true }));
   assert.match(today, /role="alert"/);
   assert.match(today, /reached today at 15:04 UTC/);
   assert.match(today, /42 requests refused, last at 18:30 UTC/);
-  assert.match(today, /launch ceiling in force/);
+  assert.match(today, /Budget-limit history/);
+  assert.match(today, /not daily usage/);
   assert.match(today, /\$20\.40 \/ \$20\.00/);
   assert.ok(!today.includes("10:00 UTC"), "per-user caps are not the shared budget");
-  const calm = renderToStaticMarkup(createElement(CapNotice, { ceiling: 20, launch: false, events: [], today: "2026-12-03" }));
+  const recovered = renderToStaticMarkup(createElement(CapNotice, { events, today: "2026-12-03", paused: false }));
+  assert.doesNotMatch(recovered, /role="alert"|currently paused/);
+  assert.match(recovered, /42 requests refused/);
+  const calm = renderToStaticMarkup(createElement(CapNotice, { events: [], today: "2026-12-03", paused: false }));
   assert.doesNotMatch(calm, /role="alert"/);
   assert.match(calm, /hasn&#x27;t been reached in the last 14 days/);
+  const unavailable = renderToStaticMarkup(createElement(CapNotice, { events: null, today: "2026-12-03", paused: null }));
+  assert.match(unavailable, /history is unavailable/);
+  assert.doesNotMatch(unavailable, /hasn&#x27;t been reached/);
 });

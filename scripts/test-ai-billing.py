@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Verify the billing migration against disposable, synthetic usage rows."""
+"""Verify billing corrections and service-only admin totals against disposable usage rows."""
 from pathlib import Path
 from decimal import Decimal
+from datetime import timedelta, timezone
 import tempfile
 import pgserver
 import psycopg
@@ -36,6 +37,56 @@ with tempfile.TemporaryDirectory(prefix='mtl-ai-billing-') as directory:
             db.execute(migration[migration.index('update public.ai_usage'):])
             replay = {row[0]: row[1:] for row in db.execute('select model, cost_usd, billing_metadata from public.ai_usage')}
             assert replay == rows
-        print('AI billing repricing, preserved history and replay checks passed')
+            # Exercise the admin RPC against isolated rows, including sponsored calls and UTC boundaries.
+            db.execute('drop table public.ai_usage')
+            db.execute("""create table public.ai_usage (
+                user_id uuid, route text, model text, cost_usd numeric,
+                used_own_key boolean, created_at timestamptz);
+                create role anon; create role authenticated; create role service_role;
+                grant usage on schema public to anon, authenticated, service_role;
+                grant select on public.ai_usage to service_role;""")
+            db.execute((ROOT / 'supabase/migrations/0237_admin_shared_ai_daily.sql').read_text())
+            db.execute("""with bounds as (select (current_timestamp at time zone 'UTC')::date as today)
+                insert into public.ai_usage
+                select ('00000000-0000-0000-0000-00000000000' || user_number)::uuid,
+                    route, model, cost, own_key,
+                    ((today + day_offset)::timestamp at time zone 'UTC') + hour_offset * interval '1 hour'
+                from bounds cross join (values
+                    (1, 'extract', 'claude-opus-5-5', 0.0, false, 0, 0),
+                    (2, 'ask', 'gpt-6.1-sol', 0.5, false, 0, 2),
+                    (1, 'extract', 'claude-opus-5-5', 0.75, false, 0, 4),
+                    (1, 'extract', 'claude-opus-5-5', 1.25, false, -1, 23),
+                    (1, 'extract', 'claude-opus-5-5', 0.7, false, -13, 0),
+                    (1, 'extract', 'claude-opus-5-5', 99.0, true, 0, 3),
+                    (1, '__reserve__', 'claude-opus-5-5', 99.0, false, 0, 3),
+                    (1, 'extract', '__reserve__', 99.0, false, 0, 3),
+                    (1, 'ask', '__ask_pending__', 0.0, false, 0, 3),
+                    (1, 'extract', 'claude-opus-5-5', 99.0, false, -14, 23),
+                    (1, 'extract', 'claude-opus-5-5', 99.0, false, 1, 0)
+                ) rows(user_number, route, model, cost, own_key, day_offset, hour_offset)""")
+            today = db.execute("select (current_timestamp at time zone 'UTC')::date").fetchone()[0]
+            db.execute("set timezone = 'Pacific/Honolulu'")
+            db.execute('set role service_role')
+            days = db.execute('select * from public.admin_shared_ai_daily()').fetchall()
+            assert len(days) == 14 and days[0][0] == today and days[-1][0] == today - timedelta(days=13)
+            assert days[0][1:4] == (3, 2, Decimal('1.25')), days[0]
+            assert days[0][4].astimezone(timezone.utc).isoformat() == str(today) + 'T04:00:00+00:00'
+            assert days[1][1:4] == (1, 1, Decimal('1.25'))
+            assert days[-1][1:4] == (1, 1, Decimal('0.7'))
+            assert all(row[1:] == (0, 0, Decimal('0'), None) for row in days[2:-1])
+            assert sum(row[1] for row in days) == 5
+            db.execute('reset role')
+            assert db.execute("select not prosecdef and provolatile='s' from pg_proc where oid='public.admin_shared_ai_daily()'::regprocedure").fetchone()[0]
+            for role in ['anon', 'authenticated']:
+                assert not db.execute("select has_function_privilege(%s, 'public.admin_shared_ai_daily()', 'EXECUTE')", (role,)).fetchone()[0]
+                db.execute("select set_config('role', %s, false)", (role,))
+                try:
+                    db.execute('select * from public.admin_shared_ai_daily()')
+                    raise AssertionError(role + ' read shared usage')
+                except psycopg.errors.InsufficientPrivilege:
+                    pass
+                finally:
+                    db.execute('reset role')
+        print('AI billing repricing and admin usage UTC, zero-cost, exclusion and access checks passed')
     finally:
         server.cleanup()

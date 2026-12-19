@@ -130,30 +130,28 @@ export function ActivationFunnel({
 type CapEvent = { day: string; kind: string; first_at: string; last_at: string; hits: number; spent_usd: number | null; ceiling_usd: number | null };
 
 /**
- * GRO-13: the admin notice for the shared AI budget. Today's ceiling (and whether a launch ceiling is in force), and
- * the recent days a request met it: when reading paused for shared-key users, until the last refused request.
+ * Historical shared-key budget refusals. An earlier hit does not establish that reading is still paused.
  */
-export function CapNotice({ ceiling, launch, events, today }: { ceiling: number; launch: boolean; events: CapEvent[]; today: string }) {
-  const shared = events.filter((e) => e.kind === "shared_daily_usd");
+export function CapNotice({ events, today, paused }: { events: CapEvent[] | null; today: string; paused: boolean | null }) {
+  const shared = events?.filter((e) => e.kind === "shared_daily_usd") ?? [];
   const hitToday = shared.find((e) => e.day === today);
   const t = (iso: string) => `${iso.slice(11, 16)} UTC`;
   return (
-    <div className="mb-3 text-sm">
-      <p className="text-xs text-faint">
-        Shared budget today: ${ceiling.toFixed(2)}
-        {launch ? " (launch ceiling in force)" : ""}
-        {ceiling <= 0 ? " (no global ceiling)" : ""}.
-      </p>
+    <div className="mt-5 text-sm">
+      <h3 className="font-semibold">Budget-limit history</h3>
+      <p className="mt-1 text-xs text-faint">Only days when requests reached the rolling 24-hour limit. Historical amounts were recorded at the time; this is not daily usage.</p>
       {hitToday && (
-        <p role="alert" className="mt-2 font-semibold text-alarm-text">
-          The shared AI budget was reached today at {t(hitToday.first_at)}. Reading is paused for owners without their own key ({hitToday.hits}{" "}
+        <p role={paused ? "alert" : undefined} className={`mt-2 ${paused ? "font-semibold text-alarm-text" : "text-dim"}`}>
+          The shared AI budget was reached today at {t(hitToday.first_at)} ({hitToday.hits}{" "}
           {hitToday.hits === 1 ? "request" : "requests"} refused, last at {t(hitToday.last_at)}).
+          {paused && " Reading is currently paused for owners without their own key."}
         </p>
       )}
-      {shared.length > 0 ? (
-        <table className="mt-2 w-full text-xs">
+      {events === null ? <p role="status" className="mt-2 text-xs text-faint">Budget-limit history is unavailable. Refresh the page to try again.</p> : shared.length > 0 ? (
+        <div role="region" aria-label="Budget-limit history" tabIndex={0} className="mt-2 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <table className="w-full whitespace-nowrap text-xs">
           <thead className="text-left text-faint">
-            <tr>{["Day", "First hit", "Last hit", "Refused", "Spent / ceiling"].map((h) => <th key={h} className="py-1 pr-3 font-medium">{h}</th>)}</tr>
+            <tr>{["Day (UTC)", "First hit", "Last hit", "Refused", "Recorded spend / limit"].map((h) => <th key={h} scope="col" className="py-1 pr-3 font-medium">{h}</th>)}</tr>
           </thead>
           <tbody className="readout">
             {shared.map((e) => (
@@ -169,6 +167,7 @@ export function CapNotice({ ceiling, launch, events, today }: { ceiling: number;
             ))}
           </tbody>
         </table>
+        </div>
       ) : (
         <p className="mt-1 text-xs text-faint">The shared budget hasn&apos;t been reached in the last 14 days.</p>
       )}
