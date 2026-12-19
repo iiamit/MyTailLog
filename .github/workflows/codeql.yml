@@ -36,7 +36,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           category: /language:${{ matrix.language }}
 
@@ -64,7 +64,7 @@ jobs:
         run: >-
           ./gradlew --console=plain --no-daemon --no-build-cache --rerun-tasks
           -Pkotlin.compiler.execution.strategy=in-process :app:assembleDebug
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           category: /language:java-kotlin
 
@@ -119,6 +119,6 @@ jobs:
           xcodebuild build -project MyTailLog.xcodeproj -scheme MyTailLog -configuration Debug
           -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/codeql-swift"
           ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           category: /language:swift
