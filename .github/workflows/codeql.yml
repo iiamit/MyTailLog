@@ -32,7 +32,7 @@ jobs:
       - name: Check scanning coverage and build wiring
         if: matrix.language == 'actions'
         run: python3 scripts/test-codeql-workflow.py
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           languages: ${{ matrix.language }}
           build-mode: none
@@ -55,7 +55,7 @@ jobs:
           java-version: 21
           cache: gradle
       # Kotlin is excluded by build-mode none; the compiler must run inside CodeQL's trace.
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           languages: java-kotlin
           build-mode: manual
@@ -109,7 +109,7 @@ jobs:
           if [[ "$(uname -m)" == arm64 ]] && ! /usr/bin/arch -x86_64 /usr/bin/true; then
             sudo softwareupdate --install-rosetta --agree-to-license
           fi
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           languages: swift
           build-mode: manual
