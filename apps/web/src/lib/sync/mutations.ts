@@ -2,8 +2,8 @@
 // The mutation catalogue (CONTRACT §3) and the pure half of the push path:
 // envelope validation, the base rule, legacy-action translation and the
 // "did this already land?" comparison. No I/O, no next/*, no Supabase — the
-// phone imports this file too (apps/mobile resolves `@/lib/*` into here), so
-// both ends of the wire agree on the same list and the same rules.
+// shared Kotlin core consumes generated fixtures from this catalogue so both
+// ends of the wire agree on the same list and the same rules.
 // Tested in apps/web/test/sync-mutations.test.ts.
 // ===========================================================================
 

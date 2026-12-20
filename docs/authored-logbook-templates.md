@@ -17,7 +17,7 @@ Existing local test fixtures use short phrases such as â€œChange oil and filterâ
 
 The signer may edit the generated wording before requesting an email signing code. The code is bound to the exact entry values. The signed record stores the final wording, structured answers, signer/certificate snapshot, timestamp, and SHA-256 digest. A database trigger blocks edits and deletion; a correction is a new signed entry linked to the earlier one. The earlier record remains visible for audit and is excluded from current-meter calculations. The digest can be used to detect changes to the stored snapshot, while the email challenge and authenticated session bind the act of signing to the account. This is an electronic-signature workflow, not a personal PKI certificate.
 
-Release order: apply migration `0061_authored_logbook_entries.sql`, deploy the web API, then release Android and iOS. The native apps use the Capacitor Browser plugin for protected print links; the Mac iOS release job must run `npm ci` and `npx cap sync ios` before building. Signing codes use the existing `RESEND_API_KEY` and `EMAIL_FROM` configuration. The protected print link uses `ENCRYPTION_KEY`.
+Release order: apply migration `0061_authored_logbook_entries.sql`, deploy the web API, then release Android and iOS. The native apps open protected print links through platform browser APIs. Build and release them using `apps/ios/scripts/release.sh` and `apps/android/scripts/release.sh`; no Capacitor tooling is needed. Signing codes use the existing `RESEND_API_KEY` and `EMAIL_FROM` configuration. The protected print link uses `ENCRYPTION_KEY`.
 
 ## Printed sticker rescans
 

@@ -14,12 +14,14 @@ final class RootFlowUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ scenario: String = "ok", reset: Bool, offline: Bool = false) -> XCUIApplication {
+    private func launch(_ scenario: String = "ok", reset: Bool, offline: Bool = false, largeDark: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["MTL_UI_TEST_ROOT"] = scenario
         if reset { app.launchEnvironment["MTL_UI_TEST_ROOT_RESET"] = "1" }
         // The debug transport switch (OfflineStore.forcedOffline): the airplane-mode stand-in for the outbox flows.
-        app.launchArguments += ["-MTLForceOffline", offline ? "YES" : "NO"]
+        app.launchArguments += ["-MTLForceOffline", offline ? "YES" : "NO",
+                                "-AppleInterfaceStyle", largeDark ? "Dark" : "Light",
+                                "-UIPreferredContentSizeCategoryName", largeDark ? "UICTContentSizeCategoryXXXL" : "UICTContentSizeCategoryM"]
         app.launch()
         return app
     }
@@ -37,7 +39,7 @@ final class RootFlowUITests: XCTestCase {
 
     /// Sign in by code (05 §8.3): email, the emailed 6-digit code, then the shell for the account's aircraft.
     @MainActor
-    private func signIn(_ app: XCUIApplication) {
+    private func enterSignInCode(_ app: XCUIApplication) {
         let email = app.textFields["Email"]
         XCTAssertTrue(email.waitForExistence(timeout: 30), "sign-in opens signed out")
         email.tap()
@@ -50,21 +52,29 @@ final class RootFlowUITests: XCTestCase {
         code.tap()
         code.typeText("123456")
         app.buttons["Sign in"].firstMatch.tap()
+    }
+
+    @MainActor
+    private func signIn(_ app: XCUIApplication) {
+        enterSignInCode(app)
         XCTAssertTrue(element(app, containing: "One item is due soon.").waitForExistence(timeout: 30), "Status shows the aircraft's Verdict")
+    }
+
+    @MainActor
+    private func rotate(_ orientation: UIDeviceOrientation, in app: XCUIApplication) {
+        XCUIDevice.shared.orientation = orientation
+        let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            orientation.isLandscape ? app.frame.width > app.frame.height : app.frame.height > app.frame.width
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 10), .completed, "The app must finish rotating before the next action")
     }
 
     @MainActor
     func testNewAccountMustAgreeBeforeOpeningThePlatform() {
         XCUIDevice.shared.orientation = .portrait
         let app = launch("ai-consent", reset: true)
-        let email = app.textFields["Email"]
-        XCTAssertTrue(email.waitForExistence(timeout: 30))
-        email.tap(); email.typeText("pilot@example.test")
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "sign-in link")).firstMatch.tap()
-        let code = app.textFields["6-digit code"]
-        XCTAssertTrue(code.waitForExistence(timeout: 15))
-        code.tap(); code.typeText("123456")
-        app.buttons["Sign in"].firstMatch.tap()
+        defer { app.terminate() }
+        enterSignInCode(app)
         let agree = app.buttons["I agree — continue"]
         XCTAssertTrue(agree.waitForExistence(timeout: 30))
         XCTAssertTrue(app.links["Anthropic privacy policy"].exists)
@@ -76,32 +86,15 @@ final class RootFlowUITests: XCTestCase {
         else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.1)).tap() }
         XCTAssertTrue(agree.exists)
         XCTAssertTrue(app.links["Request account deletion"].exists)
-        for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape-left"), (.landscapeRight, "landscape-right")] {
-            XCUIDevice.shared.orientation = orientation
-            XCTAssertTrue(agree.waitForExistence(timeout: 10))
-            Thread.sleep(forTimeInterval: 1) // Wait for the simulator display rotation, not only the existing button.
-            if !agree.isHittable { app.swipeUp() }
-            let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            capture.name = "AI permission — \(name)"; capture.lifetime = .keepAlways; add(capture)
-        }
-        XCUIDevice.shared.orientation = .portrait
-        app.terminate()
-        app.launchEnvironment.removeValue(forKey: "MTL_UI_TEST_ROOT_RESET")
-        app.launchArguments += ["-AppleInterfaceStyle", "Dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
-        app.launch()
-        XCTAssertTrue(agree.waitForExistence(timeout: 30))
-        if !agree.isHittable { app.swipeUp() }
-        let largeDark = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        largeDark.name = "AI permission — dark and larger text"; largeDark.lifetime = .keepAlways; add(largeDark)
         if !agree.isHittable { app.swipeUp() }
         agree.tap()
         XCTAssertTrue(element(app, containing: "One item is due soon.").waitForExistence(timeout: 30))
         let account = app.buttons["Account"].firstMatch
         if account.exists { account.tap() }
         else { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "N734DM")).firstMatch.tap() }
-        guard let settings = app.buttons.matching(identifier: "Settings").allElementsBoundByIndex.first(where: { $0.isHittable }) else {
-            XCTFail("Account menu must expose Settings"); return
-        }
+        let settings = app.buttons["Settings"].firstMatch
+        let settingsReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: settings)
+        XCTAssertEqual(XCTWaiter.wait(for: [settingsReady], timeout: 5), .completed, "Account menu must expose Settings")
         settings.tap()
         let withdraw = app.buttons["Withdraw AI permission"]
         XCTAssertTrue(withdraw.waitForExistence(timeout: 15))
@@ -116,6 +109,51 @@ final class RootFlowUITests: XCTestCase {
         app.terminate(); app.launch()
         XCTAssertTrue(app.links["Request account deletion"].waitForExistence(timeout: 30))
         XCTAssertFalse(element(app, containing: "One item is due soon.").exists, "A failed check after withdrawal must not reuse an old cached approval")
+    }
+
+    /// Appearance stress has its own launch state; it must not carry XXXL traits or a rotating menu into sign-in tests.
+    @MainActor
+    func testPermissionAppearanceAcrossOrientationsAndLargerText() {
+        XCUIDevice.shared.orientation = .portrait
+        var app = launch("ai-consent", reset: true)
+        defer {
+            app.terminate()
+            XCUIDevice.shared.orientation = .portrait
+        }
+        enterSignInCode(app)
+        for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape-left"), (.landscapeRight, "landscape-right")] {
+            // A direct 180° turn has the same frame aspect ratio; settle through portrait first.
+            if orientation == .landscapeRight { rotate(.portrait, in: app) }
+            rotate(orientation, in: app)
+            let agree = app.buttons["I agree — continue"]
+            XCTAssertTrue(agree.waitForExistence(timeout: 10))
+            if !agree.isHittable { app.swipeUp() }
+            XCTAssertTrue(agree.isHittable, "Consent must remain reachable after rotation")
+            XCTAssertTrue(app.links["Request account deletion"].exists)
+            let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            capture.name = "AI permission — \(name)"; capture.lifetime = .keepAlways; add(capture)
+        }
+        // Stop the app before restoring orientation, so UIKit never tears it down during an active rotation.
+        app.terminate()
+        XCUIDevice.shared.orientation = .portrait
+        app = launch("ai-consent", reset: false, largeDark: true)
+        let agree = app.buttons["I agree — continue"]
+        XCTAssertTrue(agree.waitForExistence(timeout: 30))
+        if !agree.isHittable { app.swipeUp() }
+        XCTAssertTrue(agree.isHittable, "Consent must remain reachable with larger text")
+        let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        capture.name = "AI permission — dark and larger text"; capture.lifetime = .keepAlways; add(capture)
+        // Exercise the account menu at the same larger size instead of hiding a possible native-menu layout bug.
+        agree.tap()
+        XCTAssertTrue(element(app, containing: "One item is due soon.").waitForExistence(timeout: 30))
+        let account = app.buttons["Account"].firstMatch
+        if account.exists { account.tap() }
+        else { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "N734DM")).firstMatch.tap() }
+        let settings = app.buttons["Settings"].firstMatch
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: settings)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed, "Settings must remain reachable with larger text")
+        settings.tap()
+        XCTAssertTrue(app.buttons["Withdraw AI permission"].waitForExistence(timeout: 15))
     }
 
     @MainActor

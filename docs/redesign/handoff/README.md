@@ -2,6 +2,8 @@
 
 This folder is everything a coding agent (or a team) needs to build the redesigned MyTailLog: the web app, a native iOS/iPadOS app in SwiftUI, and a native Android app in Jetpack Compose. It replaces the current Capacitor mobile app. It specifies the product rules, the design language, every component, every screen on every platform, every flow, the new capabilities, the data and API changes, the line map, accessibility, motion, copy, and a phased build plan with acceptance criteria.
 
+**Retirement note (2026-12):** Capacitor has been retired and `apps/mobile` removed. References to it in the original handoff describe migration provenance, not an active build target. Preserve native legacy-import support and its fixtures for owners upgrading older installations. Current release instructions are in [remote build setup](../../remote-build-setup.md).
+
 **Start here, then read in order.** Each file opens with its purpose and contents and ends with acceptance criteria. Where documents conflict, 14-decisions.md has the answer; otherwise follow the precedence in 00-product-principles.md §7.
 
 | # | File | What it settles | Read when |

@@ -6,7 +6,7 @@
 
 adaptive
 
-One product on three platforms: the web app (`apps/web`), a native iPhone and iPad app in SwiftUI (`apps/ios`, iOS/iPadOS 18+), and a native Android app in Jetpack Compose (`apps/android`, Android 10 / API 29+). The two native apps share a Kotlin Multiplatform core (`apps/core`) for due rules, map layout, sync and the local database. All three keep the same visual identity (DESIGN.md); the phones use their own platform's navigation, sheets, gestures, pickers, widgets and notifications. The Capacitor app (`apps/mobile`) stays in service until both native apps reach parity.
+One product on three platforms: the web app (`apps/web`), a native iPhone and iPad app in SwiftUI (`apps/ios`, iOS/iPadOS 18+), and a native Android app in Jetpack Compose (`apps/android`, Android 10 / API 29+). The two native apps share a Kotlin Multiplatform core (`apps/core`) for due rules, map layout, sync and the local database. All three keep the same visual identity (DESIGN.md); the phones use their own platform's navigation, sheets, gestures, pickers, widgets and notifications. The legacy Capacitor app is retired; only the native apps are built and released. Read-only import support remains so upgrades preserve unsent work from older installations.
 
 ## Users
 

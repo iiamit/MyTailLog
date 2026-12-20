@@ -1,71 +1,9 @@
-# Local Mac handoff — 17 November 2026
+# Historical handoff — 17 November 2026
 
-Branch: `codex/local-mac-handoff`, based on `codex/mfb-test-backend`.
-This snapshot includes all outstanding workspace changes: interface refinement
-and hardening, status/countdown fixes, MyFlightBook/backend documentation and
-tests, critique history, and the marketing package. It is a continuation
-checkpoint, not a release or a deployment request.
-
-## Setup
-
-Use Node **22 or newer** (Capacitor 8 requires it), npm and Xcode with an iOS
-simulator installed. Install Xcode command-line tools if not already available.
-
-```bash
-git clone --branch codex/local-mac-handoff https://github.com/iiamit/MyTailLog.git
-cd MyTailLog
-npm ci --prefix apps/web
-npm ci --prefix apps/mobile
-cp apps/web/.env.example apps/web/.env.local
-cp apps/mobile/.env.example apps/mobile/.env
-```
-
-Fill in those environment files securely before running the apps. They are
-ignored and are not part of this Git snapshot. See the examples and
-`docs/mfb-test-backend.md` for configuration. Use the intended test backend for
-testing writes. Mobile's `VITE_API_BASE` defaults to production; explicitly set
-it to the matching test API. Its Supabase URL/key must match that backend.
-An iOS simulator can reach a Mac-hosted web API at `http://localhost:3000`.
-
-## Run and verify
-
-From the repository root:
-
-```bash
-npm run typecheck
-npm test
-npm run mobile:check
-npm run dev
-```
-
-The web app runs at `http://localhost:3000`. In another terminal:
-
-```bash
-cd apps/web
-npx playwright install chromium
-```
-
-For the full E2E suite, configure the dedicated test Supabase project and
-export `TEST_SUPABASE_URL`, `TEST_SUPABASE_ANON_KEY`,
-`TEST_SUPABASE_SECRET_KEY`, `TEST_USER_EMAIL` and `TEST_USER_PASSWORD` in the
-shell, then run `npm run e2e` from `apps/web`. See
-`docs/e2e-regression-plan.md` and `apps/web/playwright.config.ts`. The Playwright
-configuration reads these from the process environment; creating `.env.local`
-alone does not export them to Playwright.
-
-Generate the ignored native iOS project on the Mac, then open Xcode:
-
-```bash
-cd apps/mobile
-npm run build
-npx cap add ios
-npm run ios
-```
-
-Run `npx cap add ios` only once. Later, use `npm run ios` again. Choose an
-iPhone or iPad simulator in Xcode and run. Real-device signing and scanning
-need the appropriate Apple setup/device. Android setup, including the ignored
-Firebase configuration file, is documented in `apps/mobile/README.md`.
+The legacy app described in this historical checkpoint is retired and its source
+and build tooling have been removed. For current setup and release instructions,
+use [remote build setup](remote-build-setup.md), [iOS](release-ios.md) and
+[Android](release-android.md). Do not use this checkpoint to build or release.
 
 ## Current implementation and verification
 

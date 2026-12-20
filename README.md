@@ -259,8 +259,6 @@ A lightweight monorepo:
   [`apps/android/README.md`](apps/android/README.md) and [`docs/release-android.md`](docs/release-android.md).
 - **`apps/core`** — the Kotlin Multiplatform core both native apps share: sync,
   the on-device mirror and outbox, and ports of the due engine and the map.
-- **`apps/mobile`** — the Capacitor app in the stores today, being replaced by the
-  native apps; its `scripts/play.mjs` still uploads Android builds to Play.
 - **`packages/shared`** — the design tokens and the rule fixtures the web app and
   the native apps must agree on; see [its README](packages/shared/README.md).
 - **`supabase/migrations`** — versioned Postgres schema; new migrations are

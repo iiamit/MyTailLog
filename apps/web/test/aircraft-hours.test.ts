@@ -27,10 +27,8 @@ test("meter query failures cannot become an empty or partially assessed reading 
 });
 
 // The async entry points take a Supabase client and do I/O, so they stay smoke
-// checks. But toReadings() and currentMetersFrom() are PURE and are now a shared
-// API: the native app (apps/mobile) calls them with rows out of its own SQLite
-// mirror so the phone and the web derive "current hours" from one implementation.
-// That makes them a seam between two apps, and worth real coverage.
+// checks. toReadings() and currentMetersFrom() are pure helpers used by the web
+// server to derive current hours from recorded readings.
 
 test("aircraftHours: exports the expected DB-backed entry points as functions", () => {
   for (const fn of [

@@ -1,6 +1,6 @@
 # Releasing the Android app
 
-How to build the native Android app (`apps/android`) and upload it to Google Play. Version 2.0.0 (version code 100) is on the internal track today. It replaces the Capacitor app in place: same application id, `com.mytaillog.app`, and a higher version code than the Capacitor app's 14.
+How to build the native Android app (`apps/android`) and upload it to Google Play. It replaces the retired Capacitor app in place using the same application id, `com.mytaillog.app`. Read the current version from `apps/android/app/build.gradle.kts`; every upload needs a version code higher than all previously uploaded builds.
 
 ## 1. Tools
 

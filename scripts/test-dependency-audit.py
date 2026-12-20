@@ -48,7 +48,8 @@ def run_gate(directory):
 
 class DependabotTests(unittest.TestCase):
     def test_npm_lockfiles_are_watched(self):
-        self.assertTrue({"/apps/web", "/apps/mobile"} <= watched("npm"), watched("npm"))
+        self.assertIn("/apps/web", watched("npm"))
+        self.assertNotIn("/apps/mobile", watched("npm"))
 
     def test_gradle_builds_are_watched(self):
         self.assertTrue({"/apps/android", "/apps/core"} <= watched("gradle"), watched("gradle"))
@@ -58,9 +59,11 @@ class DependabotTests(unittest.TestCase):
 
 
 class CiWiringTests(unittest.TestCase):
-    def test_ci_runs_the_gate_on_both_npm_apps(self):
+    def test_ci_runs_the_gate_on_the_current_npm_app(self):
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        self.assertRegex(ci, r"scripts/npm-audit-gate\.sh\s+apps/web\s+apps/mobile")
+        self.assertRegex(ci, r"scripts/npm-audit-gate\.sh\s+apps/web(?:\s*\n|$)")
+        self.assertNotIn("apps/mobile", ci)
+        self.assertNotIn("--prefix ../mobile", ci)
         self.assertIn("python3 scripts/test-dependency-audit.py", ci)
 
     def test_gate_audits_production_dependencies_at_moderate(self):

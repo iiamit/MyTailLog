@@ -6,7 +6,7 @@
 // change one, change both and regenerate.
 //
 // The v1 screens and the public /api/v1 airworthiness endpoint read this engine
-// through lib/due/v1.ts (M3). lib/status.ts is kept only for the Capacitor app.
+// through lib/due/v1.ts (M3). lib/status.ts holds their shared display helpers.
 // Relative imports only: the fixture generator runs this file outside Next.
 // ===========================================================================
 

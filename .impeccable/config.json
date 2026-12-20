@@ -4,15 +4,6 @@
     "ignoreFiles": [],
     "ignoreValues": [
       {
-        "rule": "broken-image",
-        "value": "*",
-        "files": [
-          "apps/mobile/src/review-pane.tsx"
-        ],
-        "createdAt": "2026-11-17T16:37:02.917Z",
-        "reason": "Codex verified the only match is the literal img tag in SpotlightRing documentation, not a rendered image. This rule has no extractable value."
-      },
-      {
         "rule": "side-tab",
         "value": "*",
         "files": [

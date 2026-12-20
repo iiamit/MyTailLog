@@ -146,7 +146,7 @@ env:
   # (migration 0059 + src/app/api/push). The .p8 key can only be downloaded once,
   # so the user provisions these; until all five exist the sender logs "APNs is
   # not configured" and the reminder email goes out alone. Step by step in
-  # apps/mobile/TESTFLIGHT.md §7. Each `secret:` must match the Secret Manager ID
+  # docs/release-ios.md §6 (Push). Each `secret:` must match the Secret Manager ID
   # character for character (the PR #131 lesson).
   #   firebase apphosting:secrets:set APNS_KEY --data-file AuthKey_XXXXXXXXXX.p8
   - variable: APNS_KEY_ID

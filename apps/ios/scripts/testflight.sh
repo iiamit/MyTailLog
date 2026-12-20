@@ -2,9 +2,8 @@
 set -eu
 
 # Build the native SwiftUI app (apps/ios) and upload it to TestFlight / App Store
-# Connect, headlessly, with cloud signing. The Capacitor app's
-# apps/mobile/scripts/testflight.sh archives ios/App/App.xcworkspace; this one
-# archives the XcodeGen project generated from project.yml.
+# Connect, headlessly, with cloud signing, using the XcodeGen project generated
+# from project.yml.
 #
 # Requires (App Store Connect API key with App Manager or Admin, so cloud signing
 # may mint the distribution profile the first time):
