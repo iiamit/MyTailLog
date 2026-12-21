@@ -2,7 +2,7 @@
 # composite build never mixes Kotlin or AGP versions.
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 sqldelight = "2.4.1"
 ktor = "3.6.2"
 serialization = "1.13.0"
