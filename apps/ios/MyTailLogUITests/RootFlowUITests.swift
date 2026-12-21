@@ -20,6 +20,7 @@ final class RootFlowUITests: XCTestCase {
         if reset { app.launchEnvironment["MTL_UI_TEST_ROOT_RESET"] = "1" }
         // The debug transport switch (OfflineStore.forcedOffline): the airplane-mode stand-in for the outbox flows.
         app.launchArguments += ["-MTLForceOffline", offline ? "YES" : "NO",
+                                "-appearance", largeDark ? "dark" : "light",
                                 "-AppleInterfaceStyle", largeDark ? "Dark" : "Light",
                                 "-UIPreferredContentSizeCategoryName", largeDark ? "UICTContentSizeCategoryXXXL" : "UICTContentSizeCategoryM"]
         app.launch()
@@ -64,9 +65,28 @@ final class RootFlowUITests: XCTestCase {
     private func rotate(_ orientation: UIDeviceOrientation, in app: XCUIApplication) {
         XCUIDevice.shared.orientation = orientation
         let settled = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            orientation.isLandscape ? app.frame.width > app.frame.height : app.frame.height > app.frame.width
+            let frame = app.frame
+            let pixels = XCUIScreen.main.screenshot().image.size
+            return orientation.isLandscape
+                ? frame.width > frame.height && pixels.width > pixels.height
+                : frame.height > frame.width && pixels.height > pixels.width
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 10), .completed, "The app must finish rotating before the next action")
+    }
+
+    @MainActor
+    private func openSettings(_ app: XCUIApplication) {
+        let account = app.buttons["Account"].firstMatch
+        if account.exists { account.tap() }
+        else { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "N734DM")).firstMatch.tap() }
+        // Native menus can expose an offscreen duplicate before the visible Settings item.
+        let candidates = app.buttons.matching(identifier: "Settings")
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            candidates.allElementsBoundByIndex.contains { $0.isHittable }
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed, "Account menu must expose a reachable Settings item")
+        guard let settings = candidates.allElementsBoundByIndex.first(where: { $0.isHittable }) else { return }
+        settings.tap()
     }
 
     @MainActor
@@ -89,13 +109,7 @@ final class RootFlowUITests: XCTestCase {
         if !agree.isHittable { app.swipeUp() }
         agree.tap()
         XCTAssertTrue(element(app, containing: "One item is due soon.").waitForExistence(timeout: 30))
-        let account = app.buttons["Account"].firstMatch
-        if account.exists { account.tap() }
-        else { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "N734DM")).firstMatch.tap() }
-        let settings = app.buttons["Settings"].firstMatch
-        let settingsReady = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: settings)
-        XCTAssertEqual(XCTWaiter.wait(for: [settingsReady], timeout: 5), .completed, "Account menu must expose Settings")
-        settings.tap()
+        openSettings(app)
         let withdraw = app.buttons["Withdraw AI permission"]
         XCTAssertTrue(withdraw.waitForExistence(timeout: 15))
         for _ in 0..<12 { if withdraw.isHittable { break }; app.swipeUp() }
@@ -106,6 +120,7 @@ final class RootFlowUITests: XCTestCase {
         app.buttons["Withdraw permission"].tap()
         XCTAssertTrue(app.staticTexts["AI processing permission"].waitForExistence(timeout: 15))
         XCTAssertFalse(element(app, containing: "One item is due soon.").exists)
+        app.launchEnvironment.removeValue(forKey: "MTL_UI_TEST_ROOT_RESET")
         app.terminate(); app.launch()
         XCTAssertTrue(app.links["Request account deletion"].waitForExistence(timeout: 30))
         XCTAssertFalse(element(app, containing: "One item is due soon.").exists, "A failed check after withdrawal must not reuse an old cached approval")
@@ -146,14 +161,10 @@ final class RootFlowUITests: XCTestCase {
         // Exercise the account menu at the same larger size instead of hiding a possible native-menu layout bug.
         agree.tap()
         XCTAssertTrue(element(app, containing: "One item is due soon.").waitForExistence(timeout: 30))
-        let account = app.buttons["Account"].firstMatch
-        if account.exists { account.tap() }
-        else { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "N734DM")).firstMatch.tap() }
-        let settings = app.buttons["Settings"].firstMatch
-        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: settings)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 5), .completed, "Settings must remain reachable with larger text")
-        settings.tap()
+        openSettings(app)
         XCTAssertTrue(app.buttons["Withdraw AI permission"].waitForExistence(timeout: 15))
+        let settingsCapture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        settingsCapture.name = "Settings — dark and larger text"; settingsCapture.lifetime = .keepAlways; add(settingsCapture)
     }
 
     @MainActor
@@ -172,8 +183,12 @@ final class RootFlowUITests: XCTestCase {
         app.textFields["Email"].tap(); app.textFields["Email"].typeText("new@example.test")
         let secret = app.secureTextFields["Password"]
         secret.tap(); secret.typeText("x")
-        if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 2) { app.buttons.matching(identifier: "Close").firstMatch.tap() }
+        if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 5) {
+            app.buttons.matching(identifier: "Close").firstMatch.tap()
+            secret.tap()
+        }
         secret.typeText("long-enough-password")
+        XCTAssertGreaterThanOrEqual((secret.value as? String)?.count ?? 0, 8, "The password must reach the field before testing consent")
         let agree = app.switches["signup.ai-consent"]
         let create = app.buttons["Create an account"]
         func controlsAreVisible() -> Bool {
