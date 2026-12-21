@@ -183,12 +183,11 @@ final class RootFlowUITests: XCTestCase {
         app.textFields["Email"].tap(); app.textFields["Email"].typeText("new@example.test")
         let secret = app.secureTextFields["Password"]
         secret.tap(); secret.typeText("x")
-        if app.buttons["GenerateStrongPasswordButton"].waitForExistence(timeout: 5) {
-            app.buttons.matching(identifier: "Close").firstMatch.tap()
-            secret.tap()
-        }
-        secret.typeText("long-enough-password")
-        XCTAssertGreaterThanOrEqual((secret.value as? String)?.count ?? 0, 8, "The password must reach the field before testing consent")
+        // Use the native suggestion when offered; dismissing and refocusing can reopen it over typing.
+        let generated = app.buttons["GenerateStrongPasswordButton"]
+        if generated.waitForExistence(timeout: 5) { generated.tap() }
+        else { secret.typeText("long-enough-password") }
+        XCTAssertGreaterThanOrEqual((secret.value as? String)?.count ?? 0, 8, "A valid password must reach the field before testing consent")
         let agree = app.switches["signup.ai-consent"]
         let create = app.buttons["Create an account"]
         func controlsAreVisible() -> Bool {
