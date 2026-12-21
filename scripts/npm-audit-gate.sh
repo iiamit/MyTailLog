@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fails when any given npm project ships a production dependency with a moderate
 # or higher advisory. npm audit reads only the lockfile, so no install is needed.
-# Usage: scripts/npm-audit-gate.sh apps/web apps/mobile
+# Usage: scripts/npm-audit-gate.sh apps/web
 # Tested by scripts/test-dependency-audit.py (including a seeded vulnerable lockfile).
 set -uo pipefail
 

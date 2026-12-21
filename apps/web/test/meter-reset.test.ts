@@ -14,9 +14,6 @@ import {
   detectAnomalies,
   deriveRatio,
 } from "../src/lib/hobbsTach";
-import { buildStatusItems, meterForItem, hoursRemaining, type MeterCurrents } from "../src/lib/status";
-import type { MaintenanceItem } from "../src/lib/database.types";
-
 const R = (
   id: string,
   date: string | null,
@@ -148,121 +145,7 @@ test("toTotal/toFace round-trip a stored last-done scalar across the swap", () =
   assert.equal(toTotal(null, "2025-03-01", "tach", TACH_SWAP), null);
 });
 
-// --- the end-to-end countdown ---------------------------------------------
-const item = (over: Partial<MaintenanceItem>): MaintenanceItem =>
-  ({
-    id: "i",
-    kind: "hundred_hour",
-    label: "100-hour",
-    regulatory: true,
-    interval_months: null,
-    interval_hours: 100,
-    last_done_date: null,
-    last_done_hours: null,
-    next_due_date: null,
-    next_due_hours: null,
-    notes: null,
-    meter: null,
-    ...over,
-  }) as MaintenanceItem;
-
-test("100-hour done before a tach swap still counts down correctly after it", () => {
-  const resets = TACH_SWAP;
-  const currents: MeterCurrents = {
-    // current tach = 12.3 on the new meter = 4212.3 total
-    tach: 4212.3,
-    hobbs: 1000,
-    baselineFor: (date, meter) =>
-      date === "2024-12-01" ? (meter === "tach" ? 4160 : 970) : null,
-    toTotalHours: (v, date, meter) => toTotal(v, date, meter, resets),
-  };
-  // Owner recorded last-done as 4160 — the OLD meter's reading that day.
-  const [s] = buildStatusItems([item({ last_done_hours: 4160, last_done_date: "2024-12-01" })], [], currents);
-  assert.equal(s.meter, "tach");
-  assert.equal(s.hoursUnreliable, false, "must not read as 'check last-done'");
-  assert.equal(s.lastDoneForItem, 4160);
-  assert.equal(s.nextDueForItem, 4260);
-  assert.equal(Math.round((s.nextDueForItem! - s.currentForItem!) * 10) / 10, 47.7);
-});
-
-test("without the swap declared, that same item reads as unreliable (the bug being fixed)", () => {
-  const currents: MeterCurrents = {
-    tach: 12.3, // face value, no stitching
-    hobbs: 1000,
-    baselineFor: () => null,
-  };
-  const [s] = buildStatusItems([item({ last_done_hours: 4160, last_done_date: "2024-12-01" })], [], currents);
-  assert.equal(s.hoursUnreliable, true);
-});
-
-// --- per-item meter override (owner feedback: "oil is on tach for us") -----
-test("meterForItem: the default is unchanged — oil on hobbs, everything else on tach", () => {
-  assert.equal(meterForItem("oil_change"), "hobbs");
-  assert.equal(meterForItem("hundred_hour"), "tach");
-  assert.equal(meterForItem("other"), "tach");
-});
-
-test("meterForItem: an explicit override wins for any kind", () => {
-  assert.equal(meterForItem("oil_change", "tach"), "tach");
-  assert.equal(meterForItem("hundred_hour", "hobbs"), "hobbs");
-  assert.equal(meterForItem("annual", "airframe"), "airframe");
-});
-
-const oil = (over: Partial<MaintenanceItem> = {}): MaintenanceItem =>
-  ({
-    id: "oil",
-    kind: "oil_change",
-    label: "Oil change",
-    regulatory: false,
-    interval_months: null,
-    interval_hours: 50,
-    last_done_date: "2026-01-01",
-    last_done_hours: 4000,
-    next_due_date: null,
-    next_due_hours: 4050,
-    notes: null,
-    meter: null,
-    ...over,
-  }) as MaintenanceItem;
-
-test("oil set to tach counts down on the tach, not hobbs", () => {
-  const currents: MeterCurrents = {
-    tach: 4030,
-    hobbs: 900,
-    baselineFor: (date, meter) => (date === "2026-01-01" ? (meter === "tach" ? 4000 : 880) : null),
-  };
-  const [s] = buildStatusItems([oil({ meter: "tach" })], [], currents);
-  assert.equal(s.meter, "tach");
-  assert.equal(s.currentForItem, 4030);
-  assert.equal(s.nextDueForItem, 4050);
-});
-
-test("no hobbs meter on the aircraft → oil falls back to tach instead of an invented hobbs", () => {
-  // currentHobbs() bridges from tach at the default ratio when nothing was ever
-  // recorded, and flags it estimated. That number must not drive a countdown.
-  const currents: MeterCurrents = {
-    tach: 4030,
-    hobbs: 3627, // 4030 / 0.9 — fabricated
-    hobbsEstimated: true,
-    baselineFor: (date, meter) => (date === "2026-01-01" ? (meter === "tach" ? 4000 : 3600) : null),
-  };
-  const [s] = buildStatusItems([oil()], [], currents);
-  assert.equal(s.meter, "tach");
-  assert.equal(s.currentForItem, 4030);
-});
-
-test("an owner who explicitly picked hobbs keeps hobbs, estimate or not", () => {
-  const currents: MeterCurrents = {
-    tach: 4030,
-    hobbs: 3627,
-    hobbsEstimated: true,
-    baselineFor: () => null,
-  };
-  const [s] = buildStatusItems([oil({ meter: "hobbs", last_done_hours: 3600 })], [], currents);
-  assert.equal(s.meter, "hobbs");
-});
-
-// --- airframe (owner feedback: sailplanes) ---------------------------------
+// --- airframe readings ----------------------------------------------------
 test("currentAirframe: a recorded reading is used as-is, not estimated", () => {
   const ca = currentAirframe([
     R("a", "2025-01-01", null, null, 3100),
@@ -345,44 +228,4 @@ test("meterValueAtDate: airframe is still never SCALED from hobbs", () => {
   // no fixed relationship between airframe hours and hobbs to scale across.
   const rs = [R("a", "2025-01-01", 900, null)];
   assert.equal(meterValueAtDate(rs, "2025-01-01", "airframe"), null);
-});
-
-test("a glider's annual counts down on airframe time", () => {
-  const currents: MeterCurrents = {
-    tach: null,
-    hobbs: null,
-    airframe: 3180.5,
-    baselineFor: (date, meter) =>
-      date === "2025-06-01" && meter === "airframe" ? 3100 : null,
-  };
-  const [s] = buildStatusItems(
-    [
-      oil({
-        id: "insp",
-        kind: "hundred_hour",
-        label: "100-hour",
-        meter: "airframe",
-        interval_hours: 100,
-        last_done_date: "2025-06-01",
-        last_done_hours: 3100,
-        next_due_hours: 3200,
-      }),
-    ],
-    [],
-    currents,
-  );
-  assert.equal(s.meter, "airframe");
-  assert.equal(s.hoursUnreliable, false);
-  assert.equal(s.currentForItem, 3180.5);
-  assert.equal(s.nextDueForItem, 3200);
-});
-
-test("an airframe item with no airframe reading shows no countdown rather than a fake one", () => {
-  const currents: MeterCurrents = { tach: 4030, hobbs: 900, airframe: null, baselineFor: () => null };
-  const [s] = buildStatusItems([oil({ meter: "airframe" })], [], currents);
-  // It must NOT silently re-home onto the tach and count down against 4030.
-  assert.equal(s.meter, "airframe");
-  assert.equal(s.currentForItem, null);
-  // No hours to compare → no hours countdown at all (urgency falls back to dates).
-  assert.equal(hoursRemaining(s.nextDueForItem, s.currentForItem), null);
 });

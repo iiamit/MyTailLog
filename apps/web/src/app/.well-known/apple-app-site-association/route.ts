@@ -1,6 +1,6 @@
 // Apple App Site Association: lets the native iOS app (apps/ios) open email sign-in links
 // at /app/auth/callback as Universal Links. Apple fetches it from the apex domain, unredirected,
-// as JSON with no file extension. Team ID: apps/mobile/scripts/testflight.sh.
+// as JSON with no file extension. Team ID: apps/ios/project.yml.
 export const dynamic = "force-static";
 
 export function GET(): Response {

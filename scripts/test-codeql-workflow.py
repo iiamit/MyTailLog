@@ -12,6 +12,18 @@ class CodeQLWorkflowTests(unittest.TestCase):
     def job(self, name):
         return re.search(rf"^  {name}:\n(.*?)(?=^  \w+:\n|\Z)", WORKFLOW, re.M | re.S)[1]
 
+    def test_all_codeql_steps_share_one_pinned_version(self):
+        refs = re.findall(r"uses: github/codeql-action/[\w-]+@([^\s]+)", WORKFLOW)
+        self.assertGreaterEqual(len(refs), 6)
+        self.assertEqual(len(set(refs)), 1, "CodeQL init and analyze must be upgraded together")
+        self.assertRegex(refs[0], r"^[0-9a-f]{40}$")
+
+    def test_dependabot_groups_codeql_for_version_and_security_updates(self):
+        config = (Path(__file__).resolve().parents[1] / ".github/dependabot.yml").read_text()
+        actions = re.search(r"package-ecosystem: github-actions\n(.*?)(?=^  - package-ecosystem:|\Z)", config, re.M | re.S)[1]
+        for kind in ("version-updates", "security-updates"):
+            self.assertRegex(actions, rf'applies-to: {kind}\n        patterns:\n          - "github/codeql-action/\*"')
+
     def test_interpreted_languages_keep_existing_coverage(self):
         job = self.job("interpreted")
         self.assertIn("language: [actions, javascript-typescript, python]", job)

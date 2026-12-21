@@ -1,7 +1,7 @@
 // Writes the synthetic Capacitor fixture the native importer tests read (05 §29.3, NAT-05):
-//   mytaillogSQLite.db     the previous app's database, schema as apps/mobile/src/db.ts creates it (queue v2)
+//   mytaillogSQLite.db     the previous app's database, schema used by the retired Capacitor app (queue v2)
 //   mytaillogSQLite-v1.db  a queue from before the v2 upgrade (no base or status column)
-//   uploads/<id>.json/.b64 one held document, as apps/mobile/src/blob-upload.ts writes it
+//   uploads/<id>.json/.b64 one held document, as the retired Capacitor app wrote it
 // Every id, tail and value here is made up. Run with Node 22.5 or later:
 //   node packages/shared/fixtures/capacitor/build-fixture.mjs
 import { DatabaseSync } from "node:sqlite";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-// The schema exactly as apps/mobile/src/db.ts initDb() creates it.
+// The retired Capacitor app's initDb() schema, retained to test native upgrades.
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS records (
   table_name TEXT NOT NULL,
@@ -59,7 +59,7 @@ const JPEG = "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP////////////////////////////////
 
 /** Rows of action_queue: id, aircraft, type, label, payload, created_at, attempts, error, base, status, server_row. */
 const ACTIONS = [
-  // Queued by a current 1.x build: already the contract shape (apps/mobile/src/actions.ts queueAction).
+  // Queued by a current 1.x build: already the contract shape (the old queueAction format).
   ["00000000-0000-4000-8000-000000000001", A1, "reading.create", "Tach 4141.6",
     { id: "00000000-0000-4000-8000-000000000001", date: "2026-10-02", tach: 4141.6 }, "2026-10-02T15:04:05.000Z", 0, null, null, "pending", null],
   // A 1.x row still in the original legacy shape.

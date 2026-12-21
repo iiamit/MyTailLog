@@ -1,23 +1,10 @@
-// v1 / v2 differential (TST-07, DAT-01 M3). Runs every due fixture input (the curated files and the 2,000-case fuzz
-// file in packages/shared/fixtures) three ways and compares item by item:
-//   1. the v1 adapter (lib/due/v1.ts), which the v1 screens, the dashboard and /api/v1 airworthiness now read:
-//      must agree with computeStatus everywhere (zero divergence, the DAT-01 acceptance check);
-//   2. the legacy lib/status.ts buildStatusItems, kept only for the Capacitor app: every disagreement with the engine
-//      is reported (test diagnostics) and counted by reason, so a change on either side shows up here.
-import { test, mock } from "node:test";
+// Compare the web v1 adapter and public API against the shared due-engine fixtures.
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { AD_NOT_APPLYING, computeStatus, type DueInput, type StatusBody } from "../src/lib/due/engine";
+import { AD_NOT_APPLYING, computeStatus, type DueInput } from "../src/lib/due/engine";
 import { apiDueBody, v1StatusItems, v1Summary, v1SummaryOf, URGENCY_OF } from "../src/lib/due/v1";
-import { buildStatusItems, type AdLite, type MeterCurrents } from "../src/lib/status";
-import { toReadings, currentMetersFrom } from "../src/lib/aircraftHours";
-import { maintenanceNextDue } from "../src/lib/maintenance";
-import { computeNextDue } from "../src/lib/compliance";
-
-type AdStatus = Parameters<typeof computeNextDue>[0]["status"];
-import type { MaintenanceItem } from "../src/lib/database.types";
-
 const DIR = new URL("../../../packages/shared/fixtures/", import.meta.url);
 type Case = { name: string; today: string; input: DueInput & { _plan?: unknown } };
 const STATUS_FILES = ["due-calendar", "due-hours", "status-thresholds", "projection", "verdict", "visits", "plan-date", "visit-risk", "snapshot-N734DM-2026-11-18"];
@@ -113,118 +100,4 @@ test("differential: no v1 screen or API computes status with lib/status.ts any m
   };
   walk(new URL("../src/", import.meta.url));
   assert.deepEqual(offenders, [], "the v1 screens read computeStatus through lib/due/v1.ts (M3)");
-});
-
-/** Why legacy status.ts and the engine disagree on one item, by the 09 §3 rule involved. */
-function reason(c: Case, snap: StatusBody, key: string, legacy: string): string {
-  const e = snap.items.find((i) => i.key === key)!;
-  const mx = (c.input.maintenance_item ?? []).find((m) => `mx:${m.id}` === key);
-  const done = (c.input.item_completion ?? []).filter((x) => `mx:${x.maintenance_item_id}` === key || `ad:${x.ad_compliance_id}` === key);
-  if (key.startsWith("ad:")) return "AD: v1 judges the stored next due, the engine works it out from the compliance (09 §3.2)";
-  if (done.length || e.waitingEntryId) return "last done: v1 reads the item's columns, the engine the confirmed completions (09 §3.1)";
-  if (e.status === "no_record" || legacy === "none") return "no record: v1 and the engine disagree on whether there is enough to judge (09 §3.2)";
-  if (mx?.kind === "vor" || mx?.kind === "elt_battery" || mx?.expires_on) return "expiry / VOR: due-soon window or expiry date (09 §3.2)";
-  if (e.hours) return "hours: meter choice, stitched scale or unconfirmed readings (09 §3.1, §3.2)";
-  return "calendar: due-soon window or calendar rule (09 §3.2)";
-}
-
-/** Why the engine tracks an item legacy status.ts does not list (Capacitor's lists: maintenance items, applying recurring ADs). */
-function engineOnlyReason(c: Case, key: string): string {
-  const ad = (c.input.ad_compliance ?? []).find((a) => `ad:${a.id}` === key);
-  if (ad && !ad.recurring) return "engine tracks an open one-time AD; status.ts lists recurring ADs only (09 §3.2)";
-  return "engine tracks an item status.ts does not list (09 §3.2)";
-}
-
-/** Capacitor's meter currents as it builds them: the reading reconciler (lib/aircraftHours.ts) over the same rows. */
-function reconciledCurrents(c: Case): MeterCurrents {
-  const a = c.input.aircraft;
-  const raw = toReadings(
-    (c.input.log_entry ?? []).map((e) => ({ hours_reviewed_at: null, authored_superseded_by: null, ...e })) as unknown as Parameters<typeof toReadings>[0],
-    (c.input.hours_reading ?? []).map((r) => ({ hours_reviewed_at: null, ...r })) as unknown as Parameters<typeof toReadings>[1],
-    { hobbs: a.enrollment_hobbs ?? null, tach: a.enrollment_tach ?? null, airframe: a.enrollment_airframe ?? null, date: a.enrollment_date ?? null },
-  );
-  // status.ts takes resets with a known prior value (the engine also infers a missing one from the readings).
-  const resets = (c.input.meter_reset ?? []).filter((r) => r.prior_value != null)
-    .map((r) => ({ meter: r.meter, date: r.reset_date, prior: r.prior_value as number, next: r.new_value }));
-  const m = currentMetersFrom(raw, resets);
-  return {
-    tach: m.tach.tach, hobbs: m.hobbs.hobbs, airframe: m.airframe.airframe,
-    tachEstimated: m.tach.estimated, hobbsEstimated: m.hobbs.estimated, airframeEstimated: m.airframe.estimated,
-    baselineFor: m.baselineFor, toTotalHours: m.toTotalHours,
-  };
-}
-
-/** Run legacy buildStatusItems on one case the way the Capacitor app feeds it. */
-function runLegacy(c: Case, currents: MeterCurrents) {
-  // The item rows as stored (the v1 write path stores next due from the last done) and the recurring ADs that apply
-  // (next due stored from the compliance).
-  const ads = (c.input.ad_compliance ?? []).filter((a) => a.recurring && !AD_NOT_APPLYING.has(a.status));
-  mock.timers.enable({ apis: ["Date"], now: Date.parse(`${c.today}T12:00:00Z`) });
-  try {
-    return buildStatusItems(
-      (c.input.maintenance_item ?? []).map((m) => ({ notes: null, ...m, ...(m.last_done_date || m.last_done_hours != null ? maintenanceNextDue(m) : {}) })) as unknown as MaintenanceItem[],
-      ads.map((a) => {
-        const stored = a.status === "complied" ? computeNextDue({ ...a, status: a.status as AdStatus }) : { next_due_date: a.next_due_date ?? null, next_due_hours: a.next_due_hours ?? null };
-        return { ...a, ...stored, verified_report_page_id: null, verified_at: null };
-      }) as AdLite[],
-      currents,
-    );
-  } finally {
-    mock.timers.reset();
-  }
-}
-
-test("differential: legacy status.ts against computeStatus, both ways, reported by reason", (t) => {
-  const counts = new Map<string, number>();
-  const examples = new Map<string, string>();
-  const note = (why: string, example: string) => {
-    counts.set(why, (counts.get(why) ?? 0) + 1);
-    if (!examples.has(why)) examples.set(why, example);
-  };
-  let compared = 0;
-  let engineOnly = 0;
-  let meterOnly = 0;
-  for (const c of all) {
-    const snap = computeStatus(c.input, c.today);
-    const byKey = new Map(snap.items.map((i) => [i.key, i]));
-    // Pass 1, the rules: legacy given the engine's meters, so a difference is a 09 §3 rule, not a meter.
-    const legacy = runLegacy(c, { tach: snap.meters.tach.stitched, hobbs: snap.meters.hobbs.stitched, airframe: snap.meters.airframe.stitched, hobbsEstimated: snap.meters.hobbs.stitched == null });
-    const listed = new Set<string>();
-    const ruleDiffers = new Set<string>();
-    for (const l of legacy) {
-      const key = `${l.source === "ad" ? "ad" : "mx"}:${l.id}`;
-      listed.add(key);
-      const e = byKey.get(key);
-      compared++;
-      const engine = e ? URGENCY_OF[e.status] : "not a due item";
-      if (engine === l.urgency) continue;
-      ruleDiffers.add(key);
-      note(e ? reason(c, snap, key, l.urgency) : "not a due item in the engine (09 §3.2)", `${c.name} ${key}: status.ts ${l.urgency}, engine ${engine}`);
-    }
-    // The other way: engine due items (documents aside, they are not on these lists) that legacy does not list.
-    for (const e of snap.items) {
-      if (e.source === "document" || listed.has(e.key)) continue;
-      compared++;
-      engineOnly++;
-      note(engineOnlyReason(c, e.key), `${c.name} ${e.key}: engine ${URGENCY_OF[e.status]}, not on the status.ts list`);
-    }
-    // Pass 2, the meters: legacy with the reconciler's meters, as Capacitor runs it. Items that agreed on the engine's
-    // meters but not on these differ because of meter reconciliation (hobbs projection, unconfirmed or estimate rows).
-    for (const l of runLegacy(c, reconciledCurrents(c))) {
-      const key = `${l.source === "ad" ? "ad" : "mx"}:${l.id}`;
-      const e = byKey.get(key);
-      if (!e || ruleDiffers.has(key) || URGENCY_OF[e.status] === l.urgency) continue;
-      meterOnly++;
-      note("meters: the reconciler's current hours differ from the engine's recorded readings (09 §3.1)", `${c.name} ${key}: status.ts ${l.urgency}, engine ${URGENCY_OF[e.status]}`);
-    }
-  }
-  const total = [...counts.values()].reduce((a, b) => a + b, 0);
-  t.diagnostic(`status.ts vs computeStatus: ${total} of ${compared} items differ (${engineOnly} only in the engine, ${meterOnly} only on the reconciler's meters)`);
-  for (const [why, n] of [...counts].sort((a, b) => b[1] - a[1])) t.diagnostic(`  ${n} × ${why} (e.g. ${examples.get(why)})`);
-  assert.ok(compared > 5000, `${compared} items compared`);
-  // Both directions are exercised: the fuzz file has applying and not-applying ADs, one-time and recurring.
-  assert.ok(engineOnly > 0, "the report sees items only the engine tracks");
-  // The legacy engine is known to differ (it predates 09 §3); this pins that the report runs and finds them, so the
-  // owner's Capacitor drain decision (M1) has the list. The web no longer uses it (test above).
-  assert.ok(total > 0, "status.ts now agrees everywhere: retire this report and lib/status.ts buildStatusItems");
 });
