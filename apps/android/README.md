@@ -1,6 +1,6 @@
 # MyTailLog for Android (native)
 
-Single-activity Jetpack Compose app, direction D (docs/redesign/handoff). Replaces the Capacitor app (`apps/mobile`) in place: same application id, `com.mytaillog.app`. minSdk 29 (Android 10), targetSdk 36.
+Single-activity Jetpack Compose app, direction D (docs/redesign/handoff). Replaces the retired Capacitor app in place: same application id, `com.mytaillog.app`. minSdk 29 (Android 10), targetSdk 36.
 
 Version 2.0.0 is on the Play internal track; the version code is the one in `app/build.gradle.kts` (108 at the time of writing), and each upload needs a higher one. Building and uploading a release: [`docs/release-android.md`](../../docs/release-android.md).
 

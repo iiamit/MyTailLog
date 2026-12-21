@@ -55,9 +55,8 @@ TypeScript server, the web client and the Kotlin Multiplatform core
 - **v1 differential.** `apps/web/test/status-differential.test.ts` runs every input
   through the v1 adapter (`lib/due/v1.ts`, zero divergence required: which items are
   listed, worked out from the rows; urgency and dates; API hours on the meter face; the
-  summary) and the legacy `lib/status.ts` (kept for the Capacitor app). Legacy
-  divergences are reported by reason both ways (items only the engine tracks too), and a
-  second pass on the reading reconciler's meters reports meter-only differences.
+  summary). The retired Capacitor status implementation and its divergence report
+  are removed; current native ports are checked against the same due fixtures.
 
 ## Status
 

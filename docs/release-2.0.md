@@ -8,7 +8,7 @@ Work top to bottom. Each box is ticked by the person named in the sign-off table
 
 - [ ] **Server first.** The web app that serves `/api/sync/v2/*`, `/api/aircraft/{id}/status`, account deletion and the app links (AASA and `assetlinks.json`) is deployed to production, and its migrations have gone through the owner's pipeline. Phones never ship ahead of the routes they call.
 - [ ] **`SYNC_MIN_APP_VERSION` is unset** on production, so no phone sees the update gate by accident. It is the lever for later (section 5).
-- [ ] **The Capacitor drain release (1.7.2) has been live for 2 to 4 weeks** before native iOS general availability (K6), so owners on the old app have had time to upload what was on their phones.
+- [ ] **Legacy import remains verified.** The retired Capacitor app is no longer built or released; native upgrades must continue to preserve pending 1.x work.
 - [ ] **Versions.** `MARKETING_VERSION` is `2.0.0` for both iOS targets (`apps/ios/project.yml`) and `versionName` is `2.0.0` with a `versionCode` above every code Play has seen (`apps/android/app/build.gradle.kts`). Build numbers continue upward from the Capacitor app's (K11).
 - [ ] **Release toolchains.** The build Mac's active Xcode is the version in `apps/ios/project.yml` (`xcodeVersion`); `apps/ios/scripts/release.sh` refuses any other. Android needs JDK 21 and the SDK named in `release-android.md`.
 
@@ -72,7 +72,7 @@ After a halt: a halted or paused build stays on phones that already have it. Fix
 
 ## 5. After 100%
 
-- [ ] Note the general availability date. The Capacitor sunset is 90 days later (K7): the server stops accepting the old app's routes and returns a `minAppVersion` above its build. Track the v1 and v2 counts on the admin page until then.
+- [ ] Retire legacy build dependencies independently of compatibility APIs. Keep the existing legacy import and server endpoints until a separately reviewed deprecation can prove installed clients and pending work are covered. The old/new sync report has been removed from Admin.
 - [ ] Release notes and the in-app announcement for 2.0 published.
 - [ ] Owners on iOS below 18 or Android below 10 are pointed to the website.
 

@@ -2,9 +2,9 @@
 
 How this Mac builds the two **native** apps (`apps/ios`, `apps/android`) and ships
 them to TestFlight / the App Store and to Google Play's internal, closed and
-production tracks, headlessly. The Capacitor app (`apps/mobile`) is being retired;
-its `play.mjs` is reused for upload, but the binaries now come from the native
-projects.
+production tracks, headlessly. The legacy Capacitor source and dependencies are
+retired. Android uploads use `apps/android/scripts/play.mjs`; iOS releases use
+`apps/ios/scripts/release.sh`.
 
 ## Toolchain (installed)
 
@@ -79,7 +79,7 @@ apps/android/scripts/release.sh closed       # promote completed internal bundle
 apps/android/scripts/release.sh production    # promote completed internal bundle to production
 ```
 Bump `versionCode` in `apps/android/app/build.gradle.kts` before each new build —
-Play rejects a duplicate. The current value is 100 (above the Capacitor app's 14).
+Play rejects a duplicate. Read the current value from that file; never reuse an uploaded version code.
 
 A successful AAB upload is not a finished release: complete the Play Console
 declarations (Data safety, content rating, app access, privacy policy) before

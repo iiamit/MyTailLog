@@ -157,7 +157,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.4")
     // Phase 6 (05 §10–13): home-screen widgets and FCM delivery only (no analytics).
     implementation("androidx.glance:glance-appwidget:1.2.0")
-    implementation("com.google.firebase:firebase-messaging:26.0.2")
+    implementation("com.google.firebase:firebase-messaging:26.0.3")
     // GRO-12: Play's install referrer (the utm tags of the store link), read once and sent to the profile. Google's
     // own client for the Play Store's referrer service: no analytics, ads or device identifiers.
     implementation("com.android.installreferrer:installreferrer:2.2")
