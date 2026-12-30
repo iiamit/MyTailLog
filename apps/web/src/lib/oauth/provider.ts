@@ -1,15 +1,14 @@
 import Provider, { type Configuration } from "oidc-provider";
 import { SupabaseAdapter } from "./adapter";
 import { OAUTH_SCOPES } from "./scopes";
+import { oauthOrigin } from "./origin";
 
 export { OAUTH_SCOPES };
 
 // Where third-party apps discover us. oidc-provider mounts every route under the
 // issuer's pathname, so this MUST match the Pages API mount (/api/oidc/*).
 export function oauthIssuer(): string {
-  const site = process.env.NEXT_PUBLIC_SITE_URL;
-  if (!site) throw new Error("NEXT_PUBLIC_SITE_URL is required for the OAuth issuer");
-  return `${site.replace(/\/$/, "")}/api/oidc`;
+  return `${oauthOrigin()}/api/oidc`;
 }
 
 let provider: Provider | null = null;
