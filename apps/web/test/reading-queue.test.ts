@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { batchProgress, pageReadSummary } from "../src/lib/extraction/queueRules";
-import { allowanceSummary, accessAllowance } from "../src/lib/extraction/allowance";
+import { allowanceSummary, allowanceFromCount, accessAllowance } from "../src/lib/extraction/allowance";
 import { findDuplicate, hamming64, register, duplicateDecision } from "../src/lib/writes/pages";
 import { pickTachPhoto } from "../src/lib/writes/meters";
 import type { Db } from "../src/lib/writes";
@@ -115,4 +115,14 @@ test("page.duplicateDecision: keep both clears the question; a retried skip of a
   assert.deepEqual(writes[0], { table: "page", op: "update", patch: { duplicate_of_page_id: null } });
   assert.equal((await duplicateDecision(fake(true, null).db, ctx, { pageId: "p", decision: "skip" })).status, "ok");
   assert.equal((await duplicateDecision(fake(false, null).db, ctx, { pageId: "p", decision: "skip" })).status, "error");
+});
+
+
+test("a limited database allowance response matches full history without the PostgREST row cap", () => {
+  const now = Date.parse("2026-12-30T12:00:00Z");
+  const usage = Array.from({ length: 1501 }, (_, i) => ({ created_at: new Date(now - 20 * 3_600_000 + i * 1000).toISOString() }));
+  for (const ownKey of [false, true]) {
+    assert.deepEqual(allowanceFromCount(usage.length, Date.parse(usage[0].created_at), ownKey, true), allowanceSummary(usage, ownKey, true, now));
+  }
+  assert.deepEqual(allowanceFromCount(0, null, false), allowanceSummary([], false, false, now));
 });

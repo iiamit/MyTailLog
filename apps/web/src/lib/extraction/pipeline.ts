@@ -150,7 +150,7 @@ export async function extractPage(
     // shortcut: scan one aircraft in memory, and PostgREST returns at most 1,000 rows, so an aircraft past
     // that compares against only part of its logbook. Date-scope or page these reads when the log below fires.
     const { data: priorRows, error: priorError } = await supabase.from("log_entry")
-      .select("*").eq("aircraft_id", page.aircraft_id);
+      .select("id, page_id, logbook_id, entry_date, tach, hobbs, description, work_performed, parts, owner_confirmed, created_at, authored_digest, authored_signed_at").eq("aircraft_id", page.aircraft_id);
     if (priorError) throw new Error(`Could not check existing logbook entries: ${priorError.message}`);
     if ((priorRows ?? []).length >= 1000) console.warn("[shortcut-trigger]", { at: "lib/extraction/pipeline.ts:147", entries: priorRows!.length });
     const { data: sourcePages, error: pagesError } = await supabase.from("page")

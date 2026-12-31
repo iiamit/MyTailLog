@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { createSyncClient } from "@/lib/supabase/sync";
-import { computeStatus } from "@/lib/due/engine";
-import { loadDueInput } from "@/lib/due/load";
+import { loadDueSnapshot } from "@/lib/due/load";
 
 // GET /api/aircraft/{id}/status[?fresh=1] → StatusSnapshot (09 §4.2, 4.3).
 // Reads through RLS as the caller, so viewers get the status and strangers a 404.
-// Always computed on request: snapshot rows are written by the service role only
-// (0083), and this route never uses it. shortcut: `fresh` is accepted and
-// ignored, until the debounced snapshot writer (09 §2.15) lands.
+// Reuses tables only while the caller, change_log seq and day are unchanged;
+// aircraft access is checked on every request. No service-role snapshot reads.
+// `fresh` remains accepted; change_log invalidates cached inputs after writes.
 export const runtime = "nodejs";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -19,11 +18,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!user) return NextResponse.json({ error: "Not signed in.", code: "unauthorized" }, { status: 401 });
 
   try {
-    const loaded = await loadDueInput(supabase, id, user.id);
-    if (!loaded) return NextResponse.json({ error: "Aircraft not found.", code: "not_found" }, { status: 404 });
-    const body = computeStatus(loaded.input, loaded.today);
+    const snapshot = await loadDueSnapshot(supabase, id, user.id);
+    if (!snapshot) return NextResponse.json({ error: "Aircraft not found.", code: "not_found" }, { status: 404 });
     return NextResponse.json(
-      { ...body, computedAt: new Date().toISOString(), inputsSeq: loaded.inputsSeq },
+      { ...snapshot.snap, computedAt: new Date().toISOString(), inputsSeq: snapshot.loaded.inputsSeq },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch {

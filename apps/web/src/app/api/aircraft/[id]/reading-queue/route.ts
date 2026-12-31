@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSyncClient } from "@/lib/supabase/sync";
 import { sharedAiPaused } from "@/lib/extraction/aiContext";
-import { allowanceSummary } from "@/lib/extraction/allowance";
+import { allowanceFromCount } from "@/lib/extraction/allowance";
 import { batchProgress } from "@/lib/extraction/queueRules";
 import type { Page } from "@/lib/database.types";
 
@@ -23,15 +23,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Not signed in.", code: "not_signed_in" }, { status: 401 });
 
-  const [{ data: aircraft }, { data: batches, error }, { data: key }, { data: usage }] = await Promise.all([
+  const [{ data: aircraft }, { data: batches, error }, { data: key }, { data: usage, count: usageCount, error: usageError }] = await Promise.all([
     supabase.from("aircraft").select("id").eq("id", id).maybeSingle(),
     supabase.from("scan_batch").select("id, logbook_id, expected_pages, created_at, completed_at")
       .eq("aircraft_id", id).order("created_at", { ascending: false }).limit(RECENT_BATCHES),
     supabase.rpc("my_ai_key_metadata"),
-    supabase.from("ai_usage").select("created_at").eq("user_id", user.id).gt("created_at", new Date(Date.now() - 86_400_000).toISOString()),
+    supabase.from("ai_usage").select("created_at", { count: "exact" }).eq("user_id", user.id)
+      .gt("created_at", new Date(Date.now() - 86_400_000).toISOString()).order("created_at").limit(1),
   ]);
   if (!aircraft) return NextResponse.json({ error: "Aircraft not found.", code: "not_found" }, { status: 404 });
-  if (error) return NextResponse.json({ error: error.message, code: "server_error" }, { status: 500 });
+  if (error || usageError) return NextResponse.json({ error: "Could not load reading progress. Try again.", code: "server_error" }, { status: 500 });
 
   const ids = (batches ?? []).map((b) => b.id);
   const [{ data: pages }, { data: books }] = await Promise.all([
@@ -52,6 +53,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       ...batchProgress((pages ?? []).filter((p) => p.batch_id === b.id), b.expected_pages),
       completedAt: b.completed_at,
     })),
-    allowance: allowanceSummary(usage ?? [], ownKey, !ownKey && (await sharedAiPaused(supabase))),
+    allowance: allowanceFromCount(usageCount ?? 0, usage?.[0]?.created_at ? Date.parse(usage[0].created_at) : null, ownKey, !ownKey && (await sharedAiPaused(supabase))),
   });
 }

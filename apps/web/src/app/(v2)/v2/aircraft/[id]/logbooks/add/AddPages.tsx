@@ -7,6 +7,7 @@ import { Camera, CloudUpload, Copy, Upload, X } from "lucide-react";
 import { HungSection, Leaf, Leaves } from "@/ui/Board";
 import { Button } from "@/ui/Button";
 import { Qr } from "@/ui/Qr";
+import { startVisiblePolling } from "@/lib/visiblePolling";
 import { assessQuality, type QualityReport } from "@/lib/capture/imageQuality";
 import { isSupportedFile, rasterizeFile } from "@/lib/capture/importFiles";
 import { makeThumbnail } from "@/lib/capture/thumbnail";
@@ -78,8 +79,10 @@ export function AddPages({
         router.refresh();
       }
       setDups(queueTotals(q.batches).decision > 0 ? await pendingDuplicates(aircraftId) : []);
+      return true;
     } catch {
       setQueueErr(true);
+      return false;
     }
   }, [aircraftId, router]);
 
@@ -102,7 +105,7 @@ export function AddPages({
       if (r.uploaded === 0) break;
     }
     await refreshDevice();
-    void poll();
+    return poll();
   }, [onUploaded, poll, refreshDevice]);
 
   useEffect(() => {
@@ -130,8 +133,7 @@ export function AddPages({
   const busy = device > 0 || (queue ? inFlight(queue.batches) : false) || dups.length > 0;
   useEffect(() => {
     if (!busy) return;
-    const t = setInterval(() => (device > 0 && navigator.onLine ? void drainAll() : void poll()), POLL_MS);
-    return () => clearInterval(t);
+    return startVisiblePolling(() => device > 0 && navigator.onLine ? drainAll() : poll(), POLL_MS);
   }, [busy, device, drainAll, poll]);
 
   // Drag over the window lights the zone (02 §6.5); drop is a pointer enhancement of the file picker.

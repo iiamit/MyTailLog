@@ -395,10 +395,10 @@ export class FakeSupabase {
     const filters = parseFilters(url.searchParams);
     const wantsObject = (req.headers.get("accept") ?? "").includes("vnd.pgrst.object");
     const prefer = req.headers.get("prefer") ?? "";
-    const finish = (out: Row[], status = 200) => {
+    const finish = (out: Row[], status = 200, total = out.length) => {
       const projected = out.map((r) => project(r, url.searchParams.get("select")));
       const headers: Record<string, string> = { "content-type": "application/json" };
-      if (/count=/.test(prefer)) headers["content-range"] = `0-${Math.max(0, projected.length - 1)}/${projected.length}`;
+      if (/count=/.test(prefer)) headers["content-range"] = `0-${Math.max(0, projected.length - 1)}/${total}`;
       if (req.method === "HEAD") return new Response(null, { status, headers });
       if (wantsObject) {
         if (projected.length !== 1)
@@ -411,8 +411,9 @@ export class FakeSupabase {
 
     if (req.method === "GET" || req.method === "HEAD") {
       let out = rows.filter((r) => this.canRead(who, table, r) && filters(r));
+      const total = out.length;
       out = orderAndPage(out, url.searchParams, req.headers.get("range"));
-      return finish(out);
+      return finish(out, 200, total);
     }
     if (req.method === "POST") {
       const body = await req.json().catch(() => null);

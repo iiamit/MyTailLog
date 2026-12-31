@@ -1,5 +1,7 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visiblePolling";
+
 import { useEffect, useState, useId } from "react";
 import { buttonClass } from "@/ui/Button";
 import { fieldClass } from "@/ui/Form";
@@ -51,8 +53,11 @@ export function DocumentAnalysis({ documentId, canEdit, documents }: {
   useEffect(() => {
     if (!analysis || !["queued", "processing"].includes(analysis.state)) return;
     let count = 0;
-    const timer = setInterval(() => { if (++count > 40) clearInterval(timer); else void load().catch(() => clearInterval(timer)); }, 3000);
-    return () => clearInterval(timer);
+    const stop = startVisiblePolling(async () => {
+      if (++count > 40) { stop(); return; }
+      await load();
+    }, 3000);
+    return stop;
     // The endpoint identifies the document; a state transition restarts the bounded poll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, analysis?.state]);

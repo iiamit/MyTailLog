@@ -141,9 +141,8 @@ export async function completeBatch(svc: Svc, batchId: string): Promise<boolean>
 async function recoverBatchNotices(svc: Svc, deadline: number): Promise<void> {
   let after: string | undefined;
   for (;;) {
-    let query = svc.from("scan_batch").select("id").is("notified_at", null).order("id").limit(100);
-    if (after) query = query.gt("id", after);
-    const { data, error } = await query;
+    // Filter in PostgreSQL: unfinished uploads and parked pages need no notice attempt.
+    const { data, error } = await svc.rpc("ready_reading_batch_notices", { p_after: after ?? null });
     if (error) throw error;
     for (const batch of data ?? []) {
       if (Date.now() >= deadline) return;
