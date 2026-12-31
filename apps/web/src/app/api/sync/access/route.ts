@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSyncClient } from "@/lib/supabase/sync";
-import { callsInLastDay, dailyCallCap, sharedAiPaused } from "@/lib/extraction/aiContext";
-import { accessAllowance, allowanceSummary } from "@/lib/extraction/allowance";
+import { dailyCallCap, sharedAiPaused } from "@/lib/extraction/aiContext";
+import { accessAllowance, allowanceFromCount } from "@/lib/extraction/allowance";
 
 // Which aircraft the caller may EDIT, not just see — plus their AI allowance.
 //
@@ -30,13 +30,14 @@ export async function GET(req: Request) {
   if (!user) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
 
   // RLS already scopes this to aircraft the user can see at all.
-  const [{ data: aircraft, error }, { data: key }, { data: usage }] = await Promise.all([
+  const [{ data: aircraft, error }, { data: key }, { data: usage, count: usageCount, error: usageError }] = await Promise.all([
     supabase.from("aircraft").select("id, owner_id"),
     // key_last4 only — the ciphertext lives in a private schema (0039).
     supabase.rpc("my_ai_key_metadata"),
-    supabase.from("ai_usage").select("created_at"),
+    supabase.from("ai_usage").select("created_at", { count: "exact" }).eq("user_id", user.id)
+      .gt("created_at", new Date(Date.now() - 86_400_000).toISOString()).order("created_at").limit(1),
   ]);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error || usageError) return NextResponse.json({ error: "Could not load account access. Try again." }, { status: 500 });
 
   // Reuse the same SECURITY DEFINER function the RLS policies call, rather than
   // re-deriving owner/share logic here — two copies of a permission rule is how
@@ -50,7 +51,7 @@ export async function GET(req: Request) {
 
   const ownKey = Boolean(key?.last4);
   const allowance = {
-    callsToday: callsInLastDay(usage ?? []),
+    callsToday: usageCount ?? 0,
     dailyCap: dailyCallCap(ownKey),
   };
   const roles = (aircraft ?? []).map((a, i) => ({
@@ -58,7 +59,7 @@ export async function GET(req: Request) {
     role: a.owner_id === user.id ? "owner" : access[i].can_edit ? "editor" : "viewer",
   }));
   const aiAllowance = {
-    ...accessAllowance(allowanceSummary(usage ?? [], ownKey)),
+    ...accessAllowance(allowanceFromCount(usageCount ?? 0, usage?.[0]?.created_at ? Date.parse(usage[0].created_at) : null, ownKey)),
     globalPaused: !ownKey && (await sharedAiPaused(supabase)),
   };
 

@@ -1327,6 +1327,7 @@ export type Database = {
       release_background_job: { Args: { p_key: string; p_token: string }; Returns: undefined };
       commit_reminder_inbox: { Args: { p_notifications: Record<string, unknown>[]; p_receipts: Record<string, unknown>[] }; Returns: undefined };
       complete_reading_batch: { Args: { p_batch_id: string }; Returns: boolean };
+      ready_reading_batch_notices: { Args: { p_after?: string | null }; Returns: { id: string }[] };
       onboarding_email_candidates: { Args: { p_preview?: boolean; p_ignore_claim?: string }; Returns: OnboardingEmailCandidate[] };
       unsubscribe_onboarding_email: { Args: { p_token: string }; Returns: boolean };
       has_aircraft_access: {

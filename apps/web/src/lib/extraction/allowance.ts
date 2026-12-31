@@ -32,12 +32,16 @@ export function allowanceSummary(
   const inWindow = usage
     .map((r) => (r.created_at ? Date.parse(r.created_at) : NaN))
     .filter((t) => Number.isFinite(t) && t > now - DAY_MS);
+  return allowanceFromCount(inWindow.length, inWindow.length ? Math.min(...inWindow) : null, ownKey, globalPaused);
+}
+
+/** Same summary from a database count and oldest timestamp, without transferring every call. */
+export function allowanceFromCount(usedCalls: number, oldest: number | null, ownKey: boolean, globalPaused = false): Allowance {
   const capCalls = dailyCallCap(ownKey);
-  const oldest = inWindow.length ? Math.min(...inWindow) : null;
   return {
-    usedCalls: inWindow.length,
+    usedCalls,
     capCalls,
-    pagesUsedApprox: Math.ceil(inWindow.length / CALLS_PER_PAGE),
+    pagesUsedApprox: Math.ceil(usedCalls / CALLS_PER_PAGE),
     pagesCapApprox: Math.floor(capCalls / CALLS_PER_PAGE),
     nextFreeAt: oldest == null ? null : new Date(oldest + DAY_MS).toISOString(),
     ownKey,

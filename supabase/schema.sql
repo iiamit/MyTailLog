@@ -833,7 +833,7 @@ begin
     into n_pages, n_read, n_pending, n_look from page where batch_id = b.id;
   if n_pages < b.expected_pages or n_pending > 0 then return false; end if;
   was_complete := b.completed_at is not null;
-  update scan_batch set completed_at = coalesce(completed_at, now()) where id = b.id;
+  update scan_batch set completed_at = now() where id = b.id and completed_at is null;
   if b.created_by is not null and not exists (
     select 1 from notification where user_id = b.created_by and kind = 'reading_done' and payload->>'batchId' = b.id::text
   ) then
@@ -2132,6 +2132,28 @@ begin
  end if;
  return to_jsonb(a);
 end $$;
+
+--
+-- Name: ready_reading_batch_notices(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.ready_reading_batch_notices(p_after uuid DEFAULT NULL::uuid) RETURNS TABLE(id uuid)
+    LANGUAGE sql STABLE
+    SET search_path TO 'public'
+    AS $$
+  select b.id
+  from public.scan_batch b
+  cross join lateral (
+    select count(*) as uploaded,
+      count(*) filter (where p.extraction_status not in ('extracted', 'failed')) as pending
+    from public.page p where p.batch_id = b.id
+  ) pages
+  where b.notified_at is null
+    and (p_after is null or b.id > p_after)
+    and pages.uploaded >= b.expected_pages and pages.pending = 0
+  order by b.id
+  limit 100;
+$$;
 
 --
 -- Name: record_ad_compliance(uuid, uuid, timestamp with time zone, date, numeric, uuid, text); Type: FUNCTION; Schema: public; Owner: -
@@ -11133,6 +11155,13 @@ GRANT ALL ON FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_wind
 REVOKE ALL ON FUNCTION public.queue_document_analysis(p_document uuid, p_documents uuid[], p_action text, p_base_revision integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.queue_document_analysis(p_document uuid, p_documents uuid[], p_action text, p_base_revision integer) TO authenticated;
 GRANT ALL ON FUNCTION public.queue_document_analysis(p_document uuid, p_documents uuid[], p_action text, p_base_revision integer) TO service_role;
+
+--
+-- Name: FUNCTION ready_reading_batch_notices(p_after uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.ready_reading_batch_notices(p_after uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.ready_reading_batch_notices(p_after uuid) TO service_role;
 
 --
 -- Name: FUNCTION record_ad_compliance(p_aircraft uuid, p_ad uuid, p_base timestamp with time zone, p_date date, p_hours numeric, p_entry uuid, p_method text); Type: ACL; Schema: public; Owner: -

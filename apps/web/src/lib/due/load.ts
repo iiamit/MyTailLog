@@ -162,10 +162,13 @@ export function createDueCache(deps: Partial<DueCacheDeps> = {}) {
 
 const processCache = createDueCache();
 
+/** Reuse the same cache with a request's authenticated client, including native Bearer sessions. */
+export const loadDueSnapshot = processCache.load;
+
 /**
  * One engine run per request, shared by the v2 layout's rail and the Status screens so their counts always agree
  * (W-STATUS-01), and reused across requests until the aircraft's change_log seq moves. Null when the caller cannot
  * see the aircraft; throws when a read fails.
  */
 export const dueSnapshot = cache(async (id: string, userId: string): Promise<DueSnapshot | null> =>
-  processCache.load(await createClient(), id, userId));
+  loadDueSnapshot(await createClient(), id, userId));
