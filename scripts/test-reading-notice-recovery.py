@@ -6,7 +6,6 @@ from uuid import UUID
 import tempfile
 import pgserver
 import psycopg
-from psycopg import sql
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -112,12 +111,6 @@ with tempfile.TemporaryDirectory(prefix='mtl-reading-notices-') as directory:
             assert len(tokens) == 1
             db.execute("select release_background_job('reading-notice:test',%s)", (tokens[0],))
             assert claim(None), 'Released lease must permit a later push retry'
-            # Explain the SQL body too: SET search_path prevents function inlining.
-            lookup = (ROOT / 'supabase/migrations/0238_ready_reading_batch_notices.sql').read_text().split('$$', 2)[1]
-            # Compose only the trusted, checked-in migration body; bind its cursor separately.
-            explain = sql.SQL('explain (analyze, buffers) {}').format(sql.SQL(lookup.replace('p_after', '%(after)s::uuid')))
-            plan = db.execute(explain, {'after': None}).fetchall()
-            print('\n'.join(row[0] for row in plan))
         print('Reading notice readiness, pagination, concurrent completion, leases, inbox recovery and access checks passed')
     finally:
         server.cleanup()
