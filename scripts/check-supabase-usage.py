@@ -37,7 +37,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def request_json(url, token, payload=None, key=None):
-    headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/json",
+               "User-Agent": "MyTailLog-Usage-Monitor/1.0"}
     data = None
     if payload is not None:
         data = json.dumps(payload).encode()

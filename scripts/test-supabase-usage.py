@@ -188,6 +188,8 @@ class MonitorTests(unittest.TestCase):
                 with self.assertRaises(m.MonitorError):
                     m.request_json("https://api.supabase.com/private", "secret")
                 self.assertEqual(opener.return_value.open.call_args.kwargs["timeout"], 25)
+                request = opener.return_value.open.call_args.args[0]
+                self.assertEqual(request.get_header("User-agent"), "MyTailLog-Usage-Monitor/1.0")
         for error in (TimeoutError("private"), urllib.error.URLError("private"),
                       urllib.error.HTTPError("private", 401, "secret", {}, io.BytesIO(b"private"))):
             with patch.object(m.urllib.request, "build_opener") as opener:
