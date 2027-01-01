@@ -67,6 +67,14 @@ test("cached service clients resolve cancellation context per request and cleanu
       const firstSignal = signal;
       t.mock.timers.tick(READER_UPSTREAM_MS);
       assert.equal(firstSignal?.aborted, true);
+      // PostgREST builders execute lazily in .then(), unlike an async callback.
+      // Both page and document recovery updates must run before cleanup expires.
+      for (const table of ["page", "document_analysis"] as const) {
+        const { error } = await withReaderCleanup(() => client.from(table).update({ updated_at: new Date().toISOString() }));
+        assert.equal(error, null);
+        assert.notEqual(signal, firstSignal);
+        assert.equal(signal?.aborted, false);
+      }
       await withReaderCleanup(async () => {
         const { data } = await withReaderCleanup(() => client.from("page").select("id"));
         assert.deepEqual(data, []);

@@ -32,7 +32,9 @@ async function runUntil<T>(ctx: Omit<Execution, "signal">, fn: () => PromiseLike
   const timer = setTimeout(() => controller.abort(new ReaderDeadlineError()), remaining);
   timer.unref();
   if (!remaining) controller.abort(new ReaderDeadlineError());
-  try { return await execution.run({ ...ctx, signal: controller.signal }, fn); }
+  // Assimilate lazy PostgREST builders inside the context; awaiting them after
+  // run returns would execute their fetch with the outer, already aborted signal.
+  try { return await execution.run({ ...ctx, signal: controller.signal }, async () => await fn()); }
   finally { clearTimeout(timer); }
 }
 
