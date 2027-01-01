@@ -2395,6 +2395,7 @@ begin
       extracted=excluded.extracted,summary=excluded.summary,applied=false,confidence=excluded.confidence,
       ai_model=excluded.ai_model,ai_prompt_version=excluded.ai_prompt_version
     where not scanned_document.applied
+    -- A skipped applied proposal returns no row; preserve its reviewed status.
     returning true into pending_document;
   end if;
   delete from log_entry where page_id=p_page and not owner_confirmed;
