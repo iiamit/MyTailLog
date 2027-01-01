@@ -2371,7 +2371,7 @@ CREATE FUNCTION public.replace_page_extraction(p_page uuid, p_started_at timesta
     LANGUAGE plpgsql
     SET search_path TO 'public'
     AS $$
-declare p public.page; item jsonb;
+declare p public.page; item jsonb; pending_document boolean := false;
 begin
   perform pg_advisory_xact_lock(129737019,1);
   select * into p from page where id = p_page for update;
@@ -2394,7 +2394,8 @@ begin
     on conflict(page_id) do update set doc_type=excluded.doc_type,document_date=excluded.document_date,
       extracted=excluded.extracted,summary=excluded.summary,applied=false,confidence=excluded.confidence,
       ai_model=excluded.ai_model,ai_prompt_version=excluded.ai_prompt_version
-    where not scanned_document.applied;
+    where not scanned_document.applied
+    returning true into pending_document;
   end if;
   delete from log_entry where page_id=p_page and not owner_confirmed;
   for item in select value from jsonb_array_elements(p_entries) loop
@@ -2417,7 +2418,7 @@ begin
         select value from jsonb_array_elements(p_state->'identity_suggestions') n(value) where not exists(
           select 1 from jsonb_array_elements(p.identity_suggestions) o where o->>'id'=n.value->>'id' and o->>'status'<>'pending')
       ) kept) else p.identity_suggestions end,
-    review_status=case when exists(select 1 from jsonb_array_elements(coalesce(p_state->'identity_suggestions','[]')) n where not exists(
+    review_status=case when coalesce(pending_document,false) or exists(select 1 from jsonb_array_elements(coalesce(p_state->'identity_suggestions','[]')) n where not exists(
       select 1 from jsonb_array_elements(p.identity_suggestions) o where o->>'id'=n->>'id' and o->>'status'<>'pending')) then 'unreviewed' else p.review_status end,
     ocr_text=p_state->>'ocr_text', extraction_confidence=(p_state->>'extraction_confidence')::numeric,
     detected_page_count=(p_state->>'detected_page_count')::int, unread_rotated_content=coalesce((p_state->>'unread_rotated_content')::boolean,false),

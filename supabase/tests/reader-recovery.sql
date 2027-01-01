@@ -65,7 +65,7 @@ end $$;
 update page set extraction_status='pending' where extraction_status in ('queued','processing');
 update page set extraction_status='queued',read_after=null where id=(select page from reader_fixture where i=96);
 set local role service_role;
-do $$ declare p page; old_token uuid; started timestamptz:=clock_timestamp(); begin
+do $$ declare p page; pending_page page; proposal_kind text; old_token uuid; started timestamptz:=clock_timestamp(); begin
  select * into p from claim_reading_pages(1,true);
  assert p.id is not null and p.read_lease_token is not null,'fenced claim missing';
  old_token:=p.read_lease_token;
@@ -90,10 +90,25 @@ do $$ declare p page; old_token uuid; started timestamptz:=clock_timestamp(); be
  -- Applied document review survives both stale and successful reads.
  insert into scanned_document(aircraft_id,page_id,doc_type,extracted,summary,applied)
  values(p.aircraft_id,p.id,'other','{"reviewed":true}','Reviewed',true);
+ update page set review_status='confirmed' where id=p.id;
  perform replace_page_extraction(p.id,clock_timestamp(),'[]',jsonb_build_object('reader_lease_token',p.read_lease_token,
    'ocr_text','new','scanned_document','{"doc_type":"other","extracted":{"new":true},"summary":"unreviewed"}'::jsonb));
  assert (select applied and extracted='{"reviewed":true}'::jsonb from scanned_document where page_id=p.id),'reread overwrote applied document';
  assert (select extraction_status='extracted' and ocr_text='new' from page where id=p.id),'fresh result not committed';
+ assert (select review_status='confirmed' from page where id=p.id),'applied document reread reset review';
+ -- Both inserted and updated pending proposals must re-enter native review,
+ -- even when the page was confirmed and there are no identity suggestions.
+ pending_page.id := md5('reader-page-97')::uuid;
+ foreach proposal_kind in array array['weight_balance','ad_report'] loop
+   update page set extraction_status='queued',review_status='confirmed' where id=pending_page.id;
+   select * into pending_page from claim_reading_pages(1,true);
+   assert pending_page.id is not null,'pending document fixture not claimed';
+   perform replace_page_extraction(pending_page.id,clock_timestamp(),'[]',jsonb_build_object(
+     'reader_lease_token',pending_page.read_lease_token,'needs_look',true,'identity_suggestions','[]'::jsonb,
+     'scanned_document',jsonb_build_object('doc_type',proposal_kind,'extracted','{}'::jsonb,'summary','Awaiting review')));
+   assert (select review_status='unreviewed' and needs_look from page where id=pending_page.id),'pending proposal hidden from native review';
+   assert (select not applied and doc_type=proposal_kind from scanned_document where page_id=pending_page.id),'pending proposal not saved';
+ end loop;
  -- A cancellation delay also invalidates its generation before it is eligible again.
  update page set extraction_status='waiting_allowance',read_after=now()+interval '5 minutes' where id=p.id;
  assert (select read_lease_token is null from page where id=p.id),'deferred work retained cancelled generation';
