@@ -81,6 +81,9 @@ export async function POST(
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Extraction failed.";
+    if (message === "Page reading changed; discard the old result") {
+      return NextResponse.json({ error: "This page is already being read. Wait for it to finish before reading it again." }, { status: 409 });
+    }
     return NextResponse.json({ error: message }, { status: 500 });
   } finally {
     await releaseAiReservation(reservationId);

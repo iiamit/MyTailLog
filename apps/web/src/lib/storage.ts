@@ -1,4 +1,6 @@
 import "server-only";
+import { addAbortSignal } from "node:stream";
+import { currentReaderExecution, isReaderDeadline, readerRemainingMs } from "@/lib/extraction/readerExecution";
 import { aircraftStoragePath } from "./storagePath";
 import { createServiceClient } from "@/lib/supabase/service";
 import type { Bucket } from "@google-cloud/storage";
@@ -34,7 +36,16 @@ async function bucket(): Promise<Bucket> {
     const { Storage } = await import("@google-cloud/storage");
     // No key file: on Firebase App Hosting (Cloud Run) the runtime service
     // account supplies Application Default Credentials automatically.
-    gcsBucket = new Storage().bucket(name);
+    gcsBucket = new Storage({ interceptors_: [{ resolved: async (options) => {
+      const reader = currentReaderExecution();
+      if (reader) {
+        reader.signal.throwIfAborted();
+        options.signal = options.signal ? AbortSignal.any([options.signal, reader.signal]) : reader.signal;
+        options.timeout = Math.max(1, Math.min(options.timeout ?? Infinity, readerRemainingMs()));
+        options.retry = false;
+      }
+      return options;
+    } }] }).bucket(name);
   }
   return gcsBucket;
 }
@@ -57,14 +68,36 @@ export async function getBlob(
   if (BACKEND === "gcs") {
     try {
       const file = (await bucket()).file(path);
+      const reader = currentReaderExecution();
+      if (reader) {
+        reader.signal.throwIfAborted();
+        const stream = addAbortSignal(reader.signal, file.createReadStream());
+        let contentType = "application/octet-stream";
+        stream.on("response", (response: { headers: Headers }) => {
+          const header = response.headers.get("content-type");
+          if (typeof header === "string") contentType = header;
+        });
+        const chunks: Buffer[] = [];
+        let bytes = 0;
+        for await (const chunk of stream) {
+          bytes += chunk.length;
+          // The upload routes cap reader sources at 30 MB or less. Bound
+          // actual streamed bytes too, including decompression/legacy objects.
+          if (bytes > 30 * 1024 * 1024) throw new Error("Reader source exceeds 30 MB");
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        return { data: Buffer.concat(chunks), contentType };
+      }
       const [buf] = await file.download();
       const [meta] = await file.getMetadata();
       return { data: buf, contentType: meta.contentType || "application/octet-stream" };
-    } catch {
+    } catch (error) {
+      if (isReaderDeadline(error)) throw error;
       return null;
     }
   }
   const { data, error } = await supa().storage.from(BUCKET).download(path);
+  currentReaderExecution()?.signal.throwIfAborted();
   if (error || !data) return null;
   return {
     data: Buffer.from(await data.arrayBuffer()),

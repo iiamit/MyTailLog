@@ -1,3 +1,4 @@
+import { readerFetch } from "@/lib/extraction/readerExecution";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 
@@ -26,5 +27,6 @@ export function createServiceClient() {
   }
   return createClient<Database>(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: readerFetch },
   });
 }

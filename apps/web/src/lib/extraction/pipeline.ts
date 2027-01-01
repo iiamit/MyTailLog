@@ -9,6 +9,8 @@
 // review UI (step 5) confirms them before they ever drive a reminder.
 // ===========================================================================
 
+import { randomUUID } from "node:crypto";
+import { isReaderDeadline, runWithReaderExecution, withReaderCleanup } from "./readerExecution";
 import { currentAiContext, lastAiModel } from "./aiContext";
 import { promptVersion } from "./promptSafety";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -26,7 +28,7 @@ import { EXTRACTION_MODEL } from "./anthropic";
 import { proposeEquipmentForEntries } from "./equipmentProposals";
 import type { EquipmentEntryInput } from "./equipment";
 import { entryText } from "./entryText";
-import { classifyOtherDocument, applyScannedDocument } from "./otherDocument";
+import { classifyOtherDocument, scannedDocumentRow } from "./otherDocument";
 import { getBlob } from "@/lib/storage";
 import { assertImageBytes, IMAGE_MIME } from "@/lib/images/guard";
 import { isRescannedEntry, signedEntriesOnScan, type ExistingEntry } from "./rescan";
@@ -39,6 +41,7 @@ export type PageForExtraction = {
   logbook_id: string;
   storage_path: string;
   is_handwritten: boolean | null;
+  read_lease_token?: string | null;
 };
 
 export type PipelineResult = {
@@ -95,16 +98,30 @@ function fieldBoxes(entry: ExtractedEntry): Record<string, FieldBox | null> {
   return map;
 }
 
-export async function extractPage(
+export function extractPage(
+  supabase: SupabaseClient<Database>,
+  page: PageForExtraction,
+): Promise<PipelineResult> {
+  return runWithReaderExecution(() => extractPageWithinInvocation(supabase, page));
+}
+
+async function extractPageWithinInvocation(
   supabase: SupabaseClient<Database>,
   page: PageForExtraction,
 ): Promise<PipelineResult> {
   const startedAt = new Date().toISOString();
-  const { error: startError } = await supabase
-    .from("page")
-    .update({ extraction_status: "processing", queued_by: currentAiContext().userId, extraction_error: null })
+  const queuedClaim = !!page.read_lease_token;
+  const token = page.read_lease_token ?? randomUUID();
+  let start = supabase.from("page")
+    .update({ extraction_status: "processing", queued_by: currentAiContext().userId, extraction_error: null, read_lease_token: token })
     .eq("id", page.id);
+  if (queuedClaim) start = start.eq("read_lease_token", page.read_lease_token!).eq("extraction_status", "processing");
+  else start = start.or(`extraction_status.neq.processing,updated_at.lt.${new Date(Date.now() - 15 * 60_000).toISOString()}`);
+  const { data: started, error: startError } = await start.select("id").maybeSingle();
   if (startError) throw new Error(startError.message);
+  if (!started) throw new Error("Page reading changed; discard the old result");
+  page = { ...page, read_lease_token: token };
+  let committed = false;
 
   try {
     const blob = await getBlob(page.storage_path, page.aircraft_id);
@@ -149,12 +166,12 @@ export async function extractPage(
     // printed entry ID plus digest. The signed row itself stays immutable.
     // shortcut: scan one aircraft in memory, and PostgREST returns at most 1,000 rows, so an aircraft past
     // that compares against only part of its logbook. Date-scope or page these reads when the log below fires.
-    const { data: priorRows, error: priorError } = await supabase.from("log_entry")
-      .select("id, page_id, logbook_id, entry_date, tach, hobbs, description, work_performed, parts, owner_confirmed, created_at, authored_digest, authored_signed_at").eq("aircraft_id", page.aircraft_id);
+    const { data: priorRows, error: priorError } = await withReaderCleanup(() => supabase.from("log_entry")
+      .select("id, page_id, logbook_id, entry_date, tach, hobbs, description, work_performed, parts, owner_confirmed, created_at, authored_digest, authored_signed_at").eq("aircraft_id", page.aircraft_id));
     if (priorError) throw new Error(`Could not check existing logbook entries: ${priorError.message}`);
     if ((priorRows ?? []).length >= 1000) console.warn("[shortcut-trigger]", { at: "lib/extraction/pipeline.ts:147", entries: priorRows!.length });
-    const { data: sourcePages, error: pagesError } = await supabase.from("page")
-      .select("id, logbook_id").eq("aircraft_id", page.aircraft_id);
+    const { data: sourcePages, error: pagesError } = await withReaderCleanup(() => supabase.from("page")
+      .select("id, logbook_id").eq("aircraft_id", page.aircraft_id));
     if (pagesError) throw new Error(`Could not check source pages: ${pagesError.message}`);
     const sourceBook = new Map((sourcePages ?? []).map((source) => [source.id, source.logbook_id]));
     // Match by the physical page's book. An owner may have classified one of
@@ -208,16 +225,18 @@ export async function extractPage(
       }));
     const confidences = result.entries.map((e) => e.confidence).filter(Number.isFinite);
     const minConfidence = confidences.length ? Math.min(...confidences) : null;
-    const { error: saveError } = await supabase.rpc("replace_page_extraction", {
+    const { error: saveError } = await withReaderCleanup(() => supabase.rpc("replace_page_extraction", {
       p_page: page.id, p_started_at: startedAt, p_entries: rows,
       p_stickers: linkedSigned.map((e) => e.id),
       p_state: {
+        reader_lease_token: token,
         ocr_text: result.raw_text || null, extraction_confidence: minConfidence,
         content_kinds: result.content_kinds ?? [], identity_suggestions: result.identity_suggestions ?? [],
         detected_page_count: result.detected_page_count, unread_rotated_content: result.unread_rotated_content,
       },
-    });
+    }));
     if (saveError) throw new Error(`Failed to save page reading: ${saveError.message}`);
+    committed = true;
 
     // Keep the equipment list current: propose installed/removed components from
     // this page's entries. Best-effort — never fail the extraction over it.
@@ -253,10 +272,10 @@ export async function extractPage(
     // entries a person confirmed and replaces only the unconfirmed ones, so
     // `result.entries.length` is the number of new rows, not the page's total —
     // and the caller needs both numbers to render "needs review" correctly.
-    const { data: after } = await supabase
+    const { data: after } = await withReaderCleanup(() => supabase
       .from("log_entry")
       .select("owner_confirmed")
-      .eq("page_id", page.id);
+      .eq("page_id", page.id));
     const saved = after ?? [];
 
     return {
@@ -268,10 +287,12 @@ export async function extractPage(
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Extraction failed.";
-    await supabase
+    // Deadline cancellation is deferred by the queue. Never overwrite a newer
+    // read or turn an already committed extraction into a failure.
+    if (!committed && (!isReaderDeadline(err) || !queuedClaim)) await withReaderCleanup(() => supabase
       .from("page")
-      .update({ extraction_status: "failed", extraction_error: message })
-      .eq("id", page.id);
+      .update({ extraction_status: "failed", extraction_error: isReaderDeadline(err) ? "Reading timed out. Try reading this page again." : message })
+      .eq("id", page.id).eq("read_lease_token", token).eq("extraction_status", "processing"));
     throw err;
   }
 }
@@ -291,30 +312,12 @@ async function extractOtherDocument(
   startedAt: string,
 ): Promise<PipelineResult> {
   const payload = await classifyOtherDocument(base64, mediaType);
-  const applied = await applyScannedDocument(
-    supabase,
-    { id: page.id, aircraft_id: page.aircraft_id },
-    payload,
-  );
-
-  const { error: stateError } = await supabase
-    .from("page")
-    .update({
-      ocr_text: payload.raw_text || null,
-      extraction_confidence: payload.confidence,
-      detected_page_count: 1,
-      extraction_status: "extracted",
-      review_status: "unreviewed",
-      needs_look: payload.doc_type !== "other",
-      extraction_error: null,
-      extracted_at: new Date().toISOString(),
-    })
-    .eq("id", page.id);
-  if (stateError) throw new Error(stateError.message);
-  const { error: identityError } = await supabase.rpc("replace_page_extraction", { p_page: page.id, p_started_at: startedAt, p_entries: [], p_stickers: [], p_state: {
+  const { error: identityError } = await withReaderCleanup(() => supabase.rpc("replace_page_extraction", { p_page: page.id, p_started_at: startedAt, p_entries: [], p_stickers: [], p_state: {
+    reader_lease_token: page.read_lease_token, scanned_document: scannedDocumentRow(page, payload),
+    needs_look: payload.doc_type !== "other",
     ocr_text: payload.raw_text || null, extraction_confidence: payload.confidence, detected_page_count: 1,
     content_kinds: payload.content_kinds ?? ["reference"], identity_suggestions: payload.identity_suggestions ?? [],
-  } });
+  } }));
   if (identityError) throw new Error(identityError.message);
 
   return {
@@ -324,9 +327,9 @@ async function extractOtherDocument(
     detectedPageCount: 1,
     minConfidence: payload.confidence,
     equipmentProposed: 0,
-    docType: applied.docType,
-    wbApplied: applied.wbApplied,
-    adsCorrelated: applied.adsCorrelated,
-    adsCreated: applied.adsCreated,
+    docType: payload.doc_type,
+    wbApplied: false,
+    adsCorrelated: 0,
+    adsCreated: 0,
   };
 }

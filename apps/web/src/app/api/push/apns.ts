@@ -1,6 +1,7 @@
 import { createSign } from "node:crypto";
 import { connect, constants, type ClientHttp2Session } from "node:http2";
 import { apnsBody, apnsHeaders, type PushMessage } from "../../../lib/pushPayload";
+import { currentReaderExecution } from "../../../lib/extraction/readerExecution";
 
 // ===========================================================================
 // APNs, directly.
@@ -76,6 +77,8 @@ function providerToken(c: Config): string {
  */
 export async function sendPush(tokens: string[], msg: PushMessage): Promise<PushOutcome> {
   if (tokens.length === 0) return { sent: 0, dead: [] };
+  const signal = currentReaderExecution()?.signal;
+  if (signal?.aborted) return { sent: 0, dead: [], error: "Reader deadline reached before APNs delivery" };
   const c = config();
   if (!c) return { sent: 0, dead: [], error: "APNs is not configured" };
 
@@ -87,6 +90,8 @@ export async function sendPush(tokens: string[], msg: PushMessage): Promise<Push
   }
   // Without this an unreachable APNs takes the whole cron down with it.
   const failed = new Promise<never>((_, reject) => session.once("error", reject));
+  const abort = () => session.destroy(signal?.reason instanceof Error ? signal.reason : new Error("Reader deadline reached"));
+  signal?.addEventListener("abort", abort, { once: true });
 
   const body = JSON.stringify(apnsBody(msg));
   const headers = apnsHeaders(msg);
@@ -104,8 +109,10 @@ export async function sendPush(tokens: string[], msg: PushMessage): Promise<Push
   } catch (e) {
     out.error = (e as Error).message;
   } finally {
+    signal?.removeEventListener("abort", abort);
     session.close();
   }
+  if (signal?.aborted) out.error ??= "Reader deadline reached during APNs delivery";
   return out;
 }
 
@@ -135,6 +142,7 @@ function sendOne(
       text += d.toString();
     });
     req.on("error", () => resolve({ token, ok: false, dead: false }));
+    req.on("close", () => resolve({ token, ok: false, dead: false }));
     req.on("end", () => resolve({ token, ok: status === 200, dead: isDead(status, text) }));
     req.end(body);
   });

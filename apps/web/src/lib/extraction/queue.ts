@@ -1,3 +1,4 @@
+import { isReaderDeadline, readerWorkAvailable, runWithReaderExecution, withReaderCleanup } from "./readerExecution";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Page } from "@/lib/database.types";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -48,65 +49,93 @@ async function payerOf(svc: Svc, page: Page): Promise<string | null> {
   return data?.owner_id ?? null;
 }
 
+/** Generation changes are benign no-ops; actual database failures must be visible. */
+async function updateClaim(svc: Svc, page: Page, patch: Partial<Page>, statuses: Page["extraction_status"][] = ["processing"]) {
+  const { error } = await withReaderCleanup(() => svc.from("page").update(patch)
+    .eq("id", page.id).eq("read_lease_token", page.read_lease_token!).in("extraction_status", statuses));
+  if (error) throw new Error(`Could not save reader state: ${error.message}`);
+}
+
 /** Not an attempt: the page waits for allowance (or for AI to be configured) and keeps its tries. */
 async function park(svc: Svc, page: Page, readAfter: string) {
-  await svc.from("page").update({ extraction_status: "waiting_allowance", read_after: readAfter, read_attempts: Math.max(0, page.read_attempts - 1) }).eq("id", page.id);
+  await updateClaim(svc, page, { extraction_status: "waiting_allowance", read_after: readAfter, read_attempts: Math.max(0, page.read_attempts - 1) });
 }
 
 type Outcome = "read" | "failed" | "retry" | "waiting";
 
 async function readOne(svc: Svc, page: Page): Promise<Outcome> {
+  if (!page.read_lease_token) throw new Error("The reader claim is missing its generation.");
   if (page.read_attempts > MAX_READ_ATTEMPTS) {
     // Claimed again after a worker died mid-read, twice. Stop retrying.
-    await svc.from("page").update({ extraction_status: "failed", extraction_error: "Reading this page stopped before it finished. Try reading it again." }).eq("id", page.id);
+    await updateClaim(svc, page, { extraction_status: "failed", extraction_error: "Reading this page stopped before it finished. Try reading it again." });
     return "failed";
   }
-  const payer = await payerOf(svc, page);
-  if (!payer) {
-    await svc.from("page").update({ extraction_status: "failed", extraction_error: "No one to read this page for." }).eq("id", page.id);
-    return "failed";
-  }
-  const gate = await prepareAi(svc, payer);
-  if ("error" in gate) {
-    await park(svc, page, gate.status === 429 ? await nextFreeAt(svc, payer) : new Date(Date.now() + PARK_WHEN_UNCONFIGURED_MS).toISOString());
-    return "waiting";
-  }
-  const reservation = await reserveAiCall(payer, gate.ownKey, gate.provider);
-  if (!reservation) {
-    await park(svc, page, await nextFreeAt(svc, payer));
-    return "waiting";
-  }
+  let reservation: string | null = null;
+  let callStarted = false;
   try {
+    const payer = await payerOf(svc, page);
+    if (!payer) {
+      await updateClaim(svc, page, { extraction_status: "failed", extraction_error: "No one to read this page for." });
+      return "failed";
+    }
+    const gate = await prepareAi(svc, payer);
+    if ("error" in gate) {
+      await park(svc, page, gate.status === 429 ? await nextFreeAt(svc, payer) : new Date(Date.now() + PARK_WHEN_UNCONFIGURED_MS).toISOString());
+      return "waiting";
+    }
+    reservation = await reserveAiCall(payer, gate.ownKey, gate.provider);
+    if (!reservation) {
+      await park(svc, page, await nextFreeAt(svc, payer));
+      return "waiting";
+    }
+    callStarted = true;
     await runWithAiContext(
       { userId: payer, provider: gate.provider, apiKey: gate.apiKey, onUsage: (u) => logAiUsage(payer, "extract", u, gate.ownKey) },
       () => extractPage(svc, page),
     );
-    const [{ data: entries }, { data: after }, { data: pendingDoc }] = await Promise.all([
+    const [{ data: entries }, { data: after }, { data: pendingDoc }] = await withReaderCleanup(() => Promise.all([
       svc.from("log_entry").select("entry_date, tach, hobbs, is_continuation, field_confidence").eq("page_id", page.id),
       svc.from("page").select("unread_rotated_content").eq("id", page.id).maybeSingle(),
       svc.from("scanned_document").select("id").eq("page_id", page.id).eq("applied", false).in("doc_type", ["ad_report", "weight_balance"]).maybeSingle(),
-    ]);
+    ]));
     const summary = pageReadSummary((entries ?? []) as EntryForLook[], after?.unread_rotated_content === true);
-    const { error: summaryError } = await svc.from("page").update({ ...summary, needs_look: summary.needs_look || !!pendingDoc }).eq("id", page.id);
-    if (summaryError) throw new Error(summaryError.message);
+    await updateClaim(svc, page, { ...summary, needs_look: summary.needs_look || !!pendingDoc }, ["extracted"]);
     return "read";
-  } catch {
-    // extractPage marked the page failed with its message; a first failure goes back in the queue.
+  } catch (error) {
+    if (isReaderDeadline(error)) {
+      // A provider may already have accepted this call: keep the attempt and
+      // wait before retrying. Never overwrite a completed or newer extraction.
+      const attempts = Math.max(0, page.read_attempts - (callStarted ? 0 : 1));
+      await updateClaim(svc, page, {
+        extraction_status: attempts < MAX_READ_ATTEMPTS ? "waiting_allowance" : "failed",
+        read_after: new Date(Date.now() + 5 * 60_000).toISOString(), read_attempts: attempts,
+        extraction_error: attempts < MAX_READ_ATTEMPTS ? null : "Reading timed out twice. Try reading this page again.",
+      });
+      return attempts < MAX_READ_ATTEMPTS ? "waiting" : "failed";
+    }
+    // Keep the bounded retry, but never let one failing page spin through the
+    // same invocation (or pay for a second call immediately).
     if (page.read_attempts < MAX_READ_ATTEMPTS) {
-      await svc.from("page").update({ extraction_status: "queued" }).eq("id", page.id);
+      await updateClaim(svc, page, { extraction_status: "waiting_allowance",
+        read_after: new Date(Date.now() + 5 * 60_000).toISOString(),
+      }, ["failed", "processing"]);
       return "retry";
     }
+    await updateClaim(svc, page, { extraction_status: "failed",
+      extraction_error: "Reading this page stopped before it finished. Try reading it again.",
+    });
     return "failed";
   } finally {
-    await releaseAiReservation(reservation);
+    await withReaderCleanup(() => releaseAiReservation(reservation));
   }
 }
 
 /** Close a batch whose pages are all read or failed: once, with one notification (09 §3.9.1, 14 D7). */
 export async function completeBatch(svc: Svc, batchId: string): Promise<boolean> {
   return await withJobLease(svc, `reading-notice:${batchId}`, async () => {
-    const { data: completed, error } = await svc.rpc("complete_reading_batch", { p_batch_id: batchId });
-    if (error) throw new Error(`complete_reading_batch: ${error.message}`);
+    const { data: completed, error } = await svc.rpc("begin_reading_batch_notice", { p_batch_id: batchId });
+    if (error) throw new Error(`begin_reading_batch_notice: ${error.message}`);
+    if (!completed) return false;
     const { data: batch, error: readError } = await svc.from("scan_batch")
       .select("aircraft_id, created_by, completed_at, notified_at").eq("id", batchId).maybeSingle();
     if (readError) throw readError;
@@ -131,7 +160,7 @@ export async function completeBatch(svc: Svc, batchId: string): Promise<boolean>
         if (result.sent === 0 && devices.length > result.dead.length) throw new Error(result.error ?? "Reading notification push was not accepted.");
       }
     }
-    const { error: stampError } = await svc.from("scan_batch").update({ notified_at: new Date().toISOString() }).eq("id", batchId);
+    const { error: stampError } = await svc.from("scan_batch").update({ notified_at: new Date().toISOString(), notice_retry_at: null }).eq("id", batchId);
     if (stampError) throw stampError;
     return completed;
   }) ?? false;
@@ -145,7 +174,7 @@ async function recoverBatchNotices(svc: Svc, deadline: number): Promise<void> {
     const { data, error } = await svc.rpc("ready_reading_batch_notices", { p_after: after ?? null });
     if (error) throw error;
     for (const batch of data ?? []) {
-      if (Date.now() >= deadline) return;
+      if (Date.now() >= deadline || !readerWorkAvailable()) return;
       try { await completeBatch(svc, batch.id); }
       catch (error) { console.error("Reading notice will retry", { batchId: batch.id, error: error instanceof Error ? error.name : "unknown" }); }
     }
@@ -158,7 +187,11 @@ async function recoverBatchNotices(svc: Svc, deadline: number): Promise<void> {
  * One worker run: claim, read, repeat until the queue is empty or the time
  * budget is spent. Safe to run concurrently (claims skip locked rows).
  */
-export async function readQueuedPages(budgetMs = 240_000): Promise<Record<Outcome, number>> {
+export function readQueuedPages(budgetMs = 240_000): Promise<Record<Outcome, number>> {
+  return runWithReaderExecution(() => readPages(budgetMs));
+}
+
+async function readPages(budgetMs: number): Promise<Record<Outcome, number>> {
   const svc = createServiceClient();
   const started = Date.now();
   // CONCURRENCY pages are read in parallel, but their image work is serialized and single-threaded (SEC-04):
@@ -166,11 +199,12 @@ export async function readQueuedPages(budgetMs = 240_000): Promise<Record<Outcom
   configureImageWorker();
   await recoverBatchNotices(svc, started + budgetMs);
   const tally: Record<Outcome, number> = { read: 0, failed: 0, retry: 0, waiting: 0 };
-  while (Date.now() - started < budgetMs) {
-    const { data: claimed, error } = await svc.rpc("claim_reading_pages", { p_limit: CONCURRENCY });
+  while (Date.now() - started < budgetMs && readerWorkAvailable()) {
+    const { data: claimed, error } = await svc.rpc("claim_reading_pages", { p_limit: CONCURRENCY, p_fenced: true });
     if (error) throw new Error(`claim_reading_pages: ${error.message}`);
     if (!claimed?.length) break;
-    const outcomes = await Promise.all(claimed.map((p) => readOne(svc, p).catch(() => "retry" as const)));
+    const settled = await Promise.allSettled(claimed.map((p) => readOne(svc, p)));
+    const outcomes = settled.map((result) => result.status === "fulfilled" ? result.value : "retry" as const);
     outcomes.forEach((o) => tally[o]++);
     const batches = new Set(claimed.filter((p, i) => p.batch_id && (outcomes[i] === "read" || outcomes[i] === "failed")).map((p) => p.batch_id!));
     for (const b of batches) {
@@ -183,6 +217,17 @@ export async function readQueuedPages(budgetMs = 240_000): Promise<Record<Outcom
       try { await sendReadingProgress(svc, b); }
       catch (error) { console.error("Reading progress push failed", { batchId: b, error: error instanceof Error ? error.name : "unknown" }); }
     }
+    // Wait for every sibling before surfacing persistence failure, so the shared
+    // deadline remains active until all claims have settled.
+    const failure = settled.find((result) => result.status === "rejected");
+    if (failure?.status === "rejected") throw failure.reason;
   }
   return tally;
+}
+
+/** Oldest due queue gets the first turn; neither queue permanently owns the first phase. */
+export async function readerQueuePriority(): Promise<"pages" | "documents"> {
+  const { data, error } = await createServiceClient().rpc("reader_queue_priority");
+  if (error) throw new Error(`reader_queue_priority: ${error.message}`);
+  return data === "pages" ? "pages" : "documents";
 }
