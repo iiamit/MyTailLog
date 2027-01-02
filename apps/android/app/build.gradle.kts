@@ -154,7 +154,7 @@ dependencies {
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     // The record room's QR code (06 M-SHARE-02): ZXing's encoder, pure Java, about 0.5 MB.
-    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.google.zxing:core:3.6.0")
     // Phase 6 (05 §10–13): home-screen widgets and FCM delivery only (no analytics).
     implementation("androidx.glance:glance-appwidget:1.2.0")
     implementation("com.google.firebase:firebase-messaging:26.0.3")
