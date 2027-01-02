@@ -1,4 +1,6 @@
+import { isReaderDeadline, readerWorkAvailable, runWithReaderExecution, withReaderCleanup } from "./readerExecution";
 import { createHash } from "node:crypto";
+import type { DocumentAnalysis } from "@/lib/database.types";
 import { createServiceClient } from "@/lib/supabase/service";
 import { getBlob } from "@/lib/storage";
 import { withJobLease } from "@/lib/jobLease";
@@ -23,12 +25,20 @@ async function stillEditor(svc: ReturnType<typeof createServiceClient>, aircraft
   return !error && !!data?.some((share) => share.invited_email.toLowerCase() === email);
 }
 
+/** A stale revision is a safe no-op; a failed database write is not. */
+async function updateClaim(svc: ReturnType<typeof createServiceClient>, job: DocumentAnalysis, lease: string, patch: Partial<DocumentAnalysis>) {
+  const { error } = await withReaderCleanup(() => svc.from("document_analysis").update(patch)
+    .eq("id", job.id).eq("revision", job.revision).eq("lease_token", lease).eq("state", "processing"));
+  if (error) throw new Error(`Could not save document reader state: ${error.message}`);
+}
+
 /** Shared cron and post-response worker; database leases fence off stale results after cancel/reread. */
 export async function readQueuedDocuments(budgetMs = 90_000, onlyId?: string) {
   const svc = createServiceClient();
   // shortcut: one document reader at a time; partition leases if sustained queue latency justifies more workers.
-  return await withJobLease(svc, "document-reader", () => readDocuments(svc, budgetMs, onlyId))
-    ?? { read: 0, failed: 0, waiting: 0 };
+  return runWithReaderExecution(async () =>
+    await withJobLease(svc, "document-reader", () => readDocuments(svc, budgetMs, onlyId))
+      ?? { read: 0, failed: 0, waiting: 0 });
 }
 
 async function readDocuments(svc: ReturnType<typeof createServiceClient>, budgetMs: number, onlyId?: string) {
@@ -42,7 +52,7 @@ async function readDocuments(svc: ReturnType<typeof createServiceClient>, budget
   if (error) throw new Error("Document reading queue could not be loaded.");
   const tally = { read: 0, failed: 0, waiting: 0 };
   for (const job of jobs ?? []) {
-    if (Date.now() >= deadline) break;
+    if (Date.now() >= deadline || !readerWorkAvailable()) break;
     const { data: claim, error: claimError } = await svc.rpc("claim_document_analysis", { p_id: job.id, p_revision: job.revision });
     if (claimError) throw new Error("Document reading could not claim its next job.");
     if (!claim || typeof claim !== "object" || Array.isArray(claim)) continue;
@@ -54,8 +64,8 @@ async function readDocuments(svc: ReturnType<typeof createServiceClient>, budget
       const gate = await prepareAi(svc, job.created_by!);
       if ("error" in gate) {
         // A budget/configuration wait is not a failed read and does not loop through paid retries.
-        await svc.from("document_analysis").update({ state: "queued", attempts: Math.max(0, job.attempts), lease_token: null, processing_until: null,
-          next_try_at: new Date(Date.now() + 60 * 60_000).toISOString(), error: gate.error }).eq("id", job.id).eq("lease_token", lease);
+        await updateClaim(svc, job, lease, { state: "queued", attempts: Math.max(0, job.attempts), lease_token: null, processing_until: null,
+          next_try_at: new Date(Date.now() + 60 * 60_000).toISOString(), error: gate.error });
         tally.waiting++;
         continue;
       }
@@ -81,8 +91,8 @@ async function readDocuments(svc: ReturnType<typeof createServiceClient>, budget
       const sourceHash = hash.digest("hex");
       reservation = await reserveAiCall(job.created_by!, gate.ownKey, gate.provider);
       if (!reservation) {
-        await svc.from("document_analysis").update({ state: "queued", attempts: Math.max(0, job.attempts), lease_token: null, processing_until: null,
-          next_try_at: new Date(Date.now() + 60 * 60_000).toISOString(), error: "Reading is waiting for AI allowance. You can retry later." }).eq("id", job.id).eq("lease_token", lease);
+        await updateClaim(svc, job, lease, { state: "queued", attempts: Math.max(0, job.attempts), lease_token: null, processing_until: null,
+          next_try_at: new Date(Date.now() + 60 * 60_000).toISOString(), error: "Reading is waiting for AI allowance. You can retry later." });
         tally.waiting++;
         continue;
       }
@@ -94,21 +104,35 @@ async function readDocuments(svc: ReturnType<typeof createServiceClient>, budget
         const source_pages = sources.flatMap((s) => Array.from({ length: s.pageCount }, (_, page) => ({ document_id: s.document_id, page: page + 1 })));
         return { ...analysis, source_pages, findings: flattenForm337(analysis, sources).findings };
       });
-      if (!await stillEditor(svc, job.aircraft_id, job.created_by ?? "")) throw new Error("Edit access changed while reading. Results were not published.");
-      const { data: completed, error: completeError } = await svc.rpc("complete_document_analysis", { p_id: job.id, p_revision: job.revision,
-        p_lease: lease, p_result: result, p_source_hash: sourceHash, p_ai_model: model, p_ai_prompt_version: DOCUMENT_PROMPT_VERSION });
+      const { data: completed, error: completeError } = await withReaderCleanup(async () => {
+        if (!await stillEditor(svc, job.aircraft_id, job.created_by ?? "")) throw new Error("Edit access changed while reading. Results were not published.");
+        return await svc.rpc("complete_document_analysis", { p_id: job.id, p_revision: job.revision,
+          p_lease: lease, p_result: result, p_source_hash: sourceHash, p_ai_model: model, p_ai_prompt_version: DOCUMENT_PROMPT_VERSION });
+      });
       if (completeError) throw new Error("Could not save this read. Try again; the original documents are unchanged.");
       if (completed) tally.read++;
     } catch (error) {
+      if (isReaderDeadline(error)) {
+        const exhausted = (job.attempts ?? 0) + 1 >= 3;
+        // Preserve the paid attempt and source files; a deadline is not evidence
+        // of an unreadable PDF. Retry later, with the existing bounded cap.
+        await updateClaim(svc, job, lease, {
+          state: exhausted ? "failed" : "queued", lease_token: null, processing_until: null,
+          next_try_at: new Date(Date.now() + 5 * 60_000).toISOString(),
+          error: exhausted ? "Reading timed out repeatedly. Try reading this document again." : null,
+        });
+        if (exhausted) tally.failed++; else tally.waiting++;
+        continue;
+      }
       // Detailed provider responses can contain document text; store an actionable message, never raw response bodies.
       const raw = error instanceof Error ? error.message : "";
       const message = /^(Read documents|Read at most \d+ pages|This PDF is password protected|This PDF could not be read|This document needs to be split|This document reading was declined|This reader|A source|Edit access|Could not save|PDF|Document|No Form|Form 337|The document)/.test(raw)
         ? raw.slice(0, 500) : "This document could not be read. Try again, or upload a clearer PDF or image. Original files are unchanged.";
-      const { error: failed } = await svc.rpc("complete_document_analysis", { p_id: job.id, p_revision: job.revision, p_lease: lease, p_error: message });
+      const { error: failed } = await withReaderCleanup(() => svc.rpc("complete_document_analysis", { p_id: job.id, p_revision: job.revision, p_lease: lease, p_error: message }));
       if (failed) throw new Error("Could not record a document reading failure.");
       tally.failed++;
     } finally {
-      await releaseAiReservation(reservation);
+      await withReaderCleanup(() => releaseAiReservation(reservation));
     }
   }
   return tally;

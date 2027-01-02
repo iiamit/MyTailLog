@@ -1,3 +1,4 @@
+import { withReaderCleanup } from "@/lib/extraction/readerExecution";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 
@@ -9,7 +10,13 @@ export async function withJobLease<T>(svc: SupabaseClient<Database>, key: string
   try {
     return await work();
   } finally {
-    const { error } = await svc.rpc("release_background_job", { p_key: key, p_token: token });
-    if (error) console.error(`Could not release job lease: ${error.message}`);
+    try {
+      const { error } = await withReaderCleanup(async () => await svc.rpc("release_background_job", { p_key: key, p_token: token }));
+      if (error) console.error(`Could not release job lease: ${error.message}`);
+    } catch {
+      // An expired cleanup deadline must not hide the work's result/error. The
+      // durable lease still expires naturally if release cannot reach the DB.
+      console.error("Could not release job lease before cleanup ended");
+    }
   }
 }

@@ -7,6 +7,7 @@
 // reading messy handwriting; downgrading is the operator's call.
 // ===========================================================================
 
+import { currentReaderExecution, readerRemainingMs, withReaderCleanup } from "./readerExecution";
 import Anthropic from "@anthropic-ai/sdk";
 import { currentAiContext } from "./aiContext";
 
@@ -45,10 +46,22 @@ export function reasoningParams(model: string): {
 function withUsageLogging(c: Anthropic): Anthropic {
   const orig = c.messages.create.bind(c.messages);
   c.messages.create = (async (body: Anthropic.MessageCreateParamsNonStreaming, opts?: unknown) => {
-    const res = await orig(body, opts as never);
+    const reader = currentReaderExecution();
+    const supplied = opts as { signal?: AbortSignal; timeout?: number } | undefined;
+    const res = await orig(body, (reader ? {
+      ...supplied,
+      signal: supplied?.signal ? AbortSignal.any([supplied.signal, reader.signal]) : reader.signal,
+      timeout: Math.max(1, Math.min(supplied?.timeout ?? Infinity, readerRemainingMs())),
+      maxRetries: 0, // The durable reader queue owns retries; never repeat an ambiguous paid call here.
+    } : opts) as never).catch((error: unknown) => {
+      // The SDK replaces the AbortSignal reason with its own typed error.
+      // Restore only our cancellation, never a later usage/persistence failure.
+      if (reader?.signal.aborted && error instanceof Anthropic.APIUserAbortError) throw reader.signal.reason;
+      throw error;
+    });
     const { onUsage } = currentAiContext();
     if (onUsage && res && typeof res === "object" && "usage" in res && res.usage) {
-      await onUsage({
+      await withReaderCleanup(async () => onUsage({
         provider: "anthropic",
         model: res.model || String(body.model),
         inputTokens: res.usage.input_tokens ?? 0,
@@ -61,7 +74,7 @@ function withUsageLogging(c: Anthropic): Anthropic {
           responseId: res.id,
           ...(res.usage.service_tier && { serviceTier: res.usage.service_tier }),
         },
-      });
+      }));
     }
     return res;
   }) as typeof c.messages.create;

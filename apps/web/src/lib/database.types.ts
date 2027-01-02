@@ -134,6 +134,7 @@ export type Page = {
   queued_by: string | null;
   read_attempts: number;
   read_after: string | null;
+  read_lease_token?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -627,6 +628,8 @@ export type ScanBatch = {
   created_at: string;
   completed_at: string | null;
   notified_at: string | null;
+  notice_retry_at?: string | null;
+  notice_attempts?: number;
   updated_at: string;
 }
 
@@ -1327,6 +1330,8 @@ export type Database = {
       release_background_job: { Args: { p_key: string; p_token: string }; Returns: undefined };
       commit_reminder_inbox: { Args: { p_notifications: Record<string, unknown>[]; p_receipts: Record<string, unknown>[] }; Returns: undefined };
       complete_reading_batch: { Args: { p_batch_id: string }; Returns: boolean };
+      reader_queue_priority: { Args: Record<string, never>; Returns: "pages" | "documents" };
+      begin_reading_batch_notice: { Args: { p_batch_id: string }; Returns: boolean };
       ready_reading_batch_notices: { Args: { p_after?: string | null }; Returns: { id: string }[] };
       onboarding_email_candidates: { Args: { p_preview?: boolean; p_ignore_claim?: string }; Returns: OnboardingEmailCandidate[] };
       unsubscribe_onboarding_email: { Args: { p_token: string }; Returns: boolean };
@@ -1407,7 +1412,7 @@ export type Database = {
         };
         Returns: string | null;
       };
-      claim_reading_pages: { Args: { p_limit: number }; Returns: Page[] };
+      claim_reading_pages: { Args: { p_limit: number; p_fenced?: boolean }; Returns: Page[] };
       reserve_ai_call_v2: {
         Args: {
           p_user_id: string;

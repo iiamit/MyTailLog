@@ -412,6 +412,30 @@ CREATE FUNCTION public.backup_due_runs(p_now timestamp with time zone) RETURNS T
 $$;
 
 --
+-- Name: begin_reading_batch_notice(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.begin_reading_batch_notice(p_batch_id uuid) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+declare b scan_batch%rowtype;
+begin
+  -- Same lock order as complete_reading_batch; never invert row/advisory locks.
+  perform pg_advisory_xact_lock(129737019,1);
+  select * into b from scan_batch where id = p_batch_id for update;
+  if not found or b.notified_at is not null or b.notice_retry_at > now() then return false; end if;
+  if (select count(*) from page where batch_id=b.id) < b.expected_pages
+     or exists(select 1 from page where batch_id=b.id and extraction_status not in ('extracted','failed')) then return false; end if;
+  perform public.complete_reading_batch(p_batch_id);
+  if not exists(select 1 from scan_batch where id = p_batch_id and completed_at is not null) then return false; end if;
+  update scan_batch set notice_attempts = notice_attempts + 1,
+    notice_retry_at = now() + make_interval(secs => least(3600, 300 * power(2, least(notice_attempts, 4)))::integer)
+    where id = p_batch_id;
+  return true;
+end $$;
+
+--
 -- Name: bump_public_count(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -710,6 +734,7 @@ CREATE TABLE public.page (
     content_kinds text[] DEFAULT '{}'::text[] NOT NULL,
     identity_suggestions jsonb DEFAULT '[]'::jsonb NOT NULL,
     content_reviewed_at timestamp with time zone,
+    read_lease_token uuid,
     CONSTRAINT page_content_kinds_check CHECK ((content_kinds <@ ARRAY['identity'::text, 'equipment'::text, 'maintenance'::text, 'reference'::text, 'blank'::text])),
     CONSTRAINT page_identity_array_check CHECK (((jsonb_typeof(identity_suggestions) = 'array'::text) AND (jsonb_array_length(identity_suggestions) <= 60))),
     CONSTRAINT page_storage_path_aircraft_scope CHECK (((storage_path IS NULL) OR public.aircraft_storage_path(storage_path, aircraft_id))),
@@ -717,28 +742,37 @@ CREATE TABLE public.page (
 );
 
 --
--- Name: claim_reading_pages(integer); Type: FUNCTION; Schema: public; Owner: -
+-- Name: claim_reading_pages(integer, boolean); Type: FUNCTION; Schema: public; Owner: -
 --
 
-CREATE FUNCTION public.claim_reading_pages(p_limit integer) RETURNS SETOF public.page
+CREATE FUNCTION public.claim_reading_pages(p_limit integer, p_fenced boolean DEFAULT false) RETURNS SETOF public.page
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO 'public'
     AS $$
-  update page p
-     set extraction_status = 'processing',
-         read_attempts = p.read_attempts + 1,
-         read_after = null,
-         extraction_error = null
-   where p.id in (
-     select q.id from page q
-      where (q.extraction_status = 'queued' and q.duplicate_of_page_id is null)
-         or (q.extraction_status = 'waiting_allowance' and coalesce(q.read_after, now()) <= now())
-         or (q.extraction_status = 'processing' and q.read_attempts > 0 and q.updated_at < now() - interval '15 minutes')
-      order by q.created_at
-      limit greatest(1, least(p_limit, 50))
-      for update skip locked)
+  update page p set extraction_status = 'processing', read_attempts = p.read_attempts + 1,
+    read_after = null, extraction_error = null,
+    read_lease_token = case when p_fenced then gen_random_uuid() else null end
+  where p.id in (
+    select q.id from page q
+    where (q.extraction_status = 'queued' and q.duplicate_of_page_id is null)
+      or (q.extraction_status = 'waiting_allowance' and coalesce(q.read_after, now()) <= now())
+      or (q.extraction_status = 'processing' and q.read_attempts > 0 and q.updated_at < now() - interval '15 minutes')
+    order by q.created_at limit greatest(1, least(p_limit, 50)) for update skip locked)
   returning p.*;
 $$;
+
+--
+-- Name: clear_page_reader_lease(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.clear_page_reader_lease() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'public'
+    AS $$
+begin
+  if new.extraction_status in ('queued','pending','waiting_allowance') then new.read_lease_token := null; end if;
+  return new;
+end $$;
 
 --
 -- Name: commit_reminder_inbox(jsonb, jsonb); Type: FUNCTION; Schema: public; Owner: -
@@ -2134,6 +2168,27 @@ begin
 end $$;
 
 --
+-- Name: reader_queue_priority(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.reader_queue_priority() RETURNS text
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO 'public'
+    AS $$
+  select coalesce((select kind from (
+    (select 'pages' as kind, created_at from page where
+      (extraction_status='queued' and duplicate_of_page_id is null)
+      or (extraction_status='waiting_allowance' and coalesce(read_after,now())<=now())
+      or (extraction_status='processing' and read_attempts>0 and updated_at<now()-interval '15 minutes')
+      order by created_at limit 1)
+    union all
+    (select 'documents' as kind, created_at from document_analysis where next_try_at<=now()
+      and ((state='queued' and attempts<3) or (state='processing' and processing_until<now()))
+      order by created_at limit 1)
+  ) due order by created_at,kind limit 1),'documents');
+$$;
+
+--
 -- Name: ready_reading_batch_notices(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2149,6 +2204,7 @@ CREATE FUNCTION public.ready_reading_batch_notices(p_after uuid DEFAULT NULL::uu
     from public.page p where p.batch_id = b.id
   ) pages
   where b.notified_at is null
+    and (b.notice_retry_at is null or b.notice_retry_at <= now())
     and (p_after is null or b.id > p_after)
     and pages.uploaded >= b.expected_pages and pages.pending = 0
   order by b.id
@@ -2315,17 +2371,32 @@ CREATE FUNCTION public.replace_page_extraction(p_page uuid, p_started_at timesta
     LANGUAGE plpgsql
     SET search_path TO 'public'
     AS $$
-declare p public.page; item jsonb;
+declare p public.page; item jsonb; pending_document boolean := false;
 begin
   perform pg_advisory_xact_lock(129737019,1);
   select * into p from page where id = p_page for update;
   if p.id is null or (current_user<>'service_role' and not can_edit_aircraft(p.aircraft_id)) then raise exception 'Page not editable' using errcode='42501'; end if;
+  if p.read_lease_token::text is distinct from p_state->>'reader_lease_token' then
+    raise exception 'Page reading changed; discard the old result' using errcode='PT409';
+  end if;
   perform id from log_entry where page_id = p_page order by id for update;
   if exists(select 1 from log_entry where page_id = p_page and updated_at > p_started_at) then
     raise exception 'Entries changed while this page was being read; retry reading' using errcode='PT409';
   end if;
   if exists(select 1 from jsonb_array_elements(p.identity_suggestions) x where (x->>'reviewedAt')::timestamptz>p_started_at) then
     raise exception 'Page details changed while reading; retry' using errcode='PT409';
+  end if;
+  -- Pending document proposals and page state share the same generation fence.
+  if p_state ? 'scanned_document' then
+    insert into scanned_document(aircraft_id,page_id,doc_type,document_date,extracted,summary,applied,confidence,ai_model,ai_prompt_version)
+    select p.aircraft_id,p.id,r.doc_type,r.document_date,r.extracted,r.summary,false,r.confidence,r.ai_model,r.ai_prompt_version
+    from jsonb_populate_record(null::scanned_document,p_state->'scanned_document') r
+    on conflict(page_id) do update set doc_type=excluded.doc_type,document_date=excluded.document_date,
+      extracted=excluded.extracted,summary=excluded.summary,applied=false,confidence=excluded.confidence,
+      ai_model=excluded.ai_model,ai_prompt_version=excluded.ai_prompt_version
+    where not scanned_document.applied
+    -- A skipped applied proposal returns no row; preserve its reviewed status.
+    returning true into pending_document;
   end if;
   delete from log_entry where page_id=p_page and not owner_confirmed;
   for item in select value from jsonb_array_elements(p_entries) loop
@@ -2348,10 +2419,11 @@ begin
         select value from jsonb_array_elements(p_state->'identity_suggestions') n(value) where not exists(
           select 1 from jsonb_array_elements(p.identity_suggestions) o where o->>'id'=n.value->>'id' and o->>'status'<>'pending')
       ) kept) else p.identity_suggestions end,
-    review_status=case when exists(select 1 from jsonb_array_elements(coalesce(p_state->'identity_suggestions','[]')) n where not exists(
+    review_status=case when coalesce(pending_document,false) or exists(select 1 from jsonb_array_elements(coalesce(p_state->'identity_suggestions','[]')) n where not exists(
       select 1 from jsonb_array_elements(p.identity_suggestions) o where o->>'id'=n->>'id' and o->>'status'<>'pending')) then 'unreviewed' else p.review_status end,
     ocr_text=p_state->>'ocr_text', extraction_confidence=(p_state->>'extraction_confidence')::numeric,
     detected_page_count=(p_state->>'detected_page_count')::int, unread_rotated_content=coalesce((p_state->>'unread_rotated_content')::boolean,false),
+    needs_look=case when p_state ? 'needs_look' then (p_state->>'needs_look')::boolean else needs_look end,
     extraction_status='extracted', extraction_error=null, extracted_at=clock_timestamp() where id=p.id;
 end $$;
 
@@ -5180,7 +5252,10 @@ CREATE TABLE public.scan_batch (
     completed_at timestamp with time zone,
     notified_at timestamp with time zone,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    notice_retry_at timestamp with time zone,
+    notice_attempts integer DEFAULT 0 NOT NULL,
     CONSTRAINT scan_batch_expected_pages_check CHECK (((expected_pages >= 1) AND (expected_pages <= 2000))),
+    CONSTRAINT scan_batch_notice_attempts_check CHECK ((notice_attempts >= 0)),
     CONSTRAINT scan_batch_source_check CHECK ((source = ANY (ARRAY['phone_camera'::text, 'web_upload'::text, 'web_camera'::text, 'pdf'::text, 'csv'::text])))
 );
 
@@ -7331,6 +7406,12 @@ CREATE TRIGGER change_log_publication BEFORE INSERT ON public.change_log FOR EAC
 --
 
 CREATE TRIGGER check_signed_entry_scan BEFORE INSERT ON public.signed_entry_scan FOR EACH ROW EXECUTE FUNCTION public.check_signed_entry_scan();
+
+--
+-- Name: page clear_page_reader_lease; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER clear_page_reader_lease BEFORE UPDATE OF extraction_status ON public.page FOR EACH ROW EXECUTE FUNCTION public.clear_page_reader_lease();
 
 --
 -- Name: component component_updated_at; Type: TRIGGER; Schema: public; Owner: -
@@ -10676,6 +10757,13 @@ REVOKE ALL ON FUNCTION public.backup_due_runs(p_now timestamp with time zone) FR
 GRANT ALL ON FUNCTION public.backup_due_runs(p_now timestamp with time zone) TO service_role;
 
 --
+-- Name: FUNCTION begin_reading_batch_notice(p_batch_id uuid); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.begin_reading_batch_notice(p_batch_id uuid) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.begin_reading_batch_notice(p_batch_id uuid) TO service_role;
+
+--
 -- Name: FUNCTION bump_public_count(p_metric text); Type: ACL; Schema: public; Owner: -
 --
 
@@ -10776,11 +10864,19 @@ GRANT ALL ON TABLE public.page TO authenticated;
 GRANT ALL ON TABLE public.page TO service_role;
 
 --
--- Name: FUNCTION claim_reading_pages(p_limit integer); Type: ACL; Schema: public; Owner: -
+-- Name: FUNCTION claim_reading_pages(p_limit integer, p_fenced boolean); Type: ACL; Schema: public; Owner: -
 --
 
-REVOKE ALL ON FUNCTION public.claim_reading_pages(p_limit integer) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.claim_reading_pages(p_limit integer) TO service_role;
+REVOKE ALL ON FUNCTION public.claim_reading_pages(p_limit integer, p_fenced boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.claim_reading_pages(p_limit integer, p_fenced boolean) TO service_role;
+
+--
+-- Name: FUNCTION clear_page_reader_lease(); Type: ACL; Schema: public; Owner: -
+--
+
+GRANT ALL ON FUNCTION public.clear_page_reader_lease() TO anon;
+GRANT ALL ON FUNCTION public.clear_page_reader_lease() TO authenticated;
+GRANT ALL ON FUNCTION public.clear_page_reader_lease() TO service_role;
 
 --
 -- Name: FUNCTION commit_reminder_inbox(p_notifications jsonb, p_receipts jsonb); Type: ACL; Schema: public; Owner: -
@@ -11155,6 +11251,13 @@ GRANT ALL ON FUNCTION public.public_rate_hit(p_key text, p_limit integer, p_wind
 REVOKE ALL ON FUNCTION public.queue_document_analysis(p_document uuid, p_documents uuid[], p_action text, p_base_revision integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.queue_document_analysis(p_document uuid, p_documents uuid[], p_action text, p_base_revision integer) TO authenticated;
 GRANT ALL ON FUNCTION public.queue_document_analysis(p_document uuid, p_documents uuid[], p_action text, p_base_revision integer) TO service_role;
+
+--
+-- Name: FUNCTION reader_queue_priority(); Type: ACL; Schema: public; Owner: -
+--
+
+REVOKE ALL ON FUNCTION public.reader_queue_priority() FROM PUBLIC;
+GRANT ALL ON FUNCTION public.reader_queue_priority() TO service_role;
 
 --
 -- Name: FUNCTION ready_reading_batch_notices(p_after uuid); Type: ACL; Schema: public; Owner: -

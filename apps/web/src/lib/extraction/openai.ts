@@ -1,3 +1,4 @@
+import { currentReaderExecution, readerFetch, withReaderCleanup } from "./readerExecution";
 import type { BillingMetadata } from "./pricing";
 
 export const OPENAI_HANDWRITING_MODEL =
@@ -76,9 +77,9 @@ export async function fetchWithRetry(
   init: RequestInit,
   opts: { retries?: number; sleep?: (ms: number) => Promise<void>; fetchImpl?: typeof fetch } = {},
 ): Promise<Response> {
-  const retries = opts.retries ?? 2;
+  const retries = currentReaderExecution() ? 0 : opts.retries ?? 2;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const doFetch = opts.fetchImpl ?? fetch;
+  const doFetch = opts.fetchImpl ?? readerFetch;
   for (let attempt = 0; ; attempt++) {
     let res: Response | null = null;
     try {
@@ -177,7 +178,7 @@ export async function openAiResponse({
     },
   };
   // An empty/refused response may still be billed. Settle usage before preserving the error.
-  await onUsage?.(result.usage, result.model);
+  await withReaderCleanup(async () => { await onUsage?.(result.usage, result.model); });
   if (!text) throw new Error("OpenAI response contained no text output");
   return result;
 }

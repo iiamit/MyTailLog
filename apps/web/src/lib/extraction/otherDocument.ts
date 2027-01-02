@@ -3,22 +3,16 @@ import { aiProvenance } from "./promptSafety";
 import { normalizePageDetails } from "./normalizePageDetails";
 import { PAGE_DETAILS_SCHEMA, PAGE_DETAILS_PROMPT, type ContentKind, type IdentitySuggestion } from "./pageDetails";
 // ===========================================================================
-// "Other" document classification + apply.
-//
-// A page captured into the 'other' logbook is NOT a running maintenance log —
-// it's an A&P-produced document. This module (1) classifies a page image as a
-// Weight & Balance sheet, an AD compliance report, or neither, and extracts the
-// structured payload, then (2) applies it: a W&B doc adds a weight_balance
-// revision (linked to the page); an AD report corroborates matching tracked ADs
-// and creates rows for unmatched ones. The page image stays the source of truth.
+// "Other" document classification for human review. The pipeline saves the
+// proposal atomically with page extraction under the reader's generation fence.
+// Only confirm_scanned_document can apply reviewed maintenance/equipment values.
 //
 // These docs are PRINTED, so this is a reliable VISION task → EXTRACTION_MODEL
 // (Opus), mirroring extract.ts. Everything here is best-effort: a miss records
 // the raw classification and never breaks the normal capture/extract flow.
 // ===========================================================================
 
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, AdStatus } from "@/lib/database.types";
+import type { AdStatus } from "@/lib/database.types";
 import { generateAi } from "./ai";
 import { safeIsoDate } from "./date";
 import type { ImageMediaType } from "./extract";
@@ -208,27 +202,12 @@ export function normalizeAdLine(a: AdLine): AdLine {
   };
 }
 
-export type ApplyResult = {
-  docType: OtherDocPayload["doc_type"];
-  wbApplied: boolean;
-  adsCorrelated: number;
-  adsCreated: number;
-  summary: string;
-};
-
 /** Save machine output for human review; only confirm_scanned_document changes authoritative records. */
-export async function applyScannedDocument(
-  supabase: SupabaseClient<Database>,
-  page: { id: string; aircraft_id: string },
-  payload: OtherDocPayload,
-): Promise<ApplyResult> {
-  const summary = payload.doc_type === "other" ? "Reference document" : "Awaiting review — no maintenance values have been changed";
-  const { error } = await supabase.from("scanned_document").upsert({
+export function scannedDocumentRow(page: { id: string; aircraft_id: string }, payload: OtherDocPayload) {
+  return {
     aircraft_id: page.aircraft_id, page_id: page.id, doc_type: payload.doc_type,
     document_date: payload.document_date, extracted: payload as unknown as Record<string, unknown>,
-    summary, applied: false, confidence: payload.confidence,
-    ...aiProvenance(lastAiModel(), "document"),
-  }, { onConflict: "page_id" });
-  if (error) throw new Error(`Could not save document reading: ${error.message}`);
-  return { docType: payload.doc_type, wbApplied: false, adsCorrelated: 0, adsCreated: 0, summary };
+    summary: payload.doc_type === "other" ? "Reference document" : "Awaiting review — no maintenance values have been changed",
+    applied: false, confidence: payload.confidence, ...aiProvenance(lastAiModel(), "document"),
+  };
 }

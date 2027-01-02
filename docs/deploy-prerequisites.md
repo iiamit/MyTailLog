@@ -31,7 +31,37 @@ Three jobs, each its own job so a slow one never starves another:
 For all three:
 - HTTP method **POST**, header `Authorization: Bearer <CRON_SECRET>` (the App Hosting secret of the same name).
 - **Auth header: None.** An OIDC or OAuth token would replace the `Authorization` header, and the route would answer 401.
-- **Attempt deadline 300s**, matching the routes' `maxDuration` and Cloud Run's request timeout.
+
+For the **minute reader**, keep Cloud Run's request timeout at **300s** and set
+its Scheduler attempt deadline to **330s**. The worker stops admitting work at
+230s, cancels upstream work at 250s and allows cleanup until 270s. The caller
+must outlast the server so it does not retry while that server is still working.
+Set both **retry count 0** and **maximum retry duration 0s**: setting only the
+count to zero still allows retries when the duration is positive. The next
+minute's invocation resumes persisted work; claims and leases must remain safe
+under at-least-once delivery.
+
+Read/check the existing reader job without printing its authentication headers:
+
+```sh
+# Set GOOGLE_OAUTH_ACCESS_TOKEN privately to a short-lived operator access token.
+python3 scripts/configure-reader-scheduler.py --project <project-id> \
+  --location <scheduler-region> --job <reader-job-name>
+# Apply the policy only after the matching worker build is serving traffic:
+python3 scripts/configure-reader-scheduler.py --project <project-id> \
+  --location <scheduler-region> --job <reader-job-name> --apply
+```
+
+The tool refuses a different endpoint or schedule, updates only the deadline
+and two retry fields, and reads the job back. It verifies that the existing
+schedule, time zone, authentication headers and backoff settings are preserved.
+It does not change the daily or backup jobs. Their caller deadlines must also
+cover their server work; an application route's `maxDuration` is only a hosting
+hint, so verify the actual Cloud Run timeout after deployment.
+
+`python3 scripts/test-reader-scheduler.py` checks this policy offline, including
+its margins against the worker and route constants. Network calls must observe
+the worker's abort signal; loop time checks alone cannot stop an in-flight call.
 
 Without the reader job, pages upload and then wait in "Waiting to be read" forever.
 

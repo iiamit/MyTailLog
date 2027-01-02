@@ -1,6 +1,7 @@
 import { createClient as createTokenScoped } from "@supabase/supabase-js";
 import { createClient as createCookieClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/database.types";
+import { readerFetch } from "@/lib/extraction/readerExecution";
 
 // Auth for the first-party sync API. The native app holds a Supabase session and
 // sends the access token as `Authorization: Bearer <jwt>`; we scope a client to
@@ -16,7 +17,7 @@ export async function createSyncClient(req: Request) {
     const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     if (!url || !anon) throw new Error("Supabase env not configured");
     return createTokenScoped<Database>(url, anon, {
-      global: { headers: { Authorization: `Bearer ${token}` } },
+      global: { headers: { Authorization: `Bearer ${token}` }, fetch: readerFetch },
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }
