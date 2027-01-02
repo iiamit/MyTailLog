@@ -53,7 +53,12 @@ function withUsageLogging(c: Anthropic): Anthropic {
       signal: supplied?.signal ? AbortSignal.any([supplied.signal, reader.signal]) : reader.signal,
       timeout: Math.max(1, Math.min(supplied?.timeout ?? Infinity, readerRemainingMs())),
       maxRetries: 0, // The durable reader queue owns retries; never repeat an ambiguous paid call here.
-    } : opts) as never);
+    } : opts) as never).catch((error: unknown) => {
+      // The SDK replaces the AbortSignal reason with its own typed error.
+      // Restore only our cancellation, never a later usage/persistence failure.
+      if (reader?.signal.aborted && error instanceof Anthropic.APIUserAbortError) throw reader.signal.reason;
+      throw error;
+    });
     const { onUsage } = currentAiContext();
     if (onUsage && res && typeof res === "object" && "usage" in res && res.usage) {
       await withReaderCleanup(async () => onUsage({

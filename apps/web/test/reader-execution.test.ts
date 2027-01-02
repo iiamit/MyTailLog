@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { generateKeyPairSync } from "node:crypto";
 import {
-  currentReaderExecution, readerFetch, readerWorkAvailable, runWithReaderExecution, withReaderCleanup,
+  currentReaderExecution, isReaderDeadline, ReaderDeadlineError, readerFetch, readerWorkAvailable, runWithReaderExecution, withReaderCleanup,
   READER_UPSTREAM_MS, READER_ADMISSION_MS, READER_CLEANUP_MS,
 } from "../src/lib/extraction/readerExecution";
 import { fetchWithRetry, openAiResponse } from "../src/lib/extraction/openai";
@@ -153,6 +153,34 @@ test("Anthropic reader calls disable SDK retries and preserve provider usage dur
       });
       await getAnthropic().messages.create(body);
       assert.equal(settled, true);
+    }));
+  } finally { globalThis.fetch = previous; }
+});
+
+test("only actual reader cancellation is deferred, including the SDK abort wrapper", async (t) => {
+  const { getAnthropic } = await import("../src/lib/extraction/anthropic");
+  const { runWithAiContext } = await import("../src/lib/extraction/aiContext");
+  const previous = globalThis.fetch;
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  globalThis.fetch = async (_url, init) => {
+    t.mock.timers.tick(READER_UPSTREAM_MS);
+    init?.signal?.throwIfAborted();
+    throw new Error("Expected the request to be cancelled");
+  };
+  try {
+    await runWithReaderExecution(() => runWithAiContext({
+      userId: "synthetic", provider: "anthropic", apiKey: "synthetic-key",
+    }, async () => {
+      await assert.rejects(() => getAnthropic().messages.create({
+        model: "synthetic", max_tokens: 10, messages: [{ role: "user", content: "read" }],
+      }), (error: unknown) => error instanceof ReaderDeadlineError && isReaderDeadline(error));
+      assert.equal(currentReaderExecution()?.signal.aborted, true);
+      assert.equal(isReaderDeadline(new Error("Could not save document reader state")), false);
+      assert.equal(isReaderDeadline(new Error("wrapped", { cause: new ReaderDeadlineError() })), true);
+      assert.equal(isReaderDeadline({ reason: new ReaderDeadlineError() }), true);
+      const circular: { cause?: unknown } = {}; circular.cause = circular;
+      assert.equal(isReaderDeadline(circular), false);
+      assert.equal(isReaderDeadline({ code: "ABORT_ERR" }), false);
     }));
   } finally { globalThis.fetch = previous; }
 });

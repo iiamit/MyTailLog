@@ -23,7 +23,18 @@ export const readerWorkAvailable = () => {
   return !ctx || (!ctx.cleanup && !ctx.signal.aborted && Date.now() < ctx.startedAt + READER_ADMISSION_MS);
 };
 export function isReaderDeadline(error: unknown): boolean {
-  return error instanceof ReaderDeadlineError || Boolean(execution.getStore()?.signal.aborted);
+  // Follow standard transport wrappers, but never classify an unrelated
+  // persistence error merely because the invocation clock has expired.
+  const pending = [error];
+  for (let i = 0; i < pending.length && i < 8; i++) {
+    const value = pending[i];
+    if (value instanceof ReaderDeadlineError) return true;
+    if (value && typeof value === "object") {
+      const wrapped = value as { cause?: unknown; reason?: unknown };
+      pending.push(wrapped.cause, wrapped.reason);
+    }
+  }
+  return false;
 }
 
 async function runUntil<T>(ctx: Omit<Execution, "signal">, fn: () => PromiseLike<T> | T): Promise<T> {

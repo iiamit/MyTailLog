@@ -1,7 +1,7 @@
 import { registerHooks } from "node:module";
 import { before, beforeEach, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { READER_ADMISSION_MS, ReaderDeadlineError, currentReaderExecution } from "../src/lib/extraction/readerExecution";
+import { READER_ADMISSION_MS, READER_UPSTREAM_MS, ReaderDeadlineError, currentReaderExecution } from "../src/lib/extraction/readerExecution";
 
 let first = "documents";
 let elapsed = 0;
@@ -85,6 +85,22 @@ test("controlled deadline exhaustion is partial success rather than a scheduler 
   assert.equal(response.status, 200);
   assert.equal((await response.json()).deferred, true);
   assert.deepEqual(calls, ["documents"]);
+});
+
+test("a failed cleanup write remains a failure after upstream cancellation", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  documentError = new Error("Could not save document reader state: database unavailable");
+  const original = modules.documents.readQueuedDocuments;
+  modules.documents.readQueuedDocuments = async () => {
+    t.mock.timers.tick(READER_UPSTREAM_MS);
+    assert.equal(currentReaderExecution()?.signal.aborted, true);
+    return original();
+  };
+  try {
+    const response = await POST(request());
+    assert.equal(response.status, 500);
+    assert.match((await response.json()).error, /Could not save document reader state/);
+  } finally { modules.documents.readQueuedDocuments = original; }
 });
 
 test("database failures remain observable instead of masquerading as an empty queue", async () => {
